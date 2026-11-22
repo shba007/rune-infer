@@ -1519,6 +1519,12 @@ pub struct DetectObjectsRequest {
     #[serde(default)]
     pub model: Option<String>,
     pub image: Option<String>,
+    /// Face crop from the detector's `bbox_pixels`, paired with `body_box`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_box: Option<DetectionBboxPixels>,
+    /// Body crop from the detector's `bbox_pixels`, paired with `face_box`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_box: Option<DetectionBboxPixels>,
     #[serde(default)]
     pub prompt: Option<String>,
     #[serde(default)]
@@ -1624,6 +1630,15 @@ pub struct DetectionBboxPixels {
     pub y_min: u32,
     pub x_max: u32,
     pub y_max: u32,
+}
+
+impl DetectionBboxPixels {
+    pub(crate) fn fits(&self, width: u32, height: u32) -> bool {
+        self.x_min < self.x_max
+            && self.y_min < self.y_max
+            && self.x_max <= width
+            && self.y_max <= height
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

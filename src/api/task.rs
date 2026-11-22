@@ -18,6 +18,7 @@ pub(super) struct Requirements {
     onnx_pose_error: Option<&'static str>,
     onnx_segmentation_error: Option<&'static str>,
     onnx_oriented_error: Option<&'static str>,
+    detection_boxes: Option<Result<bool, &'static str>>,
     audio_detection_error: Option<(&'static str, &'static str)>,
     image_references: Option<(usize, bool)>,
 }
@@ -91,6 +92,7 @@ impl Requirements {
             onnx_pose_error: None,
             onnx_segmentation_error: None,
             onnx_oriented_error: None,
+            detection_boxes: None,
             audio_detection_error: None,
             image_references: None,
         }
@@ -188,6 +190,8 @@ impl Requirements {
             crate::inference::engines::onnx::validate_segmentation_task(task).err();
         requirements.onnx_oriented_error =
             crate::inference::engines::onnx::validate_oriented_task(task).err();
+        requirements.detection_boxes =
+            crate::inference::engines::onnx::validate_detection_boxes(task);
         use crate::inference::engines::onnx::{vad, wake_word};
         requirements.audio_detection_error = match task {
             VoiceActivity {
@@ -229,6 +233,22 @@ impl Requirements {
             )
                 .into_response())
         };
+        if let Some(result) = self.detection_boxes {
+            let required = crate::inference::engines::onnx::requires_face_and_body(model);
+            let error = match result {
+                Err(message) => Some(message),
+                Ok(false) if required => Some("This model requires face_box and body_box"),
+                Ok(true) if !required => Some("This model does not accept face_box or body_box"),
+                _ => None,
+            };
+            if let Some(message) = error {
+                return refuse(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_detection_boxes",
+                    message.into(),
+                );
+            }
+        }
         if matches!(self.operation, "voice-activity" | "wake-word")
             && (!model.is_local() || engine != Some(EngineKind::Onnx))
         {

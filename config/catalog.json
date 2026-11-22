@@ -863,7 +863,7 @@
       ],
       "max_context_length": 1048576,
       "local": {
-        "path": "D:/Projects/Public/rune/code-infer/models/ggml-org/Inkling-2-Mini-GGUF/Inkling-2-Mini-IQ4_NL.gguf",
+        "path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/Inkling-2-Mini-IQ4_NL.gguf",
         "params": 26400000000,
         "bits_per_weight": 5.34,
         "context_length": 8192,
@@ -871,7 +871,7 @@
         "args": ""
       },
       "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-infer/models/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf",
+        "mmproj_path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf",
         "llama_backend": "vulkan"
       },
       "benchmarks": {
@@ -4272,7 +4272,7 @@
     {
       "id": "mivolo-v2-age-gender",
       "name": "MiVOLO v2 Age & Gender Estimator",
-      "description": "Multi-input Visual Offset for Localization and Estimation of Age and Gender using face and body patches",
+      "description": "Estimates age and gender from face_box and body_box in the image detection request. Use pixel boxes from detections on the same image.",
       "capabilities": [
         "Vision"
       ],
@@ -4283,7 +4283,17 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-model/.misc/person-identifier/models/demographics/mivolo_v2_age.onnx"
+        "path": "D:/Projects/Public/rune/code-model/.misc/person-identifier/models/demographics/mivolo_v2_age_gender.onnx"
+      },
+      "extra": {
+        "onnx_recipe": {
+          "kind": "age-gender",
+          "input_size": [384, 384],
+          "fit": "centered-letterbox",
+          "mean": [0.485, 0.456, 0.406],
+          "std": [0.229, 0.224, 0.225],
+          "labels": ["male", "female"]
+        }
       },
       "benchmarks": {
         "results": [
@@ -4793,14 +4803,14 @@
       ],
       "max_context_length": 512,
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\vllm-sr\\mmbert32k-intent-classifier-merged\\model.onnx",
+        "path": "D:/Projects/Public/rune/code-model/vllm-sr/mmbert32k-intent-classifier-merged/model.onnx",
         "params": 307000000,
         "context_length": 512,
         "gpu_layers": 0,
         "args": ""
       },
       "extra": {
-        "tokenizer_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\vllm-sr\\mmbert32k-intent-classifier-merged\\tokenizer.json"
+        "tokenizer_path": "D:/Projects/Public/rune/code-model/vllm-sr/mmbert32k-intent-classifier-merged/tokenizer.json"
       },
       "benchmarks": {
         "results": [
@@ -6460,7 +6470,7 @@
       ],
       "max_context_length": null,
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\Soulcreek2\\openwakeword-hey-jarvis\\hey_jarvis.onnx",
+        "path": "D:/Projects/Public/rune/code-model/Soulcreek2/openwakeword-hey-jarvis/hey_jarvis.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -6483,7 +6493,7 @@
       ],
       "max_context_length": null,
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\snakers4\\silero-vad\\silero_vad.onnx",
+        "path": "D:/Projects/Public/rune/code-model/snakers4/silero-vad/silero_vad.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -6506,7 +6516,7 @@
       ],
       "max_context_length": null,
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\audio-cpp\\Kokoro-82M-GGUF\\kokoro-82m-q8_0.gguf",
+        "path": "D:/Projects/Public/rune/code-model/audio-cpp/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf",
         "params": 82000000,
         "bits_per_weight": null,
         "context_length": -1,
@@ -6540,7 +6550,7 @@
       ],
       "max_context_length": 32768,
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\gorse-io\\Qwen3-Reranker-0.6B-GGUF\\Qwen3-Reranker-0.6B-Q4_K_M.gguf",
+        "path": "D:/Projects/Public/rune/code-model/gorse-io/Qwen3-Reranker-0.6B-GGUF/Qwen3-Reranker-0.6B-Q4_K_M.gguf",
         "params": 600000000,
         "bits_per_weight": null,
         "context_length": 8192,
@@ -6567,7 +6577,7 @@
         "temperature": 0
       },
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\PaddlePaddle\\PaddleOCR-VL-1.6-GGUF\\PaddleOCR-VL-1.6-GGUF.gguf",
+        "path": "D:/Projects/Public/rune/code-model/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF.gguf",
         "params": 900000000,
         "bits_per_weight": null,
         "context_length": 8192,
@@ -6575,7 +6585,7 @@
         "args": ""
       },
       "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\PaddlePaddle\\PaddleOCR-VL-1.6-GGUF\\PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
+        "mmproj_path": "D:/Projects/Public/rune/code-model/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
       }
     }
   ],

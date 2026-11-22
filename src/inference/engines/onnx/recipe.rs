@@ -6,8 +6,8 @@
 //! recipes here cover image embeddings, classifiers and semantic segmentation.
 //! Callers compose models (detect faces, crop, classify); Infer never chains them.
 use crate::types::{
-    ClassificationHead, ClassificationScore, DetectionBboxPixels, DetectionBox, DetectionItem,
-    DetectionPoseKeypoint, Measurement, SemanticClass,
+    ClassificationHead, ClassificationScore, DetectionAttributes, DetectionBboxPixels,
+    DetectionBox, DetectionItem, DetectionPoseKeypoint, Measurement, SemanticClass,
 };
 use serde::Deserialize;
 use std::error::Error;
@@ -24,6 +24,8 @@ pub enum Kind {
     HeadPose,
     /// L2CS-style binned yaw/pitch.
     Gaze,
+    /// MiVOLO age and gender from paired face and body crops.
+    AgeGender,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -34,6 +36,8 @@ pub enum Fit {
     Stretch,
     /// Keep the aspect ratio and pad bottom/right with black.
     Letterbox,
+    #[serde(rename = "centered-letterbox")]
+    CenteredLetterbox,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -153,13 +157,20 @@ impl Recipe {
             Kind::Gaze if !recipe.bin_degrees.is_finite() || recipe.bin_degrees <= 0.0 => {
                 return Err("A gaze recipe needs a positive bin_degrees".into());
             }
+            Kind::AgeGender
+                if recipe.labels.len() != 2 || recipe.labels.iter().any(String::is_empty) =>
+            {
+                return Err(
+                    "An age-gender recipe needs two gender labels in model output order".into(),
+                );
+            }
             _ => {}
         }
         Ok(recipe)
     }
 
-    pub fn input_bytes(&self) -> usize {
-        (self.input_size[0] * self.input_size[1] * 3 * 4) as usize
+    pub fn channels(&self) -> usize {
+        if self.kind == Kind::AgeGender { 6 } else { 3 }
     }
 }
 
@@ -217,33 +228,53 @@ pub struct Prepared {
     pub scale: f32,
 }
 
-/// Decode the picture, fit it to `input_size`, and write the model input.
-pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Error>> {
+fn decode_image(bytes: &[u8]) -> Result<image::RgbImage, Box<dyn Error>> {
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
     let mut limits = image::Limits::default();
     limits.max_alloc = Some(64 * 1024 * 1024);
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
     reader.limits(limits);
-    let source = reader.decode()?.to_rgb8();
+    Ok(reader.decode()?.to_rgb8())
+}
+
+/// Decode the picture, fit it to `input_size`, and write the model input.
+pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Error>> {
+    let source = decode_image(bytes)?;
     let (w, h) = source.dimensions();
     if w == 0 || h == 0 {
         return Err("empty image".into());
     }
+    let (input, scale) = prepare_crop(&source, recipe);
+    Ok(Prepared {
+        bytes: input,
+        width: w,
+        height: h,
+        scale,
+    })
+}
+
+fn prepare_crop(source: &image::RgbImage, recipe: &Recipe) -> (Vec<u8>, f32) {
+    let (w, h) = source.dimensions();
     let [tw, th] = recipe.input_size;
     let (resized, scale) = match recipe.fit {
         Fit::Stretch => (
-            image::imageops::resize(&source, tw, th, image::imageops::FilterType::Triangle),
+            image::imageops::resize(source, tw, th, image::imageops::FilterType::Triangle),
             1.0,
         ),
-        Fit::Letterbox => {
+        Fit::Letterbox | Fit::CenteredLetterbox => {
             let scale = (tw as f32 / w as f32).min(th as f32 / h as f32);
             let nw = ((w as f32 * scale).round() as u32).clamp(1, tw);
             let nh = ((h as f32 * scale).round() as u32).clamp(1, th);
             let fitted =
-                image::imageops::resize(&source, nw, nh, image::imageops::FilterType::Triangle);
+                image::imageops::resize(source, nw, nh, image::imageops::FilterType::Triangle);
             let mut canvas = image::RgbImage::new(tw, th);
-            image::imageops::replace(&mut canvas, &fitted, 0, 0);
+            let (left, top) = if matches!(recipe.fit, Fit::CenteredLetterbox) {
+                ((tw - nw) / 2, (th - nh) / 2)
+            } else {
+                (0, 0)
+            };
+            image::imageops::replace(&mut canvas, &fitted, left.into(), top.into());
             (canvas, scale)
         }
     };
@@ -251,7 +282,7 @@ pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Err
         ChannelOrder::Rgb => [0, 1, 2],
         ChannelOrder::Bgr => [2, 1, 0],
     };
-    let mut input = Vec::with_capacity(recipe.input_bytes());
+    let mut input = Vec::with_capacity((tw * th * 3 * 4) as usize);
     for (plane, channel) in order.into_iter().enumerate() {
         for pixel in resized.pixels() {
             let value = (pixel[channel] as f32 * recipe.pixel_scale - recipe.mean[plane])
@@ -259,11 +290,93 @@ pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Err
             input.extend_from_slice(&value.to_le_bytes());
         }
     }
+    (input, scale)
+}
+
+pub fn preprocess_face_and_body(
+    bytes: &[u8],
+    recipe: &Recipe,
+    face: &DetectionBboxPixels,
+    body: &DetectionBboxPixels,
+) -> Result<Prepared, Box<dyn Error>> {
+    let source = decode_image(bytes)?;
+    let (width, height) = source.dimensions();
+    if !face.fits(width, height) || !body.fits(width, height) {
+        return Err("face_box and body_box must be nonempty and inside the image".into());
+    }
+    let crop = |bounds: &DetectionBboxPixels| {
+        image::imageops::crop_imm(
+            &source,
+            bounds.x_min,
+            bounds.y_min,
+            bounds.x_max - bounds.x_min,
+            bounds.y_max - bounds.y_min,
+        )
+        .to_image()
+    };
+    let mut body_crop = crop(body);
+    // MiVOLO masks the face within the body crop before resizing.
+    for y in face.y_min.max(body.y_min)..face.y_max.min(body.y_max) {
+        for x in face.x_min.max(body.x_min)..face.x_max.min(body.x_max) {
+            body_crop.put_pixel(x - body.x_min, y - body.y_min, image::Rgb([0; 3]));
+        }
+    }
+    let (mut bytes, _) = prepare_crop(&crop(face), recipe);
+    bytes.extend(prepare_crop(&body_crop, recipe).0);
     Ok(Prepared {
-        bytes: input,
-        width: w,
-        height: h,
-        scale,
+        bytes,
+        width,
+        height,
+        scale: 1.0,
+    })
+}
+
+pub fn decode_age_and_gender(
+    tensors: &[Tensor],
+    recipe: &Recipe,
+    body: &DetectionBboxPixels,
+    width: u32,
+    height: u32,
+) -> Result<DetectionItem, Box<dyn Error>> {
+    let [age, head] = tensors else {
+        return Err("MiVOLO must return age and prediction heads".into());
+    };
+    if age.shape != [1, 1] || age.data.len() != 1 || head.shape != [1, 3] || head.data.len() != 3 {
+        return Err("MiVOLO returned unexpected output shapes".into());
+    }
+    let gender = usize::from(head.data[1] > head.data[0]);
+    let confidence =
+        1.0 / (1.0 + (f64::from(head.data[1 - gender]) - f64::from(head.data[gender])).exp());
+    let (x1, y1, x2, y2) = (
+        f64::from(body.x_min),
+        f64::from(body.y_min),
+        f64::from(body.x_max),
+        f64::from(body.y_max),
+    );
+    let (width, height) = (f64::from(width), f64::from(height));
+    Ok(DetectionItem {
+        object: "detection".into(),
+        index: 0,
+        label: "person".into(),
+        confidence,
+        box_: DetectionBox {
+            x: (x1 + x2) / (2.0 * width),
+            y: (y1 + y2) / (2.0 * height),
+            width: (x2 - x1) / width,
+            height: (y2 - y1) / height,
+        },
+        bbox_pixels: body.clone(),
+        oriented_box: None,
+        mask: None,
+        pose: None,
+        attributes: Some(DetectionAttributes {
+            age: Some(age.data[0].round() as u32),
+            gender: Some(recipe.labels[gender].clone()),
+            expression: None,
+            glasses: None,
+            mask: None,
+            liveness: None,
+        }),
     })
 }
 
@@ -576,7 +689,7 @@ pub fn decode_segmentation(
     ))
 }
 
-/// Worker for catalog-declared models: reads `width * height * 3` f32 values
+/// Worker for catalog-declared models: reads `width * height * channels` f32 values
 /// per request and writes every model output as one framed reply.
 #[cfg(windows)]
 pub fn worker(
@@ -585,6 +698,7 @@ pub fn worker(
     cpu: bool,
     width: u32,
     height: u32,
+    channels: usize,
 ) -> anyhow::Result<()> {
     use ort::{session::Session, value::Tensor};
     use std::io::{Read, Write};
@@ -599,7 +713,7 @@ pub fn worker(
     let mut session = builder.commit_from_file(model)?;
     let mut stdin = std::io::stdin().lock();
     let mut stdout = std::io::stdout().lock();
-    let mut bytes = vec![0u8; (width * height * 3 * 4) as usize];
+    let mut bytes = vec![0u8; width as usize * height as usize * channels * 4];
     loop {
         if stdin.read(&mut bytes[..1])? == 0 {
             break;
@@ -612,7 +726,7 @@ pub fn worker(
             .map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]))
             .collect();
         let outputs = session.run(ort::inputs![Tensor::from_array((
-            [1usize, 3, height as usize, width as usize],
+            [1usize, channels, height as usize, width as usize],
             input
         ))?])?;
         let mut reply = Vec::new();
@@ -648,6 +762,7 @@ pub fn worker(
     _cpu: bool,
     _width: u32,
     _height: u32,
+    _channels: usize,
 ) -> anyhow::Result<()> {
     anyhow::bail!("ONNX models currently support Windows x64 only")
 }
@@ -711,6 +826,57 @@ mod tests {
         recipe.channel_order = ChannelOrder::Bgr;
         let bytes = preprocess(png.get_ref(), &recipe).unwrap().bytes;
         assert!((f32::from_le_bytes(bytes[..4].try_into().unwrap()) + 0.6).abs() < 1e-5);
+    }
+
+    #[test]
+    fn age_gender_masks_face_in_body_tensor_and_returns_both_attributes() {
+        let recipe = Recipe::parse(&serde_json::json!({
+            "kind": "age-gender", "input_size": [8, 8], "labels": ["male", "female"]
+        }))
+        .unwrap();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([255; 3])))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let face = DetectionBboxPixels {
+            x_min: 0,
+            y_min: 0,
+            x_max: 4,
+            y_max: 4,
+        };
+        let body = DetectionBboxPixels {
+            x_min: 0,
+            y_min: 0,
+            x_max: 8,
+            y_max: 8,
+        };
+        let prepared = preprocess_face_and_body(png.get_ref(), &recipe, &face, &body).unwrap();
+        let values = prepared.bytes.as_chunks::<4>().0;
+        assert_eq!(values.len(), 6 * 8 * 8);
+        assert_eq!(f32::from_le_bytes(values[0]), 1.0);
+        assert_eq!(f32::from_le_bytes(values[3 * 64]), 0.0);
+        assert_eq!(f32::from_le_bytes(values[3 * 64 + 4]), 1.0);
+        let prediction = decode_age_and_gender(
+            &[
+                Tensor {
+                    shape: vec![1, 1],
+                    data: vec![32.4],
+                },
+                Tensor {
+                    shape: vec![1, 3],
+                    data: vec![-1.0, 1.0, 0.0],
+                },
+            ],
+            &recipe,
+            &body,
+            8,
+            8,
+        )
+        .unwrap();
+        let attributes = prediction.attributes.unwrap();
+        assert_eq!(attributes.age, Some(32));
+        assert_eq!(attributes.gender.as_deref(), Some("female"));
+        assert!(prediction.confidence > 0.88);
     }
 
     fn framed(outputs: &[(&[u32], &[f32])]) -> Vec<u8> {

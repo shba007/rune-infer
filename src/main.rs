@@ -78,6 +78,8 @@ enum Command {
         /// `WIDTHxHEIGHT` of a catalog-declared model (recipe worker).
         #[arg(long)]
         recipe_size: Option<String>,
+        #[arg(long, default_value_t = 3)]
+        recipe_channels: usize,
     },
     #[command(hide = true)]
     LitertWorker {
@@ -131,6 +133,7 @@ async fn main() -> Result<()> {
         model,
         cpu,
         recipe_size,
+        recipe_channels,
     }) = &args.command
     {
         return match recipe_size {
@@ -140,7 +143,12 @@ async fn main() -> Result<()> {
                     .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
                     .context("--recipe-size must look like 112x112")?;
                 rune_infer::inference::engines::onnx::recipe_worker(
-                    runtime, model, *cpu, width, height,
+                    runtime,
+                    model,
+                    *cpu,
+                    width,
+                    height,
+                    *recipe_channels,
                 )
             }
             None => rune_infer::inference::engines::onnx::worker(runtime, model, *cpu),
