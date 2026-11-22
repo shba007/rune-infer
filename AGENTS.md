@@ -381,7 +381,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
   `install.sh` / `install.ps1` detect the platform, verify the checksum
   (abort on mismatch), install to the shared `~/.rune` directory on every platform, and handle upgrades. Env overrides:
   `RUNE_VERSION`, `RUNE_INSTALL_DIR`, `RUNE_BASE_URL`, `RUNE_NO_MODIFY_PATH`.
-- `rune-infer download [id]` lists the reviewed registry (`registry/models.json`) or downloads one model (SHA-256 verified), registers it in `catalog.json` and installs its engine.
+- `rune-infer download [id]` lists models from the bundled `registry/models.v2.json` or downloads one model (SHA-256 verified), registers it in `catalog.json` and installs its engine if needed.
 - Known gaps: release binaries are unsigned (SmartScreen/Gatekeeper warn); no
   uninstall script. `windows-arm64` is built `continue-on-error` (newest
   target; `install.ps1` falls back to the x64 build under emulation if it is
@@ -416,7 +416,7 @@ Deferred: per-model request concurrency / parallel slots.
 ## 8. Working agreements
 
 - **Keep settings and reviewed data in JSON.** Use `config/server.json` for server overrides, `config/catalog.json` for model-specific overrides, and `config/defaults.json` for bundled fallback policy. Keep model assets, profiles, and labels in `registry/models.v2.json`. Keep engine assets and installed bundle metadata in `registry/engines.v2.json`. Reserve `extensions` for typed registry metadata such as `extensions.onnx`.
-- The unversioned model and engine registry URLs serve schema v1 for older clients. When editing shared entries, keep the v1 files aligned with the v2 documents by projecting them with `schema_version: 1` and omitting `extensions`. Keep v1 field shapes compatible with existing readers. The library tests check both projections.
+- The unversioned model and engine registry URLs serve schema v1 for older clients. Add new models only to `registry/models.v2.json`. Keep shared entries aligned and preserve v1 field shapes. The library tests check the v1 model entries against their v2 counterparts and check the v1 engine registry against the v2 projection.
 - Before adding a production literal, check the existing config and registry for its source of truth. Reuse typed fields for repeated settings and test changes through the normal loader. Keep protocol identifiers, algorithm constants, and fixed tensor or binary-layout invariants as named Rust values when that preserves the contract. Security checks must keep using reviewed bundled metadata as the trust anchor, independently of registry overrides.
 
 - Agents implement/test locally and leave changes unstaged and uncommitted. Agents must not commit, push, merge, tag, publish or dispatch publishing workflows. The human owner commits/pushes development work and reviews/merges release PRs.

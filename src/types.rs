@@ -1144,6 +1144,49 @@ pub struct EmbeddingResponse {
     pub usage: Usage,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RerankRequest {
+    pub model: String,
+    pub query: String,
+    pub documents: Vec<String>,
+    pub top_n: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RerankResult {
+    pub index: usize,
+    pub relevance_score: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RerankResponse {
+    pub model: String,
+    pub object: String,
+    pub results: Vec<RerankResult>,
+    pub usage: Usage,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoiceActivityResponse {
+    pub model: String,
+    pub duration_seconds: f64,
+    pub segments: Vec<VoiceActivitySegment>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VoiceActivitySegment {
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WakeWordResponse {
+    pub model: String,
+    pub score: f32,
+    pub detected: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModerationRequest {
     #[serde(default)]

@@ -154,7 +154,7 @@
       "id": "llama-server",
       "name": "llama-server",
       "kind": "managed",
-      "latest": "b12027",
+      "latest": "b12603",
       "versions": {
         "b11960": {
           "release_number": 1,
@@ -365,6 +365,222 @@
                   "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/cudart-llama-bin-win-cuda-13.4-arm64.zip",
                   "sha256": "642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774",
                   "size_bytes": 153262407,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            }
+          ]
+        },
+        "b12603": {
+          "release_number": 3,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-macos-arm64.tar.gz",
+                  "sha256": "e4814b9943cef77a6e42e3aa1c5d861d46f72096d697a7e9d803a27dd30bdafe",
+                  "size_bytes": 16577930,
+                  "format": "tar.gz"
+                }
+              ],
+              "executable": "llama-server"
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-macos-x64.tar.gz",
+                  "sha256": "735c85b77109618abc7ac3e8ee0eb950da206be2cc5b8c5e9a6155f030b85503",
+                  "size_bytes": 12364476,
+                  "format": "tar.gz"
+                }
+              ],
+              "executable": "llama-server"
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-ubuntu-arm64.tar.gz",
+                  "sha256": "84c87b1ab1601802bb35c69b0eae8b21270d96c6e3061748f5b1691a71c6223b",
+                  "size_bytes": 18730512,
+                  "format": "tar.gz"
+                }
+              ],
+              "executable": "llama-server"
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-ubuntu-x64.tar.gz",
+                  "sha256": "1bb44c7887cbef0bacdd17d6c074526e7e772fa6026459b1c05b9a5cc96396a8",
+                  "size_bytes": 23192159,
+                  "format": "tar.gz"
+                }
+              ],
+              "executable": "llama-server"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-cpu-arm64.zip",
+                  "sha256": "71b2605bf4d62e7a59f3a06a98f2d1c8af8a17801cb24e08384645121c157441",
+                  "size_bytes": 13128068,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-cpu-x64.zip",
+                  "sha256": "fb7bba6bd63546c5beeaf55e413c477b609f228f87a035fd0b5ee59dd156c2f7",
+                  "size_bytes": 25011160,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "vulkan"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-vulkan-arm64.zip",
+                  "sha256": "26a5c46beb345c397a437b8345f6f1ef726aa3774cfaf64b18e28e3c94aef944",
+                  "size_bytes": 26532604,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-vulkan-x64.zip",
+                  "sha256": "9a877389a80d454b2125381d83120bbcb8900f33999aaf165da32e255cbe8f79",
+                  "size_bytes": 38856413,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.4"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-cuda-12.4-x64.zip",
+                  "sha256": "19eedb1afc89c31c7692120813391475cac5b356e6d0321cf58c52091d0e4eff",
+                  "size_bytes": 357941544,
+                  "format": "zip"
+                },
+                {
+                  "id": "runtime",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/cudart-llama-bin-win-cuda-12.4-x64.zip",
+                  "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
+                  "size_bytes": 391443627,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.5"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-cuda-13.5-x64.zip",
+                  "sha256": "43623fe0031c9c5e5ba5e547b17444f70a3f176b5e03d36b2038e55f50e675c9",
+                  "size_bytes": 225603486,
+                  "format": "zip"
+                },
+                {
+                  "id": "runtime",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/cudart-llama-bin-win-cuda-13.5-x64.zip",
+                  "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba",
+                  "size_bytes": 426314199,
+                  "format": "zip"
+                }
+              ],
+              "executable": "llama-server.exe"
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cuda",
+                "cuda_version": "13.5"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-win-cuda-13.5-arm64.zip",
+                  "sha256": "54c6dc3c0fe017ca55d883ad06980e20452d737bbcee96692240cb776a08e930",
+                  "size_bytes": 212944425,
+                  "format": "zip"
+                },
+                {
+                  "id": "runtime",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/cudart-llama-bin-win-cuda-13.5-arm64.zip",
+                  "sha256": "f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca",
+                  "size_bytes": 278821062,
                   "format": "zip"
                 }
               ],

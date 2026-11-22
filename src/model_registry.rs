@@ -8,6 +8,9 @@ use std::{
 
 pub use crate::inference::budget::{MachineSweetSpotVerdict, evaluate_machine_sweet_spot};
 
+pub(crate) const WAKE_WORD_MEL_ROLE: &str = "mel_spectrogram";
+pub(crate) const WAKE_WORD_EMBEDDING_ROLE: &str = "speech_embedding";
+
 #[derive(Deserialize)]
 struct RawRegistry {
     schema_version: u32,
@@ -460,7 +463,10 @@ fn validate_model(model: &LocalModel) -> Result<()> {
         ) && model.format == "gguf"
             || (model.engine == "onnx"
                 && model.format == "onnx"
-                && (model.capabilities == ["Portrait Matting"] || model.capabilities == ["Nlu"])),
+                && (model.capabilities == ["Portrait Matting"]
+                    || model.capabilities == ["Nlu"]
+                    || model.capabilities == ["Voice Activity Detection"]
+                    || model.capabilities == ["Wake Word Detection"])),
         "Unsupported model format or engine"
     );
     let latest = model
@@ -601,6 +607,52 @@ fn encoder_directory_file(file: &File) -> bool {
         .is_some_and(|n| n.len() == 3 && n.bytes().all(|b| b.is_ascii_digit()) && n != "000")
 }
 
+/// Role of a later shard of a split GGUF: `model_shard_002` is shard 2 of the model that
+/// `model` (shard 1) names; llama.cpp finds the rest next to the first shard.
+fn model_shard_number(file: &File) -> Option<u32> {
+    let number = file.id.strip_prefix("model_shard_")?;
+    (number.len() == 3 && number.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| number.parse().ok())
+        .flatten()
+        .filter(|number| *number >= 2)
+}
+
+/// A split model must carry exactly the shards its first file name announces, with
+/// consecutive roles and file names, and no other model may carry shards.
+fn validate_model_shards(version: &Version) -> Result<()> {
+    let shards = version
+        .files
+        .iter()
+        .filter(|file| model_shard_number(file).is_some())
+        .count();
+    let main = version.files.iter().find(|file| file.id == "model");
+    let split = main.and_then(|file| crate::inference::budget::split_gguf_name(&file.filename));
+    let Some((stem, 1, total)) = split.filter(|(_, _, total)| *total > 1) else {
+        ensure!(shards == 0, "Shard files require a split GGUF model name");
+        ensure!(
+            split.is_none(),
+            "Split GGUF model must start at shard 1 of more than one"
+        );
+        return Ok(());
+    };
+    ensure!(
+        total <= 64 && shards == total as usize - 1,
+        "Split GGUF model has missing or extra shards"
+    );
+    for number in 2..=total {
+        let id = format!("model_shard_{number:03}");
+        let expected = format!("{stem}-{number:05}-of-{total:05}.gguf");
+        ensure!(
+            version
+                .files
+                .iter()
+                .any(|file| file.id == id && file.filename == expected),
+            "Split GGUF shard {number} is missing or misnamed"
+        );
+    }
+    Ok(())
+}
+
 pub(crate) fn bundle_path(model_dir: &Path, file: &File) -> PathBuf {
     if encoder_directory_file(file) {
         model_dir.join("text_encoder").join(&file.filename)
@@ -647,27 +699,36 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         model.capabilities == ["Image Generation"] || model.capabilities == ["Video Generation"];
     let matting = model.capabilities == ["Portrait Matting"];
     let nlu = model.capabilities == ["Nlu"];
+    let vad = model.capabilities == ["Voice Activity Detection"];
+    let wake_word = model.capabilities == ["Wake Word Detection"];
     let transcription = capabilities_are(&model.capabilities, "Transcription");
     let speech = capabilities_are(&model.capabilities, "Speech Generation");
     let diarization = model.capabilities == ["Audio"];
+    let reranking = model.capabilities == ["Reranking"];
     ensure!(
         matting
             || nlu
+            || vad
+            || wake_word
             || vision
             || image
             || transcription
             || speech
             || diarization
+            || reranking
             || model.capabilities == ["Chat"]
             || model.capabilities == ["Decision"],
         "Unsupported model capabilities"
     );
     if matting
         || nlu
+        || vad
+        || wake_word
         || image
         || transcription
         || speech
         || diarization
+        || reranking
         || model.capabilities == ["Decision"]
         || model.capabilities == ["Chat", "Vision", "Audio", "Video"]
     {
@@ -677,17 +738,34 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         );
     }
     ensure!(
-        if image {
+        if wake_word {
+            version.files.len() == 3
+        } else if image {
             (3..=32).contains(&version.files.len())
         } else {
-            version.files.len() == 1 || version.files.len() == 2
+            let shards = version
+                .files
+                .iter()
+                .filter(|file| model_shard_number(file).is_some())
+                .count();
+            matches!(version.files.len() - shards, 1 | 2)
         },
         "Model has missing or unsupported companion files"
     );
-    if matting {
+    if reranking {
+        ensure!(
+            model.engine == "llama-server" && version.files.len() == 1,
+            "Reranking requires a single llama-server GGUF"
+        );
+    } else if wake_word {
+        ensure!(
+            model.engine == "onnx" && model.format == "onnx",
+            "Wake word detection requires an ONNX classifier and front end"
+        );
+    } else if matting || vad {
         ensure!(
             model.engine == "onnx" && model.format == "onnx" && version.files.len() == 1,
-            "Unsupported portrait matting bundle"
+            "Portrait matting and voice activity detection require one ONNX model"
         );
     } else if nlu {
         ensure!(
@@ -726,10 +804,17 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         | "embeddings_connectors"
                         | "audio_vae"
                 ) || encoder_directory_file(file)
+            } else if wake_word {
+                matches!(
+                    file.id.as_str(),
+                    "model" | WAKE_WORD_MEL_ROLE | WAKE_WORD_EMBEDDING_ROLE
+                )
             } else if nlu {
                 matches!(file.id.as_str(), "model" | "tokenizer")
             } else {
                 matches!(file.id.as_str(), "model" | "projector")
+                    || (model_shard_number(file).is_some()
+                        && matches!(model.engine.as_str(), "llama-server" | "llama-server-prism"))
             }) && roles.insert(&file.id),
             "Duplicate or unsupported model file role"
         );
@@ -746,7 +831,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         file.filename.ends_with(".safetensors"),
                     "text_encoder" =>
                         file.filename.ends_with(".safetensors") || file.filename.ends_with(".gguf"),
-                    _ if matting || nlu => file.filename.ends_with(".onnx"),
+                    _ if matting || nlu || vad || wake_word => file.filename.ends_with(".onnx"),
                     _ => file.filename.ends_with(".gguf"),
                 })
                 && file
@@ -767,6 +852,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         != roles.contains(&"encoder_index".to_string())))),
         "Model capabilities do not match companion files"
     );
+    validate_model_shards(version)?;
     if roles.contains(&"encoder_index".to_string()) {
         ensure!(
             roles.contains(&"encoder_config".to_string())
@@ -932,7 +1018,7 @@ pub(crate) fn write_new(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn verify_file(path: &Path, file: &File) -> Result<()> {
+pub(crate) fn verify_file(path: &Path, file: &File) -> Result<()> {
     let meta = std::fs::symlink_metadata(path)?;
     ensure!(
         meta.is_file() && !meta.file_type().is_symlink() && meta.len() == file.size_bytes,
@@ -994,7 +1080,10 @@ fn install_with(
         ) && model.format == "gguf"
             || (model.engine == "onnx"
                 && model.format == "onnx"
-                && (model.capabilities == ["Portrait Matting"] || model.capabilities == ["Nlu"])),
+                && (model.capabilities == ["Portrait Matting"]
+                    || model.capabilities == ["Nlu"]
+                    || model.capabilities == ["Voice Activity Detection"]
+                    || model.capabilities == ["Wake Word Detection"])),
         "Unsupported model entry"
     );
     validate_bundle(model, version)?;
@@ -1191,7 +1280,10 @@ fn install_with(
                 }
                 [a] if a == "Video Generation" => defaults.tasks == ["text-to-video"],
                 [a] if a == "Decision" => defaults.tasks == ["text-to-decision"],
+                [a] if a == "Reranking" => defaults.tasks == ["text-to-ranking"],
                 [a] if a == "Nlu" => defaults.tasks == ["text-to-intent"],
+                [a] if a == "Voice Activity Detection" => defaults.tasks == ["audio-to-vad"],
+                [a] if a == "Wake Word Detection" => defaults.tasks == ["audio-to-wakeword"],
                 [a] if a == "Portrait Matting" => {
                     defaults.tasks == ["image-to-matting"]
                         && defaults.capabilities.as_deref()
@@ -1895,6 +1987,90 @@ mod tests {
         (root, model, bytes)
     }
 
+    fn split_fixture() -> (PathBuf, LocalModel) {
+        let (root, mut model, bytes) = fixture();
+        model.catalog = None;
+        model.install_dir = Some("test/split-gguf".into());
+        let hash = hex::encode(Sha256::digest(bytes));
+        let version = model.versions.get_mut(&model.latest).unwrap();
+        version.files = (1..=3)
+            .map(|number| File {
+                id: if number == 1 {
+                    "model".into()
+                } else {
+                    format!("model_shard_{number:03}")
+                },
+                filename: format!("split-{number:05}-of-00003.gguf"),
+                url: format!("https://example.test/split-{number:05}-of-00003.gguf"),
+                sha256: hash.clone(),
+                size_bytes: bytes.len() as u64,
+            })
+            .collect();
+        (root, model)
+    }
+
+    #[test]
+    fn split_gguf_installs_every_shard_and_registers_the_first() {
+        let (root, model) = split_fixture();
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let mut downloaded = Vec::new();
+        let path = install_with(&model, &root, &server, &catalog, |file, dest| {
+            downloaded.push(file.id.clone());
+            std::fs::write(dest, b"GGUF fixture model bytes")?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(downloaded, ["model", "model_shard_002", "model_shard_003"]);
+        assert_eq!(path.file_name().unwrap(), "split-00001-of-00003.gguf");
+        for number in 1..=3 {
+            assert!(
+                path.with_file_name(format!("split-{number:05}-of-00003.gguf"))
+                    .exists()
+            );
+        }
+        let registered: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        assert_eq!(
+            Path::new(registered["models"][0]["local"]["path"].as_str().unwrap()),
+            path
+        );
+        assert_eq!(
+            crate::inference::budget::model_weights_bytes(path.to_str().unwrap()).unwrap(),
+            3 * b"GGUF fixture model bytes".len() as u64,
+            "memory budgeting must count every shard, not only the first file"
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn incomplete_or_misnamed_splits_are_rejected() {
+        let (root, model) = split_fixture();
+        let valid = model.versions[&model.latest].clone();
+        validate_bundle(&model, &valid).unwrap();
+        let broken = |edit: &dyn Fn(&mut Version)| {
+            let mut version = valid.clone();
+            edit(&mut version);
+            validate_bundle(&model, &version).unwrap_err().to_string()
+        };
+        assert!(broken(&|v| drop(v.files.pop())).contains("shards"));
+        assert!(
+            broken(&|v| v.files[2].filename = "split-00003-of-00004.gguf".into())
+                .contains("shard 3")
+        );
+        assert!(broken(&|v| v.files[1].id = "model_shard_004".into()).contains("shard"));
+        assert!(broken(&|v| v.files[0].filename = "single.gguf".into()).contains("Shard files"));
+        assert!(
+            broken(&|v| {
+                v.files.truncate(1);
+                v.files[0].filename = "split-00001-of-00003.gguf".into();
+            })
+            .contains("shards")
+        );
+        assert!(broken(&|v| v.files[1].id = "model_shard_001".into()).contains("unsupported"));
+        std::fs::remove_dir_all(root).ok();
+    }
+
     fn vision_fixture() -> (PathBuf, LocalModel) {
         let root = std::env::current_dir()
             .unwrap()
@@ -2584,12 +2760,35 @@ mod tests {
 
     #[test]
     fn every_installable_registry_model_installs_from_its_verified_files() {
-        let models = parse(include_bytes!("../registry/models.json")).unwrap();
+        let models = bundled().unwrap();
         assert!(
             models
                 .iter()
                 .any(|model| model.id == "mmbert32k-intent-classifier-merged")
         );
+        let legacy = parse_listing(include_bytes!("../registry/models.json")).unwrap();
+        for id in [
+            "inkling-2-mini",
+            "paddleocr-vl-1.6",
+            "kokoro-82m",
+            "qwen3-reranker-0.6b",
+            "silero-vad",
+            "openwakeword-hey-jarvis",
+        ] {
+            assert!(
+                models.iter().any(|model| model.id == id),
+                "{id} missing in v2"
+            );
+            assert!(
+                !legacy.iter().any(|model| model.id == id),
+                "{id} found in v1"
+            );
+        }
+        assert!(models.iter().chain(&legacy).all(|model| {
+            model
+                .resolve_variant("scadcoder-qwen3.5-9b-v11-q5-k-m")
+                .is_none()
+        }));
         for mut model in models {
             let (root, _, _) = fixture();
             for file in &mut model.versions.get_mut(&model.latest).unwrap().files {

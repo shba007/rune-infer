@@ -25,6 +25,7 @@
 
 ## 3. Subprocess Engine Orchestration
 - [x] Upstream `llama-server` managed subprocess engine for GGUF LLM and vision-language models
+- [ ] Return Inkling 2 Mini to the shared CUDA llama-server build once it passes streaming and non-streaming tool-call checks. Remove the per-model Vulkan override after verification.
 - [x] Ternary `llama-server-prism` engine for Prism 3-bit / ternary Bonsai models
 - [x] `sd-server` (stable-diffusion.cpp) managed subprocess engine for text-to-image generation
 - [x] `audio-cpp` managed subprocess engine for Audio8 speech synthesis models

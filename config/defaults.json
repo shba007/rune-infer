@@ -32,6 +32,15 @@
     "connect_timeout_seconds": 15,
     "request_timeout_seconds": 300
   },
+  "voice_activity": {
+    "max_audio_seconds": 60,
+    "threshold": 0.5,
+    "threshold_margin": 0.15,
+    "min_speech_ms": 250,
+    "min_silence_ms": 100,
+    "speech_padding_ms": 30
+  },
+  "wake_word_threshold": 0.45,
   "event_stream_keep_alive_seconds": 15,
   "config_poll_seconds": 2
 }
