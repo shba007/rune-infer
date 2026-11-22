@@ -248,6 +248,8 @@ pub async fn detect_objects_handler(
     let task = InferenceTaskRequest::DetectObjects {
         model: Some(model_id.clone()),
         image_bytes,
+        face_box: request.face_box,
+        body_box: request.body_box,
         prompt: request.prompt,
         categories: request.categories,
         confidence_threshold: request.confidence_threshold,

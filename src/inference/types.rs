@@ -1,10 +1,10 @@
 use crate::types::{
     AudioDiarizationResponse, AudioTranscriptionResponse, AudioTranslationResponse, ChatMessage,
-    DecisionQuestion, DecisionResponse, DetectObjectsResponse, DocumentOcrResponse,
-    EmbeddingResponse, ImageCaptionResponse, ImageEmbeddingsResponse, ImageGenerationResponse,
-    ImageGroundingResponse, ImageRestorationResponse, ImageStyleTransferResponse,
-    ImageUpscaleResponse, ModerationResponse, NluIntentResponse, RecognizeObjectsResponse,
-    RecognizeTarget, RegionCrop, Usage, VideoGenerationResponse,
+    DecisionQuestion, DecisionResponse, DetectObjectsResponse, DetectionBboxPixels,
+    DocumentOcrResponse, EmbeddingResponse, ImageCaptionResponse, ImageEmbeddingsResponse,
+    ImageGenerationResponse, ImageGroundingResponse, ImageRestorationResponse,
+    ImageStyleTransferResponse, ImageUpscaleResponse, ModerationResponse, NluIntentResponse,
+    RecognizeObjectsResponse, RecognizeTarget, RegionCrop, Usage, VideoGenerationResponse,
 };
 use serde::{Deserialize, Serialize};
 
@@ -176,6 +176,10 @@ pub enum InferenceTaskRequest {
     DetectObjects {
         model: Option<String>,
         image_bytes: Vec<u8>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        face_box: Option<DetectionBboxPixels>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body_box: Option<DetectionBboxPixels>,
         prompt: Option<String>,
         categories: Option<Vec<String>>,
         confidence_threshold: Option<f32>,

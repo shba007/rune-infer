@@ -266,6 +266,10 @@ impl OnnxEngine {
         if let Some(recipe) = &self.recipe {
             cmd.arg("--recipe-size")
                 .arg(format!("{}x{}", recipe.input_size[0], recipe.input_size[1]));
+            if recipe.kind == recipe::Kind::AgeGender {
+                cmd.arg("--recipe-channels")
+                    .arg(recipe.channels().to_string());
+            }
         }
         if cpu {
             cmd.arg("--cpu");
@@ -473,7 +477,7 @@ impl OnnxEngine {
                 (image_bytes, &[Kind::SemanticSegmentation])
             }
             InferenceTaskRequest::DetectObjects { image_bytes, .. } => {
-                (image_bytes, &[Kind::FaceDetection])
+                (image_bytes, &[Kind::FaceDetection, Kind::AgeGender])
             }
             _ => {
                 return Err(
@@ -489,7 +493,18 @@ impl OnnxEngine {
             )
             .into());
         }
-        let prepared = recipe::preprocess(image_bytes, recipe)?;
+        let prepared = match (recipe.kind, task) {
+            (
+                Kind::AgeGender,
+                InferenceTaskRequest::DetectObjects {
+                    face_box: Some(face),
+                    body_box: Some(body),
+                    ..
+                },
+            ) => recipe::preprocess_face_and_body(image_bytes, recipe, face, body)?,
+            (Kind::AgeGender, _) => return Err("MiVOLO requires face_box and body_box".into()),
+            _ => recipe::preprocess(image_bytes, recipe)?,
+        };
         let (width, height) = (prepared.width, prepared.height);
         let (tensors, provider) = self.infer_recipe(&prepared.bytes)?;
         let response = match task {
@@ -528,6 +543,7 @@ impl OnnxEngine {
                 confidence_threshold,
                 iou_threshold,
                 features,
+                body_box,
                 ..
             } => {
                 let threshold = confidence_threshold.unwrap_or(0.5);
@@ -537,14 +553,27 @@ impl OnnxEngine {
                         "confidence_threshold and iou_threshold must be between 0 and 1".into(),
                     );
                 }
-                let data = recipe::decode_faces(
-                    &tensors,
-                    recipe,
-                    (width, height, prepared.scale),
-                    threshold,
-                    iou,
-                    features.is_empty() || features.iter().any(|v| v == "keypoints"),
-                )?;
+                let data = if recipe.kind == Kind::AgeGender {
+                    let body = body_box.as_ref().ok_or("MiVOLO requires body_box")?;
+                    let prediction =
+                        recipe::decode_age_and_gender(&tensors, recipe, body, width, height)?;
+                    if confidence_threshold.is_some()
+                        && prediction.confidence < f64::from(threshold)
+                    {
+                        Vec::new()
+                    } else {
+                        vec![prediction]
+                    }
+                } else {
+                    recipe::decode_faces(
+                        &tensors,
+                        recipe,
+                        (width, height, prepared.scale),
+                        threshold,
+                        iou,
+                        features.is_empty() || features.iter().any(|v| v == "keypoints"),
+                    )?
+                };
                 let created = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)?
                     .as_secs();
@@ -734,6 +763,45 @@ fn decode_matte(values: &[f32], w: u32, h: u32) -> Result<String, Box<dyn Error>
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(png.into_inner())
     ))
+}
+
+pub(crate) fn requires_face_and_body(model: &ModelConfig) -> bool {
+    model
+        .onnx_recipe
+        .as_ref()
+        .and_then(|recipe| recipe["kind"].as_str())
+        == Some("age-gender")
+}
+
+pub(crate) fn validate_detection_boxes(
+    task: &InferenceTaskRequest,
+) -> Option<Result<bool, &'static str>> {
+    let InferenceTaskRequest::DetectObjects {
+        image_bytes,
+        face_box,
+        body_box,
+        ..
+    } = task
+    else {
+        return None;
+    };
+    Some(match (face_box, body_box) {
+        (None, None) => Ok(false),
+        (Some(face), Some(body)) => {
+            let dimensions = image::ImageReader::new(std::io::Cursor::new(image_bytes))
+                .with_guessed_format()
+                .ok()
+                .and_then(|reader| reader.into_dimensions().ok());
+            if dimensions
+                .is_some_and(|(width, height)| face.fits(width, height) && body.fits(width, height))
+            {
+                Ok(true)
+            } else {
+                Err("face_box and body_box must be nonempty pixel boxes inside the image")
+            }
+        }
+        _ => Err("Send face_box and body_box together"),
+    })
 }
 
 pub(crate) fn validate_task(task: &InferenceTaskRequest, pose: bool) -> Result<(), &'static str> {
@@ -1540,8 +1608,13 @@ pub fn recipe_worker(
     cpu: bool,
     width: u32,
     height: u32,
+    channels: usize,
 ) -> anyhow::Result<()> {
-    recipe::worker(runtime, model, cpu, width, height)
+    anyhow::ensure!(
+        matches!(channels, 3 | 6),
+        "ONNX recipes support three or six input channels"
+    );
+    recipe::worker(runtime, model, cpu, width, height, channels)
 }
 
 /// Read one framed worker reply (see `recipe::parse_tensors`) as raw bytes.
@@ -1877,6 +1950,8 @@ mod tests {
         let mut task = InferenceTaskRequest::DetectObjects {
             model: None,
             image_bytes: vec![],
+            face_box: None,
+            body_box: None,
             prompt: None,
             categories: None,
             confidence_threshold: Some(0.25),
@@ -1924,6 +1999,8 @@ mod tests {
         let task = InferenceTaskRequest::DetectObjects {
             model: None,
             image_bytes: vec![],
+            face_box: None,
+            body_box: None,
             prompt: None,
             categories: None,
             confidence_threshold: Some(0.25),

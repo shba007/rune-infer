@@ -2803,6 +2803,17 @@ mod tests {
                 Ok(())
             })
             .unwrap_or_else(|error| panic!("{} failed to install: {error:#}", model.id));
+            if model.id == "inkling-2-mini" {
+                let catalog: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+                let entry = catalog["models"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|entry| entry["id"] == model.id)
+                    .unwrap();
+                assert_eq!(entry["extra"]["llama_backend"], "vulkan");
+            }
             std::fs::remove_dir_all(root).unwrap();
         }
     }

@@ -1010,6 +1010,51 @@ fn app(engine: Option<Arc<dyn InferenceEngine>>) -> (Router, Arc<AppState>) {
     (create_router((*state).clone()), state)
 }
 
+#[tokio::test]
+async fn chat_reports_configured_model_load_failure_as_server_error() {
+    let (router, state) = app(None);
+    let mut config = state.config().clone();
+    config.models[0].tasks.push("text-to-text".into());
+    config.models[0].engine = Some(crate::config::EngineConfig {
+        supported: vec![crate::config::EngineKind::LlamaServer],
+        preferred: None,
+    });
+    config.models[0].model_path = "Cargo.toml/missing.gguf".into();
+    state.reload_catalog(config);
+
+    for (model, status, code) in [
+        (
+            "fixture",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "model_load_failed",
+        ),
+        ("missing", StatusCode::NOT_FOUND, "model_not_found"),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "model": model,
+                            "messages": [{"role": "user", "content": "hello"}]
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(body["error"]["code"], code);
+    }
+}
+
 fn json_routes() -> Vec<(&'static str, serde_json::Value)> {
     let image = format!(
         "data:image/png;base64,{}",

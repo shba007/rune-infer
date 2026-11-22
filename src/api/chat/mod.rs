@@ -403,14 +403,11 @@ pub async fn chat_completions_handler(
                 "Failed to load model runtime engine"
             );
             return (
-                StatusCode::NOT_FOUND,
+                StatusCode::INTERNAL_SERVER_ERROR,
                 Json(ErrorResponse {
-                    error: ApiError::new(format!(
-                        "Model '{}' not found or failed to load: {err}",
-                        request.model
-                    ))
-                    .with_type("invalid_request_error")
-                    .with_code("model_not_found"),
+                    error: ApiError::new(format!("Model '{}' failed to load", request.model))
+                        .with_type("server_error")
+                        .with_code("model_load_failed"),
                 }),
             )
                 .into_response();

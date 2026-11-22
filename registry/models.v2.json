@@ -1114,6 +1114,9 @@
           "status": "unverified",
           "reason": "llama-server b12603 returned a grammar error for a required tool call"
         },
+        "extra": {
+          "llama_backend": "vulkan"
+        },
         "max_context_length": 1048576,
         "local": {
           "params": 26400000000,
