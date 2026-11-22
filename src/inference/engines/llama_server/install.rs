@@ -17,6 +17,18 @@ pub(super) fn resolve_binary(
         "llama-server"
     };
 
+    if flavor == RuntimeFlavor::Vulkan {
+        let path = download::engine_bin()?.join("llama-vulkan").join(exe_name);
+        if path.is_file() {
+            return Ok(path);
+        }
+        return Err(format!(
+            "The model requires llama-server Vulkan at '{}'",
+            path.display()
+        )
+        .into());
+    }
+
     if let Ok(custom) = std::env::var("LLAMA_SERVER_PATH") {
         let p = PathBuf::from(custom);
         if crate::embedding::root().is_some() && !p.is_absolute() {
@@ -35,6 +47,7 @@ pub(super) fn resolve_binary(
     let folder_name = match flavor {
         RuntimeFlavor::Upstream => "llama-upstream",
         RuntimeFlavor::Prism => "llama-prism",
+        RuntimeFlavor::Vulkan => unreachable!(),
     };
     let base_dir = download::engine_bin()?.join(folder_name);
     let exe_path = base_dir.join(exe_name);
@@ -66,6 +79,7 @@ pub(super) fn resolve_binary(
         let name = match flavor {
             RuntimeFlavor::Upstream => "llama-server",
             RuntimeFlavor::Prism => "llama-server-prism",
+            RuntimeFlavor::Vulkan => unreachable!(),
         };
         return Err(download::engine_unavailable(name).into());
     }
@@ -80,6 +94,7 @@ pub(super) fn resolve_binary(
     let release_data = match flavor {
         RuntimeFlavor::Upstream => super::super::registry::llama_release(&client)?,
         RuntimeFlavor::Prism => super::super::registry::prism_release(&client)?,
+        RuntimeFlavor::Vulkan => unreachable!(),
     };
 
     install_release(&client, &release_data, base_dir)

@@ -1329,15 +1329,15 @@ mod tests {
     #[test]
     fn seed_is_valid_and_pinned() {
         let r = parse_llama(SEED).unwrap();
-        assert_eq!(r["tag_name"], "b12027");
+        assert_eq!(r["tag_name"], "b12603");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 12027, 12027),
+            compare_llama_build(&order, 12603, 12603),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 11960, 12027),
+            compare_llama_build(&order, 12027, 12603),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1362,7 +1362,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b12027"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["b12603"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         v["schema_version"] = 9.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
@@ -1378,7 +1378,7 @@ mod tests {
                 .iter()
                 .find(|e| e["id"] == "llama-server")
                 .unwrap();
-            engine["versions"]["b12027"].clone()
+            engine["versions"]["b12603"].clone()
         };
         let engine = v["engines"]
             .as_array_mut()
@@ -1387,7 +1387,7 @@ mod tests {
             .find(|e| e["id"] == "llama-server")
             .unwrap();
         engine["versions"]["b9"] = version;
-        engine["versions"]["b9"]["release_number"] = 3.into();
+        engine["versions"]["b9"]["release_number"] = 4.into();
         engine["latest"] = "b9".into();
         assert_eq!(
             parse_llama(&serde_json::to_vec(&v).unwrap()).unwrap()["tag_name"],
@@ -1413,7 +1413,7 @@ mod tests {
                 .iter()
                 .find(|e| e["id"] == "llama-server")
                 .unwrap();
-            engine["versions"]["b12027"].clone()
+            engine["versions"]["b12603"].clone()
         };
         let engine = v["engines"]
             .as_array_mut()
@@ -1429,7 +1429,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b9"]["release_number"] = 3.into();
+        engine["versions"]["b9"]["release_number"] = 4.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         let engine = v["engines"]
             .as_array_mut()

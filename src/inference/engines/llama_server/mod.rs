@@ -16,10 +16,13 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+pub(crate) const STREAM_ERROR_PREFIX: &str = "llama-server stream error:";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeFlavor {
     Upstream,
     Prism,
+    Vulkan,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -555,6 +558,13 @@ impl InferenceEngine for LlamaServerEngine {
                                 break;
                             }
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
+                                if let Some(error) = v.get("error").filter(|error| !error.is_null())
+                                {
+                                    let message = error["message"]
+                                        .as_str()
+                                        .unwrap_or("upstream returned a stream error");
+                                    return Err(format!("{STREAM_ERROR_PREFIX} {message}").into());
+                                }
                                 if let Some(usage) = upstream_usage(&v) {
                                     stream_usage = Some(usage);
                                 }
@@ -898,6 +908,48 @@ impl InferenceEngine for LlamaServerEngine {
                 Ok(InferenceOutput {
                     response: InferenceTaskResponse::Embedding(result),
                     usage,
+                })
+            }
+            InferenceTaskRequest::Rerank {
+                query,
+                documents,
+                top_n,
+            } => {
+                let endpoint = format!("http://127.0.0.1:{}/v1/rerank", self.port);
+                let limit = top_n.unwrap_or(documents.len()).min(documents.len());
+                let body = serde_json::json!({
+                    "model": self.id,
+                    "query": query,
+                    "documents": documents,
+                    "top_n": limit,
+                });
+                let response = self.client.post(&endpoint).json(&body).send()?;
+                if !response.status().is_success() {
+                    return Err(format!(
+                        "llama-server reranking request failed (HTTP {})",
+                        response.status()
+                    )
+                    .into());
+                }
+                let mut result: crate::types::RerankResponse = response.json()?;
+                let mut indices = std::collections::HashSet::new();
+                if result.results.len() != limit
+                    || result.results.iter().any(|row| {
+                        row.index >= documents.len()
+                            || !indices.insert(row.index)
+                            || !(0.0..=1.0).contains(&row.relevance_score)
+                    })
+                    || result
+                        .results
+                        .windows(2)
+                        .any(|rows| rows[0].relevance_score < rows[1].relevance_score)
+                {
+                    return Err("llama-server returned invalid reranking results".into());
+                }
+                result.model = self.id.clone();
+                Ok(InferenceOutput {
+                    usage: result.usage.clone(),
+                    response: InferenceTaskResponse::Rerank(result),
                 })
             }
             InferenceTaskRequest::ImageGrounding {
@@ -1560,6 +1612,77 @@ mod structured_transport_tests {
     use std::io::{Read, Write};
 
     #[test]
+    fn reranking_uses_rank_endpoint_and_preserves_original_indices() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let worker = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = std::io::BufReader::new(socket.try_clone().unwrap());
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(line.trim_end(), "POST /v1/rerank HTTP/1.1");
+            let mut length = 0;
+            loop {
+                line.clear();
+                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap();
+                }
+            }
+            let mut bytes = vec![0; length];
+            reader.read_exact(&mut bytes).unwrap();
+            let request: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(
+                request,
+                json!({"model":"fixture","query":"red planet","documents":["Jupiter","Mars"],"top_n":1})
+            );
+            let body = json!({"model":"fixture","object":"list","results":[{"index":1,"relevance_score":0.98}],
+                "usage":{"prompt_tokens":18,"total_tokens":18}}).to_string();
+            write!(
+                socket,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        });
+        let child = Command::new(std::env::current_exe().unwrap())
+            .arg("--list")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let engine = LlamaServerEngine {
+            id: "fixture".into(),
+            port,
+            client: crate::inference::process::SafeBlockingClient::new(
+                reqwest::blocking::Client::builder()
+                    .timeout(Duration::from_secs(5))
+                    .build()
+                    .unwrap(),
+            ),
+            _process: ProcessGuard::new(child, "rerank-test"),
+        };
+        let task = InferenceTaskRequest::Rerank {
+            query: "red planet".into(),
+            documents: vec!["Jupiter".into(), "Mars".into()],
+            top_n: Some(1),
+        };
+        let output = engine.execute(&task, None).unwrap();
+        let InferenceTaskResponse::Rerank(response) = output.response else {
+            panic!("Expected a ranking response");
+        };
+        assert_eq!(response.results[0].index, 1);
+        assert_eq!(output.usage.total_tokens, 18);
+        worker.join().unwrap();
+    }
+
+    #[test]
     fn streamed_tool_call_records_diagnostic() {
         const CHILD: &str = "RUNE_TOOL_DIAGNOSTIC_TEST_CHILD";
         if std::env::var_os(CHILD).is_none() {
@@ -1642,9 +1765,14 @@ mod structured_transport_tests {
     }
 
     #[test]
-    fn preserves_plain_and_structured_json_in_both_backend_modes() {
-        for (structured, streaming) in [(false, false), (false, true), (true, false), (true, true)]
-        {
+    fn preserves_json_and_reports_stream_errors() {
+        for (structured, streaming, stream_error) in [
+            (false, false, false),
+            (false, true, false),
+            (true, false, false),
+            (true, true, false),
+            (false, true, true),
+        ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
             let content = if structured {
@@ -1688,7 +1816,12 @@ mod structured_transport_tests {
                 } else {
                     assert!(request.get("response_format").is_none());
                 }
-                let body = if streaming {
+                let body = if stream_error {
+                    format!(
+                        "data: {}\n\n",
+                        json!({"error":{"code":500,"message":"Unexpected empty grammar stack","type":"server_error"}})
+                    )
+                } else if streaming {
                     format!(
                         "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
                         json!({"choices":[{"delta":{"content":content}}]}),
@@ -1723,9 +1856,16 @@ mod structured_transport_tests {
                 serde_json::from_value(json!({"type":"tool_call","prompt":"test","schema":schema}))
                     .unwrap();
             let mut callback = |_: &str| true;
-            let output = engine
-                .execute(&task, if streaming { Some(&mut callback) } else { None })
-                .unwrap();
+            let result = engine.execute(&task, if streaming { Some(&mut callback) } else { None });
+            if stream_error {
+                assert_eq!(
+                    result.unwrap_err().to_string(),
+                    "llama-server stream error: Unexpected empty grammar stack"
+                );
+                server.join().unwrap();
+                continue;
+            }
+            let output = result.unwrap();
             let InferenceTaskResponse::Text(text) = output.response else {
                 panic!(
                     "JSON was converted into tool calls (structured={structured}, streaming={streaming})"

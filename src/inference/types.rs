@@ -127,10 +127,27 @@ pub enum InferenceTaskRequest {
         #[serde(default)]
         max_speakers: Option<usize>,
     },
+    /// Standalone VAD on mono, signed 16-bit PCM at 16 kHz.
+    VoiceActivity {
+        samples: Vec<i16>,
+        sample_rate: u32,
+        threshold: Option<f32>,
+    },
+    /// Score one two-second, mono, signed 16-bit PCM window at 16 kHz.
+    WakeWord {
+        samples: Vec<i16>,
+        sample_rate: u32,
+        threshold: Option<f32>,
+    },
     Embedding {
         model: Option<String>,
         input: Vec<String>,
         dimensions: Option<usize>,
+    },
+    Rerank {
+        query: String,
+        documents: Vec<String>,
+        top_n: Option<usize>,
     },
     Moderation {
         model: Option<String>,
@@ -230,7 +247,10 @@ pub enum InferenceTaskResponse {
     Transcription(AudioTranscriptionResponse),
     Translation(AudioTranslationResponse),
     Diarization(AudioDiarizationResponse),
+    VoiceActivity(crate::types::VoiceActivityResponse),
+    WakeWord(crate::types::WakeWordResponse),
     Embedding(EmbeddingResponse),
+    Rerank(crate::types::RerankResponse),
     Moderation(ModerationResponse),
     NluIntent(NluIntentResponse),
     Ocr(DocumentOcrResponse),

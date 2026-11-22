@@ -18,6 +18,7 @@ pub(super) struct Requirements {
     onnx_pose_error: Option<&'static str>,
     onnx_segmentation_error: Option<&'static str>,
     onnx_oriented_error: Option<&'static str>,
+    audio_detection_error: Option<(&'static str, &'static str)>,
     image_references: Option<(usize, bool)>,
 }
 
@@ -90,6 +91,7 @@ impl Requirements {
             onnx_pose_error: None,
             onnx_segmentation_error: None,
             onnx_oriented_error: None,
+            audio_detection_error: None,
             image_references: None,
         }
     }
@@ -135,7 +137,10 @@ impl Requirements {
             AudioSpeech { .. } => Self::new(&["text"], "audio", "speech"),
             SpeechToSpeech { .. } => Self::new(&["audio"], "audio", "speech-to-speech"),
             AudioDiarization { .. } => Self::new(&["audio"], "diarization", "diarization"),
+            VoiceActivity { .. } => Self::new(&["audio"], "vad", "voice-activity"),
+            WakeWord { .. } => Self::new(&["audio"], "wakeword", "wake-word"),
             Embedding { .. } => Self::new(&["text"], "embedding", "embedding"),
+            Rerank { .. } => Self::new(&["text"], "ranking", "reranking"),
             Moderation { .. } => Self::new(&["text"], "moderation", "moderation"),
             NluIntent { .. } => Self::new(&["text"], "intent", "nlu"),
             DocumentOcr { .. } => Self::new(&["image"], "text", "ocr"),
@@ -183,6 +188,24 @@ impl Requirements {
             crate::inference::engines::onnx::validate_segmentation_task(task).err();
         requirements.onnx_oriented_error =
             crate::inference::engines::onnx::validate_oriented_task(task).err();
+        use crate::inference::engines::onnx::{vad, wake_word};
+        requirements.audio_detection_error = match task {
+            VoiceActivity {
+                samples,
+                sample_rate,
+                threshold,
+            } => vad::validate(samples, *sample_rate, *threshold)
+                .err()
+                .map(|error| ("invalid_voice_activity_input", error)),
+            WakeWord {
+                samples,
+                sample_rate,
+                threshold,
+            } => wake_word::validate(samples, *sample_rate, *threshold)
+                .err()
+                .map(|error| ("invalid_wake_word_input", error)),
+            _ => None,
+        };
         if let ImageEdit { images, mask, .. } = task {
             requirements.image_references = Some((images.len(), mask.is_some()));
         }
@@ -206,6 +229,29 @@ impl Requirements {
             )
                 .into_response())
         };
+        if matches!(self.operation, "voice-activity" | "wake-word")
+            && (!model.is_local() || engine != Some(EngineKind::Onnx))
+        {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "model_operation_unsupported",
+                if self.operation == "voice-activity" {
+                    "Voice activity detection requires a local ONNX model".into()
+                } else {
+                    "Wake word detection requires a local ONNX model".into()
+                },
+            );
+        }
+        if let Some((code, error)) = self.audio_detection_error {
+            return refuse(StatusCode::BAD_REQUEST, code, error.into());
+        }
+        if self.operation == "reranking" && !model.is_local() {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "model_operation_unsupported",
+                "Reranking requires a local llama-server reranker".into(),
+            );
+        }
         if let Some((count, masked)) = self.image_references {
             let maximum = model.image_reference_limit(engine, masked);
             if count > maximum {
@@ -283,6 +329,7 @@ impl Requirements {
         if let Some(engine) = engine {
             use EngineKind::*;
             let implemented = match engine {
+                LlamaServer if self.operation == "reranking" => true,
                 LlamaServer | LlamaServerPrism => matches!(
                     self.operation,
                     "chat"
@@ -307,7 +354,7 @@ impl Requirements {
                 }
                 Encoder => false,
                 Onnx => {
-                    self.operation == "nlu"
+                    matches!(self.operation, "nlu" | "voice-activity" | "wake-word")
                         || matches!(
                             self.operation,
                             "detection"

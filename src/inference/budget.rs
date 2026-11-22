@@ -20,6 +20,40 @@ impl VramBudgetPlan {
     }
 }
 
+/// Splits a sharded GGUF file name such as `model-00002-of-00004.gguf` into its stem,
+/// shard number and shard count. Returns `None` for any other name.
+pub(crate) fn split_gguf_name(filename: &str) -> Option<(&str, u32, u32)> {
+    let stem = filename.strip_suffix(".gguf")?;
+    let (rest, total) = stem.rsplit_once("-of-")?;
+    let (stem, index) = rest.rsplit_once('-')?;
+    let digits = |text: &str| text.len() == 5 && text.bytes().all(|b| b.is_ascii_digit());
+    if stem.is_empty() || !digits(index) || !digits(total) {
+        return None;
+    }
+    Some((stem, index.parse().ok()?, total.parse().ok()?))
+}
+
+/// Size of the weights at `path`. For a split GGUF the path names the first shard and the
+/// result is the sum of every shard beside it, because llama.cpp maps all of them; a
+/// missing shard is an error so callers fall back to their parameter-based estimate.
+pub fn model_weights_bytes(path: &str) -> std::io::Result<u64> {
+    let path = std::path::Path::new(path);
+    let size = std::fs::metadata(path)?.len();
+    let Some((stem, 1, total)) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(split_gguf_name)
+    else {
+        return Ok(size);
+    };
+    let dir = path.parent().unwrap_or_else(|| std::path::Path::new(""));
+    let mut sum = 0;
+    for index in 1..=total {
+        sum += std::fs::metadata(dir.join(format!("{stem}-{index:05}-of-{total:05}.gguf")))?.len();
+    }
+    Ok(sum)
+}
+
 pub fn format_bytes(bytes: u64) -> String {
     const KB: f64 = 1024.0;
     const MB: f64 = KB * 1024.0;
@@ -231,9 +265,7 @@ pub fn heuristic_model_params(model: &ModelConfig) -> u64 {
     } else if text.contains("1.5b") || text.contains("1b") || text.contains("0.8b") {
         1_500_000_000
     } else {
-        let file_size = std::fs::metadata(&model.model_path)
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let file_size = model_weights_bytes(&model.model_path).unwrap_or(0);
         if file_size >= 12 * 1024 * 1024 * 1024 {
             32_000_000_000
         } else if file_size >= 5 * 1024 * 1024 * 1024 {
@@ -316,15 +348,13 @@ pub fn calculate_budget(model: &ModelConfig, server: &ServerConfig) -> VramBudge
     let budget_ratio = server.vram_budget_ratio.clamp(0.0, 1.0);
     let budget_bytes = (total_vram as f64 * budget_ratio) as u64;
 
-    let total_model_bytes = std::fs::metadata(&model.model_path)
-        .map(|m| m.len())
-        .unwrap_or_else(|_| {
-            if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
-                ((params as f64 * bpw) / 8.0) as u64
-            } else {
-                4 * 1024 * 1024 * 1024
-            }
-        });
+    let total_model_bytes = model_weights_bytes(&model.model_path).unwrap_or_else(|_| {
+        if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
+            ((params as f64 * bpw) / 8.0) as u64
+        } else {
+            4 * 1024 * 1024 * 1024
+        }
+    });
 
     let gpu_layers = model.runtime.as_ref().map(|r| r.gpu_layers).unwrap_or(99);
     let total_layers = estimate_total_layers(model);

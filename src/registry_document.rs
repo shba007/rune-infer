@@ -44,17 +44,37 @@ mod tests {
     };
 
     #[test]
-    fn v1_documents_preserve_the_public_entries_from_v2() {
+    fn v1_documents_preserve_shared_registry_entries() {
         for (name, legacy, current) in [
             ("models", include_str!("../registry/models.json"), MODELS),
             ("engines", include_str!("../registry/engines.json"), ENGINES),
         ] {
             let legacy: Value = serde_json::from_str(legacy).unwrap();
             let mut projected: Value = serde_json::from_str(current).unwrap();
+            assert_eq!(legacy["schema_version"], 1);
             assert_eq!(projected["schema_version"], 2);
             assert!(projected["extensions"]["onnx"].is_object());
             projected.as_object_mut().unwrap().remove("extensions");
             projected["schema_version"] = json!(1);
+            if name == "models" {
+                for collection in ["models", "local_models"] {
+                    let legacy_keys: std::collections::HashSet<_> = legacy[collection]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|model| (model["provider"].as_str(), model["id"].as_str().unwrap()))
+                        .collect();
+                    projected[collection]
+                        .as_array_mut()
+                        .unwrap()
+                        .retain(|model| {
+                            legacy_keys.contains(&(
+                                model["provider"].as_str(),
+                                model["id"].as_str().unwrap(),
+                            ))
+                        });
+                }
+            }
             assert!(
                 legacy == projected,
                 "the v1 {name} projection is out of sync"

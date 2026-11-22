@@ -727,6 +727,19 @@ pub async fn chat_completions_handler(
             "structured_output_invalid",
             e,
         )),
+        Err(e) if e.starts_with(crate::inference::engines::llama_server::STREAM_ERROR_PREFIX) => {
+            attach_attribution_headers(
+                (
+                    StatusCode::BAD_GATEWAY,
+                    Json(ErrorResponse {
+                        error: ApiError::new(e)
+                            .with_type("server_error")
+                            .with_code("upstream_inference_error"),
+                    }),
+                )
+                    .into_response(),
+            )
+        }
         Err(e) => {
             let status = if e.contains("context") || e.contains("tokens") || e.contains("limit") {
                 StatusCode::PAYLOAD_TOO_LARGE

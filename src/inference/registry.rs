@@ -371,9 +371,8 @@ impl ModelRegistry {
     ) -> Result<Arc<dyn InferenceEngine>, Box<dyn std::error::Error>> {
         let model_path = std::path::Path::new(&model.model_path);
 
-        let model_vram = std::fs::metadata(&model.model_path)
-            .map(|m| m.len())
-            .unwrap_or(0);
+        let model_vram =
+            crate::inference::budget::model_weights_bytes(&model.model_path).unwrap_or(0);
 
         let param_info = if let Some(p) = model.total_params {
             format!("{} params", Self::format_params(p))
@@ -585,6 +584,11 @@ impl ModelRegistry {
                 Arc::new(engine)
             }
             _ => {
+                use crate::inference::engines::llama_server::RuntimeFlavor;
+                let flavor = match model.llama_backend {
+                    Some(crate::config::LlamaBackend::Vulkan) => RuntimeFlavor::Vulkan,
+                    None => RuntimeFlavor::Upstream,
+                };
                 let mmproj_path = model.mmproj_path.as_deref().map(std::path::Path::new);
                 let engine = crate::inference::engines::llama_server::LlamaServerEngine::new(
                     model.id.clone(),
@@ -595,7 +599,7 @@ impl ModelRegistry {
                     gpu_layers,
                     mtp_heads,
                     extra_args,
-                    crate::inference::engines::llama_server::RuntimeFlavor::Upstream,
+                    flavor,
                 )?;
                 Arc::new(engine)
             }

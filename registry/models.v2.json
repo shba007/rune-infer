@@ -536,10 +536,6 @@
           "id": "qwen3.5-4b-q4",
           "name": "Qwen3.5 4B Q4",
           "description": "Local image and text model; basic tool calls tested. Screen coordinate accuracy is not established.",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "params": 4000000000,
           "default_context": 262144,
           "install_dir": "SoAIHQ/Qwen3.5-4B-GGUF",
@@ -549,60 +545,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 369832918,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 638802314,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "5f113e0dbe6862596f7f5927dbe583c592e887aa",
@@ -791,143 +741,6 @@
               "args": "-fa on"
             }
           }
-        },
-        {
-          "param_count": "9B",
-          "id": "scadcoder-qwen3.5-9b-v11-q5-k-m",
-          "name": "SCADcoder Qwen3.5 9B v11 Q5_K_M",
-          "description": "OpenSCAD fine-tune of Qwen3.5 9B v11; text-only CAD generation",
-          "score_range": {
-            "min": 74,
-            "max": 84.5
-          },
-          "params": 9000000000,
-          "default_context": 131072,
-          "install_dir": "mradermacher/scadcoder-qwen3.5-9b-v11-GGUF",
-          "quantizations": [
-            {
-              "name": "Q5_K_M",
-              "recommended": false,
-              "bits_per_weight": 4,
-              "size_bytes": 6642545024,
-              "note": "Default release quantization",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 74,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35.1,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 78.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 26,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 83,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 14.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "size_bytes": 3653399763,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 74,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35.1,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 78.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 26,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 83,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 14.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "size_bytes": 6310417773,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 75.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35.1,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 80,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 26,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 84.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 14.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ],
-          "latest": "5ba2fe84cb89d9eb354b5dfd9d5ce2958e8b6b19",
-          "versions": {
-            "5ba2fe84cb89d9eb354b5dfd9d5ce2958e8b6b19": {
-              "release_number": 1,
-              "files": [
-                {
-                  "id": "model",
-                  "filename": "scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
-                  "size_bytes": 6642545024,
-                  "sha256": "c891091addee4ddec259f9f5acadae7b1199e5067b14c880edeecfc2ffa00b96",
-                  "url": "https://huggingface.co/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/resolve/5ba2fe84cb89d9eb354b5dfd9d5ce2958e8b6b19/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf"
-                }
-              ]
-            }
-          },
-          "catalog": {
-            "tasks": [
-              "text-to-text"
-            ],
-            "max_context_length": 131072,
-            "sampling": {
-              "temperature": 0.2,
-              "max_tokens": 4096
-            },
-            "local": {
-              "params": 9000000000,
-              "bits_per_weight": 5.5,
-              "context_length": 8192,
-              "gpu_layers": 99,
-              "args": "-fa on"
-            }
-          }
         }
       ],
       "install_dir": "unsloth/Qwen3.5-0.8B-GGUF",
@@ -971,6 +784,436 @@
           "gpu_layers": 99,
           "args": ""
         }
+      }
+    },
+    {
+      "family": "Qwen3 Reranker",
+      "id": "qwen3-reranker-0.6b",
+      "name": "Qwen3-Reranker-0.6B",
+      "description": "Qwen text reranker for scoring documents against a query",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/gorse-io/Qwen3-Reranker-0.6B-GGUF",
+      "param_count": "0.6B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Reranking"
+      ],
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "recommended": true,
+          "size_bytes": 396476320
+        }
+      ],
+      "install_dir": "gorse-io/Qwen3-Reranker-0.6B-GGUF",
+      "latest": "7af0c7c371b5ad3daf771ce4f6d091a4d38c799a",
+      "versions": {
+        "7af0c7c371b5ad3daf771ce4f6d091a4d38c799a": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen3-Reranker-0.6B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/gorse-io/Qwen3-Reranker-0.6B-GGUF/resolve/7af0c7c371b5ad3daf771ce4f6d091a4d38c799a/Qwen3-Reranker-0.6B-Q4_K_M.gguf",
+              "size_bytes": 396476320,
+              "sha256": "5290f5b9a2636be40baf807feafcfb222e0c4670a083fb3447d87993566190a9"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-ranking"
+        ],
+        "max_context_length": 32768,
+        "local": {
+          "params": 600000000,
+          "context_length": 8192,
+          "gpu_layers": 99,
+          "args": "--reranking"
+        },
+        "engines": [
+          "llama-server"
+        ]
+      }
+    },
+    {
+      "family": "openWakeWord",
+      "id": "openwakeword-hey-jarvis",
+      "name": "openWakeWord Hey Jarvis",
+      "description": "SpeechKit's Apache-2.0 Hey Jarvis classifier and openWakeWord feature extractors for mono 16 kHz PCM audio",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/Soulcreek2/speechkit-wakeword-models",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": [
+        "Wake Word Detection"
+      ],
+      "hardware_mode": "cpu",
+      "install_dir": "Soulcreek2/openwakeword-hey-jarvis",
+      "latest": "479ba4f8d0233541e4b25583803afad275fcdc1f",
+      "versions": {
+        "479ba4f8d0233541e4b25583803afad275fcdc1f": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "hey_jarvis.onnx",
+              "url": "https://huggingface.co/Soulcreek2/speechkit-wakeword-models/resolve/479ba4f8d0233541e4b25583803afad275fcdc1f/hey_jarvis.onnx",
+              "size_bytes": 164607,
+              "sha256": "7256019a18029c7bea33abc3344f7a3d0e07655cf4a5f18e65c9b6329eac3fb6"
+            },
+            {
+              "id": "mel_spectrogram",
+              "filename": "melspectrogram.onnx",
+              "url": "https://huggingface.co/Soulcreek2/speechkit-wakeword-models/resolve/479ba4f8d0233541e4b25583803afad275fcdc1f/melspectrogram.onnx",
+              "size_bytes": 1087958,
+              "sha256": "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"
+            },
+            {
+              "id": "speech_embedding",
+              "filename": "embedding_model.onnx",
+              "url": "https://huggingface.co/Soulcreek2/speechkit-wakeword-models/resolve/479ba4f8d0233541e4b25583803afad275fcdc1f/embedding_model.onnx",
+              "size_bytes": 1326578,
+              "sha256": "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "audio-to-wakeword"
+        ],
+        "max_context_length": null,
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 0,
+          "args": ""
+        },
+        "engines": [
+          "onnx"
+        ]
+      }
+    },
+    {
+      "family": "Silero VAD",
+      "id": "silero-vad",
+      "name": "Silero VAD v6.2.1",
+      "description": "Voice activity detection on mono 16 kHz PCM audio",
+      "license": "MIT",
+      "source_url": "https://github.com/snakers4/silero-vad/tree/v6.2.1",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": [
+        "Voice Activity Detection"
+      ],
+      "hardware_mode": "cpu",
+      "install_dir": "snakers4/silero-vad",
+      "latest": "7e30209a3e901f9842f81b225f3e93d8199902b1",
+      "versions": {
+        "7e30209a3e901f9842f81b225f3e93d8199902b1": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "silero_vad.onnx",
+              "url": "https://raw.githubusercontent.com/snakers4/silero-vad/7e30209a3e901f9842f81b225f3e93d8199902b1/src/silero_vad/data/silero_vad.onnx",
+              "size_bytes": 2327524,
+              "sha256": "1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "audio-to-vad"
+        ],
+        "max_context_length": null,
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 0,
+          "args": ""
+        },
+        "engines": [
+          "onnx"
+        ]
+      }
+    },
+    {
+      "family": "PaddleOCR-VL",
+      "id": "paddleocr-vl-1.6",
+      "name": "PaddleOCR-VL-1.6",
+      "description": "PaddlePaddle's vision-language model for recognizing text, formulas and tables in document images through chat completions",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF",
+      "param_count": "0.9B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "hardware_mode": "any",
+      "install_dir": "PaddlePaddle/PaddleOCR-VL-1.6-GGUF",
+      "latest": "511b09642bb324401f15f97cc23bc67e8f0a291d",
+      "versions": {
+        "511b09642bb324401f15f97cc23bc67e8f0a291d": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "PaddleOCR-VL-1.6-GGUF.gguf",
+              "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/511b09642bb324401f15f97cc23bc67e8f0a291d/PaddleOCR-VL-1.6-GGUF.gguf",
+              "size_bytes": 935769056,
+              "sha256": "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8"
+            },
+            {
+              "id": "projector",
+              "filename": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+              "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/511b09642bb324401f15f97cc23bc67e8f0a291d/PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+              "size_bytes": 881770560,
+              "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Vision"
+        ],
+        "max_context_length": 131072,
+        "sampling": {
+          "temperature": 0
+        },
+        "local": {
+          "params": 900000000,
+          "context_length": 8192,
+          "gpu_layers": 99,
+          "args": ""
+        },
+        "engines": [
+          "llama-server"
+        ]
+      }
+    },
+    {
+      "family": "Kokoro",
+      "id": "kokoro-82m",
+      "name": "Kokoro-82M",
+      "description": "Compact text-to-speech model with built-in voices packaged for audio.cpp",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/tree/5140b027d3c416e5e3719002f98f09a196e0db6a/Kokoro-82M-GGUF",
+      "param_count": "82M",
+      "engine": "audio-cpp",
+      "format": "gguf",
+      "capabilities": [
+        "Speech Generation"
+      ],
+      "hardware_mode": "any",
+      "quantizations": [
+        {
+          "name": "Q8_0",
+          "recommended": true,
+          "size_bytes": 189550976
+        }
+      ],
+      "install_dir": "audio-cpp/Kokoro-82M-GGUF",
+      "latest": "5140b027d3c416e5e3719002f98f09a196e0db6a",
+      "versions": {
+        "5140b027d3c416e5e3719002f98f09a196e0db6a": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "kokoro-82m-q8_0.gguf",
+              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/5140b027d3c416e5e3719002f98f09a196e0db6a/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf",
+              "size_bytes": 189550976,
+              "sha256": "9a4ca6176460cdc8c7845b804c0bbe85a4791ee3ffff568a3fdadbb708c63f47"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-audio"
+        ],
+        "max_context_length": null,
+        "local": {
+          "params": 82000000,
+          "context_length": -1,
+          "gpu_layers": 0,
+          "args": "--language en-us --voice-id af_heart"
+        },
+        "engines": [
+          "audio-cpp"
+        ]
+      }
+    },
+    {
+      "family": "Inkling 2",
+      "id": "inkling-2-mini",
+      "name": "Inkling 2 Mini",
+      "description": "Thinking Machines Lab’s looped mixture-of-experts model for text and image inputs",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF",
+      "param_count": "26.4B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "hardware_mode": "any",
+      "quantizations": [
+        {
+          "name": "IQ4_NL",
+          "recommended": true,
+          "size_bytes": 17627940768,
+          "note": "Calibrated IQ4_NL experts with Q8_0 for the other weight matrices"
+        }
+      ],
+      "install_dir": "ggml-org/Inkling-2-Mini-GGUF",
+      "latest": "e8a2cecf0e78914f07cc27b9be711a9b2c7561d9",
+      "versions": {
+        "e8a2cecf0e78914f07cc27b9be711a9b2c7561d9": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Inkling-2-Mini-IQ4_NL.gguf",
+              "size_bytes": 17627940768,
+              "sha256": "cbdf3fa9dc50a4124977980f37da4f1fa764b0cfe800d275cd43d26ce2a81af4",
+              "url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/Inkling-2-Mini-IQ4_NL.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Inkling-2-Mini-Q8_0.gguf",
+              "size_bytes": 345910944,
+              "sha256": "233287272ec5ac39b4168677aba54a4c024f202410f5629fac1830e1059f8abb",
+              "url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF/resolve/e8a2cecf0e78914f07cc27b9be711a9b2c7561d9/mmproj-Inkling-2-Mini-Q8_0.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision",
+          "Reasoning"
+        ],
+        "tool_call_support": {
+          "status": "unverified",
+          "reason": "llama-server b12603 returned a grammar error for a required tool call"
+        },
+        "max_context_length": 1048576,
+        "local": {
+          "params": 26400000000,
+          "context_length": 8192,
+          "gpu_layers": 12,
+          "args": ""
+        },
+        "engines": [
+          "llama-server"
+        ]
+      }
+    },
+    {
+      "family": "Qwen3.8 Flash Next",
+      "id": "qwen3.8-flash-next-ud-iq1-s",
+      "name": "Qwen3.8 Flash Next (UD-IQ1_S)",
+      "description": "Alibaba Qwen3.8 Flash Next, a 125B mixture-of-experts model with 6B active parameters and a 51B n-gram embedding, for text, image and video input",
+      "license": "Qwen-Community-1.0",
+      "source_url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF",
+      "param_count": "125B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "hardware_mode": "any",
+      "quantizations": [
+        {
+          "name": "UD-IQ1_S",
+          "recommended": true,
+          "size_bytes": 66379180698,
+          "note": "Smallest Unsloth dynamic quant, split into three GGUF files (about 66 GB in total); needs a very large amount of memory"
+        }
+      ],
+      "install_dir": "unsloth/Qwen3.8-Flash-Next-GGUF",
+      "latest": "f5d175de2cf7f720d45d6064019a81fcf056e986",
+      "versions": {
+        "f5d175de2cf7f720d45d6064019a81fcf056e986": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen3.8-Flash-Next-UD-IQ1_S-00001-of-00003.gguf",
+              "size_bytes": 10946618,
+              "sha256": "df6ba2c00267aa4853231fdb203ba76b67b7eadcfb372df65842760b9efa1a8d",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/resolve/f5d175de2cf7f720d45d6064019a81fcf056e986/UD-IQ1_S/Qwen3.8-Flash-Next-UD-IQ1_S-00001-of-00003.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen3.8-Flash-Next-UD-IQ1_S-00002-of-00003.gguf",
+              "size_bytes": 37568095648,
+              "sha256": "7101e65fb6084e65c9e2c678291d8b6b62dfcce89c422958633cf5585a68cbb6",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/resolve/f5d175de2cf7f720d45d6064019a81fcf056e986/UD-IQ1_S/Qwen3.8-Flash-Next-UD-IQ1_S-00002-of-00003.gguf"
+            },
+            {
+              "id": "model_shard_003",
+              "filename": "Qwen3.8-Flash-Next-UD-IQ1_S-00003-of-00003.gguf",
+              "size_bytes": 28800138432,
+              "sha256": "05716382c280d999b81afff92b2d527fadbfd926ac225ffdc273f2d1d13331c6",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/resolve/f5d175de2cf7f720d45d6064019a81fcf056e986/UD-IQ1_S/Qwen3.8-Flash-Next-UD-IQ1_S-00003-of-00003.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-BF16.gguf",
+              "size_bytes": 907542944,
+              "sha256": "2e788f8c511d8093c7b43cb87b2fd7e14228340318057f8fb20c86df2efe2355",
+              "url": "https://huggingface.co/unsloth/Qwen3.8-Flash-Next-GGUF/resolve/f5d175de2cf7f720d45d6064019a81fcf056e986/mmproj-BF16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision",
+          "Reasoning",
+          "Tool Call"
+        ],
+        "max_context_length": 262144,
+        "sampling": {
+          "temperature": 1.0,
+          "top_p": 0.95,
+          "top_k": 20,
+          "min_p": 0.0
+        },
+        "local": {
+          "params": 176000000000,
+          "bits_per_weight": 3.02,
+          "context_length": 8192,
+          "gpu_layers": 12,
+          "args": ""
+        },
+        "engines": [
+          "llama-server"
+        ]
       }
     },
     {
@@ -2454,7 +2697,7 @@
             },
             "local": {
               "params": 12000000000,
-              "bits_per_weight": 4.5,
+              "bits_per_weight": 7.18,
               "context_length": 32768,
               "gpu_layers": 99,
               "args": "-fa on"
@@ -2509,7 +2752,7 @@
         },
         "local": {
           "params": 12000000000,
-          "bits_per_weight": 4.5,
+          "bits_per_weight": 7.18,
           "context_length": 32768,
           "gpu_layers": 99,
           "args": "-fa on"
@@ -2526,10 +2769,6 @@
       "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/openbmb/MiniCPM-o-4_5-gguf",
-      "score_range": {
-        "min": 62.5,
-        "max": 73
-      },
       "param_count": "Base",
       "engine": "llama-server",
       "format": "gguf",
@@ -2544,60 +2783,14 @@
           "recommended": true,
           "bits_per_weight": 4.5,
           "size_bytes": 4789332645,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 67,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 71.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Balanced sweet spot (optimum quality & speed)"
         },
         {
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
           "size_bytes": 8272483659,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 68.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 73,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Near-lossless precision (requires more VRAM)"
         }
       ],
       "variants": [
@@ -2606,10 +2799,6 @@
           "id": "minicpm-o-4-5-q8-0",
           "name": "MiniCPM-o 4.5 Q8_0",
           "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "default_context": 40960,
           "install_dir": "openbmb/minicpm-o-4-5",
           "quantizations": [
@@ -2618,60 +2807,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 4789332645,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 8272483659,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "db25077c33951fe163b42986fba0132e279872a2",
@@ -3911,10 +4054,6 @@
           "id": "holo3.1-4b-q4",
           "name": "Holo3.1 4B",
           "description": "Computer-use vision model; integration and hardware compatibility require validation.",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "params": 4000000000,
           "default_context": 32768,
           "install_dir": "prithivMLmods/Holo-3.1-4B-GGUF",
@@ -3924,60 +4063,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 371563491,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 641791485,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "c34254d35dd0f02af73f3e804abfcbc24cb0bb8a",
@@ -6040,10 +6133,6 @@
       "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF",
-      "score_range": {
-        "min": 62.5,
-        "max": 73
-      },
       "param_count": "5B",
       "engine": "sd-server",
       "format": "gguf",
@@ -6057,60 +6146,14 @@
           "recommended": true,
           "bits_per_weight": 4.5,
           "size_bytes": 2970098472,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 48.6,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 67,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 36,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 71.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.8,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Balanced sweet spot (optimum quality & speed)"
         },
         {
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
           "size_bytes": 5130170088,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 48.6,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 68.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 36,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 73,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.8,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Near-lossless precision (requires more VRAM)"
         }
       ],
       "variants": [
@@ -6119,10 +6162,6 @@
           "id": "wan2.2-ti2v-5b",
           "name": "Wan2.2 TI2V 5B",
           "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "params": 5000000000,
           "install_dir": "wan-ai/wan2.2-ti2v-5b",
           "quantizations": [
@@ -6131,60 +6170,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 2970098472,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 5130170088,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "57437632ddd08bdcbd1508c866aa22e126ed51d2",
@@ -8609,10 +8602,6 @@
       "description": "Fast on-device CPU text-to-speech foundation model with int8 weights",
       "license": "Custom",
       "source_url": "https://huggingface.co/ConwayResearch/Underdog-Woof",
-      "score_range": {
-        "min": 62.5,
-        "max": 73
-      },
       "param_count": "Base",
       "engine": "python",
       "format": "npz",
@@ -8627,60 +8616,14 @@
           "recommended": true,
           "bits_per_weight": 4.5,
           "size_bytes": 22327484,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 67,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 71.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Balanced sweet spot (optimum quality & speed)"
         },
         {
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
           "size_bytes": 38565655,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 68.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 73,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Near-lossless precision (requires more VRAM)"
         }
       ],
       "variants": [
@@ -8689,10 +8632,6 @@
           "id": "underdog-woof",
           "name": "Underdog Woof",
           "description": "Fast on-device CPU text-to-speech foundation model with int8 weights",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "install_dir": "ConwayResearch/Underdog-Woof",
           "quantizations": [
             {
@@ -8700,60 +8639,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 22327484,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 38565655,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "be702960539777fc3f698e54335276a8391b00f9",
@@ -8921,10 +8814,6 @@
       "description": "Fast text-to-music / audio foundation model",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/ACE-Step/Ace-Step1.5",
-      "score_range": {
-        "min": 62.5,
-        "max": 73
-      },
       "param_count": "1.5 Turbo",
       "engine": "sd-server",
       "format": "gguf",
@@ -8939,60 +8828,14 @@
           "recommended": true,
           "bits_per_weight": 4.5,
           "size_bytes": 185587453,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 48.6,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 67,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 36,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 71.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.8,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Balanced sweet spot (optimum quality & speed)"
         },
         {
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
           "size_bytes": 320560145,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 48.6,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 68.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 36,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 73,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.8,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Near-lossless precision (requires more VRAM)"
         }
       ],
       "variants": [
@@ -9001,10 +8844,6 @@
           "id": "acestep-v1.5-turbo",
           "name": "ACE-Step 1.5 Turbo",
           "description": "Fast text-to-music / audio foundation model",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "params": 4500000000,
           "install_dir": "ACE-Step/Ace-Step1.5",
           "quantizations": [
@@ -9013,60 +8852,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 185587453,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 320560145,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 48.6,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 36,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.8,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "19671f406d603126926c1b7e2adc169acbcade22",
@@ -9119,10 +8912,6 @@
           "id": "ace-step-1.5",
           "name": "ACE-Step 1.5 Turbo",
           "description": "Fast text-to-music / audio foundation model",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "install_dir": "ACE-Step/Ace-Step1.5",
           "quantizations": [
             {
@@ -9130,60 +8919,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 185587453,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 320560145,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "19671f406d603126926c1b7e2adc169acbcade22",
@@ -14079,554 +13822,42 @@
         {
           "param_count": "Base",
           "id": "mivolo-v2-age-gender",
-          "name": "MiVOLO v2 Age & Gender Estimator",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "MiVOLO v2 Age & Gender Estimator"
         },
         {
           "param_count": "Base",
           "id": "fairface-demographics",
-          "name": "FairFace Demographics Classifier",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "FairFace Demographics Classifier"
         },
         {
           "param_count": "Base",
           "id": "sixdrepnet-head-pose",
-          "name": "SixDRepNet 6D Head Pose Estimator",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "SixDRepNet 6D Head Pose Estimator"
         },
         {
           "param_count": "Base",
           "id": "enet-b2-emotion",
-          "name": "EfficientNet-B2 Facial Emotion Classifier",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "EfficientNet-B2 Facial Emotion Classifier"
         },
         {
           "param_count": "Base",
           "id": "segformer-face-parsing",
-          "name": "SegFormer B0 Face Parsing",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "SegFormer B5 Face Parsing"
         },
         {
           "param_count": "Base",
           "id": "resnet50-gaze-estimation",
-          "name": "ResNet-50 3D Gaze Estimator",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "ResNet-50 3D Gaze Estimator"
         },
         {
           "param_count": "Base",
           "id": "minifasnet-v2-liveness",
-          "name": "MiniFASNet v2 Silent Face Anti-Spoofing",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "MiniFASNet v2 Silent Face Anti-Spoofing"
         },
         {
           "param_count": "Base",
           "id": "aesthetic-score-mlp",
-          "name": "CLIP Aesthetics Predictor MLP",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ]
+          "name": "CLIP Aesthetics Predictor MLP"
         }
       ],
       "tasks": [
@@ -14641,10 +13872,6 @@
       "description": "Lightweight guardrail classifier for LLM input/output validation",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M",
-      "score_range": {
-        "min": 62.5,
-        "max": 73
-      },
       "param_count": "300M",
       "engine": "transformers",
       "format": "safetensors",
@@ -14658,60 +13885,14 @@
           "recommended": true,
           "bits_per_weight": 4.5,
           "size_bytes": 458665959,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 67,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 71.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Balanced sweet spot (optimum quality & speed)"
         },
         {
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
           "size_bytes": 792241203,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 47.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 68.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 35,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 73,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 19.3,
-              "budget_tokens": 16384
-            }
-          ]
+          "note": "Near-lossless precision (requires more VRAM)"
         }
       ],
       "variants": [
@@ -14720,10 +13901,6 @@
           "id": "gliguard-llmguardrails-300m",
           "name": "GLiGuard LLM Guardrails 300M",
           "description": "Lightweight guardrail classifier for LLM input/output validation",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "install_dir": "fastino/gliguard-LLMGuardrails-300M",
           "quantizations": [
             {
@@ -14731,60 +13908,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 458665959,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 792241203,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "7776816b54581f37b90dd2de12dbe13123229a9b",
@@ -15214,10 +14345,6 @@
           "id": "needle3",
           "name": "Needle 3",
           "description": "Lightweight cactus compute neural network",
-          "score_range": {
-            "min": 62.5,
-            "max": 73
-          },
           "install_dir": "Cactus-Compute/needle3",
           "quantizations": [
             {
@@ -15225,60 +14352,14 @@
               "recommended": true,
               "bits_per_weight": 4.5,
               "size_bytes": 19434459,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 67,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 71.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Balanced sweet spot (optimum quality & speed)"
             },
             {
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
               "size_bytes": 33568611,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 47.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 68.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 35,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 73,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 19.3,
-                  "budget_tokens": 16384
-                }
-              ]
+              "note": "Near-lossless precision (requires more VRAM)"
             }
           ],
           "latest": "c95d25b4efa1e9601e785d92438e4ade0dbddbf8",
@@ -15365,7 +14446,9 @@
         "yolo26x-obb": "oriented",
         "yolo26x-sem-ade20k": "semantic",
         "birefnet-matting": "matting",
-        "mmbert32k-intent-classifier-merged": "nlu"
+        "mmbert32k-intent-classifier-merged": "nlu",
+        "silero-vad": "vad",
+        "openwakeword-hey-jarvis": "wake_word"
       },
       "coco_labels": [
         "person",

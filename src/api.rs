@@ -10,6 +10,7 @@ pub(crate) mod management;
 pub mod moderation;
 pub mod nlu;
 pub mod ocr;
+mod rerank;
 mod task;
 pub mod videos;
 
@@ -219,6 +220,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/capabilities", get(local_execution::capabilities))
         .route("/models/{model}", get(retrieve_model_handler))
         .route("/embeddings", post(embeddings::embeddings_handler))
+        .route("/rerank", post(rerank::handler))
         .route("/moderations", post(moderation::moderations_handler))
         .route("/nlu/intents", post(nlu::nlu_intents_handler))
         .route("/ocr", post(ocr::document_ocr_handler))

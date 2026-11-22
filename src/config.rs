@@ -10,6 +10,8 @@ pub(crate) struct Defaults {
     proxy_rate_limits: RateLimitConfig,
     pub(crate) registry: RegistryDefaults,
     pub(crate) downloads: DownloadDefaults,
+    pub(crate) voice_activity: VoiceActivityDefaults,
+    pub(crate) wake_word_threshold: f32,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,
 }
@@ -31,6 +33,17 @@ pub(crate) struct RegistryDefaults {
 pub(crate) struct DownloadDefaults {
     pub(crate) connect_timeout_seconds: u64,
     pub(crate) request_timeout_seconds: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct VoiceActivityDefaults {
+    pub(crate) max_audio_seconds: usize,
+    pub(crate) threshold: f32,
+    pub(crate) threshold_margin: f32,
+    pub(crate) min_speech_ms: usize,
+    pub(crate) min_silence_ms: usize,
+    pub(crate) speech_padding_ms: usize,
 }
 
 pub(crate) fn defaults() -> &'static Defaults {
@@ -205,6 +218,10 @@ pub enum Modality {
         alias = "speaker_diarization"
     )]
     SpeechAnalysis,
+    #[serde(alias = "vad", alias = "voice-activity")]
+    VoiceActivity,
+    #[serde(alias = "wakeword", alias = "wake-word")]
+    WakeWord,
     #[serde(
         alias = "decision",
         alias = "decisions",
@@ -236,6 +253,8 @@ impl Modality {
             Modality::ImageUpscale => "image-upscale",
             Modality::ImageStyleTransfer => "image-style-transfer",
             Modality::SpeechAnalysis => "speech-analysis",
+            Modality::VoiceActivity => "voice-activity",
+            Modality::WakeWord => "wake-word",
             Modality::Decision => "decision",
         }
     }
@@ -771,6 +790,12 @@ pub struct ImageReferenceVerification {
     pub masked_counts: Vec<u8>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LlamaBackend {
+    Vulkan,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ModelConfig {
     pub id: String,
@@ -782,6 +807,7 @@ pub struct ModelConfig {
     pub api_key: Option<String>,
     pub base_url: Option<String>,
     pub rate_limit: Option<RateLimitConfig>,
+    pub llama_backend: Option<LlamaBackend>,
     pub mmproj_path: Option<String>,
     pub mtp_path: Option<String>,
     pub vae_path: Option<String>,
@@ -1652,6 +1678,14 @@ mod tests {
 
         let bad_type = err(local(r#","extra":{"mtp_heads":"two"}"#));
         assert!(bad_type.contains("invalid extra"), "{bad_type}");
+
+        assert_eq!(
+            local(r#","extra":{"llama_backend":"vulkan"}"#)
+                .unwrap()
+                .llama_backend,
+            Some(LlamaBackend::Vulkan)
+        );
+        assert!(local(r#","extra":{"llama_backend":"custom.exe"}"#).is_err());
     }
 
     #[test]

@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::config::{
-    EngineConfig, EngineKind, LoraConfig, Modality, ModelConfig, ProviderType, RateLimitConfig,
-    RuntimeConfig, SamplingConfig, ServerConfig,
+    EngineConfig, EngineKind, LlamaBackend, LoraConfig, Modality, ModelConfig, ProviderType,
+    RateLimitConfig, RuntimeConfig, SamplingConfig, ServerConfig,
 };
 
 pub const SCHEMA_VERSION: u32 = 3;
@@ -86,6 +86,22 @@ const CATALOG_BENCHMARK_KEYS: &[&str] = &[
     "cost_per_task_usd",
     "time_per_task_minutes",
     "output_tokens_per_task",
+    "results",
+];
+const CATALOG_RESULT_KEYS: &[&str] = &[
+    "category",
+    "domain",
+    "benchmark",
+    "version",
+    "score",
+    "unit",
+    "higher_is_better",
+    "mode",
+    "reasoning_effort",
+    "measured_by",
+    "measured_on",
+    "source_url",
+    "notes",
 ];
 const CATALOG_DOMAIN_KEYS: &[&str] = &[
     "finance_and_accounting",
@@ -106,6 +122,7 @@ fn catalog_key_order(path: &[&str]) -> &'static [&'static str] {
         ["models", _, "remote", "rate_limit"] => CATALOG_RATE_LIMIT_KEYS,
         ["models", _, "benchmarks"] => CATALOG_BENCHMARK_KEYS,
         ["models", _, "benchmarks", "domains"] => CATALOG_DOMAIN_KEYS,
+        ["models", _, "benchmarks", "results", _] => CATALOG_RESULT_KEYS,
         _ => &[],
     }
 }
@@ -241,9 +258,60 @@ pub struct BenchmarkMetrics {
     pub time_per_task_minutes: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_tokens_per_task: Option<u64>,
+    /// One entry per capability domain. A model of a category lists every domain of
+    /// that category (see `docs/BENCHMARKS.md`); a missing score is `null`, never an
+    /// omitted entry, so models stay comparable row for row.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub results: Vec<BenchmarkResult>,
 }
 
 impl Eq for BenchmarkMetrics {}
+
+/// One benchmark score for one capability domain of a model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BenchmarkResult {
+    /// Model category the domain belongs to (`language-model`, `vision-language`, `audio-language`).
+    /// A model lists every domain of each category it belongs to.
+    #[serde(default)]
+    pub category: String,
+    /// Capability domain, for example `coding`. Fixed per model category.
+    pub domain: String,
+    /// The one benchmark that represents the domain for every model of the category.
+    pub benchmark: String,
+    /// Benchmark version the score was measured on (scores of different versions
+    /// are not comparable). `null` when the version is not known.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// `null` means the model has no score for this benchmark.
+    #[serde(default)]
+    pub score: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(default = "default_higher_is_better")]
+    pub higher_is_better: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<String>,
+    /// `independent` (benchmark operator or third party), `vendor` or `self`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_by: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_on: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_url: Option<String>,
+    /// Anything that limits comparison, for example "vendor card, original-precision
+    /// weights; the catalog build is quantised".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+}
+
+fn default_higher_is_better() -> bool {
+    true
+}
+
+impl Eq for BenchmarkResult {}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -360,9 +428,14 @@ fn default_gpu_layers() -> u32 {
 
 pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
     match kind {
-        EngineKind::LlamaServer | EngineKind::LlamaServerPrism => {
-            &["mmproj_path", "mtp_path", "mtp_heads", "max_resolution"]
-        }
+        EngineKind::LlamaServer => &[
+            "mmproj_path",
+            "mtp_path",
+            "mtp_heads",
+            "max_resolution",
+            "llama_backend",
+        ],
+        EngineKind::LlamaServerPrism => &["mmproj_path", "mtp_path", "mtp_heads", "max_resolution"],
         EngineKind::SdServer => &[
             "vae_path",
             "text_encoder_path",
@@ -390,6 +463,7 @@ pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ExtraFields {
+    llama_backend: Option<LlamaBackend>,
     mmproj_path: Option<String>,
     mtp_path: Option<String>,
     mtp_heads: Option<u32>,
@@ -449,8 +523,11 @@ pub(crate) fn valid_task(task: &str) -> bool {
                     | "audio"
                     | "video"
                     | "embedding"
+                    | "ranking"
                     | "decision"
                     | "diarization"
+                    | "vad"
+                    | "wakeword"
                     | "detection"
                     | "moderation"
                     | "depth"
@@ -490,6 +567,10 @@ fn derived_modality(tasks: &[String]) -> Modality {
         } else {
             Modality::Embedding
         }
+    } else if outputs("wakeword") {
+        Modality::WakeWord
+    } else if outputs("vad") {
+        Modality::VoiceActivity
     } else if outputs("diarization") {
         Modality::SpeechAnalysis
     } else if outputs("detection") {
@@ -623,6 +704,7 @@ impl TryFrom<ModelEntry> for ModelConfig {
             api_key,
             base_url,
             rate_limit,
+            llama_backend: extra.llama_backend,
             mmproj_path: extra.mmproj_path,
             mtp_path: extra.mtp_path,
             vae_path: extra.vae_path,
@@ -688,6 +770,133 @@ mod audio_modality_tests {
         assert_eq!(
             derived_modality(&["audio-to-text-audio".into()]),
             Modality::SpeechToSpeech
+        );
+    }
+}
+
+#[cfg(test)]
+mod benchmark_result_tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    fn catalog() -> Value {
+        serde_json::from_str(include_str!("../config/catalog.json")).unwrap()
+    }
+
+    #[test]
+    fn missing_scores_stay_null_and_render_in_canonical_order() {
+        let metrics: BenchmarkMetrics = serde_json::from_value(serde_json::json!({
+            "results": [{ "domain": "coding", "benchmark": "FrontierCode-AA", "version": "2.0" }]
+        }))
+        .unwrap();
+        assert_eq!(metrics.results[0].score, None);
+        assert!(metrics.results[0].higher_is_better);
+        let value = serde_json::json!({ "models": [{ "id": "a", "benchmarks": metrics }] });
+        let text = render_catalog(&value).unwrap();
+        assert!(text.contains("\"score\": null"));
+        assert!(text.find("\"domain\"").unwrap() < text.find("\"benchmark\"").unwrap());
+        assert!(text.find("\"version\"").unwrap() < text.find("\"score\"").unwrap());
+    }
+
+    #[test]
+    fn every_model_of_a_category_lists_the_same_domains_and_benchmarks() {
+        let catalog = catalog();
+        // category -> domain -> benchmark, taken from the first model that lists the category
+        let mut expected: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        let mut members: BTreeMap<String, usize> = BTreeMap::new();
+        for model in catalog["models"].as_array().unwrap() {
+            let Some(benchmarks) = model.get("benchmarks") else {
+                continue;
+            };
+            let metrics: BenchmarkMetrics = serde_json::from_value(benchmarks.clone()).unwrap();
+            let mut listed: BTreeMap<String, Vec<&BenchmarkResult>> = BTreeMap::new();
+            for r in &metrics.results {
+                assert!(
+                    !r.category.is_empty(),
+                    "{}: result without category",
+                    model["id"]
+                );
+                listed.entry(r.category.clone()).or_default().push(r);
+            }
+            for (category, results) in listed {
+                *members.entry(category.clone()).or_default() += 1;
+                let reference = expected.entry(category.clone()).or_insert_with(|| {
+                    results
+                        .iter()
+                        .map(|r| (r.domain.clone(), r.benchmark.clone()))
+                        .collect()
+                });
+                assert_eq!(
+                    results.len(),
+                    reference.len(),
+                    "{}: every domain of {category} must be listed, null when unscored",
+                    model["id"]
+                );
+                for r in results {
+                    let benchmark = reference.get(&r.domain).unwrap_or_else(|| {
+                        panic!("{}: unknown {category} domain {}", model["id"], r.domain)
+                    });
+                    assert_eq!(
+                        &r.benchmark, benchmark,
+                        "{}: {category}/{} must use one benchmark per category",
+                        model["id"], r.domain
+                    );
+                    if r.score.is_none() {
+                        assert!(
+                            r.source_url.is_none() && r.measured_on.is_none(),
+                            "{}: an unscored {} must not cite a source",
+                            model["id"],
+                            r.domain
+                        );
+                    } else if r.source_url.is_some() {
+                        assert!(
+                            r.measured_by.is_some() && r.measured_on.is_some(),
+                            "{}: a sourced score in {} needs measured_by and measured_on",
+                            model["id"],
+                            r.domain
+                        );
+                    } else {
+                        assert!(
+                            r.version.is_none(),
+                            "{}: a score without a source cannot claim a version in {}",
+                            model["id"],
+                            r.domain
+                        );
+                    }
+                }
+            }
+        }
+        assert!(
+            members["language-model"] >= 20,
+            "language models carry results"
+        );
+        assert!(
+            members["vision-language"] >= 10,
+            "vision-language models carry results"
+        );
+        assert!(
+            members["audio-language"] >= 4,
+            "audio-language models carry results"
+        );
+        assert!(
+            members["image-generation"] >= 5,
+            "image models carry results"
+        );
+        assert!(
+            members["video-generation"] >= 2,
+            "video models carry results"
+        );
+        assert!(
+            members["text-to-speech"] >= 4,
+            "text-to-speech models carry results"
+        );
+        assert!(
+            members["speech-recognition"] >= 2,
+            "speech-to-text models carry results"
+        );
+        assert!(
+            members["text-embedding"] >= 2,
+            "embedding models carry results"
         );
     }
 }

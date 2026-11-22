@@ -3,6 +3,8 @@ mod metadata;
 mod nlu;
 mod recipe;
 pub(crate) mod runtime;
+pub(crate) mod vad;
+pub(crate) mod wake_word;
 use crate::{
     config::ModelConfig,
     inference::{
@@ -59,6 +61,8 @@ enum Profile {
     Semantic,
     Matting,
     Nlu,
+    Vad,
+    WakeWord,
     /// Catalog-declared model (`extra.onnx_recipe`), not a reviewed export.
     Recipe,
 }
@@ -90,6 +94,8 @@ impl Profile {
             Self::Semantic => (SIDE * SIDE) as usize,
             Self::Matting => (MATTING_SIDE * MATTING_SIDE) as usize,
             Self::Nlu => metadata::data().nlu_labels.len(),
+            Self::Vad => vad::OUTPUT_VALUES,
+            Self::WakeWord => wake_word::OUTPUT_VALUES,
             Self::Recipe => 0,
         }
     }
@@ -165,6 +171,14 @@ impl OnnxEngine {
             Profile::from_model(&model_path)?
         };
         if profile != Profile::Recipe {
+            let declares_vad = model.tasks.iter().any(|task| task == "audio-to-vad");
+            if (profile == Profile::Vad) != declares_vad {
+                return Err("ONNX model profile conflicts with its voice activity task".into());
+            }
+            let declares_wake_word = model.tasks.iter().any(|task| task == "audio-to-wakeword");
+            if (profile == Profile::WakeWord) != declares_wake_word {
+                return Err("ONNX model profile conflicts with its wake word task".into());
+            }
             if (profile == Profile::Matting) != declares_matting(model) {
                 return Err(
                     "ONNX model profile conflicts with its declared portrait matting capability"
@@ -1372,6 +1386,12 @@ impl InferenceEngine for OnnxEngine {
         task: &InferenceTaskRequest,
         _on_token: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> Result<InferenceOutput, Box<dyn Error>> {
+        if self.profile == Profile::Vad {
+            return vad::execute(self, task);
+        }
+        if self.profile == Profile::WakeWord {
+            return wake_word::execute(self, task);
+        }
         #[cfg(windows)]
         if let Some(tokenizer) = &self.nlu_tokenizer {
             return nlu::execute(self, tokenizer, task);
@@ -1482,7 +1502,13 @@ impl InferenceEngine for OnnxEngine {
             Profile::Semantic => {
                 return Err("Semantic segmentation model requires a segmentation request".into());
             }
-            Profile::Matting | Profile::Recipe | Profile::Nlu => unreachable!(),
+            Profile::Matting
+            | Profile::Recipe
+            | Profile::Nlu
+            | Profile::Vad
+            | Profile::WakeWord => {
+                unreachable!()
+            }
         };
         let created = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
@@ -1577,6 +1603,12 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
     if profile == Profile::Nlu {
         return nlu::worker(&mut session, &mut stdin, &mut stdout);
     }
+    if profile == Profile::Vad {
+        return vad::worker(&mut session, &mut stdin, &mut stdout);
+    }
+    if profile == Profile::WakeWord {
+        return wake_word::worker(&environment, model, &mut session, &mut stdin, &mut stdout);
+    }
     loop {
         let width = if profile == Profile::Matting {
             MATTING_SIDE
@@ -1623,7 +1655,13 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
             Profile::Pose => &[1, POSE_CHANNELS as i64, POSE_ANCHORS as i64],
             Profile::Segmentation => &[1, 116, 6300],
             Profile::Oriented => &[1, 20, 6300],
-            Profile::Semantic | Profile::Recipe | Profile::Nlu => unreachable!(),
+            Profile::Semantic
+            | Profile::Recipe
+            | Profile::Nlu
+            | Profile::Vad
+            | Profile::WakeWord => {
+                unreachable!()
+            }
             Profile::Matting => &[1, 1, 1024, 1024],
         };
         anyhow::ensure!(
