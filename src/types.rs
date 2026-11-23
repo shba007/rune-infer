@@ -1552,6 +1552,27 @@ pub struct ImageClassificationRequest {
     pub top_k: Option<usize>,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MeshGenerationParameters {
+    pub identity: Option<Vec<f32>>,
+    pub expression: Option<Vec<f32>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MeshGenerationRequest {
+    pub model: String,
+    #[serde(default)]
+    pub parameters: MeshGenerationParameters,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MeshGenerationResponse {
+    pub model: String,
+    pub obj: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ClassificationScore {
     pub index: usize,

@@ -335,6 +335,38 @@
   ],
   "local_models": [
     {
+      "id": "gnm-head-v3",
+      "name": "Google GNM Head v3.0",
+      "description": "Generates a bind-pose 3D head mesh from identity and expression coefficients.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/google/gnm-v3",
+      "engine": "gnm",
+      "format": "npz",
+      "capabilities": ["Mesh Generation"],
+      "hardware_mode": "cpu",
+      "install_dir": "google/gnm-v3",
+      "latest": "3.0",
+      "versions": {
+        "3.0": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "gnm_head.npz",
+              "url": "https://huggingface.co/google/gnm-v3/resolve/c01e90d298d82301f9fd18f54806be751775cb7c/v3_0/gnm_head.npz",
+              "size_bytes": 53328601,
+              "sha256": "61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["parameters-to-mesh"],
+        "max_context_length": null,
+        "local": {"context_length": -1, "gpu_layers": 0, "args": ""}
+      }
+    },
+    {
       "family": "Qwen 3.5",
       "id": "qwen3.5-0.8b",
       "name": "Qwen3.5 0.8B",

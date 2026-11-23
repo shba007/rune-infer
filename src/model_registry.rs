@@ -446,6 +446,14 @@ fn parse_strict(bytes: &[u8]) -> Result<Vec<LocalModel>> {
     Ok(parsed.models)
 }
 
+fn is_gnm_model(model: &LocalModel) -> bool {
+    use crate::inference::engines::gnm;
+    model.id == gnm::MODEL_ID
+        && model.engine == crate::config::EngineKind::Gnm.as_str()
+        && model.format == "npz"
+        && model.capabilities == [gnm::CAPABILITY]
+}
+
 fn validate_model(model: &LocalModel) -> Result<()> {
     ensure!(valid_model_id(&model.id), "Invalid local model ID");
     ensure!(
@@ -466,7 +474,8 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                 && (model.capabilities == ["Portrait Matting"]
                     || model.capabilities == ["Nlu"]
                     || model.capabilities == ["Voice Activity Detection"]
-                    || model.capabilities == ["Wake Word Detection"])),
+                    || model.capabilities == ["Wake Word Detection"]))
+            || is_gnm_model(model),
         "Unsupported model format or engine"
     );
     let latest = model
@@ -507,7 +516,8 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                     && (file.filename.ends_with(".gguf")
                         || file.filename.ends_with(".safetensors")
                         || file.filename.ends_with(".json")
-                        || file.filename.ends_with(".onnx"))
+                        || file.filename.ends_with(".onnx")
+                        || (is_gnm_model(model) && file.filename.ends_with(".npz")))
                     && file
                         .filename
                         .bytes()
@@ -693,6 +703,7 @@ fn capabilities_are(capabilities: &[String], primary: &str) -> bool {
 }
 
 fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
+    let mesh = is_gnm_model(model);
     let vision = model.capabilities == ["Chat", "Vision"]
         || model.capabilities == ["Chat", "Vision", "Audio", "Video"];
     let image =
@@ -706,7 +717,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     let diarization = model.capabilities == ["Audio"];
     let reranking = model.capabilities == ["Reranking"];
     ensure!(
-        matting
+        mesh || matting
             || nlu
             || vad
             || wake_word
@@ -720,7 +731,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
             || model.capabilities == ["Decision"],
         "Unsupported model capabilities"
     );
-    if matting
+    if mesh
+        || matting
         || nlu
         || vad
         || wake_word
@@ -752,7 +764,12 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         },
         "Model has missing or unsupported companion files"
     );
-    if reranking {
+    if mesh {
+        ensure!(
+            version.files.len() == 1 && version.files[0].id == "model",
+            "GNM requires one verified NPZ model file"
+        );
+    } else if reranking {
         ensure!(
             model.engine == "llama-server" && version.files.len() == 1,
             "Reranking requires a single llama-server GGUF"
@@ -832,6 +849,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                     "text_encoder" =>
                         file.filename.ends_with(".safetensors") || file.filename.ends_with(".gguf"),
                     _ if matting || nlu || vad || wake_word => file.filename.ends_with(".onnx"),
+                    "model" if mesh => file.filename.ends_with(".npz"),
                     _ => file.filename.ends_with(".gguf"),
                 })
                 && file
@@ -1043,6 +1061,13 @@ pub(crate) fn verify_file(path: &Path, file: &File) -> Result<()> {
         let mut first = [0; 1];
         input.read_exact(&mut first)?;
         ensure!(first[0] == b'{', "Invalid safetensors header");
+    } else if file.filename.ends_with(".npz") {
+        let mut magic = [0; 4];
+        input.read_exact(&mut magic)?;
+        ensure!(
+            &magic == b"PK\x03\x04",
+            "Downloaded NPZ is not a ZIP archive"
+        );
     } else if !file.filename.ends_with(".onnx") {
         let mut magic = [0; 4];
         input.read_exact(&mut magic)?;
@@ -1083,7 +1108,8 @@ fn install_with(
                 && (model.capabilities == ["Portrait Matting"]
                     || model.capabilities == ["Nlu"]
                     || model.capabilities == ["Voice Activity Detection"]
-                    || model.capabilities == ["Wake Word Detection"])),
+                    || model.capabilities == ["Wake Word Detection"]))
+            || is_gnm_model(model),
         "Unsupported model entry"
     );
     validate_bundle(model, version)?;
@@ -1284,6 +1310,9 @@ fn install_with(
                 [a] if a == "Nlu" => defaults.tasks == ["text-to-intent"],
                 [a] if a == "Voice Activity Detection" => defaults.tasks == ["audio-to-vad"],
                 [a] if a == "Wake Word Detection" => defaults.tasks == ["audio-to-wakeword"],
+                [a] if a == crate::inference::engines::gnm::CAPABILITY => {
+                    defaults.tasks == [crate::inference::engines::gnm::TASK]
+                }
                 [a] if a == "Portrait Matting" => {
                     defaults.tasks == ["image-to-matting"]
                         && defaults.capabilities.as_deref()
@@ -1729,6 +1758,8 @@ mod tests {
             b"{\"model\":{}}"
         } else if file.filename.ends_with(".safetensors") {
             b"\x02\0\0\0\0\0\0\0{}"
+        } else if file.filename.ends_with(".npz") {
+            b"PK\x03\x04fixture"
         } else {
             b"GGUF fixture model bytes"
         }
@@ -2768,6 +2799,7 @@ mod tests {
         );
         let legacy = parse_listing(include_bytes!("../registry/models.json")).unwrap();
         for id in [
+            crate::inference::engines::gnm::MODEL_ID,
             "inkling-2-mini",
             "paddleocr-vl-1.6",
             "kokoro-82m",

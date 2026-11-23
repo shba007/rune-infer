@@ -2,6 +2,7 @@ pub mod audio;
 pub mod crispasr;
 pub mod download;
 pub mod encoder;
+pub mod gnm;
 pub mod litert;
 pub mod llama_server;
 pub mod needle;

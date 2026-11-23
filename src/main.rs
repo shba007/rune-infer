@@ -95,6 +95,18 @@ enum Command {
         #[arg(long)]
         model: std::path::PathBuf,
     },
+    /// Export a GNM Head v3.0 bind-pose mesh to Wavefront OBJ
+    GnmHead {
+        /// Path to Google's gnm_head.npz
+        #[arg(long)]
+        model: std::path::PathBuf,
+        /// JSON file with optional identity and expression coefficient arrays
+        #[arg(long)]
+        parameters: Option<std::path::PathBuf>,
+        /// Path for the new OBJ file
+        #[arg(long)]
+        output: std::path::PathBuf,
+    },
     /// Update this executable from a verified release archive
     SelfUpdate {
         /// Check for an update without replacing the executable
@@ -159,6 +171,14 @@ async fn main() -> Result<()> {
     }
     if let Some(Command::LitertGpuWorker { runtime, model }) = &args.command {
         return rune_infer::inference::engines::litert::native_gpu::run(runtime, model);
+    }
+    if let Some(Command::GnmHead {
+        model,
+        parameters,
+        output,
+    }) = &args.command
+    {
+        return rune_infer::inference::engines::gnm::export(model, parameters.as_deref(), output);
     }
     if args.command.is_none() {
         Args::command().print_help()?;

@@ -11,6 +11,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum InferenceTaskRequest {
+    MeshGeneration {
+        #[serde(default)]
+        parameters: crate::types::MeshGenerationParameters,
+    },
     PortraitMatting {
         model: Option<String>,
         image_bytes: Vec<u8>,
@@ -236,6 +240,7 @@ pub enum InferenceTaskRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum InferenceTaskResponse {
+    Mesh(crate::types::MeshGenerationResponse),
     PortraitMatting(crate::types::PortraitMattingResponse),
     Segmentation(crate::types::ImageSegmentationResponse),
     Classification(crate::types::ImageClassificationResponse),
