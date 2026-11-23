@@ -296,6 +296,7 @@ pub struct Version {
 pub struct File {
     pub id: String,
     pub filename: String,
+    #[serde(default)]
     pub url: String,
     pub sha256: String,
     pub size_bytes: u64,
@@ -454,6 +455,27 @@ fn is_gnm_model(model: &LocalModel) -> bool {
         && model.capabilities == [gnm::CAPABILITY]
 }
 
+fn is_dense_face_model(model: &LocalModel) -> bool {
+    model.engine == "onnx"
+        && model.format == "onnx"
+        && model.capabilities == ["Vision", "Pose Estimation"]
+}
+
+fn supports_model(model: &LocalModel) -> bool {
+    matches!(
+        model.engine.as_str(),
+        "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
+    ) && model.format == "gguf"
+        || (model.engine == "onnx"
+            && model.format == "onnx"
+            && (model.capabilities == ["Portrait Matting"]
+                || model.capabilities == ["Nlu"]
+                || model.capabilities == ["Voice Activity Detection"]
+                || model.capabilities == ["Wake Word Detection"]))
+        || is_dense_face_model(model)
+        || is_gnm_model(model)
+}
+
 fn validate_model(model: &LocalModel) -> Result<()> {
     ensure!(valid_model_id(&model.id), "Invalid local model ID");
     ensure!(
@@ -464,20 +486,7 @@ fn validate_model(model: &LocalModel) -> Result<()> {
         reqwest::Url::parse(&model.source_url)?.scheme() == "https",
         "Model source must use HTTPS"
     );
-    ensure!(
-        matches!(
-            model.engine.as_str(),
-            "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
-        ) && model.format == "gguf"
-            || (model.engine == "onnx"
-                && model.format == "onnx"
-                && (model.capabilities == ["Portrait Matting"]
-                    || model.capabilities == ["Nlu"]
-                    || model.capabilities == ["Voice Activity Detection"]
-                    || model.capabilities == ["Wake Word Detection"]))
-            || is_gnm_model(model),
-        "Unsupported model format or engine"
-    );
+    ensure!(supports_model(model), "Unsupported model format or engine");
     let latest = model
         .versions
         .get(&model.latest)
@@ -517,21 +526,24 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                         || file.filename.ends_with(".safetensors")
                         || file.filename.ends_with(".json")
                         || file.filename.ends_with(".onnx")
-                        || (is_gnm_model(model) && file.filename.ends_with(".npz")))
+                        || ((is_gnm_model(model) || is_dense_face_model(model))
+                            && file.filename.ends_with(".npz")))
                     && file
                         .filename
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
                 "Invalid model filename"
             );
-            let url = reqwest::Url::parse(&file.url)?;
-            ensure!(
-                url.scheme() == "https"
-                    && url.username().is_empty()
-                    && url.password().is_none()
-                    && url.fragment().is_none(),
-                "Invalid model download URL"
-            );
+            if !(file.url.is_empty() && is_dense_face_model(model) && file.id == "model") {
+                let url = reqwest::Url::parse(&file.url)?;
+                ensure!(
+                    url.scheme() == "https"
+                        && url.username().is_empty()
+                        && url.password().is_none()
+                        && url.fragment().is_none(),
+                    "Invalid model download URL"
+                );
+            }
             ensure!(
                 file.size_bytes > 0
                     && file.sha256.len() == 64
@@ -704,6 +716,7 @@ fn capabilities_are(capabilities: &[String], primary: &str) -> bool {
 
 fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     let mesh = is_gnm_model(model);
+    let dense_face = is_dense_face_model(model);
     let vision = model.capabilities == ["Chat", "Vision"]
         || model.capabilities == ["Chat", "Vision", "Audio", "Video"];
     let image =
@@ -717,7 +730,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     let diarization = model.capabilities == ["Audio"];
     let reranking = model.capabilities == ["Reranking"];
     ensure!(
-        mesh || matting
+        mesh || dense_face
+            || matting
             || nlu
             || vad
             || wake_word
@@ -732,6 +746,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         "Unsupported model capabilities"
     );
     if mesh
+        || dense_face
         || matting
         || nlu
         || vad
@@ -768,6 +783,20 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         ensure!(
             version.files.len() == 1 && version.files[0].id == "model",
             "GNM requires one verified NPZ model file"
+        );
+    } else if dense_face {
+        let recipe = model
+            .catalog
+            .as_ref()
+            .and_then(|catalog| catalog.extra.get("onnx_recipe"))
+            .context("Dense face model requires an ONNX recipe")?;
+        ensure!(
+            version.files.len() == 2
+                && recipe["kind"] == "dense-face-landmarks"
+                && version.files.iter().any(|file| {
+                    file.id == "uv_asset" && recipe["dense_face"]["uv_asset"] == file.filename
+                }),
+            "Dense face model requires its verified UV asset next to the ONNX file"
         );
     } else if reranking {
         ensure!(
@@ -826,6 +855,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                     file.id.as_str(),
                     "model" | WAKE_WORD_MEL_ROLE | WAKE_WORD_EMBEDDING_ROLE
                 )
+            } else if dense_face {
+                matches!(file.id.as_str(), "model" | "uv_asset")
             } else if nlu {
                 matches!(file.id.as_str(), "model" | "tokenizer")
             } else {
@@ -848,7 +879,9 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         file.filename.ends_with(".safetensors"),
                     "text_encoder" =>
                         file.filename.ends_with(".safetensors") || file.filename.ends_with(".gguf"),
-                    _ if matting || nlu || vad || wake_word => file.filename.ends_with(".onnx"),
+                    "uv_asset" if dense_face => file.filename.ends_with(".npz"),
+                    _ if matting || nlu || vad || wake_word || dense_face =>
+                        file.filename.ends_with(".onnx"),
                     "model" if mesh => file.filename.ends_with(".npz"),
                     _ => file.filename.ends_with(".gguf"),
                 })
@@ -893,6 +926,15 @@ pub fn install(model: &LocalModel, root: &Path, server: &Path, catalog: &Path) -
     let client = crate::inference::engines::download::create_download_client()
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
     install_with(model, root, server, catalog, |file, dest| {
+        if file.url.is_empty() {
+            verify_file(dest, file).with_context(|| {
+                format!(
+                    "{} is a local export. Use `rune-infer download {} --from-folder <folder>`",
+                    file.filename, model.id
+                )
+            })?;
+            return Ok(());
+        }
         crate::inference::engines::download::with_download_label(&file.filename, || {
             crate::inference::engines::download::download_resumable_model(
                 &client,
@@ -928,6 +970,16 @@ pub fn download_for_cli(
     catalog: &Path,
     id: Option<&str>,
 ) -> Result<()> {
+    download_from_folder_for_cli(root, server, catalog, id, None)
+}
+
+pub fn download_from_folder_for_cli(
+    root: &Path,
+    server: &Path,
+    catalog: &Path,
+    id: Option<&str>,
+    folder: Option<&Path>,
+) -> Result<()> {
     let models = bundled()?;
     let Some(id) = id else {
         for model in &models {
@@ -939,6 +991,15 @@ pub fn download_for_cli(
         .into_iter()
         .find(|model| model.id == id)
         .with_context(|| format!("Unknown model '{id}'; run `rune-infer download` to list them"))?;
+    if let Some(folder) = folder {
+        ensure!(
+            is_dense_face_model(&model),
+            "Folder installation is available for dense face ONNX bundles"
+        );
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        crate::model_management::stage_import(root, &model, folder, &cancel)
+            .map_err(anyhow::Error::msg)?;
+    }
     let mut last = std::time::Instant::now() - std::time::Duration::from_secs(5);
     let mut last_name = String::new();
     let path = install_observed(
@@ -1098,20 +1159,7 @@ fn install_with(
         .versions
         .get(&model.latest)
         .context("Missing selected model version")?;
-    ensure!(
-        matches!(
-            model.engine.as_str(),
-            "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
-        ) && model.format == "gguf"
-            || (model.engine == "onnx"
-                && model.format == "onnx"
-                && (model.capabilities == ["Portrait Matting"]
-                    || model.capabilities == ["Nlu"]
-                    || model.capabilities == ["Voice Activity Detection"]
-                    || model.capabilities == ["Wake Word Detection"]))
-            || is_gnm_model(model),
-        "Unsupported model entry"
-    );
+    ensure!(supports_model(model), "Unsupported model entry");
     validate_bundle(model, version)?;
     let file = version
         .files
@@ -1290,7 +1338,10 @@ fn install_with(
     let mut entry = serde_json::json!({"id": model.id, "name": model.name, "description": model.description,
         "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": path}});
     if let Some(defaults) = &model.catalog {
-        let allowed = if capabilities_are(&model.capabilities, "Transcription") {
+        let allowed = if is_dense_face_model(model) {
+            defaults.tasks == ["image-to-detection"]
+                && defaults.capabilities.as_deref() == Some(model.capabilities.as_slice())
+        } else if capabilities_are(&model.capabilities, "Transcription") {
             defaults.tasks == ["audio-to-text"]
         } else if capabilities_are(&model.capabilities, "Speech Generation") {
             defaults.tasks == ["text-to-audio"]
@@ -2800,6 +2851,7 @@ mod tests {
         let legacy = parse_listing(include_bytes!("../registry/models.json")).unwrap();
         for id in [
             crate::inference::engines::gnm::MODEL_ID,
+            "realdenseface-vitb",
             "inkling-2-mini",
             "paddleocr-vl-1.6",
             "kokoro-82m",

@@ -1668,6 +1668,9 @@ pub struct DetectionPoseKeypoint {
     pub x: f64,
     pub y: f64,
     pub confidence: f64,
+    /// Model-relative depth, when the landmark model supplies it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub relative_depth: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
