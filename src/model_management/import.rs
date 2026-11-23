@@ -133,7 +133,7 @@ pub fn scan(dir: &Path) -> Result<Vec<Found>, String> {
     Ok(found)
 }
 
-pub(super) fn stage(
+pub(crate) fn stage(
     root: &Path,
     model: &crate::model_registry::LocalModel,
     dir: &Path,

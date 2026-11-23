@@ -11,6 +11,10 @@ use crate::types::{
 };
 use serde::Deserialize;
 use std::error::Error;
+use std::path::Path;
+
+mod dense_face;
+pub(super) use dense_face::DenseFace;
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -26,6 +30,8 @@ pub enum Kind {
     Gaze,
     /// MiVOLO age and gender from paired face and body crops.
     AgeGender,
+    /// UV correspondences and relative depth for a single cropped face.
+    DenseFaceLandmarks,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -113,6 +119,8 @@ pub struct Recipe {
     pub bin_degrees: f32,
     #[serde(default = "default_bin_offset")]
     pub bin_offset: f32,
+    #[serde(default)]
+    pub dense_face: Option<dense_face::Settings>,
 }
 
 impl Recipe {
@@ -166,7 +174,26 @@ impl Recipe {
             }
             _ => {}
         }
+        if let Some(settings) = &recipe.dense_face {
+            settings.validate()?;
+        }
+        if (recipe.kind == Kind::DenseFaceLandmarks) != recipe.dense_face.is_some()
+            || (recipe.kind == Kind::DenseFaceLandmarks
+                && (w != h || !matches!(recipe.fit, Fit::Stretch)))
+        {
+            return Err("A dense face landmark recipe requires dense_face settings and a square stretch input".into());
+        }
         Ok(recipe)
+    }
+
+    pub(super) fn load_dense_face(
+        &self,
+        model_path: &Path,
+    ) -> Result<Option<DenseFace>, Box<dyn Error>> {
+        self.dense_face
+            .as_ref()
+            .map(|settings| DenseFace::load(settings, model_path))
+            .transpose()
     }
 
     pub fn channels(&self) -> usize {
@@ -244,6 +271,9 @@ pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Err
     let (w, h) = source.dimensions();
     if w == 0 || h == 0 {
         return Err("empty image".into());
+    }
+    if recipe.kind == Kind::DenseFaceLandmarks && w != h {
+        return Err("Dense face landmarks require a square crop of one face".into());
     }
     let (input, scale) = prepare_crop(&source, recipe);
     Ok(Prepared {
@@ -609,6 +639,7 @@ pub fn decode_faces(
                     x: (xy[0].clamp(0.0, wf) / wf) as f64,
                     y: (xy[1].clamp(0.0, hf) / hf) as f64,
                     confidence: score as f64,
+                    relative_depth: None,
                 })
                 .collect()
         });

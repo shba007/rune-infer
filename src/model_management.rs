@@ -4,6 +4,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 mod import;
+pub(crate) use import::stage as stage_import;
 pub use import::{Found, scan};
 
 #[derive(Clone, Serialize)]

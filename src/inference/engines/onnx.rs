@@ -137,6 +137,7 @@ pub struct OnnxEngine {
     model: PathBuf,
     profile: Profile,
     recipe: Option<recipe::Recipe>,
+    dense_face: Option<recipe::DenseFace>,
     #[cfg(windows)]
     nlu_tokenizer: Option<tokenizers::Tokenizer>,
     runtime: PathBuf,
@@ -165,6 +166,10 @@ impl OnnxEngine {
             .as_ref()
             .map(recipe::Recipe::parse)
             .transpose()?;
+        let dense_face = match &recipe {
+            Some(recipe) => recipe.load_dense_face(&model_path)?,
+            None => None,
+        };
         let profile = if recipe.is_some() {
             Profile::Recipe
         } else {
@@ -244,6 +249,7 @@ impl OnnxEngine {
             model: model_path,
             profile,
             recipe,
+            dense_face,
             #[cfg(windows)]
             nlu_tokenizer,
             runtime,
@@ -476,9 +482,14 @@ impl OnnxEngine {
             InferenceTaskRequest::ImageSegmentation { image_bytes, .. } => {
                 (image_bytes, &[Kind::SemanticSegmentation])
             }
-            InferenceTaskRequest::DetectObjects { image_bytes, .. } => {
-                (image_bytes, &[Kind::FaceDetection, Kind::AgeGender])
-            }
+            InferenceTaskRequest::DetectObjects { image_bytes, .. } => (
+                image_bytes,
+                &[
+                    Kind::FaceDetection,
+                    Kind::AgeGender,
+                    Kind::DenseFaceLandmarks,
+                ],
+            ),
             _ => {
                 return Err(
                     "ONNX recipe models support image embedding, classification, segmentation and face detection"
@@ -553,7 +564,24 @@ impl OnnxEngine {
                         "confidence_threshold and iou_threshold must be between 0 and 1".into(),
                     );
                 }
-                let data = if recipe.kind == Kind::AgeGender {
+                let include_landmarks =
+                    features.is_empty() || features.iter().any(|value| value == "keypoints");
+                let data = if let Some(dense_face) = &self.dense_face {
+                    let prediction = dense_face.decode(
+                        &tensors,
+                        recipe.input_size,
+                        width,
+                        height,
+                        include_landmarks,
+                    )?;
+                    if confidence_threshold
+                        .is_some_and(|threshold| prediction.confidence < f64::from(threshold))
+                    {
+                        Vec::new()
+                    } else {
+                        vec![prediction]
+                    }
+                } else if recipe.kind == Kind::AgeGender {
                     let body = body_box.as_ref().ok_or("MiVOLO requires body_box")?;
                     let prediction =
                         recipe::decode_age_and_gender(&tensors, recipe, body, width, height)?;
@@ -571,7 +599,7 @@ impl OnnxEngine {
                         (width, height, prepared.scale),
                         threshold,
                         iou,
-                        features.is_empty() || features.iter().any(|v| v == "keypoints"),
+                        include_landmarks,
                     )?
                 };
                 let created = std::time::SystemTime::now()
@@ -1061,6 +1089,7 @@ fn decode_pose(
                     x: x as f64,
                     y: y as f64,
                     confidence: confidence as f64,
+                    relative_depth: None,
                 });
             }
             Some(points)

@@ -439,18 +439,21 @@ impl InferenceEngine for EncoderEngine {
                             x: 0.501,
                             y: 0.275,
                             confidence: 0.98,
+                            relative_depth: None,
                         },
                         DetectionPoseKeypoint {
                             name: "left_eye".to_string(),
                             x: 0.478,
                             y: 0.252,
                             confidence: 0.97,
+                            relative_depth: None,
                         },
                         DetectionPoseKeypoint {
                             name: "right_eye".to_string(),
                             x: 0.524,
                             y: 0.252,
                             confidence: 0.97,
+                            relative_depth: None,
                         },
                     ]),
                     attributes: Some(DetectionAttributes {

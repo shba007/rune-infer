@@ -367,6 +367,57 @@
       }
     },
     {
+      "id": "realdenseface-vitb",
+      "name": "RealDenseFace ViT-B",
+      "description": "Returns 5,023 FLAME-indexed landmarks with relative depth from a square face crop. Install the verified ONNX bundle with rune-infer download realdenseface-vitb --from-folder.",
+      "license": "MIT",
+      "source_url": "https://huggingface.co/LinzhouLi/RealDenseFace",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": ["Vision", "Pose Estimation"],
+      "hardware_mode": "cpu",
+      "install_dir": "LinzhouLi/RealDenseFace",
+      "latest": "1",
+      "versions": {
+        "1": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "vitb.onnx",
+              "size_bytes": 915314611,
+              "sha256": "bfb76627104e2c75f81db630160f33e0b5dd4b4f12566a64893a14f752728bc2"
+            },
+            {
+              "id": "uv_asset",
+              "filename": "flame_assets.npz",
+              "url": "https://huggingface.co/LinzhouLi/RealDenseFace/resolve/0a74d1d328ed6f47da5ec3632991c02a0266adca/weights/flame/flame_assets.npz",
+              "size_bytes": 379832,
+              "sha256": "922cb76f3afef0c2e9801a63991de269a98e6b67b1728232493f851589151dd3"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["image-to-detection"],
+        "max_context_length": null,
+        "local": {"context_length": -1, "gpu_layers": 0, "args": ""},
+        "extra": {
+          "onnx_recipe": {
+            "kind": "dense-face-landmarks",
+            "input_size": [512, 512],
+            "mean": [0.485, 0.456, 0.406],
+            "std": [0.229, 0.224, 0.225],
+            "dense_face": {
+              "uv_asset": "flame_assets.npz",
+              "coordinate_scale": 1.0,
+              "depth_scale": 8.0
+            }
+          }
+        }
+      }
+    },
+    {
       "family": "Qwen 3.5",
       "id": "qwen3.5-0.8b",
       "name": "Qwen3.5 0.8B",

@@ -124,6 +124,9 @@ enum Command {
     Download {
         /// Registry model id, e.g. wan2.2-ti2v-5b
         id: Option<String>,
+        /// Install a verified local ONNX export and UV asset from this folder.
+        #[arg(long, requires = "id")]
+        from_folder: Option<std::path::PathBuf>,
     },
     /// Upgrade a schema 1 models.json to the current schema (keeps a .v1.bak backup)
     Migrate {
@@ -220,11 +223,20 @@ async fn main() -> Result<()> {
         return rune_infer::migrate::run(&ws.legacy_config_path, *dry_run);
     }
 
+    let import_folder = match &args.command {
+        Some(Command::Download {
+            from_folder: Some(path),
+            ..
+        }) => Some(
+            std::fs::canonicalize(path).context("Cannot resolve the local model bundle folder")?,
+        ),
+        _ => None,
+    };
     ws.enter()
         .with_context(|| format!("Cannot use folder {}", ws.root.display()))?;
     let env_result = dotenvy::from_path(ws.env_file()).map(|_| ws.env_file());
 
-    if let Some(Command::Download { id }) = &args.command {
+    if let Some(Command::Download { id, .. }) = &args.command {
         let (root, server, catalog, id) = (
             ws.root.clone(),
             ws.server_path.clone(),
@@ -232,7 +244,13 @@ async fn main() -> Result<()> {
             id.clone(),
         );
         return tokio::task::spawn_blocking(move || {
-            rune_infer::model_registry::download_for_cli(&root, &server, &catalog, id.as_deref())
+            rune_infer::model_registry::download_from_folder_for_cli(
+                &root,
+                &server,
+                &catalog,
+                id.as_deref(),
+                import_folder.as_deref(),
+            )
         })
         .await?;
     }

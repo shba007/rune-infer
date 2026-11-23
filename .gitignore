@@ -26,6 +26,7 @@ rustc-ice-*.txt
 bin
 logs
 static
+/models/LinzhouLi/RealDenseFace/
 
 .env
 *.bak
