@@ -19,6 +19,7 @@ pub(super) struct Requirements {
     onnx_segmentation_error: Option<&'static str>,
     onnx_oriented_error: Option<&'static str>,
     detection_boxes: Option<Result<bool, &'static str>>,
+    mesh_error: Option<String>,
     audio_detection_error: Option<(&'static str, &'static str)>,
     image_references: Option<(usize, bool)>,
 }
@@ -93,6 +94,7 @@ impl Requirements {
             onnx_segmentation_error: None,
             onnx_oriented_error: None,
             detection_boxes: None,
+            mesh_error: None,
             audio_detection_error: None,
             image_references: None,
         }
@@ -107,6 +109,7 @@ impl Requirements {
     pub(super) fn task(task: &InferenceTaskRequest) -> Self {
         use InferenceTaskRequest::*;
         let mut requirements = match task {
+            MeshGeneration { .. } => Self::new(&["parameters"], "mesh", "mesh-generation"),
             ImageDepth { .. } => Self::new(&["image"], "depth", "depth"),
             ImageSegmentation { .. } => Self::new(&["image"], "segmentation", "segmentation"),
             ImageClassification { .. } => Self::new(&["image"], "classification", "classification"),
@@ -192,6 +195,11 @@ impl Requirements {
             crate::inference::engines::onnx::validate_oriented_task(task).err();
         requirements.detection_boxes =
             crate::inference::engines::onnx::validate_detection_boxes(task);
+        if let MeshGeneration { parameters } = task {
+            requirements.mesh_error = crate::inference::engines::gnm::validate(parameters)
+                .err()
+                .map(|error| error.to_string());
+        }
         use crate::inference::engines::onnx::{vad, wake_word};
         requirements.audio_detection_error = match task {
             VoiceActivity {
@@ -233,6 +241,22 @@ impl Requirements {
             )
                 .into_response())
         };
+        if let Some(error) = &self.mesh_error {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "invalid_mesh_parameters",
+                error.clone(),
+            );
+        }
+        if self.operation == "mesh-generation"
+            && (!model.is_local() || !model.engine_plan().contains(&EngineKind::Gnm))
+        {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "model_operation_unsupported",
+                "Mesh generation requires a local GNM model".into(),
+            );
+        }
         if let Some(result) = self.detection_boxes {
             let required = crate::inference::engines::onnx::requires_face_and_body(model);
             let error = match result {
@@ -349,6 +373,7 @@ impl Requirements {
         if let Some(engine) = engine {
             use EngineKind::*;
             let implemented = match engine {
+                Gnm => self.operation == "mesh-generation",
                 LlamaServer if self.operation == "reranking" => true,
                 LlamaServer | LlamaServerPrism => matches!(
                     self.operation,

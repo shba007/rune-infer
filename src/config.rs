@@ -175,6 +175,7 @@ impl Default for RateLimitConfig {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "PascalCase")]
 pub enum Modality {
+    MeshGeneration,
     DepthEstimation,
     Text,
     VisionText,
@@ -234,6 +235,7 @@ pub enum Modality {
 impl Modality {
     pub fn as_str(&self) -> &'static str {
         match self {
+            Modality::MeshGeneration => "mesh-generation",
             Modality::DepthEstimation => "depth-estimation",
             Modality::Text => "text",
             Modality::VisionText => "vision-text",
@@ -598,6 +600,7 @@ pub fn interpolate_with(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> R
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EngineKind {
+    Gnm,
     Onnx,
     Litert,
     LlamaServer,
@@ -614,6 +617,7 @@ pub enum EngineKind {
 impl EngineKind {
     pub fn as_str(self) -> &'static str {
         match self {
+            EngineKind::Gnm => "gnm",
             EngineKind::Onnx => "onnx",
             EngineKind::Litert => "litert",
             EngineKind::LlamaServer => "llama-server",

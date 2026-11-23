@@ -29,7 +29,7 @@ use serde::Deserialize;
 use std::sync::Arc;
 
 use crate::config::ModelRegistry;
-use crate::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
+use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
 use crate::proxy::ProxyService;
 use crate::types::{
     ApiError, ErrorResponse, HealthResponse, LivezResponse, ModelInfo, ModelsResponse,
@@ -125,6 +125,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/images/variations", post(images::image_variation_handler))
         .route("/images/captions", post(images::image_caption_handler))
         .route("/images/detections", post(images::detect_objects_handler))
+        .route("/meshes/generations", post(mesh_generation_handler))
         .route(
             "/images/segmentations",
             post(images::image_segmentation_handler),
@@ -711,6 +712,36 @@ async fn retrieve_model_handler(
 #[derive(Deserialize, Default)]
 struct InferenceQuery {
     engine: Option<String>,
+}
+
+#[axum::debug_handler]
+async fn mesh_generation_handler(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(request): Json<crate::types::MeshGenerationRequest>,
+) -> Response {
+    let gate = match ModelExecutionGate::enter(&state, &headers, &request.model) {
+        Ok(gate) => gate,
+        Err(response) => return response,
+    };
+    let task = InferenceTaskRequest::MeshGeneration {
+        parameters: request.parameters,
+    };
+    let engine = match gate.load_task_engine(&state, &task).await {
+        Ok(engine) => engine,
+        Err(response) => return response,
+    };
+    match gate.execute_task(&state, engine, task).await {
+        Ok(InferenceOutput {
+            response: InferenceTaskResponse::Mesh(mesh),
+            ..
+        }) => gate.attach_headers(
+            &state,
+            ([(axum::http::header::CONTENT_TYPE, "model/obj")], mesh.obj).into_response(),
+        ),
+        Ok(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(response) => response,
+    }
 }
 
 #[axum::debug_handler]

@@ -386,6 +386,13 @@ impl ModelRegistry {
                 model,
             )?));
         }
+        if kind == EngineKind::Gnm {
+            return Ok(Arc::new(crate::inference::engines::gnm::GnmEngine::new(
+                model.id.clone(),
+                model_path,
+                crate::inference::budget::calculate_ram_budget(server),
+            )?));
+        }
         if kind == EngineKind::Litert {
             return Ok(Arc::new(
                 crate::inference::engines::litert::LiteRtEngine::new(model)?,

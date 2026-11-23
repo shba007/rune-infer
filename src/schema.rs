@@ -456,6 +456,7 @@ pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
         | EngineKind::WhisperCpp
         | EngineKind::Encoder
         | EngineKind::Litert
+        | EngineKind::Gnm
         | EngineKind::Needle => &[],
     }
 }
@@ -535,6 +536,8 @@ pub(crate) fn valid_task(task: &str) -> bool {
                     | "classification"
                     | "intent"
                     | "matting"
+                    | "parameters"
+                    | "mesh"
             ) && seen.insert(kind)
         })
     })
@@ -567,6 +570,8 @@ fn derived_modality(tasks: &[String]) -> Modality {
         } else {
             Modality::Embedding
         }
+    } else if outputs("mesh") {
+        Modality::MeshGeneration
     } else if outputs("wakeword") {
         Modality::WakeWord
     } else if outputs("vad") {

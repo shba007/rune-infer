@@ -845,15 +845,6 @@
         "Reasoning",
         "Tool Call"
       ],
-      "tool_call_support": {
-        "status": "supported",
-        "verified_with": [
-          {
-            "engine": "llama-server",
-            "version": "llama-server b12631 (Vulkan, e300919cc)"
-          }
-        ]
-      },
       "tasks": [
         "text-to-text",
         "text-image-to-text"
@@ -871,8 +862,17 @@
         "args": ""
       },
       "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf",
-        "llama_backend": "vulkan"
+        "llama_backend": "vulkan",
+        "mmproj_path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf"
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "llama-server b12631 (Vulkan, e300919cc)"
+          }
+        ]
       },
       "benchmarks": {
         "index_name": "Artificial Analysis Intelligence Index",
@@ -4287,12 +4287,26 @@
       },
       "extra": {
         "onnx_recipe": {
-          "kind": "age-gender",
-          "input_size": [384, 384],
           "fit": "centered-letterbox",
-          "mean": [0.485, 0.456, 0.406],
-          "std": [0.229, 0.224, 0.225],
-          "labels": ["male", "female"]
+          "input_size": [
+            384,
+            384
+          ],
+          "kind": "age-gender",
+          "labels": [
+            "male",
+            "female"
+          ],
+          "mean": [
+            0.485,
+            0.456,
+            0.406
+          ],
+          "std": [
+            0.229,
+            0.224,
+            0.225
+          ]
         }
       },
       "benchmarks": {
@@ -6586,6 +6600,29 @@
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
+      }
+    },
+    {
+      "id": "gnm-head-v3",
+      "name": "Google GNM Head v3.0",
+      "description": "Generates a bind-pose 3D head mesh from identity and expression coefficients.",
+      "capabilities": [
+        "Mesh Generation"
+      ],
+      "tasks": [
+        "parameters-to-mesh"
+      ],
+      "engine": [
+        "gnm"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\google\\gnm-v3\\gnm_head.npz",
+        "params": null,
+        "bits_per_weight": null,
+        "context_length": -1,
+        "gpu_layers": 0,
+        "args": ""
       }
     }
   ],

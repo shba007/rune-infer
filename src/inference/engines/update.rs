@@ -32,6 +32,7 @@ pub(crate) fn install_engine(
         EngineKind::WhisperCpp => "whisper-cpp",
         EngineKind::Needle => "needle",
         EngineKind::Encoder => return Err("Encoder is built in and uses synthetic output".into()),
+        EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
         EngineKind::Litert => "litert",
         EngineKind::Onnx => "onnxruntime",
     };
@@ -223,6 +224,7 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         EngineKind::WhisperCpp => "whisper-cli",
         EngineKind::Needle => "needle",
         EngineKind::Encoder => return Err("Encoder is built in".into()),
+        EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
         EngineKind::Litert => "libLiteRt.dll",
         EngineKind::Onnx => "onnxruntime.dll",
     };
