@@ -2,6 +2,7 @@ use crate::engine_inventory::install_engine_kind;
 #[cfg(test)]
 use crate::engine_releases::engine_action_on;
 use crate::engine_releases::{EngineAction, check_latest_release, engine_action, release_status};
+use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{
@@ -1303,7 +1304,7 @@ fn run_dashboard_inner(
                     app.update_status = Some(reason);
                 }
                 (Some(EngineAction::Install), Some(engine), Some(state)) => {
-                    if let Some(kind) = install_engine_kind(engine.name) {
+                    if install_engine_kind(engine.name).is_some() {
                         let (tx, rx) = std::sync::mpsc::channel();
                         let cancel = app.begin_engine_operation();
                         std::thread::spawn(move || {
@@ -1313,7 +1314,7 @@ fn run_dashboard_inner(
                                     crate::inference::engines::update::install_engine(
                                         state,
                                         cancel,
-                                        kind,
+                                        engine.name,
                                         tx.clone(),
                                     )
                                 },
@@ -1766,9 +1767,14 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
             };
             Row::new(vec![
                 marker.to_string(),
-                engine.name.to_string(),
-                engine.version.clone(),
-                engine.latest.clone(),
+                match engine.name {
+                    "llama-server" => "Standard llama.cpp",
+                    UNSLOTH_NAME => "Unsloth llama.cpp",
+                    name => name,
+                }
+                .to_string(),
+                engine.displayed_installed_version(),
+                engine.displayed_available_version(),
                 engine_status_label(engine),
             ])
         });
@@ -1802,13 +1808,23 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
         .engines
         .get(app.engine_selected)
         .map(|engine| {
-            let models = app
-                .models
-                .iter()
-                .filter(|model| model.row.engine.as_deref() == Some(engine.name))
-                .map(|model| model.row.id.as_str())
-                .collect::<Vec<_>>()
-                .join(", ");
+            let engine_id = engine.name;
+            let model_engine_id = engine.model_engine_id().unwrap_or("none");
+            let model_detail = if matches!(engine_id, "llama-server" | UNSLOTH_NAME) {
+                String::new()
+            } else {
+                let models = app
+                    .models
+                    .iter()
+                    .filter(|model| model.row.engine.as_deref() == Some(engine_id))
+                    .map(|model| model.row.id.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                format!(
+                    "\nPreferred by: {}",
+                    if models.is_empty() { "none" } else { &models }
+                )
+            };
             let status = app
                 .update_status
                 .as_deref()
@@ -1828,7 +1844,7 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
                 format!("{action}\n{status}\n")
             };
             format!(
-                "{}Path: {} · {}\nPreferred by: {}",
+                "{}Engine ID: {engine_id} · Model engine ID: {model_engine_id}\nPath: {} · {}{model_detail}",
                 status_line,
                 engine.path.display(),
                 if !engine.installed {
@@ -1839,8 +1855,7 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
                     "managed"
                 } else {
                     "external"
-                },
-                if models.is_empty() { "none" } else { &models }
+                }
             )
         })
         .unwrap_or_else(|| {
@@ -1886,19 +1901,14 @@ fn draw_engine_overview(f: &mut Frame, area: Rect, app: &App) {
         return;
     }
     let rows = active.into_iter().map(|name| {
-        let version = app
-            .engines
-            .iter()
-            .find(|engine| engine.name == name)
-            .map(|engine| engine.version.as_str())
-            .unwrap_or("Unknown");
-        let latest = app
-            .engines
-            .iter()
-            .find(|engine| engine.name == name)
-            .map(|engine| engine.latest.as_str())
-            .unwrap_or("Unknown");
-        Row::new([name, version, latest])
+        let engine = app.engines.iter().find(|engine| engine.name == name);
+        let version = engine
+            .map(EngineRow::displayed_installed_version)
+            .unwrap_or_else(|| "Unknown".into());
+        let latest = engine
+            .map(EngineRow::displayed_available_version)
+            .unwrap_or_else(|| "Unknown".into());
+        Row::new([name.to_owned(), version, latest])
     });
     let table = Table::new(
         rows,
@@ -3670,6 +3680,54 @@ mod tests {
     }
 
     #[test]
+    fn engine_columns_show_stable_versions_or_matched_release_dates() {
+        let mut app = app();
+        app.engines.push(EngineRow {
+            name: "llama-server",
+            path: "bin/llama-upstream/llama-server".into(),
+            managed: true,
+            installed: true,
+            version: "1.0.0-dev (build 12027, commit 1234567)".into(),
+            latest: "b12603".into(),
+            build_tag: None,
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some("2026-11-21T09:29:12Z".into()),
+            gpu_upgrade: false,
+            check_detail: None,
+        });
+        let engine = &mut app.engines[0];
+        assert_eq!(engine.displayed_installed_version(), "26.11.01");
+        assert_eq!(engine.displayed_available_version(), "26.11.21");
+        engine.version = "1.0.0-dev (build 11111, commit 1234567)".into();
+        assert_eq!(engine.displayed_installed_version(), "Unknown");
+        engine.name = "audio-cpp";
+        engine.version = "audio.cpp 0.9.3 (rune-gguf1)".into();
+        engine.latest = "v0.9.3".into();
+        assert_eq!(engine.displayed_installed_version(), "0.9.3");
+        assert_eq!(engine.displayed_available_version(), "0.9.3");
+        engine.name = "llama-server-prism";
+        engine.version = "0.7.0-dev (build 12128, commit d7b289683)".into();
+        engine.latest = "prism-b12128-d7b2896".into();
+        engine.published_at = None;
+        assert_eq!(engine.displayed_installed_version(), "26.10.31");
+        assert_eq!(engine.displayed_available_version(), "26.10.31");
+        app.on_key(KeyCode::Char('e'), KeyModifiers::NONE);
+        let mut terminal = Terminal::new(TestBackend::new(120, 25)).unwrap();
+        terminal.draw(|f| draw(f, &mut app)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert_eq!(rendered.matches("26.10.31").count(), 2);
+        assert!(!rendered.contains("prism-b12128-d7b2896"));
+        assert!(!rendered.contains("build 12128"));
+    }
+
+    #[test]
     fn release_age_covers_hours_days_months_and_missing_dates() {
         let now = chrono::DateTime::parse_from_rfc3339("2026-10-28T12:00:00Z")
             .unwrap()
@@ -4251,11 +4309,17 @@ mod tests {
                 check_detail: None,
             },
         ];
+        for name in ["llama-server", UNSLOTH_NAME, "llama-server-prism"] {
+            app.engines.push(EngineRow {
+                name,
+                ..app.engines[0].clone()
+            });
+        }
         app.on_key(KeyCode::Char('e'), KeyModifiers::NONE);
         app.on_key(KeyCode::Down, KeyModifiers::NONE);
         assert!(app.tab == Tab::Engines);
         assert_eq!(app.engine_selected, 1);
-        let mut terminal = Terminal::new(TestBackend::new(100, 16)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(120, 30)).unwrap();
         terminal.draw(|f| draw(f, &mut app)).unwrap();
         let text: String = terminal
             .backend()
@@ -4264,6 +4328,8 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect();
+        assert!(text.contains("Standard llama.cpp"));
+        assert!(text.contains("Unsloth llama.cpp"));
         assert!(text.contains("needle"));
         assert!(text.contains("Not checked"));
         assert!(text.contains("bin/needle/needle"));
@@ -4274,8 +4340,28 @@ mod tests {
         };
         assert!(text.contains(expected_action));
         assert!(!text.contains("u update"));
+        for (index, engine_id, model_engine_id) in [
+            (2, "llama-server", "llama-server"),
+            (3, UNSLOTH_NAME, "llama-server"),
+            (4, "llama-server-prism", "llama-server-prism"),
+        ] {
+            app.engine_selected = index;
+            terminal.draw(|f| draw(f, &mut app)).unwrap();
+            let text: String = terminal
+                .backend()
+                .buffer()
+                .content
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect();
+            assert!(text.contains(&format!(
+                "Engine ID: {engine_id} · Model engine ID: {model_engine_id}"
+            )));
+        }
+        let last = app.engines.len() - 1;
+        app.engine_selected = last;
         app.on_key(KeyCode::Down, KeyModifiers::NONE);
-        assert_eq!(app.engine_selected, 1);
+        assert_eq!(app.engine_selected, last);
     }
 
     #[test]

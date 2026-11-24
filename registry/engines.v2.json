@@ -2605,6 +2605,52 @@
     }
   ],
   "extensions": {
+    "release_dates": {
+      "llama-server": {
+        "b11960": "2026-10-28",
+        "b12027": "2026-11-01",
+        "b12603": "2026-11-21"
+      },
+      "llama-server-unsloth": {
+        "b12651-mix-c7059d6": "2026-11-23"
+      },
+      "llama-server-prism": {
+        "prism-b10831-9d9efea": "2026-10-29",
+        "prism-b12128-d7b2896": "2026-10-31"
+      },
+      "sd-server": {
+        "master-1031-c6dfa9d": "2026-10-31",
+        "master-1043-3be2378": "2026-11-02",
+        "master-1106-532d2c1": "2026-11-16"
+      },
+      "needle": {
+        "revision d6c7d6a2e9655505e0f8e23339356dd1705900eb": "2026-10-19"
+      }
+    },
+    "llama_windows_x64": {
+      "tag": "b12651-mix-c7059d6",
+      "build": 12651,
+      "commit": "d426a3774f880823d0064b5a13312bea946f2fb3",
+      "release_number": 4,
+      "cpu": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/unslothai/llama.cpp/releases/download/b12651-mix-c7059d6/app-b12651-mix-c7059d6-windows-x64-cpu.zip",
+        "size_bytes": 21480727,
+        "sha256": "90215f5b245351625f6922051bd297a030733b083768c726c937d2e5800acf18"
+      },
+      "cuda": {
+        "toolkit": [13, 3],
+        "compute_capabilities": ["7.5", "8.0", "8.6", "8.9", "9.0", "10.0", "10.3", "12.0"],
+        "package": {
+          "id": "engine",
+          "format": "zip",
+          "url": "https://github.com/unslothai/llama.cpp/releases/download/b12651-mix-c7059d6/app-b12651-mix-c7059d6-windows-x64-cuda13-portable.zip",
+          "size_bytes": 435756017,
+          "sha256": "e3b9282157da3ea76fae7c47f878201394496e0e563697d2e8fff1ee04cdd2a9"
+        }
+      }
+    },
     "onnx": {
       "runtime_library": [
         "onnxruntime.dll",

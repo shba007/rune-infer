@@ -20,8 +20,60 @@ pub fn set_engine_registry(path: &std::path::Path) -> std::io::Result<()> {
 struct Registry {
     schema_version: u32,
     engines: Vec<Engine>,
-    #[serde(default, rename = "extensions")]
-    _extensions: Option<serde::de::IgnoredAny>,
+    #[serde(default)]
+    extensions: EngineExtensions,
+}
+#[derive(Default, Deserialize)]
+struct EngineExtensions {
+    llama_windows_x64: Option<PreferredLlama>,
+    #[serde(default)]
+    release_dates: ReleaseDates,
+}
+
+type ReleaseDates = BTreeMap<String, BTreeMap<String, String>>;
+
+#[cfg(feature = "tui")]
+pub(crate) fn bundled_release_dates(engine: &str) -> Option<&'static BTreeMap<String, String>> {
+    static DATES: std::sync::OnceLock<ReleaseDates> = std::sync::OnceLock::new();
+    DATES
+        .get_or_init(|| {
+            serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+                .map(|registry| registry.extensions.release_dates)
+                .unwrap_or_default()
+        })
+        .get(engine)
+}
+
+impl EngineExtensions {
+    fn add_publication_date(&self, engine: &str, release: &mut serde_json::Value) {
+        if let Some(date) = release["tag_name"]
+            .as_str()
+            .and_then(|tag| self.release_dates.get(engine)?.get(tag))
+        {
+            release["published_at"] = date.as_str().into();
+        }
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreferredLlama {
+    tag: String,
+    build: u64,
+    commit: String,
+    release_number: u64,
+    #[serde(default)]
+    previous_builds: BTreeMap<u64, u64>,
+    cpu: File,
+    cuda: Option<PreferredLlamaCuda>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreferredLlamaCuda {
+    toolkit: (u32, u32),
+    compute_capabilities: Vec<String>,
+    package: File,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -166,6 +218,19 @@ fn parse_needle(body: &[u8], os: &str, arch: &str) -> Result<NeedleRuntime, Box<
     })
 }
 
+pub(crate) fn llama_distribution_release(
+    client: &reqwest::blocking::Client,
+    name: &str,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    match name {
+        super::llama_server::install::UNSLOTH_NAME => unsloth_release(client)?
+            .ok_or_else(|| "No compatible pinned Unsloth llama.cpp package is available".into()),
+        "llama-server" => llama_release(client),
+        "llama-server-prism" => prism_release(client),
+        _ => Err("Unsupported llama.cpp distribution".into()),
+    }
+}
+
 pub(crate) fn llama_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
@@ -177,13 +242,154 @@ fn llama_release_for_host(
     embedded: bool,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
     if embedded {
-        return bundled_llama_release();
+        return parse_llama(crate::registry_document::ENGINES.as_bytes());
     }
     parse_llama(&fetch_document(client)?)
 }
 
-fn bundled_llama_release() -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_llama(crate::registry_document::ENGINES.as_bytes())
+pub(crate) fn unsloth_release(
+    client: &reqwest::blocking::Client,
+) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
+    if !cfg!(all(windows, target_arch = "x86_64")) {
+        return Ok(None);
+    }
+    if crate::embedding::root().is_none()
+        && (LOCAL_REGISTRY.get().is_some() || std::env::var_os(ENGINE_REGISTRY_ENV).is_some())
+    {
+        return prefer_local_llama(&fetch_document(client)?);
+    }
+    prefer_local_llama(crate::registry_document::ENGINES.as_bytes())
+}
+
+fn prefer_local_llama(body: &[u8]) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
+    if !cfg!(all(windows, target_arch = "x86_64")) {
+        return Ok(None);
+    }
+    let registry: Registry = serde_json::from_slice(body)?;
+    let Some(preferred) = &registry.extensions.llama_windows_x64 else {
+        return Ok(None);
+    };
+    if registry.schema_version != 2 {
+        return Err("Unsloth preference requires engine registry v2".into());
+    }
+    let cuda = super::download::detect_host_cuda_version();
+    let capabilities = if cuda.is_some() && preferred.cuda.is_some() {
+        crate::embedding::system_command("nvidia-smi")
+            .ok()
+            .and_then(|mut command| {
+                command
+                    .args(["--query-gpu=compute_cap", "--format=csv,noheader"])
+                    .output()
+                    .ok()
+            })
+            .filter(|output| output.status.success())
+            .map(|output| {
+                String::from_utf8_lossy(&output.stdout)
+                    .lines()
+                    .map(|line| line.trim().to_owned())
+                    .collect()
+            })
+            .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let Some(package) = preferred_llama_package(preferred, cuda, &capabilities) else {
+        return Ok(None);
+    };
+    let mut release = preferred_llama_release(preferred, package)?;
+    registry
+        .extensions
+        .add_publication_date(super::llama_server::install::UNSLOTH_NAME, &mut release);
+    Ok(Some(release))
+}
+
+fn preferred_llama_package<'a>(
+    preferred: &'a PreferredLlama,
+    driver: Option<(u32, u32)>,
+    capabilities: &[String],
+) -> Option<&'a File> {
+    match driver {
+        None => Some(&preferred.cpu),
+        Some(driver) => preferred
+            .cuda
+            .as_ref()
+            .filter(|cuda| {
+                driver.0 == cuda.toolkit.0
+                    && driver >= cuda.toolkit
+                    && !capabilities.is_empty()
+                    && capabilities
+                        .iter()
+                        .all(|cap| cuda.compute_capabilities.contains(cap))
+            })
+            .map(|cuda| &cuda.package),
+    }
+}
+
+fn preferred_llama_release(
+    preferred: &PreferredLlama,
+    package: &File,
+) -> Result<serde_json::Value, Box<dyn Error>> {
+    let build_tag = format!("b{}", preferred.build);
+    let prefix = format!(
+        "https://github.com/unslothai/llama.cpp/releases/download/{}/",
+        preferred.tag
+    );
+    let url = reqwest::Url::parse(&package.url)?;
+    let name = package
+        .url
+        .strip_prefix(&prefix)
+        .ok_or("Unexpected Unsloth archive source")?;
+    if !preferred.tag.starts_with(&format!("{build_tag}-mix-"))
+        || preferred.commit.len() != 40
+        || !preferred
+            .commit
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
+        || package.id != "engine"
+        || package.format != "zip"
+        || package.size_bytes == 0
+        || package.sha256.len() != 64
+        || !package.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        || !name.starts_with(&format!("app-{}-windows-x64-", preferred.tag))
+        || !name.ends_with(".zip")
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("Invalid pinned Unsloth engine package".into());
+    }
+    let mut versions = preferred.previous_builds.clone();
+    let numbers: std::collections::BTreeSet<_> = versions.values().copied().collect();
+    if preferred.release_number == 0
+        || numbers.len() != versions.len()
+        || numbers.contains(&0)
+        || numbers
+            .iter()
+            .any(|number| *number >= preferred.release_number)
+        || versions
+            .insert(preferred.build, preferred.release_number)
+            .is_some()
+    {
+        return Err("Invalid Unsloth engine release order".into());
+    }
+    let release = serde_json::json!({
+        "tag_name": preferred.tag,
+        "draft": false,
+        "prerelease": true,
+        "rune_build_tag": build_tag,
+        "rune_commit": preferred.commit,
+        "rune_registry": true,
+        "rune_registry_release": preferred.release_number,
+        "rune_registry_versions": versions,
+        "rune_preselected_asset": name,
+        "assets": [{
+            "name": name, "browser_download_url": package.url, "size": package.size_bytes,
+            "digest": format!("sha256:{}", package.sha256)
+        }]
+    });
+    Ok(release)
 }
 
 pub(crate) fn prism_release(
@@ -359,9 +565,11 @@ pub(crate) fn parse_sd(body: &[u8]) -> Result<serde_json::Value, Box<dyn Error>>
     if assets.is_empty() {
         return Err("No SD-server artifacts listed".into());
     }
-    Ok(
-        serde_json::json!({"tag_name":engine.latest,"draft":false,"prerelease":false,"assets":assets,"rune_registry":true,"rune_registry_release":selected.release_number,"rune_registry_revisions":versions,"rune_comparison_url":comparison}),
-    )
+    let mut release = serde_json::json!({"tag_name":engine.latest,"draft":false,"prerelease":false,"assets":assets,"rune_registry":true,"rune_registry_release":selected.release_number,"rune_registry_revisions":versions,"rune_comparison_url":comparison});
+    registry
+        .extensions
+        .add_publication_date(&engine.id, &mut release);
+    Ok(release)
 }
 
 pub(crate) fn compare_sd_registry(
@@ -1025,9 +1233,11 @@ fn parse_llama_engine(body: &[u8], engine_id: &str) -> Result<serde_json::Value,
     if assets.is_empty() {
         return Err("No engine artifacts listed".into());
     }
-    Ok(
-        serde_json::json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":assets,"rune_registry":true,"rune_registry_release":version.release_number,"rune_registry_versions":registry_versions,"rune_registry_revisions":registry_revisions}),
-    )
+    let mut release = serde_json::json!({"tag_name":tag,"draft":false,"prerelease":true,"assets":assets,"rune_registry":true,"rune_registry_release":version.release_number,"rune_registry_versions":registry_versions,"rune_registry_revisions":registry_revisions});
+    registry
+        .extensions
+        .add_publication_date(engine_id, &mut release);
+    Ok(release)
 }
 
 pub(crate) fn prism_identity(tag: &str) -> Option<(u64, &str)> {
@@ -1136,12 +1346,45 @@ mod tests {
     fn embedded_llama_uses_the_reviewed_bundled_registry() {
         let client = reqwest::blocking::Client::new();
         let actual = llama_release_for_host(&client, true).unwrap();
-        let expected = parse_llama(SEED).unwrap();
+        let expected = parse_llama(crate::registry_document::ENGINES.as_bytes()).unwrap();
         assert_eq!(actual, expected);
         assert!(
             actual["assets"]
                 .as_array()
                 .is_some_and(|assets| !assets.is_empty())
+        );
+    }
+    #[test]
+    fn unsloth_default_selects_matching_windows_packages_only() {
+        let registry: Registry = serde_json::from_str(crate::registry_document::ENGINES).unwrap();
+        let preferred = registry.extensions.llama_windows_x64.unwrap();
+        let caps = ["12.0".to_owned()];
+        let cpu = preferred_llama_package(&preferred, None, &[]).unwrap();
+        let gpu = preferred_llama_package(&preferred, Some((13, 5)), &caps).unwrap();
+        assert!(cpu.url.ends_with("-windows-x64-cpu.zip"));
+        assert!(gpu.url.ends_with("-windows-x64-cuda13-portable.zip"));
+        for (driver, capabilities) in [
+            ((12, 8), caps.as_slice()),
+            ((13, 2), caps.as_slice()),
+            ((13, 5), &[]),
+            ((13, 5), &["8.7".to_owned()]),
+        ] {
+            assert!(preferred_llama_package(&preferred, Some(driver), capabilities).is_none());
+        }
+        for package in [cpu, gpu] {
+            let release = preferred_llama_release(&preferred, package).unwrap();
+            let selected = super::super::download::preferred_release(&release)
+                .expect("the installer must accept the pinned Unsloth release");
+            assert_eq!(selected["tag_name"], preferred.tag);
+            assert_eq!(selected["assets"][0]["browser_download_url"], package.url);
+        }
+        let release = preferred_llama_release(&preferred, gpu).unwrap();
+        assert_eq!(release["rune_build_tag"], "b12651");
+        assert!(release["rune_registry_versions"]["12603"].is_null());
+        assert_eq!(release["rune_registry_versions"]["12651"], 4);
+        assert_eq!(
+            release["rune_preselected_asset"],
+            release["assets"][0]["name"]
         );
     }
     #[test]
@@ -1315,7 +1558,15 @@ mod tests {
         for (id, file) in &files {
             assert_eq!(v2_files[id].sha256, file.sha256);
         }
-        assert_eq!(parse_llama(SEED).unwrap(), parse_llama(current).unwrap());
+        let mut v2_release = parse_llama(current).unwrap();
+        let publication_date = v2_release.as_object_mut().unwrap().remove("published_at");
+        assert_eq!(
+            publication_date
+                .as_ref()
+                .and_then(serde_json::Value::as_str),
+            Some("2026-11-21")
+        );
+        assert_eq!(parse_llama(SEED).unwrap(), v2_release);
         let mut value: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = value["engines"]
             .as_array_mut()

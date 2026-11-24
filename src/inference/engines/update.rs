@@ -1,4 +1,8 @@
-use super::{audio::windows_audio_assets, download};
+use super::{
+    audio::windows_audio_assets,
+    download,
+    llama_server::install::{self, UNSLOTH_DIRECTORY, UNSLOTH_NAME, standard_directory},
+};
 use crate::{config::EngineKind, inference::AppState};
 use std::{
     path::{Path, PathBuf},
@@ -18,12 +22,15 @@ pub(crate) enum UpdateEvent {
 pub(crate) fn install_engine(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,
-    kind: EngineKind,
+    name: &str,
     events: std::sync::mpsc::Sender<UpdateEvent>,
 ) -> UpdateResult<String> {
+    let kind = crate::engine_inventory::install_engine_kind(name)
+        .ok_or("Engine installation unavailable")?;
     let bin = crate::engine_inventory::bin_dir(&crate::engine_inventory::managed_root()?);
     let directory = match kind {
-        EngineKind::LlamaServer => "llama-upstream",
+        EngineKind::LlamaServer if name == UNSLOTH_NAME => UNSLOTH_DIRECTORY,
+        EngineKind::LlamaServer => standard_directory(&bin),
         EngineKind::LlamaServerPrism => "llama-prism",
         EngineKind::AudioCpp => "audiocpp",
         EngineKind::SdServer => "sd-server",
@@ -85,7 +92,18 @@ pub(crate) fn install_engine(
         kind,
         &stop,
         &events,
-        |stage| download::with_install_bin(stage, || crate::setup::install_engine(kind)),
+        |stage| {
+            if kind == EngineKind::LlamaServer {
+                let client =
+                    download::create_download_client().map_err(|error| error.to_string())?;
+                let release = super::registry::llama_distribution_release(&client, name)
+                    .map_err(|error| error.to_string())?;
+                install::install_release(&client, &release, stage.join(directory))
+                    .map_err(|error| error.to_string())
+            } else {
+                download::with_install_bin(stage, || crate::setup::install_engine(kind))
+            }
+        },
         |path| validate_install_binary(kind, path),
     )
 }
@@ -363,7 +381,7 @@ fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
 
 pub(crate) fn update_llama(
     state: Arc<AppState>,
-    kind: EngineKind,
+    name: &str,
     stop: Arc<AtomicBool>,
     expected_tag: String,
     expected_build: Option<String>,
@@ -373,9 +391,11 @@ pub(crate) fn update_llama(
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("llama-server updates are currently supported on Windows x64 only".into());
     }
-    let directory = match kind {
-        EngineKind::LlamaServer => "llama-upstream",
-        EngineKind::LlamaServerPrism => "llama-prism",
+    let bin = download::engine_bin()?;
+    let (kind, directory) = match name {
+        UNSLOTH_NAME => (EngineKind::LlamaServer, UNSLOTH_DIRECTORY),
+        "llama-server" => (EngineKind::LlamaServer, standard_directory(&bin)),
+        "llama-server-prism" => (EngineKind::LlamaServerPrism, "llama-prism"),
         _ => return Err("Unsupported llama-server engine kind".into()),
     };
     let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
@@ -389,12 +409,8 @@ pub(crate) fn update_llama(
         std::thread::sleep(Duration::from_millis(300));
     };
     let client = download::create_download_client().map_err(|e| e.to_string())?;
-    let release = if kind == EngineKind::LlamaServer {
-        super::registry::llama_release(&client)
-    } else {
-        super::registry::prism_release(&client)
-    }
-    .map_err(|e| e.to_string())?;
+    let release = super::registry::llama_distribution_release(&client, name)
+        .map_err(|error| error.to_string())?;
     let (build, commit) = if kind == EngineKind::LlamaServerPrism {
         let (build, commit) =
             checked_prism_build(&release, &expected_tag, expected_build.as_deref())?;
@@ -402,10 +418,9 @@ pub(crate) fn update_llama(
     } else {
         (
             checked_llama_build(&release, &expected_tag, expected_build.as_deref())?,
-            None,
+            release["rune_commit"].as_str().map(str::to_owned),
         )
     };
-    let bin = download::engine_bin()?;
     let current = bin.join(directory);
     for directory in [bin.as_path(), current.as_path()] {
         let meta = std::fs::symlink_metadata(directory).map_err(|e| e.to_string())?;

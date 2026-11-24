@@ -273,6 +273,15 @@ pub struct CatalogDefaults {
     pub image_reference_checks: Vec<crate::config::ImageReferenceVerification>,
     #[serde(default)]
     pub benchmarks: Option<serde_json::Value>,
+    #[serde(default)]
+    pub image_adapter: Option<ImageAdapter>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageAdapter {
+    base_model: String,
+    scale: f32,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -474,6 +483,12 @@ fn supports_model(model: &LocalModel) -> bool {
                 || model.capabilities == ["Wake Word Detection"]))
         || is_dense_face_model(model)
         || is_gnm_model(model)
+        || (model.engine == "sd-server"
+            && model.format == "safetensors"
+            && model
+                .catalog
+                .as_ref()
+                .is_some_and(|catalog| catalog.image_adapter.is_some()))
 }
 
 fn validate_model(model: &LocalModel) -> Result<()> {
@@ -721,6 +736,24 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         || model.capabilities == ["Chat", "Vision", "Audio", "Video"];
     let image =
         model.capabilities == ["Image Generation"] || model.capabilities == ["Video Generation"];
+    if let Some(defaults) = &model.catalog
+        && let Some(adapter) = &defaults.image_adapter
+    {
+        ensure!(
+            model.capabilities == ["Image Generation"]
+                && model.engine == "sd-server"
+                && matches!(model.format.as_str(), "gguf" | "safetensors")
+                && defaults.tasks == ["text-to-image"]
+                && valid_model_id(&adapter.base_model)
+                && adapter.base_model != model.id
+                && adapter.scale.is_finite()
+                && adapter.scale > 0.0
+                && matches!(version.files.as_slice(), [file] if file.id == "model"
+                    && file.filename.rsplit_once('.').is_some_and(|(_, extension)| extension == model.format)),
+            "Image adapter requires a compatible image base and one file in its declared format"
+        );
+        return Ok(());
+    }
     let matting = model.capabilities == ["Portrait Matting"];
     let nlu = model.capabilities == ["Nlu"];
     let vad = model.capabilities == ["Voice Activity Detection"];
@@ -1272,14 +1305,52 @@ fn install_with(
         existing.schema_version == crate::schema::SCHEMA_VERSION,
         "Catalog requires migration"
     );
+    let adapter = model
+        .catalog
+        .as_ref()
+        .and_then(|catalog| catalog.image_adapter.as_ref());
+    let base_entry = adapter
+        .map(|adapter| -> Result<&serde_json::Value> {
+            let base = existing.models.iter().find(|entry| entry.id == adapter.base_model)
+                .with_context(|| format!("Install '{}' before installing this image adapter", adapter.base_model))?;
+            ensure!(
+                base.local.as_ref().is_some_and(|local| Path::new(&local.path).is_file())
+                    && base.engine.as_ref().is_some_and(|engine| {
+                        engine.plan().first() == Some(&crate::config::EngineKind::SdServer)
+                    })
+                    && base.tasks.iter().any(|task| task == "text-to-image")
+                    && base.extra.get("lora").is_none_or(|lora| lora.as_array().is_some_and(Vec::is_empty)),
+                "Image adapter requires a configured, installed sd-server image base without adapters"
+            );
+            catalog_value["models"].as_array()
+                .and_then(|models| models.iter().find(|entry| entry["id"] == adapter.base_model))
+                .context("Base model was missing from the catalog")
+        })
+        .transpose()?;
+    let local_path = base_entry
+        .and_then(|entry| entry["local"]["path"].as_str())
+        .unwrap_or(dest.to_str().context("Model path is not valid UTF-8")?);
+    let installed_lora = adapter.map(|adapter| {
+        serde_json::json!([{
+            "name": model.id,
+            "path": dest,
+            "scale": adapter.scale,
+        }])
+    });
     if let Some(entry) = existing.models.iter().find(|entry| entry.id == model.id) {
         ensure!(
             entry
                 .local
                 .as_ref()
-                .is_some_and(|local| Path::new(&local.path) == dest),
+                .is_some_and(|local| Path::new(&local.path) == Path::new(local_path)),
             "Model ID already exists with different configuration"
         );
+        if let Some(lora) = &installed_lora {
+            ensure!(
+                entry.extra.get("lora") == Some(lora),
+                "Model ID already exists with a different image adapter"
+            );
+        }
         if let Some(projector) = projector {
             let projector_path = model_dir.join(&projector.filename);
             ensure!(
@@ -1329,14 +1400,13 @@ fn install_with(
         }
         return Ok(dest);
     }
-    let path = dest.to_str().context("Model path is not valid UTF-8")?;
     let tasks = if projector.is_some() {
         vec!["text-to-text", "text-image-to-text"]
     } else {
         vec!["text-to-text"]
     };
     let mut entry = serde_json::json!({"id": model.id, "name": model.name, "description": model.description,
-        "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": path}});
+        "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": local_path}});
     if let Some(defaults) = &model.catalog {
         let allowed = if is_dense_face_model(model) {
             defaults.tasks == ["image-to-detection"]
@@ -1485,6 +1555,15 @@ fn install_with(
                 .to_str()
                 .context("Encoder path is not valid UTF-8")?
         );
+    }
+    if let (Some(base), Some(lora)) = (base_entry, installed_lora) {
+        entry["local"] = base["local"].clone();
+        entry["extra"] = base["extra"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default()
+            .into();
+        entry["extra"]["lora"] = lora;
     }
     catalog_value["models"]
         .as_array_mut()
@@ -2852,6 +2931,9 @@ mod tests {
         for id in [
             crate::inference::engines::gnm::MODEL_ID,
             "realdenseface-vitb",
+            "moss-image-sft-uncensored",
+            "krea-2-raw",
+            "krea-2-nsfw-v5",
             "inkling-2-mini",
             "paddleocr-vl-1.6",
             "kokoro-82m",
@@ -2873,20 +2955,61 @@ mod tests {
                 .resolve_variant("scadcoder-qwen3.5-9b-v11-q5-k-m")
                 .is_none()
         }));
-        for mut model in models {
+        let install_fixture =
+            |mut model: LocalModel, root: &Path, server: &Path, catalog: &Path| {
+                for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
+                    let contents = fixture_bytes(file);
+                    file.sha256 = hex::encode(Sha256::digest(contents));
+                    file.size_bytes = contents.len() as u64;
+                }
+                install_with(&model, root, server, catalog, |file, path| {
+                    std::fs::write(path, fixture_bytes(file))?;
+                    Ok(())
+                })
+                .unwrap_or_else(|error| panic!("{} failed to install: {error:#}", model.id))
+            };
+        for model in &models {
             let (root, _, _) = fixture();
-            for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
-                let contents = fixture_bytes(file);
-                file.sha256 = hex::encode(Sha256::digest(contents));
-                file.size_bytes = contents.len() as u64;
-            }
             let server = root.join("config/server.json");
             let catalog = root.join("config/catalog.json");
-            install_with(&model, &root, &server, &catalog, |file, path| {
-                std::fs::write(path, fixture_bytes(file))?;
-                Ok(())
-            })
-            .unwrap_or_else(|error| panic!("{} failed to install: {error:#}", model.id));
+            let adapter_base = model
+                .catalog
+                .as_ref()
+                .and_then(|cfg| cfg.image_adapter.as_ref())
+                .map(|adapter| {
+                    models
+                        .iter()
+                        .find(|base| base.id == adapter.base_model)
+                        .unwrap()
+                });
+            if let Some(base) = adapter_base {
+                let base_path = install_fixture(base.clone(), &root, &server, &catalog);
+                let adapter_path = install_fixture(model.clone(), &root, &server, &catalog);
+                let updated: serde_json::Value =
+                    serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+                let entries = updated["models"].as_array().unwrap();
+                let original = entries.iter().find(|entry| entry["id"] == base.id).unwrap();
+                let variant = entries
+                    .iter()
+                    .find(|entry| entry["id"] == model.id)
+                    .unwrap();
+                assert_eq!(variant["local"]["path"], serde_json::json!(base_path));
+                assert_eq!(
+                    variant["extra"]["lora"][0]["path"],
+                    serde_json::json!(adapter_path)
+                );
+                assert!(original["extra"]["lora"].is_null());
+                assert_eq!(
+                    variant["extra"]["text_encoder_path"],
+                    original["extra"]["text_encoder_path"]
+                );
+                assert_eq!(
+                    install_fixture(model.clone(), &root, &server, &catalog),
+                    adapter_path
+                );
+            } else {
+                install_fixture(model.clone(), &root, &server, &catalog);
+            }
             if model.id == "inkling-2-mini" {
                 let catalog: serde_json::Value =
                     serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();

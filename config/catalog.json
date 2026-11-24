@@ -857,7 +857,7 @@
         "path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/Inkling-2-Mini-IQ4_NL.gguf",
         "params": 26400000000,
         "bits_per_weight": 5.34,
-        "context_length": 8192,
+        "context_length": -1,
         "gpu_layers": 12,
         "args": ""
       },
@@ -6622,11 +6622,16 @@
       },
       "extra": {
         "onnx_recipe": {
-          "kind": "dense-face-landmarks",
+          "dense_face": {
+            "coordinate_scale": 1.0,
+            "depth_scale": 8.0,
+            "uv_asset": "flame_assets.npz"
+          },
           "input_size": [
             512,
             512
           ],
+          "kind": "dense-face-landmarks",
           "mean": [
             0.485,
             0.456,
@@ -6636,12 +6641,7 @@
             0.229,
             0.224,
             0.225
-          ],
-          "dense_face": {
-            "uv_asset": "flame_assets.npz",
-            "coordinate_scale": 1.0,
-            "depth_scale": 8.0
-          }
+          ]
         }
       }
     },
@@ -6666,6 +6666,43 @@
         "context_length": -1,
         "gpu_layers": 0,
         "args": ""
+      }
+    },
+    {
+      "id": "moss-image-sft-uncensored",
+      "name": "MOSS Image SFT with Uncensored LoRA",
+      "description": "Opt-in MOSS Image SFT variant with the focused 1750-step GGUF LoRA. Requires an installed moss-image-sft and reuses its configured model files.",
+      "capabilities": [
+        "Image Generation"
+      ],
+      "tasks": [
+        "text-to-image"
+      ],
+      "engine": [
+        "sd-server"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/MOSS-Image-SFT-Q8_0.gguf",
+        "params": 5082308624,
+        "bits_per_weight": 8.63,
+        "context_length": -1,
+        "gpu_layers": 99,
+        "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
+      },
+      "extra": {
+        "default_cfg_scale": 3,
+        "default_sample_method": "euler",
+        "default_steps": 50,
+        "lora": [
+          {
+            "name": "moss-image-sft-uncensored",
+            "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\axiomofmind\\moss-image-sft-uncensored\\MOSS-Image-NSFW-Uncensored-LoRA-Alternative-1750-F16.gguf",
+            "scale": 0.800000011920929
+          }
+        ],
+        "text_encoder_path": "D:/Projects/Public/rune/code-model/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
+        "vae_path": "D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/vae/diffusion_pytorch_model.safetensors"
       }
     }
   ],

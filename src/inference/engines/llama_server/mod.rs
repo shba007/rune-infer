@@ -774,8 +774,18 @@ impl InferenceEngine for LlamaServerEngine {
                 }
 
                 if schema.is_object() && !schema.as_object().is_none_or(|o| o.is_empty()) {
+                    let response = if choice["finish_reason"] == "length" {
+                        InferenceTaskResponse::TruncatedStructuredText {
+                            partial_json: choice["message"]["content"]
+                                .as_str()
+                                .unwrap_or_default()
+                                .to_owned(),
+                        }
+                    } else {
+                        InferenceTaskResponse::Text(raw_content.to_string())
+                    };
                     return Ok(InferenceOutput {
-                        response: InferenceTaskResponse::Text(raw_content.to_string()),
+                        response,
                         usage: non_stream_usage,
                     });
                 }
@@ -1766,16 +1776,19 @@ mod structured_transport_tests {
 
     #[test]
     fn preserves_json_and_reports_stream_errors() {
-        for (structured, streaming, stream_error) in [
-            (false, false, false),
-            (false, true, false),
-            (true, false, false),
-            (true, true, false),
-            (false, true, true),
+        for (structured, streaming, stream_error, truncated) in [
+            (false, false, false, false),
+            (false, true, false, false),
+            (true, false, false, false),
+            (true, false, false, true),
+            (true, true, false, false),
+            (false, true, true, false),
         ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let port = listener.local_addr().unwrap().port();
-            let content = if structured {
+            let content = if truncated {
+                r#"{"answer":"part"#
+            } else if structured {
                 r#"{"answer":"ok","findings":[{"box":null}]}"#
             } else {
                 r#"{"title":"Ceiling fan","design_notes":["Three evenly spaced blades"]}"#
@@ -1827,6 +1840,8 @@ mod structured_transport_tests {
                         json!({"choices":[{"delta":{"content":content}}]}),
                         json!({"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":12}})
                     )
+                } else if truncated {
+                    json!({"choices":[{"finish_reason":"length","message":{"content":content,"reasoning_content":"private reasoning"}}],"usage":{"prompt_tokens":4,"completion_tokens":12}}).to_string()
                 } else {
                     json!({"choices":[{"message":{"content":content}}],"usage":{"prompt_tokens":4,"completion_tokens":12}}).to_string()
                 };
@@ -1866,10 +1881,12 @@ mod structured_transport_tests {
                 continue;
             }
             let output = result.unwrap();
-            let InferenceTaskResponse::Text(text) = output.response else {
-                panic!(
-                    "JSON was converted into tool calls (structured={structured}, streaming={streaming})"
-                )
+            let text = match output.response {
+                InferenceTaskResponse::Text(text) if !truncated => text,
+                InferenceTaskResponse::TruncatedStructuredText { partial_json } if truncated => {
+                    partial_json
+                }
+                response => panic!("Unexpected response: {response:?}"),
             };
             assert_eq!(text, content);
             assert_eq!(output.usage.completion_tokens, 12);

@@ -34,6 +34,7 @@ pub fn chat_completion_response(
     usage: Usage,
 ) -> ChatCompletionResponse {
     let (reasoning_content, content) = match raw_content {
+        Some(text) if finish_reason == "length" => (None, Some(text)),
         Some(text) => {
             if let Some(start) = text.find("<think>") {
                 if let Some(end) = text.find("</think>") {

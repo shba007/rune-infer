@@ -621,11 +621,15 @@ pub async fn chat_completions_handler(
         }
     };
     let mut invalid_structured_output = false;
-    if let (Some(validator), Ok(output)) = (&structured_validator, &res) {
-        if let Err(error) = structured::validate_output(validator, &output.response) {
-            invalid_structured_output = true;
-            res = Err(error);
-        }
+    if let (Some(validator), Ok(output)) = (&structured_validator, &res)
+        && !matches!(
+            output.response,
+            InferenceTaskResponse::TruncatedStructuredText { .. }
+        )
+        && let Err(error) = structured::validate_output(validator, &output.response)
+    {
+        invalid_structured_output = true;
+        res = Err(error);
     }
     is_completed.store(true, std::sync::atomic::Ordering::Relaxed);
 
@@ -692,6 +696,17 @@ pub async fn chat_completions_handler(
                     Some(text),
                     None,
                     "stop",
+                    created,
+                    output.usage,
+                );
+                attach_attribution_headers(Json(resp).into_response())
+            }
+            InferenceTaskResponse::TruncatedStructuredText { partial_json } => {
+                let resp = response::chat_completion_response(
+                    &model_config.id,
+                    (!partial_json.is_empty()).then_some(partial_json),
+                    None,
+                    "length",
                     created,
                     output.usage,
                 );

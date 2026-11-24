@@ -276,13 +276,7 @@ mod install_tests {
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let (events, receiver) = std::sync::mpsc::channel();
         drop(receiver);
-        super::super::update::install_engine(
-            state,
-            stop,
-            crate::config::EngineKind::Needle,
-            events,
-        )
-        .unwrap();
+        super::super::update::install_engine(state, stop, "needle", events).unwrap();
         let engine = NeedleEngine::new("needle-fixture".into(), PathBuf::from(model)).unwrap();
         let task: InferenceTaskRequest = serde_json::from_value(serde_json::json!({
             "type": "tool_call", "prompt": "Turn on the kitchen light",
