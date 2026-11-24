@@ -1,4 +1,5 @@
 use super::AppState;
+use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
 use axum::{
     Json,
     extract::{Path, Query, State},
@@ -312,7 +313,7 @@ pub(super) async fn start_engine_installation(
     Path(name): Path<String>,
 ) -> Reply<(StatusCode, Json<EngineInstallation>)> {
     store(&state)?;
-    let kind = crate::engine_inventory::install_engine_kind(&name)
+    crate::engine_inventory::install_engine_kind(&name)
         .ok_or((StatusCode::BAD_REQUEST, "Engine installation unavailable"))?;
     let root = crate::engine_inventory::managed_root().map_err(|_| {
         (
@@ -380,12 +381,18 @@ pub(super) async fn start_engine_installation(
     let stop = job.stop.clone();
     tokio::spawn(async move {
         let worker_stop = stop.clone();
+        let worker_name = name.clone();
         let result = tokio::task::spawn_blocking(move || {
             let stop = worker_stop;
             let (events, receiver) = std::sync::mpsc::channel();
             drop(receiver);
             crate::inference::engines::download::with_cancellation(stop.clone(), || {
-                crate::inference::engines::update::install_engine(inference, stop, kind, events)
+                crate::inference::engines::update::install_engine(
+                    inference,
+                    stop,
+                    &worker_name,
+                    events,
+                )
             })
         })
         .await;
@@ -425,6 +432,7 @@ fn can_update_engine(row: &crate::engine_inventory::EngineRow) -> bool {
         && matches!(
             row.name,
             "llama-server"
+                | UNSLOTH_NAME
                 | "llama-server-prism"
                 | "nemo-speech"
                 | "audio-cpp"
@@ -591,6 +599,7 @@ fn can_check_engine_release(name: &str) -> bool {
     matches!(
         name,
         "llama-server"
+            | UNSLOTH_NAME
             | "llama-server-prism"
             | "nemo-speech"
             | "audio-cpp"
@@ -923,16 +932,22 @@ fn remove_with(
         .iter()
         .position(|model| model.get("id").and_then(|value| value.as_str()) == Some(id))
         .ok_or((StatusCode::NOT_FOUND, "Model is not installed"))?;
-    let path = models[index]
-        .get("local")
-        .and_then(|local| local.get("path"))
-        .and_then(|path| path.as_str())
-        .map(std::path::PathBuf::from)
-        .filter(|path| path.is_absolute())
-        .ok_or((
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "Model has no managed local files",
-        ))?;
+    let is_adapter = registered
+        .catalog
+        .as_ref()
+        .is_some_and(|catalog| catalog.image_adapter.is_some());
+    let path = if is_adapter {
+        models[index].pointer("/extra/lora/0/path")
+    } else {
+        models[index].pointer("/local/path")
+    }
+    .and_then(serde_json::Value::as_str)
+    .map(std::path::PathBuf::from)
+    .filter(|path| path.is_absolute())
+    .ok_or((
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "Model has no managed local files",
+    ))?;
     for key in ["roles", "aliases"] {
         if catalog
             .get(key)
@@ -962,6 +977,17 @@ fn remove_with(
             StatusCode::UNPROCESSABLE_ENTITY,
             "Model files are outside managed storage",
         ))?;
+    if is_adapter
+        && registered
+            .install_dir
+            .as_deref()
+            .is_none_or(|directory| root.join(directory) != model_dir)
+    {
+        return Err((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Adapter is outside its managed install directory",
+        ));
+    }
     let mut shared = Vec::new();
     for (position, model) in models.iter().enumerate() {
         if position != index {
@@ -1362,6 +1388,17 @@ mod tests {
                 .status(),
             StatusCode::UNAUTHORIZED
         );
+        let inventory = router.clone().oneshot(request(true)).await.unwrap();
+        assert_eq!(inventory.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(inventory.into_body(), 65536).await.unwrap()).unwrap();
+        let engines = body["engines"].as_array().unwrap();
+        for name in ["llama-server", UNSLOTH_NAME] {
+            assert_eq!(
+                engines.iter().filter(|entry| entry["name"] == name).count(),
+                1
+            );
+        }
         let release_request = |authorized: bool, name: &str| {
             let builder = Request::builder()
                 .method("POST")
@@ -1607,7 +1644,7 @@ mod tests {
             crate::inference::engines::update::install_engine(
                 installer_state,
                 stop,
-                crate::config::EngineKind::Needle,
+                "needle",
                 events,
             )
             .unwrap();
@@ -1848,6 +1885,55 @@ mod tests {
         let after: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
         assert!(after["models"].as_array().unwrap().is_empty());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn removing_image_adapter_preserves_its_base_weights() {
+        let registered = crate::model_registry::bundled()
+            .unwrap()
+            .into_iter()
+            .find(|model| model.id == "moss-image-sft-uncensored")
+            .unwrap();
+        let file = &registered.versions[&registered.latest].files[0];
+        let root = std::env::temp_dir().join(format!(
+            "infer-remove-image-adapter-{}",
+            crate::setup::generate_api_key()
+        ));
+        let config_dir = root.join("config");
+        let adapter_dir = root
+            .join("models")
+            .join(registered.install_dir.as_ref().unwrap());
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::create_dir_all(&adapter_dir).unwrap();
+        let adapter = std::fs::canonicalize(adapter_dir)
+            .unwrap()
+            .join(&file.filename);
+        let base = root.join("external-base.gguf");
+        std::fs::write(&adapter, b"GGUF").unwrap();
+        std::fs::write(&base, b"GGUF").unwrap();
+        let server = config_dir.join("server.json");
+        let catalog = config_dir.join("catalog.json");
+        std::fs::write(&server, r#"{"schema_version":3,"server":{"host":"127.0.0.1","port":8080,"api_key":"test-key","max_loaded_models":1,"idle_unload_seconds":300}}"#).unwrap();
+        std::fs::write(
+            &catalog,
+            serde_json::json!({
+                "schema_version": 3,
+                "models": [{
+                    "id": registered.id, "name": registered.name,
+                    "engine": ["sd-server"], "tasks": ["text-to-image"],
+                    "local": {"path": base},
+                    "extra": {"lora": [{"name": registered.id, "path": adapter, "scale": 0.8}]}
+                }]
+            })
+            .to_string(),
+        )
+        .unwrap();
+        let store = CatalogStore::new(server, catalog);
+        let removed = remove_with(&store, &registered.id, &registered).unwrap();
+        assert_eq!(removed.0.removed, vec![file.filename.clone()]);
+        assert!(!adapter.exists());
+        assert!(base.is_file());
         std::fs::remove_dir_all(root).unwrap();
     }
 

@@ -3,6 +3,36 @@ use crate::inference::engines::download;
 use std::error::Error;
 use std::path::PathBuf;
 
+pub(crate) const UNSLOTH_NAME: &str = "llama-server-unsloth";
+pub(crate) const UNSLOTH_DIRECTORY: &str = "llama-unsloth";
+pub(crate) const UPSTREAM_DIRECTORY: &str = "llama-upstream";
+
+const STANDARD_DIRECTORY: &str = "llama-standard";
+
+pub(crate) fn standard_directory(bin: &std::path::Path) -> &'static str {
+    if bin.join(STANDARD_DIRECTORY).is_dir() || is_legacy_unsloth(&bin.join(UPSTREAM_DIRECTORY)) {
+        STANDARD_DIRECTORY
+    } else {
+        UPSTREAM_DIRECTORY
+    }
+}
+
+pub(crate) fn is_legacy_unsloth(directory: &std::path::Path) -> bool {
+    std::fs::read(directory.join(".rune-engine.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .is_some_and(|receipt| {
+            receipt["engine"].as_str() == Some(UNSLOTH_NAME)
+                || receipt["version"].as_str().is_some_and(is_unsloth_tag)
+        })
+}
+
+fn is_unsloth_tag(tag: &str) -> bool {
+    tag.strip_prefix('b')
+        .and_then(|version| version.split_once("-mix-"))
+        .is_some_and(|(build, _)| !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()))
+}
+
 pub fn ensure_binary_installed(flavor: RuntimeFlavor) -> Result<PathBuf, Box<dyn Error>> {
     resolve_binary(flavor, true)
 }
@@ -29,6 +59,7 @@ pub(super) fn resolve_binary(
         .into());
     }
 
+    let bin = download::engine_bin()?;
     if let Ok(custom) = std::env::var("LLAMA_SERVER_PATH") {
         let p = PathBuf::from(custom);
         if crate::embedding::root().is_some() && !p.is_absolute() {
@@ -39,24 +70,30 @@ pub(super) fn resolve_binary(
         }
     }
 
-    let root_bin = download::engine_bin()?.join(exe_name);
+    let root_bin = bin.join(exe_name);
     if root_bin.exists() {
         return Ok(root_bin);
     }
 
-    let folder_name = match flavor {
-        RuntimeFlavor::Upstream => "llama-upstream",
-        RuntimeFlavor::Prism => "llama-prism",
-        RuntimeFlavor::Vulkan => unreachable!(),
+    let base_dir = if flavor == RuntimeFlavor::Prism {
+        bin.join("llama-prism")
+    } else {
+        if let Some(path) = managed_binary(&bin.join(UNSLOTH_DIRECTORY), exe_name) {
+            return Ok(path);
+        }
+        let upstream = bin.join(UPSTREAM_DIRECTORY);
+        if is_legacy_unsloth(&upstream)
+            && let Some(path) = managed_binary(&upstream, exe_name)
+        {
+            return Ok(path);
+        }
+        bin.join(standard_directory(&bin))
     };
-    let base_dir = download::engine_bin()?.join(folder_name);
     let exe_path = base_dir.join(exe_name);
-
-    if exe_path.exists() {
-        return Ok(exe_path);
-    }
-
-    if let Some(nested) = download::find_executable_recursive(&base_dir, exe_name) {
+    if let Some(nested) = managed_binary(&base_dir, exe_name) {
+        if nested == exe_path {
+            return Ok(exe_path);
+        }
         if crate::embedding::root().is_some() {
             return Ok(nested);
         }
@@ -76,10 +113,10 @@ pub(super) fn resolve_binary(
     }
 
     if !install {
-        let name = match flavor {
-            RuntimeFlavor::Upstream => "llama-server",
-            RuntimeFlavor::Prism => "llama-server-prism",
-            RuntimeFlavor::Vulkan => unreachable!(),
+        let name = if flavor == RuntimeFlavor::Prism {
+            "llama-server-prism"
+        } else {
+            "llama-server"
         };
         return Err(download::engine_unavailable(name).into());
     }
@@ -88,16 +125,27 @@ pub(super) fn resolve_binary(
         "[LlamaServerEngine] Runtime '{:?}' resolving dependencies from official releases...",
         flavor
     );
-    std::fs::create_dir_all(&base_dir)?;
-
     let client = download::create_download_client()?;
-    let release_data = match flavor {
-        RuntimeFlavor::Upstream => super::super::registry::llama_release(&client)?,
-        RuntimeFlavor::Prism => super::super::registry::prism_release(&client)?,
-        RuntimeFlavor::Vulkan => unreachable!(),
+    if flavor == RuntimeFlavor::Upstream
+        && let Some(release) = super::super::registry::unsloth_release(&client)?
+    {
+        return install_release(&client, &release, bin.join(UNSLOTH_DIRECTORY));
+    }
+    let release = if flavor == RuntimeFlavor::Prism {
+        super::super::registry::prism_release(&client)?
+    } else {
+        super::super::registry::llama_release(&client)?
     };
+    install_release(&client, &release, base_dir)
+}
 
-    install_release(&client, &release_data, base_dir)
+pub(crate) fn managed_binary(directory: &std::path::Path, executable: &str) -> Option<PathBuf> {
+    let direct = directory.join(executable);
+    if direct.is_file() {
+        Some(direct)
+    } else {
+        download::find_executable_recursive(directory, executable)
+    }
 }
 
 pub(crate) fn install_release(
@@ -121,7 +169,13 @@ pub(crate) fn install_release(
     let host_cuda = download::detect_host_cuda_version();
     let mut download_urls = Vec::new();
 
-    if cfg!(target_os = "windows") {
+    if let Some(name) = target_release["rune_preselected_asset"].as_str() {
+        let asset = assets
+            .iter()
+            .find(|asset| asset["name"].as_str() == Some(name))
+            .ok_or("Selected llama-server archive is missing")?;
+        download_urls.push(download::extract_release_asset_info(asset)?);
+    } else if cfg!(target_os = "windows") {
         let mut selected_cuda_asset = None;
         let mut selected_cudart_asset = None;
 
@@ -276,9 +330,14 @@ pub(crate) fn install_release(
             .write(true)
             .create_new(true)
             .open(receipt_path)?;
+        let engine = match target_release["tag_name"].as_str() {
+            Some(tag) if tag.starts_with("prism-") => "llama-server-prism",
+            Some(tag) if is_unsloth_tag(tag) => UNSLOTH_NAME,
+            _ => "llama-server",
+        };
         let receipt_data = serde_json::json!({
             "schema_version": 1,
-            "engine": if target_release["tag_name"].as_str().is_some_and(|tag| tag.starts_with("prism-")) { "llama-server-prism" } else { "llama-server" },
+            "engine": engine,
             "version": target_release["tag_name"],
             "release_number": target_release["rune_registry_release"],
             "files": receipt_files,

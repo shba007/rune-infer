@@ -162,7 +162,7 @@ async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
 
 #[tokio::test]
 async fn local_execution_pins_configuration_and_preserves_residency_policy() {
-    let (router, state) = app(Some(Arc::new(StructuredEngine("READY"))));
+    let (router, state) = app(Some(Arc::new(StructuredEngine("READY", false))));
     let mut config = state.config().clone();
     config.models[0].engine = Some(crate::config::EngineConfig {
         supported: vec![crate::config::EngineKind::LlamaServer],
@@ -1609,7 +1609,7 @@ async fn completed_background_stream_does_not_wait_for_a_future_foreground() {
     assert!(String::from_utf8_lossy(&bytes).contains("[DONE]"));
 }
 
-struct StructuredEngine(&'static str);
+struct StructuredEngine(&'static str, bool);
 impl InferenceEngine for StructuredEngine {
     fn id(&self) -> &str {
         "fixture"
@@ -1620,7 +1620,13 @@ impl InferenceEngine for StructuredEngine {
         _: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
         Ok(InferenceOutput {
-            response: crate::inference::types::InferenceTaskResponse::Text(self.0.into()),
+            response: if self.1 {
+                crate::inference::types::InferenceTaskResponse::TruncatedStructuredText {
+                    partial_json: self.0.into(),
+                }
+            } else {
+                crate::inference::types::InferenceTaskResponse::Text(self.0.into())
+            },
             usage: crate::types::Usage::new(10, 20),
         })
     }
@@ -1639,7 +1645,7 @@ async fn structured_chat_preserves_root_and_rejects_invalid_completions() {
         (r#"{"findings":[]}"#, StatusCode::BAD_GATEWAY, false),
         ("{", StatusCode::BAD_GATEWAY, false),
     ] {
-        let (router, state) = app(Some(Arc::new(StructuredEngine(content))));
+        let (router, state) = app(Some(Arc::new(StructuredEngine(content, false))));
         state.config.write().unwrap().models[0].capabilities = Some(if advertised {
             vec!["Chat".into(), "Vision".into(), "Structured Output".into()]
         } else {
@@ -1674,9 +1680,51 @@ async fn structured_chat_preserves_root_and_rejects_invalid_completions() {
 }
 
 #[tokio::test]
+async fn structured_chat_returns_length_and_usage_when_generation_is_cut_off() {
+    for partial in [r#"{"text":"<think>literal</think>"#, ""] {
+        let (router, state) = app(Some(Arc::new(StructuredEngine(partial, true))));
+        state.config.write().unwrap().models[0].capabilities =
+            Some(vec!["Chat".into(), "Structured Output".into()]);
+        let body = serde_json::json!({
+            "model":"fixture",
+            "messages":[{"role":"user","content":"Return a JSON object."}],
+            "response_format":{"type":"json_object"},
+            "max_tokens":20
+        });
+        let response = router
+            .oneshot(
+                axum::http::Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header("content-type", "application/json")
+                    .body(Body::from(body.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let value: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        let choice = &value["choices"][0];
+        assert_eq!(choice["finish_reason"], "length");
+        if partial.is_empty() {
+            assert!(choice["message"]["content"].is_null());
+        } else {
+            assert_eq!(choice["message"]["content"], partial);
+        }
+        assert!(choice["message"]["reasoning_content"].is_null());
+        assert_eq!(value["usage"]["completion_tokens"], 20);
+    }
+}
+
+#[tokio::test]
 async fn unverified_structured_trial_does_not_override_explicit_unsupported_or_non_strict() {
     for explicit_unsupported in [false, true] {
-        let (router, state) = app(Some(Arc::new(StructuredEngine(r#"{"answer":"ok"}"#))));
+        let (router, state) = app(Some(Arc::new(StructuredEngine(
+            r#"{"answer":"ok"}"#,
+            false,
+        ))));
         {
             let mut config = state.config.write().unwrap();
             let model = &mut config.models[0];

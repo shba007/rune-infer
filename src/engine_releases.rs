@@ -1,4 +1,7 @@
 use crate::engine_inventory::{EngineRow, install_engine_kind};
+use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
+#[cfg(feature = "tui")]
+use crate::inference::engines::registry::bundled_release_dates;
 use std::time::Duration;
 
 fn release_url(name: &str) -> Option<&'static str> {
@@ -87,6 +90,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
     let url = if matches!(
         name,
         "llama-server"
+            | UNSLOTH_NAME
             | "llama-server-prism"
             | "nemo-speech"
             | "audio-cpp"
@@ -104,11 +108,8 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|_| "Could not create release client")?;
-    let value = if name == "llama-server" {
-        crate::inference::engines::registry::llama_release(&client)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
-    } else if name == "llama-server-prism" {
-        crate::inference::engines::registry::prism_release(&client)
+    let value = if matches!(name, "llama-server" | UNSLOTH_NAME | "llama-server-prism") {
+        crate::inference::engines::registry::llama_distribution_release(&client, name)
             .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
     } else if name == "nemo-speech" {
         crate::inference::engines::registry::nemo_release(&client)
@@ -141,7 +142,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
         "Latest published build · no stable release available"
     };
     let mut detail = if let Some(build) = value["rune_build_tag"].as_str() {
-        format!("{channel} {tag} · upstream binary build {build}")
+        format!("{channel} {tag} · binary build {build}")
     } else {
         format!("{channel} {tag}")
     };
@@ -156,7 +157,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
     Ok(AvailableRelease {
         tag,
         build_tag: value["rune_build_tag"].as_str().map(str::to_owned),
-        registry_versions: if name == "llama-server" {
+        registry_versions: if matches!(name, "llama-server" | UNSLOTH_NAME) {
             Some(
                 serde_json::from_value(value["rune_registry_versions"].clone())
                     .map_err(|_| "Invalid registry version order")?,
@@ -189,6 +190,122 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
     })
 }
 
+#[cfg(feature = "tui")]
+impl EngineRow {
+    pub(crate) fn displayed_installed_version(&self) -> String {
+        if !self.installed {
+            return "Not installed".into();
+        }
+        if self.version == "Built in" {
+            return self.version.clone();
+        }
+        if let Some(version) = semantic_version(&self.version)
+            .or_else(|| pinned_needle_version(self.name, &self.version))
+        {
+            return version.into();
+        }
+        let date = if installed_matches_release(self.name, &self.version, &self.latest) {
+            self.published_at.as_deref()
+        } else {
+            None
+        };
+        date.and_then(calendar_version)
+            .or_else(|| {
+                let mut matches = bundled_release_dates(self.name)?
+                    .iter()
+                    .filter(|(tag, _)| installed_matches_release(self.name, &self.version, tag));
+                let (_, date) = matches.next()?;
+                if matches.next().is_some() {
+                    return None;
+                }
+                calendar_version(date)
+            })
+            .unwrap_or_else(|| "Unknown".into())
+    }
+
+    pub(crate) fn displayed_available_version(&self) -> String {
+        match self.latest.as_str() {
+            "Built in" | "Checking…" | "Not checked" | "Check failed" | "Rate limited"
+            | "External" => return self.latest.clone(),
+            _ => {}
+        }
+        if let Some(version) = semantic_version(&self.latest)
+            .or_else(|| pinned_needle_version(self.name, &self.latest))
+        {
+            return version.into();
+        }
+        self.published_at
+            .as_deref()
+            .and_then(calendar_version)
+            .or_else(|| calendar_version(bundled_release_dates(self.name)?.get(&self.latest)?))
+            .unwrap_or_else(|| "Unknown".into())
+    }
+}
+
+#[cfg(feature = "tui")]
+fn semantic_version(text: &str) -> Option<&str> {
+    text.split_whitespace().find_map(|word| {
+        let version = word.trim_matches(['(', ')', ',', ';']);
+        let version = version.strip_prefix('v').unwrap_or(version);
+        let mut components = version.split('.');
+        let valid = |component: &str| {
+            !component.is_empty()
+                && component.bytes().all(|byte| byte.is_ascii_digit())
+                && (component.len() == 1 || !component.starts_with('0'))
+        };
+        (valid(components.next()?)
+            && valid(components.next()?)
+            && valid(components.next()?)
+            && components.next().is_none())
+        .then_some(version)
+    })
+}
+
+#[cfg(feature = "tui")]
+fn calendar_version(time: &str) -> Option<String> {
+    let date = chrono::NaiveDate::parse_from_str(time, "%Y-%m-%d")
+        .ok()
+        .or_else(|| {
+            chrono::DateTime::parse_from_rfc3339(time)
+                .ok()
+                .map(|time| time.with_timezone(&chrono::Utc).date_naive())
+        })?;
+    Some(date.format("%y.%m.%d").to_string())
+}
+
+#[cfg(feature = "tui")]
+fn pinned_needle_version(name: &str, revision: &str) -> Option<&'static str> {
+    if name != "needle" {
+        return None;
+    }
+    static PIN: std::sync::OnceLock<Option<(String, String)>> = std::sync::OnceLock::new();
+    let (pinned_revision, version) = PIN
+        .get_or_init(|| {
+            let runtime = crate::inference::engines::registry::needle_runtime().ok()?;
+            Some((format!("revision {}", runtime.revision), runtime.version))
+        })
+        .as_ref()?;
+    semantic_version(version).filter(|_| revision == pinned_revision)
+}
+
+#[cfg(feature = "tui")]
+fn installed_matches_release(name: &str, installed: &str, tag: &str) -> bool {
+    match name {
+        "llama-server" | UNSLOTH_NAME => engine_build_identity(installed)
+            .zip(engine_build_identity(tag))
+            .is_some_and(|((installed, _), (published, _))| installed == published),
+        "llama-server-prism" => engine_build_identity(installed)
+            .zip(crate::inference::engines::registry::prism_identity(tag))
+            .is_some_and(|((build, commit), (published, expected))| {
+                build == published && commit.is_some_and(|commit| commit.starts_with(expected))
+            }),
+        "sd-server" => {
+            crate::inference::engines::sd_server::revision_matches(installed, tag).unwrap_or(false)
+        }
+        _ => installed == tag,
+    }
+}
+
 pub(crate) fn engine_build_identity(text: &str) -> Option<(u64, Option<&str>)> {
     let (build, commit) = if let Some((_, tail)) = text.split_once("build ") {
         let build = tail.split(|c: char| !c.is_ascii_digit()).next()?;
@@ -215,7 +332,10 @@ pub(crate) fn perform_update(
     engine: crate::engine_inventory::EngineRow,
     tx: std::sync::mpsc::Sender<crate::inference::engines::update::UpdateEvent>,
 ) -> Result<String, String> {
-    if matches!(engine.name, "llama-server" | "llama-server-prism") {
+    if matches!(
+        engine.name,
+        "llama-server" | UNSLOTH_NAME | "llama-server-prism"
+    ) {
         let expected_registry_release = if engine.name == "llama-server-prism" {
             engine
                 .registry_revisions
@@ -229,11 +349,7 @@ pub(crate) fn perform_update(
         };
         crate::inference::engines::update::update_llama(
             state,
-            if engine.name == "llama-server-prism" {
-                crate::config::EngineKind::LlamaServerPrism
-            } else {
-                crate::config::EngineKind::LlamaServer
-            },
+            engine.name,
             cancel,
             engine.latest,
             engine.build_tag,
@@ -349,14 +465,17 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
             unavailable("Existing LiteRT DLL is unverified; preserve it before reinstalling")
         };
     }
+    if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
+        return unavailable("Unsloth llama.cpp packages currently support Windows x64 only");
+    }
     if engine.installed && !engine.managed {
         return unavailable("Externally managed; update using its original installation method");
     }
     if engine.installed {
         let supported = match engine.name {
             "audio-cpp" => os == "windows" && arch == "x86_64",
-            "llama-server" | "llama-server-prism" | "sd-server" | "nemo-speech" | "whisper-cpp"
-            | "crispasr" | "needle" => os == "windows" && arch == "x86_64",
+            "llama-server" | UNSLOTH_NAME | "llama-server-prism" | "sd-server" | "nemo-speech"
+            | "whisper-cpp" | "crispasr" | "needle" => os == "windows" && arch == "x86_64",
             _ => return unavailable("Automatic update is not implemented for this engine"),
         };
         if !supported {
@@ -400,17 +519,20 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
             "Cannot verify SD-server commit identities; check versions before updating",
         );
     }
-    if matches!(engine.name, "llama-server" | "llama-server-prism")
-        && (engine_build_identity(&engine.version).is_none()
-            || engine_build_identity(engine.build_tag.as_deref().unwrap_or(&engine.latest))
-                .is_none())
+    if matches!(
+        engine.name,
+        "llama-server" | UNSLOTH_NAME | "llama-server-prism"
+    ) && (engine_build_identity(&engine.version).is_none()
+        || engine_build_identity(engine.build_tag.as_deref().unwrap_or(&engine.latest)).is_none())
     {
         return unavailable(
             "Cannot verify llama-server build identities; check versions before updating",
         );
     }
-    if matches!(engine.name, "llama-server" | "llama-server-prism")
-        && release_status(engine) == "Unknown"
+    if matches!(
+        engine.name,
+        "llama-server" | UNSLOTH_NAME | "llama-server-prism"
+    ) && release_status(engine) == "Unknown"
     {
         return unavailable("Installed llama-server build is not in the registry; update refused");
     }
@@ -525,7 +647,7 @@ pub(crate) fn release_status(engine: &EngineRow) -> &'static str {
             None => "Unknown",
         };
     }
-    if engine.name == "llama-server" {
+    if matches!(engine.name, "llama-server" | UNSLOTH_NAME) {
         let order = engine.registry_versions.as_ref().and_then(|versions| {
             let installed = engine_build_identity(&engine.version)?.0;
             let selected = engine_build_identity(&engine.latest)?.0;
@@ -559,8 +681,10 @@ pub(crate) fn release_status(engine: &EngineRow) -> &'static str {
     if lower.contains("nightly") || lower.contains("-dev") {
         return "Development build";
     }
-    let compare = if matches!(engine.name, "llama-server" | "llama-server-prism")
-        && engine.latest.starts_with('b')
+    let compare = if matches!(
+        engine.name,
+        "llama-server" | UNSLOTH_NAME | "llama-server-prism"
+    ) && engine.latest.starts_with('b')
     {
         let installed = engine
             .version

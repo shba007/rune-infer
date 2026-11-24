@@ -1,3 +1,7 @@
+use crate::inference::engines::llama_server::install::{
+    UNSLOTH_DIRECTORY, UNSLOTH_NAME, UPSTREAM_DIRECTORY, is_legacy_unsloth, managed_binary,
+    standard_directory,
+};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -68,7 +72,8 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
             .iter()
             .any(|name| std::env::var_os(name).is_some())
         && install_engine_kind(row.name).is_some()
-        && (!matches!(row.name, "litert" | "onnx") || cfg!(all(windows, target_arch = "x86_64")))
+        && (!matches!(row.name, "litert" | "onnx" | UNSLOTH_NAME)
+            || cfg!(all(windows, target_arch = "x86_64")))
         && cfg!(any(
             windows,
             target_os = "linux",
@@ -94,10 +99,26 @@ pub(crate) struct EngineRow {
     pub(crate) check_detail: Option<String>,
 }
 
+impl EngineRow {
+    #[cfg(feature = "tui")]
+    pub(crate) fn model_engine_id(&self) -> Option<&'static str> {
+        model_engine_kind(self.name).map(crate::config::EngineKind::as_str)
+    }
+}
+
 pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
     let suffix = if cfg!(windows) { ".exe" } else { "" };
+    let bin = bin_dir(root);
+    let upstream = bin.join(UPSTREAM_DIRECTORY);
+    let legacy_unsloth = is_legacy_unsloth(&upstream);
     let definitions = [
-        ("llama-server", "llama-upstream", "llama-server", true),
+        (
+            "llama-server",
+            standard_directory(&bin),
+            "llama-server",
+            true,
+        ),
+        (UNSLOTH_NAME, UNSLOTH_DIRECTORY, "llama-server", true),
         ("llama-server-prism", "llama-prism", "llama-server", true),
         ("audio-cpp", "audiocpp", "audiocpp_cli", true),
         ("sd-server", "sd-server", "sd-server", true),
@@ -122,15 +143,20 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 .iter()
                 .find_map(std::env::var_os)
                 .map(PathBuf::from);
-            let base = bin_dir(root).join(directory);
-            let direct = base.join(&filename);
-            let managed = direct.is_file().then_some(direct).or_else(|| {
-                crate::inference::engines::download::find_executable_recursive(&base, &filename)
-            });
-            let root_binary = bin_dir(root).join(&filename);
+            let base = bin.join(directory);
+            let managed = managed_binary(&base, &filename);
+            let root_binary = bin.join(&filename);
             let root_binary = root_binary.is_file().then_some(root_binary);
             let candidate = if let Some(path) = custom {
                 path.is_absolute().then_some((path, false))
+            } else if name == UNSLOTH_NAME {
+                managed.map(|path| (path, true)).or_else(|| {
+                    if legacy_unsloth {
+                        managed_binary(&upstream, &filename).map(|path| (path, false))
+                    } else {
+                        None
+                    }
+                })
             } else if name == "llama-server" || name == "llama-server-prism" {
                 root_binary.map(|p| (p, false))
                     .or_else(|| managed.map(|p| (p, true)))
@@ -156,7 +182,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 crate::inference::engines::litert::runtime_version(&path)
             } else if name == "needle" && installed && managed {
                 crate::inference::engines::needle::installed_revision(&path)
-            } else if version_supported && managed {
+            } else if version_supported && (managed || name == UNSLOTH_NAME) {
                 probe_engine_version(&path).and_then(|version| {
                     if name == "sd-server" {
                         crate::inference::engines::sd_server::reported_version(&version)
@@ -287,8 +313,15 @@ pub(crate) fn parse_engine_version(stdout: &str, stderr: &str) -> Option<String>
 
 pub(crate) fn install_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
     use crate::config::EngineKind;
+    model_engine_kind(name).filter(|kind| !matches!(kind, EngineKind::Encoder | EngineKind::Gnm))
+}
+
+fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
+    use crate::config::EngineKind;
     Some(match name {
-        "llama-server" => EngineKind::LlamaServer,
+        "encoder" => EngineKind::Encoder,
+        "gnm" => EngineKind::Gnm,
+        "llama-server" | UNSLOTH_NAME => EngineKind::LlamaServer,
         "llama-server-prism" => EngineKind::LlamaServerPrism,
         "audio-cpp" => EngineKind::AudioCpp,
         "sd-server" => EngineKind::SdServer,

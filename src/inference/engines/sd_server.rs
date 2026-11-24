@@ -27,6 +27,67 @@ fn native_sampling_args(steps: u32, cfg_scale: f32, method: Option<&str>) -> ser
     sampling
 }
 
+fn attach_lora_directory(cmd: &mut Command, model: &ModelConfig) -> Result<(), Box<dyn Error>> {
+    let Some(first) = model.lora.first() else {
+        return Ok(());
+    };
+    let directory = Path::new(&first.path)
+        .parent()
+        .ok_or("LoRA directory is missing")?;
+    for adapter in &model.lora {
+        let path = Path::new(&adapter.path);
+        if !path.is_absolute()
+            || path.parent() != Some(directory)
+            || !path.is_file()
+            || !adapter.scale.is_finite()
+            || adapter.scale <= 0.0
+        {
+            return Err(
+                "Image LoRAs require existing absolute paths in one directory and positive scales"
+                    .into(),
+            );
+        }
+    }
+    cmd.arg("--lora-model-dir")
+        .arg(directory)
+        .arg("--lora-apply-mode")
+        .arg("at_runtime");
+    Ok(())
+}
+
+fn image_generation_prompt(
+    prompt: &str,
+    mut extras: serde_json::Map<String, serde_json::Value>,
+    adapters: &[crate::config::LoraConfig],
+) -> Result<String, Box<dyn Error>> {
+    if prompt.contains("<sd_cpp_extra_args>") {
+        if !adapters.is_empty() {
+            return Err(
+                "Inline sd-server arguments are unsupported for a configured image LoRA".into(),
+            );
+        }
+        return Ok(prompt.to_owned());
+    }
+    if !adapters.is_empty() {
+        let loras = adapters
+            .iter()
+            .map(|adapter| {
+                let filename = Path::new(&adapter.path)
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .ok_or("Invalid image LoRA filename")?;
+                Ok(serde_json::json!({"path": filename, "multiplier": adapter.scale}))
+            })
+            .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+        extras.insert("lora".into(), serde_json::Value::Array(loras));
+    }
+    Ok(format!(
+        "{}<sd_cpp_extra_args>{}</sd_cpp_extra_args>",
+        prompt.trim(),
+        serde_json::Value::Object(extras)
+    ))
+}
+
 pub(crate) fn companion_path_available(path: &Path) -> bool {
     path.is_file()
         || (path.is_dir()
@@ -330,6 +391,7 @@ impl SdServerEngine {
                 }
             }
         }
+        attach_lora_directory(&mut cmd, model)?;
 
         let mut child = cmd.spawn().map_err(|e| {
             format!(
@@ -725,16 +787,7 @@ impl InferenceEngine for SdServerEngine {
                             .insert("negative_prompt".to_string(), serde_json::json!(np.trim()));
                     }
                 }
-                let extra_json_str = serde_json::Value::Object(extra_map).to_string();
-                let final_prompt = if prompt.contains("<sd_cpp_extra_args>") {
-                    prompt.clone()
-                } else {
-                    format!(
-                        "{}<sd_cpp_extra_args>{}</sd_cpp_extra_args>",
-                        prompt.trim(),
-                        extra_json_str
-                    )
-                };
+                let final_prompt = image_generation_prompt(prompt, extra_map, &self.model.lora)?;
 
                 let mut body = serde_json::json!({
                     "prompt": final_prompt,
@@ -814,6 +867,31 @@ impl InferenceEngine for SdServerEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sends_configured_lora_as_an_explicit_sd_server_argument() {
+        let adapters = [crate::config::LoraConfig {
+            name: "fixture".into(),
+            path: "models/adapters/fixture.gguf".into(),
+            scale: 0.8,
+        }];
+        let prompt = image_generation_prompt("test", serde_json::Map::new(), &adapters).unwrap();
+        let extras = prompt
+            .strip_prefix("test<sd_cpp_extra_args>")
+            .unwrap()
+            .strip_suffix("</sd_cpp_extra_args>")
+            .unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(extras).unwrap();
+        assert_eq!(
+            parsed["lora"],
+            serde_json::json!([{"path": "fixture.gguf", "multiplier": 0.8f32}])
+        );
+        assert!(image_generation_prompt(&prompt, serde_json::Map::new(), &adapters).is_err());
+        assert_eq!(
+            image_generation_prompt(&prompt, serde_json::Map::new(), &[]).unwrap(),
+            prompt
+        );
+    }
 
     #[test]
     fn tokenizer_path_with_spaces_is_one_argument() {
