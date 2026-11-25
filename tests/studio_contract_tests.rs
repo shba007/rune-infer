@@ -90,7 +90,7 @@ fn create_studio_test_app() -> (axum::Router, Arc<AppState>) {
 }
 
 #[tokio::test]
-async fn test_inf8_health_livez_readyz_probes() {
+async fn test_inf8_health_and_liveness_probes() {
     let (app, _) = create_studio_test_app();
 
     let req = Request::builder()
@@ -105,17 +105,13 @@ async fn test_inf8_health_livez_readyz_probes() {
     assert_eq!(json["status"], "alive");
 
     let req = Request::builder()
-        .method("GET")
         .uri("/readyz")
         .body(Body::empty())
         .unwrap();
-    let resp = app.clone().oneshot(req).await.unwrap();
-    assert_eq!(resp.status(), StatusCode::OK);
-    let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
-    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(json["status"], "ready");
-    assert_eq!(json["active_requests"], 0);
-    assert_eq!(json["busy"], false);
+    assert_eq!(
+        app.clone().oneshot(req).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
 
     let req = Request::builder()
         .method("GET")
@@ -127,6 +123,11 @@ async fn test_inf8_health_livez_readyz_probes() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "ok");
+    assert_eq!(json["active_requests"], 0);
+    assert_eq!(json["busy"], false);
+    assert_eq!(json["models_configured"], 2);
+    assert_eq!(json["loaded_models"], serde_json::json!([]));
+    assert_eq!(json["models_loading"], serde_json::json!([]));
     assert!(json["backend"].is_string());
     let backend = json["backend"].as_str().unwrap();
     assert!(backend == "cuda" || backend == "metal" || backend == "cpu");

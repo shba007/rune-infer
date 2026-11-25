@@ -88,8 +88,31 @@ pub async fn serve_with_inference(
     shutdown: impl Future<Output = ()> + Send + 'static,
     inference: Arc<InferenceAppState>,
 ) -> Result<()> {
+    serve_with_inference_and_auth(
+        config,
+        server_path,
+        catalog_path,
+        listener,
+        shutdown,
+        inference,
+        false,
+    )
+    .await
+}
+
+#[doc(hidden)]
+pub async fn serve_with_inference_and_auth(
+    config: ModelRegistry,
+    server_path: Option<PathBuf>,
+    catalog_path: Option<PathBuf>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+    inference: Arc<InferenceAppState>,
+    require_api_key: bool,
+) -> Result<()> {
     let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
     let mut state = AppState::new(inference, Arc::new(ProxyService::new(&config)), config);
+    state.require_api_key = require_api_key;
     if let (Some(server), Some(catalog)) = (&server_path, &catalog_path) {
         state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
             server.clone(),

@@ -7,7 +7,7 @@ use rune_infer::inference::engines::download::extract_release_asset_info;
 use rune_infer::inference::process::kill_pid;
 use rune_infer::proxy::ProxyService;
 use rune_infer::schema::ModelEntry;
-use rune_infer::types::{HealthResponse, LivezResponse, ReadyzResponse};
+use rune_infer::types::{HealthResponse, LivezResponse};
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -56,7 +56,7 @@ fn create_test_app(api_key: Option<String>) -> axum::Router {
 }
 
 #[tokio::test]
-async fn test_livez_and_readyz_probes_unauthenticated() {
+async fn health_reports_readiness_without_authentication() {
     let app = create_test_app(Some("sk-strict-key-12345".to_string()));
 
     let livez_req = Request::builder()
@@ -72,33 +72,21 @@ async fn test_livez_and_readyz_probes_unauthenticated() {
     assert_eq!(livez_data.status, "alive");
     assert_eq!(livez_data.service, "rune-infer");
 
-    let readyz_req = Request::builder()
-        .method("GET")
-        .uri("/health?probe=ready")
-        .body(Body::empty())
-        .unwrap();
-
-    let readyz_resp = app.clone().oneshot(readyz_req).await.unwrap();
-    assert_eq!(readyz_resp.status(), StatusCode::OK);
-    let body = to_bytes(readyz_resp.into_body(), usize::MAX).await.unwrap();
-    let readyz_data: ReadyzResponse = serde_json::from_slice(&body).expect("valid ReadyzResponse");
-    assert_eq!(readyz_data.status, "ready");
-    assert_eq!(readyz_data.service, "rune-infer");
-    assert_eq!(readyz_data.models_configured, 1);
-    assert!(readyz_data.models_loaded.is_empty());
-
-    let health_req = Request::builder()
-        .method("GET")
-        .uri("/health")
-        .body(Body::empty())
-        .unwrap();
-
-    let health_resp = app.oneshot(health_req).await.unwrap();
-    assert_eq!(health_resp.status(), StatusCode::OK);
-    let body = to_bytes(health_resp.into_body(), usize::MAX).await.unwrap();
-    let health_data: HealthResponse = serde_json::from_slice(&body).expect("valid HealthResponse");
-    assert_eq!(health_data.status, "ok");
-    assert_eq!(health_data.service, "rune-infer");
+    for endpoint in ["/health", "/health?probe=ready"] {
+        let request = Request::builder()
+            .uri(endpoint)
+            .body(Body::empty())
+            .unwrap();
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let health: HealthResponse = serde_json::from_slice(&body).unwrap();
+        assert_eq!(health.status, "ok");
+        assert_eq!(health.service, "rune-infer");
+        assert_eq!(health.models_configured, 1);
+        assert_eq!(health.loaded_models, Some(Vec::new()));
+        assert!(health.models_loading.is_empty());
+    }
 }
 
 #[test]

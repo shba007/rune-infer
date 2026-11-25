@@ -195,7 +195,7 @@ def run_probe(base, key, model, task, timeout):
 def wait_ready(base, seconds=60):
     for _ in range(seconds):
         try:
-            with urllib.request.urlopen(base + "/readyz", timeout=2) as resp:
+            with urllib.request.urlopen(base + "/health", timeout=2) as resp:
                 if resp.status == 200:
                     return True
         except Exception:

@@ -11,6 +11,7 @@ use tracing_subscriber::fmt;
 use tracing_subscriber::prelude::*;
 
 mod self_update;
+mod tunnel;
 
 #[derive(Parser, Debug)]
 #[command(name = "rune-infer")]
@@ -117,7 +118,11 @@ enum Command {
         version: Option<String>,
     },
     /// Start the inference server (dashboard on a TTY; --headless for background use)
-    Serve,
+    Serve {
+        /// Start a temporary Cloudflare Quick Tunnel using cloudflared on PATH (requires an API key, no SSE)
+        #[arg(long)]
+        tunnel: bool,
+    },
     /// Run the interactive setup wizard (API keys, local models, engines)
     Setup,
     /// Download a reviewed model from the registry (omit the id to list them)
@@ -308,6 +313,7 @@ async fn main() -> Result<()> {
     });
 
     let (ui_tx, ui_rx) = tokio::sync::mpsc::unbounded_channel();
+    let tunnel_ui = tui_mode.then(|| ui_tx.clone());
     let ui_layer = tui_mode.then(|| rune_infer::telemetry::EventLayer::new(ui_tx));
 
     tracing_subscriber::registry()
@@ -334,7 +340,7 @@ async fn main() -> Result<()> {
         }
     }
 
-    run(args, ws, needs_setup, tui_mode, ui_rx).await
+    run(args, ws, needs_setup, tui_mode, tunnel_ui, ui_rx).await
 }
 
 #[cfg(feature = "tui")]
@@ -352,6 +358,7 @@ async fn run(
     ws: Workspace,
     needs_setup: bool,
     tui_mode: bool,
+    tunnel_ui: Option<tokio::sync::mpsc::UnboundedSender<rune_infer::telemetry::UiEvent>>,
     #[cfg_attr(not(feature = "tui"), allow(unused_mut, unused_variables))]
     mut ui_rx: tokio::sync::mpsc::UnboundedReceiver<rune_infer::telemetry::UiEvent>,
 ) -> Result<()> {
@@ -391,13 +398,14 @@ async fn run(
         }
     };
 
-    let auth_enabled = config
-        .server
-        .api_key
-        .clone()
-        .or_else(|| std::env::var("RUNE_API_KEY").ok())
-        .or_else(|| std::env::var("API_KEY").ok())
-        .is_some_and(|k| !k.trim().is_empty());
+    let tunnel_requested = matches!(args.command, Some(Command::Serve { tunnel: true }));
+    let auth_enabled = config.server.effective_api_key().is_some();
+    if tunnel_requested && !auth_enabled {
+        finish_terminal(tui_mode);
+        anyhow::bail!(
+            "--tunnel requires an API key. Set RUNE_API_KEY or configure server.api_key."
+        );
+    }
     let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("");
     let exposed = !matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]");
 
@@ -423,6 +431,21 @@ async fn run(
         );
     }
     tracing::info!("Server listening on {addr}");
+    let mut tunnel = if tunnel_requested {
+        match listener
+            .local_addr()
+            .context("Cannot resolve the bound tunnel origin")
+            .and_then(|address| tunnel::QuickTunnel::start(address, tunnel_ui))
+        {
+            Ok(tunnel) => Some(tunnel),
+            Err(error) => {
+                finish_terminal(tui_mode);
+                return Err(error);
+            }
+        }
+    } else {
+        None
+    };
 
     #[cfg(feature = "tui")]
     let dashboard_data = rune_infer::tui::DashboardInfo {
@@ -460,7 +483,7 @@ async fn run(
 
     let inference_state = std::sync::Arc::new(rune_infer::inference::AppState::new(&config));
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let server = tokio::spawn(rune_infer::server::serve_with_inference(
+    let server = tokio::spawn(rune_infer::server::serve_with_inference_and_auth(
         config,
         Some(ws.server_path.clone()),
         Some(ws.catalog_path.clone()),
@@ -469,6 +492,7 @@ async fn run(
             let _ = stop_rx.await;
         },
         inference_state.clone(),
+        tunnel_requested,
     ));
 
     #[cfg(feature = "tui")]
@@ -477,6 +501,7 @@ async fn run(
             rune_infer::tui::run_dashboard_with_state(term, dashboard_data, ui_rx, inference_state)
         });
         finish_terminal(true);
+        drop(tunnel.take());
         let _ = stop_tx.send(());
         shutdown(server).await;
         println!("Rune Infer stopped.");
@@ -487,6 +512,7 @@ async fn run(
     tokio::select! {
         _ = wait_for_shutdown_signal() => {
             tracing::info!("Graceful shutdown initiated...");
+            drop(tunnel.take());
             let _ = stop_tx.send(());
             shutdown(server).await;
         }
@@ -562,14 +588,29 @@ async fn prepare(
 mod cli_tests {
     use super::*;
     #[test]
+    fn tunnel_is_opt_in_and_scoped_to_serve() {
+        let args = Args::try_parse_from(["rune-infer", "serve", "--tunnel"]).unwrap();
+        assert!(matches!(
+            args.command,
+            Some(Command::Serve { tunnel: true })
+        ));
+        let args = Args::try_parse_from(["rune-infer", "serve"]).unwrap();
+        assert!(matches!(
+            args.command,
+            Some(Command::Serve { tunnel: false })
+        ));
+        assert!(Args::try_parse_from(["rune-infer", "setup", "--tunnel"]).is_err());
+    }
+
+    #[test]
     fn serve_accepts_global_server_options() {
         let args =
             Args::try_parse_from(["rune-infer", "serve", "--headless", "--port", "8089"]).unwrap();
-        assert!(matches!(args.command, Some(Command::Serve)));
+        assert!(matches!(args.command, Some(Command::Serve { .. })));
         assert!(args.headless);
         assert_eq!(args.port, Some(8089));
         let args = Args::try_parse_from(["rune-infer", "--headless", "serve"]).unwrap();
-        assert!(matches!(args.command, Some(Command::Serve)));
+        assert!(matches!(args.command, Some(Command::Serve { .. })));
         assert!(args.headless);
     }
 }

@@ -6,6 +6,41 @@ use base64::Engine;
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn tunnel_api_denies_access_when_a_config_reload_clears_the_key() {
+    let (_, state) = app(None);
+    let mut state = (*state).clone();
+    let mut config = state.config().clone();
+    config.server.api_key = Some("tunnel-test-key".into());
+    state.reload_catalog(config.clone());
+    state.require_api_key = true;
+    let router = create_router(state.clone());
+    let request = |key: Option<&str>| {
+        let mut builder = Request::builder().uri("/v1/models");
+        if let Some(key) = key {
+            builder = builder.header("Authorization", format!("Bearer {key}"));
+        }
+        builder.body(Body::empty()).unwrap()
+    };
+    assert_eq!(
+        router
+            .clone()
+            .oneshot(request(Some("tunnel-test-key")))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    config.server.api_key = Some(String::new());
+    state.reload_catalog(config);
+    for key in [None, Some("tunnel-test-key")] {
+        assert_eq!(
+            router.clone().oneshot(request(key)).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+}
+
+#[tokio::test]
 async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let received = Arc::new(AtomicUsize::new(0));
