@@ -277,6 +277,16 @@ pub struct ServerConfig {
     pub engine_backend: Option<String>,
 }
 
+impl ServerConfig {
+    pub fn effective_api_key(&self) -> Option<String> {
+        self.api_key
+            .clone()
+            .or_else(|| std::env::var("RUNE_API_KEY").ok())
+            .or_else(|| std::env::var("API_KEY").ok())
+            .filter(|key| !key.trim().is_empty())
+    }
+}
+
 impl Default for ServerConfig {
     fn default() -> Self {
         defaults().server.clone()

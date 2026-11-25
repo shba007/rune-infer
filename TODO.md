@@ -25,7 +25,7 @@
 
 ## 3. Subprocess Engine Orchestration
 - [x] Upstream `llama-server` managed subprocess engine for GGUF LLM and vision-language models
-- [ ] Return Inkling 2 Mini to the shared CUDA llama-server build once it passes streaming and non-streaming tool-call checks. Remove the per-model Vulkan override after verification.
+- [x] Return Inkling 2 Mini to the shared Unsloth CUDA llama-server after verifying streaming and non-streaming tool calls.
 - [x] Ternary `llama-server-prism` engine for Prism 3-bit / ternary Bonsai models
 - [x] `sd-server` (stable-diffusion.cpp) managed subprocess engine for text-to-image generation
 - [x] `audio-cpp` managed subprocess engine for Audio8 speech synthesis models
@@ -61,7 +61,7 @@
 - [x] `POST /v1/images/variations` (image variation generation with subtle composition shifts)
 - [x] `POST /v1/moderations` (content moderation category scores)
 - [x] `GET /v1/models` and `GET /v1/models/{model}` (catalog inspection with capability annotations)
-- [x] `GET /health`, `GET /livez`, `GET /readyz` (liveness and readiness probes)
+- [x] `GET /health` reports health and readiness, and `GET /livez` reports liveness
 - [ ] Active routing for Anthropic Messages API (`/v1/messages` and `/anthropic/v1/messages`) (implemented in `src/api/anthropic.rs`, but commented out in `api.rs`)
 - [ ] Active routing for OpenAI Responses API (`/v1/responses`) (implemented in `src/api/responses.rs`, but commented out in `api.rs`)
 

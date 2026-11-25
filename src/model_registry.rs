@@ -3019,7 +3019,9 @@ mod tests {
                     .iter()
                     .find(|entry| entry["id"] == model.id)
                     .unwrap();
-                assert_eq!(entry["extra"]["llama_backend"], "vulkan");
+                assert!(entry["extra"]["llama_backend"].is_null());
+                assert_eq!(entry["local"]["context_length"], 8192);
+                assert_eq!(entry["tool_call_support"]["status"], "supported");
             }
             std::fs::remove_dir_all(root).unwrap();
         }

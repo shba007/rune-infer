@@ -807,6 +807,10 @@ pub struct HealthResponse {
     pub service: String,
     pub version: String,
     pub backend: String,
+    #[serde(default)]
+    pub models_configured: usize,
+    #[serde(default)]
+    pub models_loading: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loaded_models: Option<Vec<String>>,
     #[serde(default)]
@@ -840,6 +844,8 @@ impl HealthResponse {
             service: "rune-infer".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
             backend: Self::detect_backend(),
+            models_configured: 0,
+            models_loading: Vec::new(),
             loaded_models: None,
             busy: false,
             active_requests: 0,

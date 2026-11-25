@@ -33,7 +33,6 @@ use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTa
 use crate::proxy::ProxyService;
 use crate::types::{
     ApiError, ErrorResponse, HealthResponse, LivezResponse, ModelInfo, ModelsResponse,
-    ReadyzResponse,
 };
 
 #[derive(Default)]
@@ -71,6 +70,7 @@ pub struct AppState {
     pub config: Arc<std::sync::RwLock<ModelRegistry>>,
     pub concurrency: Arc<RequestConcurrencyState>,
     pub(crate) management: Option<Arc<management::CatalogStore>>,
+    pub(crate) require_api_key: bool,
     pub(crate) engine_installation: Arc<std::sync::Mutex<Option<management::EngineInstallation>>>,
     pub(crate) model_downloads: Arc<crate::model_management::Downloads>,
     pub(crate) management_operation: Arc<std::sync::Mutex<()>>,
@@ -88,6 +88,7 @@ impl AppState {
             config: Arc::new(std::sync::RwLock::new(config)),
             concurrency: Arc::new(RequestConcurrencyState::default()),
             management: None,
+            require_api_key: false,
             engine_installation: Arc::new(std::sync::Mutex::new(None)),
             model_downloads: Arc::new(crate::model_management::Downloads::default()),
             management_operation: Arc::new(std::sync::Mutex::new(())),
@@ -235,7 +236,6 @@ pub fn create_router(state: AppState) -> Router {
         .nest("/v1", v1_routes)
         .route("/health", get(health_handler))
         .route("/livez", get(livez_handler))
-        .route("/readyz", get(readyz_handler))
         .layer(axum::middleware::from_fn(local_execution::enforce))
         .layer(axum::middleware::from_fn(
             crate::telemetry::payload::middleware,
@@ -256,50 +256,36 @@ fn constant_time_eq(provided: &str, expected: &str) -> bool {
 }
 
 async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
-    let configured_key = state
-        .config()
-        .server
-        .api_key
-        .clone()
-        .or_else(|| std::env::var("RUNE_API_KEY").ok())
-        .or_else(|| std::env::var("API_KEY").ok());
+    let configured_key = state.config().server.effective_api_key();
+    let valid = if let Some(expected) = configured_key {
+        let auth_header = req.headers().get(header::AUTHORIZATION);
+        let key = match auth_header.and_then(|value| value.to_str().ok()) {
+            Some(value) => Some(value.strip_prefix("Bearer ").unwrap_or(value)),
+            None => req
+                .headers()
+                .get("x-api-key")
+                .and_then(|value| value.to_str().ok()),
+        };
+        key.is_some_and(|key| constant_time_eq(key.trim(), expected.trim()))
+    } else {
+        !state.require_api_key
+    };
 
-    if let Some(expected) = configured_key {
-        if !expected.trim().is_empty() {
-            let auth_header = req.headers().get(header::AUTHORIZATION);
-            let x_api_key = req.headers().get("x-api-key");
-
-            let is_valid = match auth_header.and_then(|h| h.to_str().ok()) {
-                Some(header_val) => {
-                    if let Some(token) = header_val.strip_prefix("Bearer ") {
-                        constant_time_eq(token.trim(), expected.trim())
-                    } else {
-                        constant_time_eq(header_val.trim(), expected.trim())
-                    }
-                }
-                None => match x_api_key.and_then(|h| h.to_str().ok()) {
-                    Some(key_val) => constant_time_eq(key_val.trim(), expected.trim()),
-                    None => false,
-                },
-            };
-
-            if !is_valid {
-                return (
-                    StatusCode::UNAUTHORIZED,
-                    Json(ErrorResponse {
-                        error: ApiError::new(
-                            "Incorrect API key provided or authorization header is missing.",
-                        )
-                        .with_type("authentication_error")
-                        .with_code("invalid_api_key"),
-                    }),
+    if valid {
+        next.run(req).await
+    } else {
+        (
+            StatusCode::UNAUTHORIZED,
+            Json(ErrorResponse {
+                error: ApiError::new(
+                    "Incorrect API key provided or authorization header is missing.",
                 )
-                    .into_response();
-            }
-        }
+                .with_type("authentication_error")
+                .with_code("invalid_api_key"),
+            }),
+        )
+            .into_response()
     }
-
-    next.run(req).await
 }
 
 #[derive(Deserialize, Default)]
@@ -316,63 +302,10 @@ async fn livez_handler() -> Response {
 }
 
 #[axum::debug_handler]
-async fn readyz_handler(State(state): State<Arc<AppState>>) -> Response {
-    let (busy, active_requests) = {
-        let fg = state
-            .concurrency
-            .active_foreground
-            .load(std::sync::atomic::Ordering::Relaxed);
-        let bg = state
-            .concurrency
-            .active_background
-            .load(std::sync::atomic::Ordering::Relaxed);
-        (fg > 0 || bg > 0, fg + bg)
-    };
-
-    match state.inference.registry.try_lock() {
-        Ok(reg) => {
-            let configured = reg.config.models.len();
-            let loaded = reg.loaded_models();
-            let loading = reg.loading_models();
-            let resp = ReadyzResponse::new(configured, loaded, loading)
-                .with_concurrency(busy, active_requests);
-            Json(resp).into_response()
-        }
-        Err(std::sync::TryLockError::WouldBlock) => {
-            let configured = state.config().models.len();
-            let resp = ReadyzResponse::new(configured, Vec::new(), Vec::new())
-                .with_concurrency(busy, active_requests);
-            Json(resp).into_response()
-        }
-        Err(std::sync::TryLockError::Poisoned(_)) => (
-            StatusCode::SERVICE_UNAVAILABLE,
-            Json(ErrorResponse {
-                error: ApiError::new("Model execution runtime registry is poisoned.")
-                    .with_type("server_error")
-                    .with_code("runtime_poisoned"),
-            }),
-        )
-            .into_response(),
-    }
-}
-
-#[axum::debug_handler]
 async fn health_handler(
     State(state): State<Arc<AppState>>,
     Query(query): Query<HealthProbeQuery>,
 ) -> Response {
-    let (busy, active_requests) = {
-        let fg = state
-            .concurrency
-            .active_foreground
-            .load(std::sync::atomic::Ordering::Relaxed);
-        let bg = state
-            .concurrency
-            .active_background
-            .load(std::sync::atomic::Ordering::Relaxed);
-        (fg > 0 || bg > 0, fg + bg)
-    };
-
     let mode = query
         .probe
         .as_deref()
@@ -380,49 +313,23 @@ async fn health_handler(
         .or(query.check.as_deref())
         .unwrap_or("")
         .trim()
-        .to_lowercase();
+        .to_ascii_lowercase();
+    if matches!(mode.as_str(), "live" | "livez" | "liveness") {
+        return livez_handler().await;
+    }
 
-    match mode.as_str() {
-        "live" | "livez" | "liveness" => Json(LivezResponse::new()).into_response(),
-        "ready" | "readyz" | "readiness" => match state.inference.registry.try_lock() {
-            Ok(reg) => {
-                let configured = reg.config.models.len();
-                let loaded = reg.loaded_models();
-                let loading = reg.loading_models();
-                let resp = ReadyzResponse::new(configured, loaded, loading)
-                    .with_concurrency(busy, active_requests);
-                Json(resp).into_response()
-            }
-            Err(std::sync::TryLockError::WouldBlock) => {
-                let configured = state.config().models.len();
-                let resp = ReadyzResponse::new(configured, Vec::new(), Vec::new())
-                    .with_concurrency(busy, active_requests);
-                Json(resp).into_response()
-            }
-            Err(std::sync::TryLockError::Poisoned(_)) => (
-                StatusCode::SERVICE_UNAVAILABLE,
-                Json(ErrorResponse {
-                    error: ApiError::new("Model execution runtime registry is poisoned.")
-                        .with_type("server_error")
-                        .with_code("runtime_poisoned"),
-                }),
-            )
-                .into_response(),
-        },
-        _ => match state.inference.registry.try_lock() {
-            Ok(reg) => {
-                let loaded = reg.loaded_models();
-                let mut res = HealthResponse::new().with_concurrency(busy, active_requests);
-                if !loaded.is_empty() {
-                    res = res.with_loaded_models(loaded);
-                }
-                Json(res).into_response()
-            }
-            Err(std::sync::TryLockError::WouldBlock) => {
-                let res = HealthResponse::new().with_concurrency(busy, active_requests);
-                Json(res).into_response()
-            }
-            Err(std::sync::TryLockError::Poisoned(_)) => (
+    use std::sync::{TryLockError, atomic::Ordering};
+    let active_requests = state.concurrency.active_foreground.load(Ordering::Relaxed)
+        + state.concurrency.active_background.load(Ordering::Relaxed);
+    let (configured, loaded, loading) = match state.inference.registry.try_lock() {
+        Ok(registry) => (
+            registry.config.models.len(),
+            registry.loaded_models(),
+            registry.loading_models(),
+        ),
+        Err(TryLockError::WouldBlock) => (state.config().models.len(), Vec::new(), Vec::new()),
+        Err(TryLockError::Poisoned(_)) => {
+            return (
                 StatusCode::SERVICE_UNAVAILABLE,
                 Json(ErrorResponse {
                     error: ApiError::new(
@@ -432,9 +339,15 @@ async fn health_handler(
                     .with_code("runtime_unhealthy"),
                 }),
             )
-                .into_response(),
-        },
-    }
+                .into_response();
+        }
+    };
+    let mut response = HealthResponse::new()
+        .with_concurrency(active_requests > 0, active_requests)
+        .with_loaded_models(loaded);
+    response.models_configured = configured;
+    response.models_loading = loading;
+    Json(response).into_response()
 }
 
 fn model_config_to_info(
