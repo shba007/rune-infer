@@ -71,14 +71,8 @@ fn image_generation_prompt(
     if !adapters.is_empty() {
         let loras = adapters
             .iter()
-            .map(|adapter| {
-                let filename = Path::new(&adapter.path)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .ok_or("Invalid image LoRA filename")?;
-                Ok(serde_json::json!({"path": filename, "multiplier": adapter.scale}))
-            })
-            .collect::<Result<Vec<_>, Box<dyn Error>>>()?;
+            .map(|adapter| serde_json::json!({"path": adapter.path, "multiplier": adapter.scale}))
+            .collect();
         extras.insert("lora".into(), serde_json::Value::Array(loras));
     }
     Ok(format!(
@@ -872,7 +866,7 @@ mod tests {
     fn sends_configured_lora_as_an_explicit_sd_server_argument() {
         let adapters = [crate::config::LoraConfig {
             name: "fixture".into(),
-            path: "models/adapters/fixture.gguf".into(),
+            path: r"\\?\D:\Model Adapters\fixture.gguf".into(),
             scale: 0.8,
         }];
         let prompt = image_generation_prompt("test", serde_json::Map::new(), &adapters).unwrap();
@@ -884,7 +878,7 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(extras).unwrap();
         assert_eq!(
             parsed["lora"],
-            serde_json::json!([{"path": "fixture.gguf", "multiplier": 0.8f32}])
+            serde_json::json!([{"path": adapters[0].path, "multiplier": 0.8f32}])
         );
         assert!(image_generation_prompt(&prompt, serde_json::Map::new(), &adapters).is_err());
         assert_eq!(

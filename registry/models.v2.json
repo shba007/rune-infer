@@ -4378,6 +4378,73 @@
     },
     {
       "family": "Ternary Bonsai",
+      "id": "ternary-bonsai-2.5-27b-q2-0",
+      "name": "Ternary Bonsai 2.5 27B Q2_0",
+      "description": "PrismML’s Qwen3.8-based ternary reasoning model packed for upstream llama.cpp, with a Q8_0 vision projector.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
+      "latest": "28a7093cc25bc151cc2b284c5570f12ce343fdcf",
+      "versions": {
+        "28a7093cc25bc151cc2b284c5570f12ce343fdcf": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Ternary-Bonsai-2.5-27B-Q2_0.gguf",
+              "size_bytes": 7673194848,
+              "sha256": "84496171ca79d4d33fb45612a2afd8303ec494baf916281023b7dc9cb3b3b9fa",
+              "url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/28a7093cc25bc151cc2b284c5570f12ce343fdcf/Ternary-Bonsai-2.5-27B-Q2_0.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf",
+              "size_bytes": 629246976,
+              "sha256": "6807ede61d570bb86ba34b756a0fa109edc33668604de867c6ea6d8f1d631903",
+              "url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF/resolve/28a7093cc25bc151cc2b284c5570f12ce343fdcf/Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision",
+          "Reasoning"
+        ],
+        "tool_call_support": {
+          "status": "unverified",
+          "reason": "Tool calls have not yet been verified through Rune Infer with this GGUF."
+        },
+        "max_context_length": 262144,
+        "sampling": {
+          "temperature": 1,
+          "top_p": 0.95,
+          "top_k": 20,
+          "min_p": 0,
+          "max_tokens": 16384,
+          "reasoning_effort": "medium"
+        },
+        "local": {
+          "params": 27000000000,
+          "context_length": 32768,
+          "gpu_layers": 99,
+          "args": "-fa on --parallel 1"
+        }
+      }
+    },
+    {
+      "family": "Ternary Bonsai",
       "id": "ternary-bonsai-2-27b-pq2-0",
       "name": "Ternary Bonsai-2 27B",
       "description": "PrismML Ternary Bonsai 2 27B (1.58-bit PQ2_0) multimodal vision-language reasoning model based on Qwen3.8-27B architecture.",
@@ -6060,6 +6127,39 @@
         "max_context_length": null,
         "local": {"context_length": -1, "gpu_layers": 99, "args": ""},
         "image_adapter": {"base_model": "krea-2-raw", "scale": 1.0}
+      }
+    },
+    {
+      "family": "MiniMax H3",
+      "id": "h3-image-sentinel7-3482304",
+      "name": "MiniMax H3-Image LoRA 3482304",
+      "description": "Opt-in MiniMax H3-Image adapter mirrored by Sentinel7. Requires an installed h3-image and reuses its model files and sampling settings.",
+      "license": "other",
+      "source_url": "https://huggingface.co/Sentinel7/minimax-h3-image/blob/2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e/380283/3482304/README.md",
+      "engine": "sd-server",
+      "format": "safetensors",
+      "capabilities": ["Image Generation"],
+      "install_dir": "Sentinel7/minimax-h3-image-lora-3482304",
+      "latest": "2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e",
+      "versions": {
+        "2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "deepthroat_v1.safetensors",
+              "url": "https://huggingface.co/Sentinel7/minimax-h3-image/resolve/2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e/380283/3482304/deepthroat_v1.safetensors",
+              "size_bytes": 298315872,
+              "sha256": "64a266fa208131031857abc24c84ed1b489effee9bc28b6af8bc8f3d14bb77d9"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["text-to-image"],
+        "max_context_length": null,
+        "local": {"context_length": -1, "gpu_layers": 99, "args": ""},
+        "image_adapter": {"base_model": "h3-image", "scale": 0.8}
       }
     },
     {
