@@ -2932,6 +2932,8 @@ mod tests {
             crate::inference::engines::gnm::MODEL_ID,
             "realdenseface-vitb",
             "moss-image-sft-uncensored",
+            "h3-image-sentinel7-3482304",
+            "ternary-bonsai-2.5-27b-q2-0",
             "krea-2-raw",
             "krea-2-nsfw-v5",
             "inkling-2-mini",
