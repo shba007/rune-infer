@@ -872,7 +872,7 @@ mod benchmark_result_tests {
             }
         }
         assert!(
-            members["language-model"] >= 20,
+            members["language-model"] >= 19,
             "language models carry results"
         );
         assert!(

@@ -24,7 +24,7 @@
         "temperature": 0.6,
         "top_p": 0.95,
         "top_k": 40,
-        "max_tokens": 4096
+        "max_tokens": 16384
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/unsloth/gemma-4-12b-it-GGUF/gemma-4-12b-it-UD-Q6_K_XL.gguf",
@@ -32,7 +32,7 @@
         "bits_per_weight": 7.18,
         "context_length": 32768,
         "gpu_layers": 99,
-        "args": "-fa on"
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/unsloth/gemma-4-12b-it-GGUF/mmproj-BF16.gguf"
@@ -248,7 +248,7 @@
         "top_p": 0.9,
         "top_k": 40,
         "min_p": 0.05,
-        "max_tokens": 4096
+        "max_tokens": 16384
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/openbmb/MiniCPM-o-4_5-gguf/MiniCPM-o-4_5-Q8_0.gguf",
@@ -256,7 +256,7 @@
         "bits_per_weight": 8.5,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0"
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/openbmb/MiniCPM-o-4_5-gguf/vision/MiniCPM-o-4_5-vision-F16.gguf"
@@ -480,8 +480,8 @@
         "params": 32800000000,
         "bits_per_weight": 3.5,
         "context_length": 32768,
-        "gpu_layers": 99,
-        "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256"
+        "gpu_layers": 50,
+        "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256 --parallel 1"
       },
       "benchmarks": {
         "index_name": "Artificial Analysis Intelligence Index",
@@ -638,13 +638,13 @@
         "top_p": 0.95,
         "top_k": 40,
         "min_p": 0.05,
-        "max_tokens": 4096
+        "max_tokens": 16384
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF/Huihui-Qwen3.8-27B-abliterated-GSQ-RCO-IQ3_S-mtp.gguf",
         "params": 27000000000,
         "bits_per_weight": 4.5,
-        "context_length": -1,
+        "context_length": 32768,
         "gpu_layers": 99,
         "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
@@ -853,13 +853,20 @@
         "llama-server"
       ],
       "max_context_length": 1048576,
+      "sampling": {
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "top_k": 40,
+        "min_p": 0.05,
+        "max_tokens": 16384
+      },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/Inkling-2-Mini-IQ4_NL.gguf",
         "params": 26400000000,
         "bits_per_weight": 5.34,
         "context_length": 32768,
-        "gpu_layers": 12,
-        "args": ""
+        "gpu_layers": 25,
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -ot blk\\.18\\.ffn_(gate|gate_up|down).*=CPU,blk\\.19\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.20\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.21\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.22\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.23\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.24\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf"
@@ -1077,19 +1084,19 @@
       ],
       "max_context_length": 262144,
       "sampling": {
-        "temperature": 0.2,
+        "temperature": 0.6,
         "top_p": 0.95,
         "top_k": 20,
-        "min_p": 0.01,
-        "max_tokens": 4096
+        "min_p": 0.05,
+        "max_tokens": 8192
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/mradermacher/OxCoder-9B-i1-GGUF/OxCoder-9B.i1-Q6_K.gguf",
         "params": 9000000000,
         "bits_per_weight": 6.56,
-        "context_length": -1,
+        "context_length": 32768,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "benchmarks": {
         "index_name": "Artificial Analysis Intelligence Index",
@@ -1239,8 +1246,11 @@
       ],
       "max_context_length": 262144,
       "sampling": {
-        "temperature": 0,
-        "max_tokens": 512
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.05,
+        "max_tokens": 8192
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/SoAIHQ/Qwen3.5-4B-GGUF/Qwen3.5-4B-Q4_K_M.gguf",
@@ -1248,7 +1258,7 @@
         "bits_per_weight": 5.6,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "-fa on"
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/SoAIHQ/Qwen3.5-4B-GGUF/mmproj-Qwen3.5-4B-f16.gguf"
@@ -1496,7 +1506,7 @@
         "top_p": 0.9,
         "top_k": 20,
         "min_p": 0.05,
-        "max_tokens": 4096
+        "max_tokens": 8192
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-BF16.gguf",
@@ -1504,7 +1514,7 @@
         "bits_per_weight": 16,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "benchmarks": {
         "index_name": "Artificial Analysis Intelligence Index",
@@ -1652,9 +1662,10 @@
       ],
       "max_context_length": 128000,
       "sampling": {
-        "temperature": 0,
-        "top_k": 1,
-        "max_tokens": 256
+        "temperature": 0.1,
+        "top_p": 0.95,
+        "top_k": 20,
+        "max_tokens": 2048
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/LiquidAI/LFM3-Omni-2B-GGUF/LFM3-Omni-2B-Q8_0.gguf",
@@ -1662,7 +1673,7 @@
         "bits_per_weight": 8.54,
         "context_length": 32768,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/LiquidAI/LFM3-Omni-2B-GGUF/mmproj-LFM3-Omni-2B-F16.gguf"
@@ -1952,158 +1963,39 @@
       }
     },
     {
-      "id": "liquid-d1-3b",
-      "name": "Liquid AI d1-3B",
-      "description": "Multimodal System 1 zero-token decision model for instant classification, routing, and scoring",
+      "id": "bison-1",
+      "name": "Baseten Bison 1",
+      "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
       "capabilities": [
         "Classification",
-        "Scoring"
+        "Scoring",
+        "Vision"
       ],
       "tasks": [
-        "text-to-decision"
+        "text-to-decision",
+        "text-image-to-decision"
       ],
       "engine": [
         "llama-server"
       ],
-      "max_context_length": 32768,
+      "max_context_length": 131072,
       "local": {
-        "path": "D:/Projects/Public/rune/code-model/LiquidAI/d1-3B-GGUF/d1-3B-Q8_0.gguf",
-        "params": 3120000000,
-        "bits_per_weight": 4.5,
-        "context_length": 32768,
+        "path": "D:/Projects/Public/rune/code-model/Interchained/bison-1-GGUF/bison-1-q2_k.gguf",
+        "params": 31000000000,
+        "bits_per_weight": 2.0,
+        "context_length": 8192,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
       },
       "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-model/LiquidAI/d1-3B-GGUF/mmproj-d1-3B-F16.gguf"
+        "mmproj_path": "D:/Projects/Public/rune/code-model/Interchained/bison-1-GGUF/mmproj-bison-1-f16.gguf"
       },
       "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 9.8,
+        "index_name": "Artificial Analysis Decision Index v2.1",
+        "score": 76,
         "unit": "index",
         "mode": "non_reasoning",
-        "reasoning_effort": "none",
-        "domains": {
-          "finance_and_accounting": 18,
-          "strategy_and_ops": 16,
-          "legal": 15,
-          "healthcare_and_medical": 14,
-          "engineering": 18,
-          "economics": 16
-        },
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 1.4,
-        "output_tokens_per_task": 24000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": null,
-            "score": 9.8,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          }
-        ]
+        "reasoning_effort": "none"
       }
     },
     {
@@ -2124,8 +2016,11 @@
       ],
       "max_context_length": 32768,
       "sampling": {
-        "temperature": 0,
-        "max_tokens": 512
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.05,
+        "max_tokens": 8192
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.Q4_K_M.gguf",
@@ -2133,7 +2028,7 @@
         "bits_per_weight": 5.6,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "-fa on"
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.mmproj-f16.gguf"
@@ -2346,13 +2241,13 @@
         "top_p": 0.9,
         "top_k": 50,
         "min_p": 0.05,
-        "max_tokens": 4096
+        "max_tokens": 16384
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/prism-ml/Ternary-Bonsai-2-27B-gguf/Ternary-Bonsai-2-27B-PQ2_0.gguf",
         "params": 27000000000,
         "bits_per_weight": 2.13,
-        "context_length": -1,
+        "context_length": 32768,
         "gpu_layers": 99,
         "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
@@ -2570,7 +2465,7 @@
         "bits_per_weight": 8.5,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk"
+        "args": "--diffusion-fa --params-backend disk --vae-tiling"
       },
       "extra": {
         "default_cfg_scale": 4,
@@ -2719,7 +2614,7 @@
         "bits_per_weight": 4.14,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk --model-args qwen_image_zero_cond_t=true"
+        "args": "--diffusion-fa --params-backend disk --vae-tiling --model-args qwen_image_zero_cond_t=true"
       },
       "extra": {
         "default_cfg_scale": 5,
@@ -2861,7 +2756,7 @@
         "bits_per_weight": 3.5,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--sigmas minimax-h3-image --diffusion-fa --params-backend disk --vae-tiling"
+        "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
       },
       "extra": {
         "default_cfg_scale": 1,
@@ -3336,7 +3231,7 @@
         "bits_per_weight": 8,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--vae D:/Models/gguf/ace_1.5_vae.safetensors"
+        "args": "--flash-attn on"
       },
       "extra": {
         "default_cfg_scale": 2,
@@ -3560,7 +3455,7 @@
         "bits_per_weight": 8,
         "context_length": 8192,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/unsloth/embeddinggemma-2-GGUF/mmproj-F16.gguf"
@@ -3627,10 +3522,10 @@
       "local": {
         "path": "D:/Projects/Public/rune/code-model/unsloth/Qwen3-Embedding-4B/Qwen3-Embedding-4B-Q4_K_M.gguf",
         "params": 4000000000,
-        "bits_per_weight": 16,
-        "context_length": -1,
+        "bits_per_weight": 5,
+        "context_length": 16384,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --parallel 1"
       },
       "benchmarks": {
         "index_name": "MTEB Multilingual Retrieval (NDCG@10)",
@@ -5023,7 +4918,8 @@
       "sampling": {
         "temperature": 0.7,
         "top_p": 0.95,
-        "max_tokens": 65536
+        "max_tokens": 65536,
+        "reasoning_effort": "high"
       },
       "remote": {
         "provider": "google",
@@ -5285,7 +5181,8 @@
       "sampling": {
         "temperature": 0.7,
         "top_p": 0.95,
-        "max_tokens": 65536
+        "max_tokens": 65536,
+        "reasoning_effort": "high"
       },
       "remote": {
         "provider": "google",
@@ -5551,7 +5448,8 @@
       "sampling": {
         "temperature": 0.7,
         "top_p": 0.95,
-        "max_tokens": 65536
+        "max_tokens": 65536,
+        "reasoning_effort": "high"
       },
       "remote": {
         "provider": "google",
@@ -5796,6 +5694,12 @@
         "text-to-text"
       ],
       "max_context_length": null,
+      "sampling": {
+        "temperature": 0.7,
+        "top_p": 0.95,
+        "max_tokens": 16384,
+        "reasoning_effort": "medium"
+      },
       "remote": {
         "provider": "google",
         "upstream_model": "gemini-3.8-flash",
@@ -5960,6 +5864,12 @@
         "text-image-to-text"
       ],
       "max_context_length": 1000000,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "max_tokens": 16384,
+        "reasoning_effort": "high"
+      },
       "remote": {
         "provider": "openrouter",
         "upstream_model": "nvidia/nemotron-3.5-super-vl:free",
@@ -6188,6 +6098,11 @@
         "text-to-text"
       ],
       "max_context_length": 262144,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "max_tokens": 16384
+      },
       "remote": {
         "provider": "openrouter",
         "upstream_model": "apodex/apodex-1.1-mini:free",
@@ -6337,6 +6252,11 @@
         "text-to-text"
       ],
       "max_context_length": 512000,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "max_tokens": 16384
+      },
       "remote": {
         "provider": "openrouter",
         "upstream_model": "dots-studio/dots-3-note-preview:free",
@@ -6572,7 +6492,7 @@
         "bits_per_weight": null,
         "context_length": 8192,
         "gpu_layers": 99,
-        "args": "--reranking"
+        "args": "-fa on --reranking --parallel 1"
       }
     },
     {
@@ -6591,15 +6511,16 @@
       ],
       "max_context_length": 131072,
       "sampling": {
-        "temperature": 0
+        "temperature": 0,
+        "max_tokens": 8192
       },
       "local": {
         "path": "D:/Projects/Public/rune/code-model/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF.gguf",
         "params": 900000000,
         "bits_per_weight": null,
-        "context_length": 8192,
+        "context_length": 16384,
         "gpu_layers": 99,
-        "args": ""
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-model/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/PaddleOCR-VL-1.6-GGUF-mmproj.gguf"
@@ -6728,7 +6649,7 @@
         "bits_per_weight": 3.5,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--sigmas minimax-h3-image --diffusion-fa --params-backend disk --vae-tiling"
+        "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
       },
       "extra": {
         "default_cfg_scale": 1,
@@ -6744,6 +6665,53 @@
         "max_resolution": "4096×4096 (Native DiT)",
         "text_encoder_path": "D:/Projects/Public/rune/code-model/unsloth/MiniMax-H3-Image-GGUF/qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
         "vae_path": "D:/Projects/Public/rune/code-model/unsloth/MiniMax-H3-Image-GGUF/diffusion_pytorch_model.safetensors"
+      }
+    },
+    {
+      "id": "ternary-bonsai-2.5-27b-q2-0",
+      "name": "Ternary Bonsai 2.5 27B Q2_0",
+      "description": "PrismML’s Qwen3.8-based ternary reasoning model packed for upstream llama.cpp, with a Q8_0 vision projector.",
+      "capabilities": [
+        "Chat",
+        "Vision",
+        "Reasoning",
+        "Tool Call"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 262144,
+      "sampling": {
+        "temperature": 1,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0,
+        "max_tokens": 16384,
+        "reasoning_effort": "medium"
+      },
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\prism-ml\\Ternary-Bonsai-2.5-27B-GGUF\\Ternary-Bonsai-2.5-27B-Q2_0.gguf",
+        "params": 27000000000,
+        "bits_per_weight": 2.27,
+        "context_length": 32768,
+        "gpu_layers": 99,
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-infer\\models\\prism-ml\\Ternary-Bonsai-2.5-27B-GGUF\\Ternary-Bonsai-2.5-27B-mmproj-Q8_0.gguf"
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "Unsloth llama.cpp b12651 (CUDA, d426a3774)"
+          }
+        ]
       }
     }
   ],

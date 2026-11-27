@@ -23,6 +23,7 @@ pub enum RuntimeFlavor {
     Upstream,
     Prism,
     Vulkan,
+    Decision,
 }
 
 #[derive(Default, Debug, Clone)]
@@ -1267,6 +1268,14 @@ impl InferenceEngine for LlamaServerEngine {
                     } else {
                         let status = resp.status();
                         let err_text = resp.text().unwrap_or_default();
+                        if status != reqwest::StatusCode::NOT_FOUND
+                            && status != reqwest::StatusCode::NOT_IMPLEMENTED
+                        {
+                            return Err(format!(
+                                "llama-server /v1/systemone returned {status}: {err_text}"
+                            )
+                            .into());
+                        }
                         tracing::warn!(target: "llama_server", "Systemone endpoint returned {status}: {err_text}, falling back to chat/completions");
                     }
                 }

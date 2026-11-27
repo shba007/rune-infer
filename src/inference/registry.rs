@@ -592,9 +592,13 @@ impl ModelRegistry {
             }
             _ => {
                 use crate::inference::engines::llama_server::RuntimeFlavor;
-                let flavor = match model.llama_backend {
-                    Some(crate::config::LlamaBackend::Vulkan) => RuntimeFlavor::Vulkan,
-                    None => RuntimeFlavor::Upstream,
+                let flavor = if model.is_decision() {
+                    RuntimeFlavor::Decision
+                } else {
+                    match model.llama_backend {
+                        Some(crate::config::LlamaBackend::Vulkan) => RuntimeFlavor::Vulkan,
+                        None => RuntimeFlavor::Upstream,
+                    }
                 };
                 let mmproj_path = model.mmproj_path.as_deref().map(std::path::Path::new);
                 let engine = crate::inference::engines::llama_server::LlamaServerEngine::new(

@@ -60,6 +60,20 @@ pub(super) fn resolve_binary(
     }
 
     let bin = download::engine_bin()?;
+    if flavor == RuntimeFlavor::Decision {
+        if let Ok(custom) = std::env::var("LLAMA_DECISION_PATH") {
+            let p = PathBuf::from(custom);
+            if crate::embedding::root().is_some() && !p.is_absolute() {
+                return Err("LLAMA_DECISION_PATH must be absolute when Infer is embedded".into());
+            }
+            if p.exists() {
+                return Ok(p);
+            }
+        }
+        if let Some(path) = managed_binary(&bin.join("llama-decision"), exe_name) {
+            return Ok(path);
+        }
+    }
     if let Ok(custom) = std::env::var("LLAMA_SERVER_PATH") {
         let p = PathBuf::from(custom);
         if crate::embedding::root().is_some() && !p.is_absolute() {

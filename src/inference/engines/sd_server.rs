@@ -400,11 +400,29 @@ impl SdServerEngine {
             let diag = diagnostics.clone();
             std::thread::spawn(move || {
                 for line in std::io::BufReader::new(pipe).lines().map_while(Result::ok) {
-                    if prefix_cache_retry(&line) {
-                        tracing::warn!("[sd-server] {line}");
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() || trimmed.contains("|==") {
+                        continue;
+                    }
+                    if prefix_cache_retry(trimmed)
+                        || trimmed.starts_with("[W]")
+                        || trimmed.starts_with("[E]")
+                        || trimmed.starts_with("[ERROR")
+                    {
+                        tracing::warn!("[sd-server] {trimmed}");
                         diag.lock()
                             .unwrap_or_else(|p| p.into_inner())
-                            .observe(&line);
+                            .observe(trimmed);
+                    } else if trimmed.contains("auto-fit")
+                        || trimmed.contains("total params memory size")
+                        || trimmed.contains("Using SageAttention")
+                        || trimmed.contains("get_learned_condition completed")
+                        || trimmed.contains("encode_first_stage completed")
+                        || trimmed.contains("sampling completed")
+                        || trimmed.contains("decode_first_stage completed")
+                        || trimmed.contains("generate_image completed")
+                    {
+                        tracing::info!("[sd-server] {trimmed}");
                     }
                 }
             });

@@ -1,0 +1,410 @@
+﻿diff --git a/common/common.cpp b/common/common.cpp
+index b009d46..fcc8bb3 100644
+--- a/common/common.cpp
++++ b/common/common.cpp
+@@ -1170,6 +1170,7 @@ static const std::map<common_decision_type, std::string> COMMON_DECISION_TYPE_NA
+     { COMMON_DECISION_TYPE_MINICPM_OCR_JEV, "openbmb-minicpm-ocr-jev" },
+     { COMMON_DECISION_TYPE_LFM3_D1,        "lfm3-d1"       },
+     { COMMON_DECISION_TYPE_LFM3_D1_OMNI,   "lfm3-d1-omni"  },
++    { COMMON_DECISION_TYPE_BASELABS_BISON, "baselabs-bison"},
+     // for future models, ALWAYS add org name prefix to avoid name collisions, e.g. "orgname-modelname"
+ };
+ 
+diff --git a/common/common.h b/common/common.h
+index 22724e8..fcc915c 100644
+--- a/common/common.h
++++ b/common/common.h
+@@ -1001,6 +1001,7 @@ enum common_decision_type {
+     COMMON_DECISION_TYPE_MINICPM_OCR_JEV, // one score per class, the pooled embeddings output of the last token
+     COMMON_DECISION_TYPE_LFM3_D1,       // same as lfm2-d1, non-causal, label codes A..Z then AA, AB..
+     COMMON_DECISION_TYPE_LFM3_D1_OMNI,  // same as lfm3-d1
++    COMMON_DECISION_TYPE_BASELABS_BISON, // slot_lm over block-bidirectional full-attention + causal SWA (Gemma4)
+     COMMON_DECISION_TYPE_UNKNOWN, // a decision model of a type that is not supported
+ };
+ 
+diff --git a/src/llama-graph.cpp b/src/llama-graph.cpp
+index a96577f..6684f7b 100644
+--- a/src/llama-graph.cpp
++++ b/src/llama-graph.cpp
+@@ -860,7 +860,8 @@ void llm_graph_input_attn_kv_iswa::set_input(const llama_ubatch * ubatch) {
+         }
+     }
+ 
+-    mctx->get_swa()->set_input_attn_mask(self_attn_mask_swa, ubatch, cparams.causal_attn);
++    const bool causal_swa = cparams.causal_attn || hparams.non_causal_type == LLAMA_NON_CAUSAL_TYPE_DENSE_ONLY;
++    mctx->get_swa()->set_input_attn_mask(self_attn_mask_swa, ubatch, causal_swa);
+ }
+ 
+ bool llm_graph_input_attn_kv_iswa::can_reuse(const llm_graph_params & params) {
+@@ -907,7 +908,8 @@ void llm_graph_input_attn_k_iswa::set_input(const llama_ubatch * ubatch) {
+         mctx->get_swa()->set_input_k_idxs(self_k_idxs_swa, ubatch);
+     }
+ 
+-    mctx->get_swa()->set_input_attn_mask(self_attn_mask_swa, ubatch, cparams.causal_attn);
++    const bool causal_swa = cparams.causal_attn || hparams.non_causal_type == LLAMA_NON_CAUSAL_TYPE_DENSE_ONLY;
++    mctx->get_swa()->set_input_attn_mask(self_attn_mask_swa, ubatch, causal_swa);
+ }
+ 
+ bool llm_graph_input_attn_k_iswa::can_reuse(const llm_graph_params & params) {
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index b836366..624388f 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -1574,6 +1574,16 @@ void llama_model_base::load_hparams(llama_model_loader & ml) {
+         gguf_kv.emplace(name, value);
+     }
+ 
++    for (const auto & [k, ov] : ml.kv_overrides) {
++        switch (ov.tag) {
++            case LLAMA_KV_OVERRIDE_TYPE_BOOL:  gguf_kv[k] = ov.val_bool ? "true" : "false"; break;
++            case LLAMA_KV_OVERRIDE_TYPE_INT:   gguf_kv[k] = std::to_string(ov.val_i64); break;
++            case LLAMA_KV_OVERRIDE_TYPE_FLOAT: gguf_kv[k] = std::to_string(ov.val_f64); break;
++            case LLAMA_KV_OVERRIDE_TYPE_STR:   gguf_kv[k] = ov.val_str; break;
++            default: break;
++        }
++    }
++
+     load_hparams_hadamard(ml);
+ 
+     // get general kv
+diff --git a/src/models/gemma4.cpp b/src/models/gemma4.cpp
+index 491ef12..b190f1f 100644
+--- a/src/models/gemma4.cpp
++++ b/src/models/gemma4.cpp
+@@ -29,7 +29,14 @@ void llama_model_gemma4::load_arch_hparams(llama_model_loader & ml) {
+     // when non_causal is set, the model will use bidirectional attention on SWA layers only, while dense layers will remain causal
+     // ref: use_bidirectional_attention == "vision" in HF config
+     // note: E2B/E4B are always causal, bypassing this logic
+-    hparams.non_causal_type = LLAMA_NON_CAUSAL_TYPE_SWA_ONLY;
++    // for baselabs-bison (block_bidirectional full_attention + causal SWA), dense layers are non-causal and SWA layers stay causal
++    std::string decision_type;
++    if (ml.get_key("gemma4.decision.type", decision_type, false) && decision_type == "baselabs-bison") {
++        hparams.non_causal_type = LLAMA_NON_CAUSAL_TYPE_DENSE_ONLY;
++        hparams.causal_attn     = false;
++    } else {
++        hparams.non_causal_type = LLAMA_NON_CAUSAL_TYPE_SWA_ONLY;
++    }
+ 
+     switch (hparams.n_layer()) {
+         case 30: type = LLM_TYPE_26B_A4B; break;
+diff --git a/tools/server/server-common.cpp b/tools/server/server-common.cpp
+index 8bceea6..df82179 100644
+--- a/tools/server/server-common.cpp
++++ b/tools/server/server-common.cpp
+@@ -241,6 +241,7 @@ std::vector<std::string> server_model_output_modalities(common_decision_type dec
+         case COMMON_DECISION_TYPE_MINICPM_OCR_JEV:
+         case COMMON_DECISION_TYPE_LFM3_D1:
+         case COMMON_DECISION_TYPE_LFM3_D1_OMNI:
++        case COMMON_DECISION_TYPE_BASELABS_BISON:
+             out = {"decisions"};
+             break;
+         case COMMON_DECISION_TYPE_GRANITE_SWITCH:
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index a904026..a708afe 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -4038,12 +4038,16 @@ private:
+                         }
+ 
+                         if (!slot.can_split()) {
+-                            if (slot.task->n_tokens() > n_ubatch) {
++                            const int32_t n_pos_prefix = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_prefix : -1;
++                            const int32_t n_max_block = n_pos_prefix > 0
++                                ? std::max(n_pos_prefix, slot.task->n_tokens() - n_pos_prefix)
++                                : slot.task->n_tokens();
++                            if (n_max_block > n_ubatch) {
+                                 send_error(slot,
+                                            string_format(
+                                                "input (%d tokens) is too large to process. increase the physical batch "
+                                                "size (current batch size: %d)",
+-                                               slot.task->n_tokens(), n_ubatch),
++                                               n_max_block, n_ubatch),
+                                            ERROR_TYPE_SERVER);
+                                 slot.release();
+                                 return;
+@@ -4096,6 +4100,11 @@ private:
+                                     n_past = std::min(n_past, n_decision_first);
+                                 }
+ 
++                                // block_bidirectional full attention makes every prefix token depend on the whole Block 0
++                                if (slot.task->type == SERVER_TASK_TYPE_DECISION && slot.task->decision.pos_prefix > 0 && n_past < slot.task->decision.pos_prefix) {
++                                    n_past = 0;
++                                }
++
+                                 // if there is an alora invoked, don't cache after the invocation start
+                                 if (slot.alora_invocation_start > 0) {
+                                     SLT_DBG(slot, "only caching to alora invocation start (n_past = %d, alora_invocation_start = %d)\n", n_past, slot.alora_invocation_start);
+@@ -4299,7 +4308,12 @@ private:
+                         // cannot fit the prompt in the current batch - will try next iter
+                         // with non-causal attention the whole batch must fit in one ubatch, see llama_decode
+                         const int32_t n_batch_max = llama_get_causal_attn(ctx_tgt) ? n_batch : std::min(n_batch, n_ubatch);
+-                        if (batch.size() + slot.task->n_tokens() > n_batch_max) {
++                        const int32_t n_pos_prefix = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_prefix : -1;
++                        const int32_t n_block_target = (n_pos_prefix > 0 && (int32_t) slot.prompt.n_tokens() < n_pos_prefix)
++                            ? n_pos_prefix
++                            : slot.task->n_tokens();
++                        const int32_t n_block_rem = n_block_target - (int32_t) slot.prompt.n_tokens();
++                        if (batch.size() + n_block_rem > n_batch_max) {
+                             return;
+                         }
+                     }
+@@ -4418,9 +4432,15 @@ private:
+                     const auto last_user_pos = spans.last_user_message_pos();
+ 
+                     const int32_t n_decision_first = slot.task->type == SERVER_TASK_TYPE_DECISION ? slot.task->decision.pos_first() : -1;
++                    const int32_t n_prefix_stop = (slot.task->type == SERVER_TASK_TYPE_DECISION && slot.task->decision.pos_prefix > 0 && (int32_t) slot.prompt.n_tokens() < slot.task->decision.pos_prefix)
++                        ? slot.task->decision.pos_prefix
++                        : -1;
+ 
+                     // add prompt tokens for processing in the current batch
+                     while (slot.prompt.n_tokens() < slot.task->n_tokens() && batch.size() < n_batch) {
++                        if (n_prefix_stop > 0 && (int32_t) slot.prompt.n_tokens() >= n_prefix_stop) {
++                            break;
++                        }
+                         // get next token to process
+                         llama_token cur_tok = input_tokens[slot.prompt.n_tokens()];
+                         if (cur_tok == LLAMA_TOKEN_NULL) {
+@@ -4574,8 +4594,14 @@ private:
+     bool add_prompt_mixed(server_slot & slot) {
+         const auto & input_tokens = slot.task->tokens;
+         const auto n_tokens_prev = batch.size();
++        const int32_t n_prefix_stop = (slot.task->type == SERVER_TASK_TYPE_DECISION && slot.task->decision.pos_prefix > 0 && (int32_t) slot.prompt.n_tokens() < slot.task->decision.pos_prefix)
++            ? slot.task->decision.pos_prefix
++            : -1;
+ 
+         while (slot.prompt.n_tokens() < slot.task->n_tokens()) {
++            if (n_prefix_stop > 0 && (int32_t) slot.prompt.n_tokens() >= n_prefix_stop) {
++                break;
++            }
+             const auto cur_token_idx = slot.prompt.n_tokens();
+             const llama_token cur_tok = input_tokens[cur_token_idx];
+ 
+diff --git a/tools/server/server-decision.cpp b/tools/server/server-decision.cpp
+index 32eeec3..2939e22 100644
+--- a/tools/server/server-decision.cpp
++++ b/tools/server/server-decision.cpp
+@@ -51,9 +51,12 @@ void server_decision_context::init(const llama_model * model) {
+ 
+     const char * tmpl_src = llama_model_chat_template(model, "systemone");
+     if (tmpl_src == nullptr) {
+-        throw std::runtime_error("decision model has no \"systemone\" template");
++        if (model_type != COMMON_DECISION_TYPE_BASELABS_BISON) {
++            throw std::runtime_error("decision model has no \"systemone\" template");
++        }
++    } else {
++        tmpl = std::make_shared<const common_chat_template>(tmpl_src, "", "");
+     }
+-    tmpl = std::make_shared<const common_chat_template>(tmpl_src, "", "");
+ 
+     const std::string prefix_temp = prefix + "temperature.";
+     for (int32_t i = 0; i < llama_model_meta_count(model); i++) {
+@@ -202,6 +205,44 @@ void server_decision_context::init(const llama_model * model) {
+         }
+         n_options_max = n_classes;
+         choice_sorted = true;
++    } else if (model_type == COMMON_DECISION_TYPE_BASELABS_BISON) {
++        // qev-labels-v2 slot_lm: 26 letters + valid single-token 2-letter combos up to 256 slots
++        static const char * NOT_ONE_TOKEN[] = {
++            "BQ", "BZ", "CJ", "CQ", "CZ", "DQ", "DZ", "EJ", "EY", "FJ", "FQ", "FV", "FZ",
++            "GJ", "GK", "GQ", "GZ", "HJ", "IY", "JF", "JG", "JH", "JL", "JN", "JQ",
++        };
++        auto is_excluded = [&](const std::string & code) {
++            for (const char * ex : NOT_ONE_TOKEN) {
++                if (code == ex) {
++                    return true;
++                }
++            }
++            return false;
++        };
++        std::vector<std::string> codes;
++        for (char a = 'A'; a <= 'Z'; a++) {
++            codes.push_back(std::string(1, a));
++        }
++        for (char a = 'A'; a <= 'Z' && codes.size() < 256; a++) {
++            for (char b = 'A'; b <= 'Z' && codes.size() < 256; b++) {
++                std::string code{a, b};
++                if (!is_excluded(code)) {
++                    codes.push_back(std::move(code));
++                }
++            }
++        }
++        for (const auto & code : codes) {
++            const auto toks = common_tokenize(vocab, code, false, false);
++            if (toks.size() == 1) {
++                labels.push_back(toks[0]);
++                label_texts.push_back(code);
++            }
++        }
++        if (labels.size() < 26) {
++            throw std::runtime_error("baselabs-bison vocabulary missing required single-letter slot tokens");
++        }
++        n_options_max   = labels.size();
++        noul_true_first = true;
+     } else {
+         throw std::runtime_error("unsupported decision model type: " + type_name);
+     }
+@@ -243,8 +284,8 @@ static bool decision_is_payload(const json & val) {
+ }
+ 
+ std::vector<server_decision_question> server_decision_context::parse_questions(const json & body, bool support_audio_input) const {
+-    // lfm2-d1, lfm2-d1-omni, lfm3-d1 and vllm-d3 accept a null state, for example to ask about images only
+-    const bool null_state = type == COMMON_DECISION_TYPE_LFM2_D1 || type == COMMON_DECISION_TYPE_LFM2_D1_OMNI || type == COMMON_DECISION_TYPE_VLLM_D3 || type == COMMON_DECISION_TYPE_LFM3_D1 || type == COMMON_DECISION_TYPE_LFM3_D1_OMNI;
++    // lfm2-d1, lfm2-d1-omni, lfm3-d1, vllm-d3 and baselabs-bison accept a null state, for example to ask about images only
++    const bool null_state = type == COMMON_DECISION_TYPE_LFM2_D1 || type == COMMON_DECISION_TYPE_LFM2_D1_OMNI || type == COMMON_DECISION_TYPE_VLLM_D3 || type == COMMON_DECISION_TYPE_LFM3_D1 || type == COMMON_DECISION_TYPE_LFM3_D1_OMNI || type == COMMON_DECISION_TYPE_BASELABS_BISON;
+     if (!body.contains("state") || (body.at("state").is_null() && !null_state)) {
+         throw std::invalid_argument("\"state\" must be provided");
+     }
+@@ -272,7 +313,8 @@ std::vector<server_decision_question> server_decision_context::parse_questions(c
+         const json instructions = q.contains("instructions") ? q.at("instructions") : (is_h2o ? json(std::string()) : json());
+         // minicpm-ocr-jev answers one fixed question, the prompt is entirely in the template
+         const bool is_ocr_jev = type == COMMON_DECISION_TYPE_MINICPM_OCR_JEV;
+-        if (instructions.is_null() && type != COMMON_DECISION_TYPE_VLLM_D3 && !is_h2o && !is_ocr_jev) {
++        const bool is_bison   = type == COMMON_DECISION_TYPE_BASELABS_BISON;
++        if (instructions.is_null() && type != COMMON_DECISION_TYPE_VLLM_D3 && !is_h2o && !is_ocr_jev && !is_bison) {
+             throw err("\"instructions\" must be provided");
+         }
+         if (strict_payload && (!decision_is_payload(instructions) || instructions == "")) {
+@@ -1206,6 +1248,103 @@ void server_decision_context::fill_task(
+         return;
+     }
+ 
++    if (type == COMMON_DECISION_TYPE_BASELABS_BISON) {
++        auto render_entry = [](const json & val) -> std::string {
++            if (val.is_null()) {
++                return "";
++            }
++            if (val.is_string()) {
++                return decision_py_rstrip(decision_py_lstrip(val.get<std::string>()));
++            }
++            return val.dump(2);
++        };
++        auto render_state_text = [](const json & st) -> std::string {
++            if (st.is_null()) {
++                return "";
++            }
++            if (st.is_string()) {
++                return st.get<std::string>();
++            }
++            return st.dump(2);
++        };
++
++        std::string media_prefix;
++        for (size_t i = 0; i < files.size(); i++) {
++            media_prefix += get_media_marker();
++        }
++        const std::string clean_state = files.empty()
++            ? render_state_text(state)
++            : decision_replace_text(json(render_state_text(state)), get_media_marker(), " ").get<std::string>();
++
++        const std::string prefix_prompt =
++            "<|turn>system\n"
++            "Apply the question to the state. Choose exactly one of the listed options. "
++            "Respond with only its uppercase letter, with no explanation or reasoning.<turn|>\n"
++            "<|turn>user\n" + media_prefix + "<state>\n" + clean_state + "\n</state>\n\n";
++
++        std::string instructions = render_entry(question.instructions);
++        if (instructions.empty()) {
++            switch (question.type) {
++                case SERVER_DECISION_QUESTION_NOUL:   instructions = "Is the statement true, or is the answer to the question yes?"; break;
++                case SERVER_DECISION_QUESTION_SCORE:  instructions = "Which level describes the state?"; break;
++                case SERVER_DECISION_QUESTION_CHOICE: instructions = "Which option applies to the state?"; break;
++            }
++        }
++        const char * header = question.type == SERVER_DECISION_QUESTION_SCORE ? "Rate the state:" : "Question:";
++
++        const size_t n_opts = question.options.size();
++        std::string options_block;
++        std::string letters_list;
++        for (size_t i = 0; i < n_opts; i++) {
++            const auto & opt = question.options[i];
++            const std::string & letter = label_texts[i];
++            std::string name = opt.key;
++            std::string desc = render_entry(opt.description);
++            if (question.type == SERVER_DECISION_QUESTION_NOUL) {
++                if (opt.key == "true") {
++                    name = "yes";
++                    if (desc.empty()) {
++                        desc = "the statement is true / the answer is yes";
++                    }
++                } else {
++                    name = "no";
++                    if (desc.empty()) {
++                        desc = "the statement is false / the answer is no";
++                    }
++                }
++            } else if (question.type == SERVER_DECISION_QUESTION_SCORE) {
++                name = "level " + opt.key;
++            }
++            if (i > 0) {
++                options_block += "\n";
++                letters_list  += ", ";
++            }
++            letters_list += letter;
++            options_block += letter + ". " + name;
++            if (!desc.empty()) {
++                options_block += ": " + desc;
++            }
++        }
++        const std::string answer_line = (n_opts <= 26 ? std::string("Answer with one letter: ") : std::string("Answer with one label: ")) + letters_list + ".";
++        std::string suffix_text = std::string(header) + " " + instructions + "\n\nOptions:\n" + options_block + "\n\n" + answer_line;
++        if (!files.empty()) {
++            suffix_text = decision_replace_text(json(suffix_text), get_media_marker(), " ").get<std::string>();
++        }
++        const std::string suffix_prompt = suffix_text + "<turn|>\n<|turn>model\n<|channel>thought\n<channel|>";
++
++        task.decision.labels.assign(labels.begin(), labels.begin() + n_outputs(question));
++        if (!files.empty()) {
++            task.tokens = process_mtmd_prompt(mctx, prefix_prompt, files, init_opt);
++        } else {
++            task.tokens = server_tokens(common_tokenize(vocab, prefix_prompt, true, true), false);
++        }
++        task.decision.pos_prefix = (int32_t) task.tokens.size();
++        for (const llama_token tok : common_tokenize(vocab, suffix_prompt, false, true)) {
++            task.tokens.push_back(tok);
++        }
++        return;
++    }
++
+     const std::string prompt = render(state, questions, question, variant, files.size());
+ 
+     if (type == COMMON_DECISION_TYPE_MINICPM_OCR_JEV) {
+diff --git a/tools/server/server-decision.h b/tools/server/server-decision.h
+index 175aa46..4cee739 100644
+--- a/tools/server/server-decision.h
++++ b/tools/server/server-decision.h
+@@ -48,6 +48,7 @@ struct server_decision_context {
+             case COMMON_DECISION_TYPE_VLLM_DECISION2:
+             case COMMON_DECISION_TYPE_LFM2_D1:
+             case COMMON_DECISION_TYPE_H2O_LIGHTNING:
++            case COMMON_DECISION_TYPE_BASELABS_BISON:
+                 return true;
+             default:
+                 return false;
+@@ -76,6 +77,7 @@ struct server_decision_context {
+             case COMMON_DECISION_TYPE_MINICPM_OCR_JEV:
+             case COMMON_DECISION_TYPE_LFM3_D1:
+             case COMMON_DECISION_TYPE_LFM3_D1_OMNI:
++            case COMMON_DECISION_TYPE_BASELABS_BISON:
+                 return true;
+             default:
+                 return false;
+diff --git a/tools/server/server-task.h b/tools/server/server-task.h
+index 234cd36..3a96044 100644
+--- a/tools/server/server-task.h
++++ b/tools/server/server-task.h
+@@ -220,9 +220,15 @@ struct server_task {
+         // if set, the outputs are the pooled embeddings of the sequence, one score per class
+         bool                     pooled = false;
+ 
++        // if > 0, prefix [0..pos_prefix) is Block 0 and [pos_prefix..n_tokens) is Block 1 (block_bidirectional)
++        int32_t                  pos_prefix = -1;
++
+         // first prompt position that is read, -1 if none
+         int32_t pos_first() const {
+             int32_t pos = pointer;
++            if (pos_prefix >= 0) {
++                pos = pos < 0 ? pos_prefix : std::min(pos, pos_prefix);
++            }
+             for (const int32_t marker : markers) {
+                 pos = pos < 0 ? marker : std::min(pos, marker);
+             }
