@@ -15,6 +15,8 @@ pub struct ModelMetadata {
     pub provider: String,
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
     pub status: RegistryStatus,
     pub capabilities: CloudCapabilities,
     pub modalities_in: Vec<String>,
@@ -94,6 +96,10 @@ fn parse_registry(raw: &str) -> Result<Vec<ModelMetadata>, String> {
                 .iter()
                 .any(|s| reqwest::Url::parse(s).map_or(true, |url| url.scheme() != "https"))
             || chrono::NaiveDate::parse_from_str(&model.verified_on, "%Y-%m-%d").is_err()
+            || model
+                .release_date
+                .as_deref()
+                .is_some_and(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_err())
         {
             return Err(format!("{} needs dated HTTPS source references.", model.id));
         }

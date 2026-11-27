@@ -189,6 +189,7 @@ fn convert(m: V1Model, notes: &mut Vec<String>) -> Result<ModelEntry> {
         id: m.id.clone(),
         name: m.name.clone(),
         description: m.description.clone(),
+        release_date: None,
         modality: m.modality.clone(),
         capabilities: m.capabilities.clone().unwrap_or_default(),
         tasks: Vec::new(),
