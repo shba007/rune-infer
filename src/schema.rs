@@ -32,6 +32,7 @@ const CATALOG_MODEL_KEYS: &[&str] = &[
     "id",
     "name",
     "description",
+    "release_date",
     "capabilities",
     "modality",
     "tasks",
@@ -195,6 +196,8 @@ pub struct ModelEntry {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_date: Option<String>,
     #[serde(default = "legacy_modality")]
     pub modality: Modality,
     #[serde(default)]
@@ -339,6 +342,9 @@ impl Serialize for ModelEntry {
         map.serialize_entry("id", &self.id)?;
         map.serialize_entry("name", &self.name)?;
         map.serialize_entry("description", &self.description)?;
+        if let Some(release_date) = &self.release_date {
+            map.serialize_entry("release_date", release_date)?;
+        }
         map.serialize_entry("capabilities", &self.capabilities)?;
         if !self.audio_operations.is_empty() {
             map.serialize_entry("audio_operations", &self.audio_operations)?;
@@ -613,6 +619,12 @@ impl TryFrom<ModelEntry> for ModelConfig {
 
     fn try_from(e: ModelEntry) -> Result<Self> {
         let id = e.id.clone();
+        if let Some(release_date) = &e.release_date {
+            anyhow::ensure!(
+                chrono::NaiveDate::parse_from_str(release_date, "%Y-%m-%d").is_ok(),
+                "Model '{id}' has invalid release_date '{release_date}' (expected YYYY-MM-DD)"
+            );
+        }
         let mut seen = std::collections::HashSet::new();
         for task in &e.tasks {
             anyhow::ensure!(

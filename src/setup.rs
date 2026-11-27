@@ -309,6 +309,7 @@ fn local_entry(c: &LocalCandidate, gpu: bool) -> ModelEntry {
         id,
         name: c.display_name.clone(),
         description,
+        release_date: None,
         modality: c.modality.clone(),
         capabilities: c.capabilities.clone(),
         tasks: Vec::new(),
@@ -388,6 +389,7 @@ fn cloud_entry(c: &CloudChoice) -> ModelEntry {
         id: format!("{}-{}", c.preset.id_prefix, slugify(&c.model.id)),
         name: format!("{} · {}", c.preset.label, c.model.name),
         description: format!("{} model added by setup wizard", c.preset.label),
+        release_date: c.model.release_date.clone(),
         modality: if c.model.capabilities.vision == Some(true) {
             Modality::VisionText
         } else {

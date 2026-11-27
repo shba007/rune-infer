@@ -5,7 +5,7 @@
       "id": "needle",
       "name": "Cactus runtime",
       "kind": "managed",
-      "latest": "4.0.0",
+      "latest": "4.1.4",
       "versions": {
         "4.0.0": {
           "release_number": 1,
@@ -147,6 +147,147 @@
               "executable": "cactus"
             }
           ]
+        },
+        "4.1.4": {
+          "release_number": 2,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/windows-x86_64/cactus.exe",
+                  "size_bytes": 1622528,
+                  "sha256": "674b106bcb5a51b347c744871489a911cecdf1f418db7462abadc223367ab0fa"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/windows-arm64/cactus.exe",
+                  "size_bytes": 1399296,
+                  "sha256": "30980b7e3b81633863d5ba71bd8e31a2b4163d2e121ac82f1bb91e9b316eb1f4"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/linux-x86_64/cactus",
+                  "size_bytes": 1604112,
+                  "sha256": "b673d15cea1aab473094acdcea8f9fc2a295f67c5bacdb46b516f199e0a3002f"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/linux-arm64/cactus",
+                  "size_bytes": 1486160,
+                  "sha256": "ab9315c7245171ae34d525052807d3861d44bedb74f84cd61c14835ba04c4698"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "riscv64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/linux-riscv64/cactus",
+                  "size_bytes": 1232032,
+                  "sha256": "d34569ee98b60936f0b0396f169156b258f5752e860c14a8cbb24a3058b874b6"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "android",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/android-arm64/cactus",
+                  "size_bytes": 1635976,
+                  "sha256": "5beed97fe0ffc01c4096b7be91b069cc759ff80faca8bd9d9b91ba1e5c168a0a"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "android",
+                "arch": "riscv64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/android-riscv64/cactus",
+                  "size_bytes": 1804992,
+                  "sha256": "c647a0d60d36c44251a51cb9e320403a0842f6aee3cd84b3ea2dfd514bda3013"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "cactus",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "binary",
+                  "url": "https://huggingface.co/Cactus-Compute/cactus/resolve/f4ab2741203a282c6e7b89983de2b5e5b2e805a8/releases/4.1.4/macos-arm64/cactus",
+                  "size_bytes": 1139768,
+                  "sha256": "c0af07d92379cec92474ad076940e48c4de75c820b43c4e7bf5acbb0670a0ed3"
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -154,7 +295,7 @@
       "id": "llama-server",
       "name": "llama-server",
       "kind": "managed",
-      "latest": "b12603",
+      "latest": "b12806",
       "versions": {
         "b11960": {
           "release_number": 1,
@@ -803,6 +944,222 @@
               "executable": "llama-server.exe"
             }
           ]
+        },
+        "b12806": {
+          "release_number": 4,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-macos-arm64.tar.gz",
+                  "size_bytes": 16894678,
+                  "sha256": "e727e3b801d34ef771a0768387e17251142d4752b6d22b53182012aa9b3cc0ae"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-macos-x64.tar.gz",
+                  "size_bytes": 12623334,
+                  "sha256": "65dd3e3eeb09fdae4e702589c2800106c3a82757d2a00c0396cb7075a25cbdb4"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-ubuntu-arm64.tar.gz",
+                  "size_bytes": 19022460,
+                  "sha256": "319d33122274b83b879efbd4b002b18cea7290fcdcd27bc4df481a9cf10bf92a"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-ubuntu-x64.tar.gz",
+                  "size_bytes": 23465667,
+                  "sha256": "56612b6da9d07623f940c55b87ba41ed7e29284b63ef7272461bd5e385b71df6"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-cpu-arm64.zip",
+                  "size_bytes": 13363839,
+                  "sha256": "07ba205556c98e69f24e101bff5f0d17e6eb35ebf4375bd391723ebd4a7ff7ff"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-cpu-x64.zip",
+                  "size_bytes": 25324180,
+                  "sha256": "786873008284971191c4721c649b108939dd35843ac7a31bf2c4642b817c8b4f"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "vulkan"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-vulkan-arm64.zip",
+                  "size_bytes": 26795476,
+                  "sha256": "20738e2874f62ee8bad3487b59a5cfd08788334c63aeacba9edf97e32f7550e8"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-vulkan-x64.zip",
+                  "size_bytes": 39198517,
+                  "sha256": "d2975ff14cda47855302f08f8de941eebef1a8dad591e2fb2ed107c975f61ce1"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.4"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-cuda-12.4-x64.zip",
+                  "size_bytes": 370203434,
+                  "sha256": "d7dc1f48fc91b70227703f754d28c208de531ee819cf1992be1f30bb56c024ff"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/cudart-llama-bin-win-cuda-12.4-x64.zip",
+                  "size_bytes": 391443627,
+                  "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.5"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-cuda-13.5-x64.zip",
+                  "size_bytes": 232652167,
+                  "sha256": "0f692477894935360d40690032691f9cc13e1a8c5d06b29b98a235feb796c2d2"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/cudart-llama-bin-win-cuda-13.5-x64.zip",
+                  "size_bytes": 426314199,
+                  "sha256": "c2bf4cc202bfbaaa7a0b75f5082457c3811326947bb216059b72839d844e9cba"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cuda",
+                "cuda_version": "13.5"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/llama-b12806-bin-win-cuda-13.5-arm64.zip",
+                  "size_bytes": 219901775,
+                  "sha256": "e92634e0acf86a638c5a9ad2aa17fd688afa9581d14c98ce5f771aad1f834924"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12806/cudart-llama-bin-win-cuda-13.5-arm64.zip",
+                  "size_bytes": 278821062,
+                  "sha256": "f89e7b2457f627d052dd99f42205ddfd01964454809754cdc649cffc74320dca"
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -816,12 +1173,34 @@
           "release_number": 1,
           "artifacts": [
             {
-              "platform": {"os": "windows", "arch": "x86_64", "accelerator": "cpu"},
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
               "executable": "libLiteRt.dll",
               "files": [
-                {"id": "cpu", "url": "https://storage.googleapis.com/litert/binaries/2.3.0/windows_x86_64/libLiteRt.dll", "sha256": "6fe42cfa518879dd7bae4500244cf371d949bf0c8559cb60be207d81112da16d", "size_bytes": 12173824, "format": "dll"},
-                {"id": "gpu", "url": "https://storage.googleapis.com/litert/binaries/2.3.0/windows_x86_64/libLiteRtWebGpuAccelerator.dll", "sha256": "ade56eff38715f3e7b3ada0cfb736db4cccb6bed4668a891a37ebcf4eee38548", "size_bytes": 30891008, "format": "dll"},
-                {"id": "dxc", "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/dxc_2025_07_14.zip", "sha256": "9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4", "size_bytes": 26505604, "format": "zip"}
+                {
+                  "id": "cpu",
+                  "url": "https://storage.googleapis.com/litert/binaries/2.3.0/windows_x86_64/libLiteRt.dll",
+                  "sha256": "6fe42cfa518879dd7bae4500244cf371d949bf0c8559cb60be207d81112da16d",
+                  "size_bytes": 12173824,
+                  "format": "dll"
+                },
+                {
+                  "id": "gpu",
+                  "url": "https://storage.googleapis.com/litert/binaries/2.3.0/windows_x86_64/libLiteRtWebGpuAccelerator.dll",
+                  "sha256": "ade56eff38715f3e7b3ada0cfb736db4cccb6bed4668a891a37ebcf4eee38548",
+                  "size_bytes": 30891008,
+                  "format": "dll"
+                },
+                {
+                  "id": "dxc",
+                  "url": "https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2505.1/dxc_2025_07_14.zip",
+                  "sha256": "9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4",
+                  "size_bytes": 26505604,
+                  "format": "zip"
+                }
               ]
             }
           ]
@@ -838,13 +1217,42 @@
           "release_number": 1,
           "artifacts": [
             {
-              "platform": {"os": "windows", "arch": "x86_64", "accelerator": "cuda", "cuda_version": "12"},
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12"
+              },
               "executable": "onnxruntime.dll",
               "files": [
-                {"id": "ort", "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.31.1/onnxruntime-win-x64-gpu_cuda12-1.31.1.zip", "sha256": "5cbf65edc93dc7bb3296249b1b6e1b2228e575902af64d6163d0da2103cef9d5", "size_bytes": 392924457, "format": "zip"},
-                {"id": "cudnn", "url": "https://files.pythonhosted.org/packages/aa/38/f856579877f7c1c5066e61182e7de7bc27bf35a78c8d1b0fa592e6985bc4/nvidia_cudnn_cu12-9.27.0.42-py3-none-win_amd64.whl", "sha256": "06e9b0026f3bad97d2b58666330fabec04fe1672f776661ecb0ce0029c27f142", "size_bytes": 743068852, "format": "whl"},
-                {"id": "cublas", "url": "https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl", "sha256": "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661", "size_bytes": 553162896, "format": "whl"},
-                {"id": "cudart", "url": "https://files.pythonhosted.org/packages/59/df/e7c3a360be4f7b93cee39271b792669baeb3846c58a4df6dfcf187a7ffab/nvidia_cuda_runtime_cu12-12.9.79-py3-none-win_amd64.whl", "sha256": "8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891", "size_bytes": 3591604, "format": "whl"}
+                {
+                  "id": "ort",
+                  "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.31.1/onnxruntime-win-x64-gpu_cuda12-1.31.1.zip",
+                  "sha256": "5cbf65edc93dc7bb3296249b1b6e1b2228e575902af64d6163d0da2103cef9d5",
+                  "size_bytes": 392924457,
+                  "format": "zip"
+                },
+                {
+                  "id": "cudnn",
+                  "url": "https://files.pythonhosted.org/packages/aa/38/f856579877f7c1c5066e61182e7de7bc27bf35a78c8d1b0fa592e6985bc4/nvidia_cudnn_cu12-9.27.0.42-py3-none-win_amd64.whl",
+                  "sha256": "06e9b0026f3bad97d2b58666330fabec04fe1672f776661ecb0ce0029c27f142",
+                  "size_bytes": 743068852,
+                  "format": "whl"
+                },
+                {
+                  "id": "cublas",
+                  "url": "https://files.pythonhosted.org/packages/20/e2/fc9a0e985249d873150276d5afb02e39a66817fedbf1a385724393e505ed/nvidia_cublas_cu12-12.9.2.10-py3-none-win_amd64.whl",
+                  "sha256": "623f43027d40d44ceadf0043f002bd25cf353e8f13ce90b9a87057019f560661",
+                  "size_bytes": 553162896,
+                  "format": "whl"
+                },
+                {
+                  "id": "cudart",
+                  "url": "https://files.pythonhosted.org/packages/59/df/e7c3a360be4f7b93cee39271b792669baeb3846c58a4df6dfcf187a7ffab/nvidia_cuda_runtime_cu12-12.9.79-py3-none-win_amd64.whl",
+                  "sha256": "8e018af8fa02363876860388bd10ccb89eb9ab8fb0aa749aaf58430a9f7c4891",
+                  "size_bytes": 3591604,
+                  "format": "whl"
+                }
               ]
             }
           ]
@@ -1108,7 +1516,7 @@
       "id": "audio-cpp",
       "name": "audio.cpp",
       "kind": "managed",
-      "latest": "v0.9.3",
+      "latest": "v0.9.6",
       "versions": {
         "v0.9.3": {
           "release_number": 1,
@@ -1232,6 +1640,129 @@
               ]
             }
           ]
+        },
+        "v0.9.6": {
+          "release_number": 2,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "metal"
+              },
+              "executable": "audiocpp_cli",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-macos-arm64-metal.tar.gz",
+                  "size_bytes": 40423741,
+                  "sha256": "11848bf10d1142f18ec852051ff8dcd90c12b65b95e6f902b487bae565e3dfe0"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "metal"
+              },
+              "executable": "audiocpp_cli",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-macos-x64-metal.tar.gz",
+                  "size_bytes": 43083262,
+                  "sha256": "a3e082a554a0e2752aabb610dcd30971a4bd1145d5db1e6e41b9f03e26f58c82"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "audiocpp_cli",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-ubuntu-x64-cpu-portable.tar.gz",
+                  "size_bytes": 75883690,
+                  "sha256": "7e447eb6b6c5dffbde9c972c11ff6f4b70442d2301ada2e10e1d9c5ec9c8ac8c"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "audiocpp_cli.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-windows-x64-cpu-portable.zip",
+                  "size_bytes": 35202438,
+                  "sha256": "5d2e7fe24dbec0f8267db00ab2c6ccdd24799d916cb7beef3168eb66a53a4077"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.4"
+              },
+              "executable": "audiocpp_cli.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-windows-x64-cuda12.4.zip",
+                  "size_bytes": 471249296,
+                  "sha256": "ff7783e29b02e9006fa4304b9cdeffa030cd5a184998090f769f0a1d221b2698"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-cudart-windows-x64-cuda12.4.zip",
+                  "size_bytes": 607273675,
+                  "sha256": "283fbf6927021b8e73cd22e6c3c300c2d12adb66361bc1d392401e1ca2759297"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.3"
+              },
+              "executable": "audiocpp_cli.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-bin-windows-x64-cuda13.3.zip",
+                  "size_bytes": 282519671,
+                  "sha256": "05e3f7ac7753992e57caeeb223af45669a85e4cd56a539f16453cdb3e78ef494"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.6/audio-v0.9.6-cudart-windows-x64-cuda13.3.zip",
+                  "size_bytes": 575457454,
+                  "sha256": "79cb17e005b0f614b2938dc3294c98e80ee9aafd696492ccefb0247faef4aac2"
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -1239,7 +1770,7 @@
       "id": "crispasr",
       "name": "CrispASR",
       "kind": "managed",
-      "latest": "v0.8.49",
+      "latest": "v0.8.55",
       "versions": {
         "v0.8.48": {
           "release_number": 1,
@@ -1664,6 +2195,218 @@
               ]
             }
           ]
+        },
+        "v0.8.55": {
+          "release_number": 3,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-linux-arm64.tar.gz",
+                  "size_bytes": 37932162,
+                  "sha256": "9d70561bb67d6ff2e6922ea4ebc871b1951e3ede353c44b78a34cd1e1f801697"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-linux-x86_64.tar.gz",
+                  "size_bytes": 45184598,
+                  "sha256": "93fae68ebd8d22e705447ce01d4953003628ec6b42fddf446ea6892a9c6899ed"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu-legacy"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-linux-x86_64-cpu-legacy.tar.gz",
+                  "size_bytes": 44860230,
+                  "sha256": "2842be2d72131124b984ab2fbefaec0dca4c73f89b67bf5d55cd5e34d8a3d8e4"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "metal"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-macos-arm64.tar.gz",
+                  "size_bytes": 19075590,
+                  "sha256": "859b22e9af4114633ddd8d6d02d6ed4c88288fa9fe908306d9c9c93deac00ef2"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-macos-x86_64.tar.gz",
+                  "size_bytes": 19681218,
+                  "sha256": "a2378f2631cdb06f397dc9692d0556c217470950b839f24d9d519af8830e14a1"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "cpu-legacy"
+              },
+              "executable": "crispasr",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-macos-x86_64-cpu-legacy.tar.gz",
+                  "size_bytes": 19468538,
+                  "sha256": "fd25b6c2948217c469649268cfa649669d6e5954747ea3aeb907c0f9e6e2caa4"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-cpu.zip",
+                  "size_bytes": 9702256,
+                  "sha256": "f3b9643b7874e66cd366cda81d37d101677f18ab6e3a3255ff65dae19a439740"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu-legacy"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-cpu-legacy.zip",
+                  "size_bytes": 9118848,
+                  "sha256": "38da2792bb8afd36b7b0eea568bd33f36c42ee3d2736ff0334e06c36316d4527"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.8"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-cuda.zip",
+                  "size_bytes": 788371022,
+                  "sha256": "1ffe6eea9b1705f4585bd47fda83996a416e6918baac6f91bb2cd20350eb77a2"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.6"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-cuda126.zip",
+                  "size_bytes": 715188304,
+                  "sha256": "e34a891ad6c1f952d83fea4f5ce7325d18a8790944cea86120e0916fe7c10368"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.0"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-cuda13.zip",
+                  "size_bytes": 570614503,
+                  "sha256": "55110590ae8d32a973ad04b7096884f3eb958e73aa6171ad14481c31c3549c92"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "crispasr.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-windows-x86_64-vulkan.zip",
+                  "size_bytes": 37841105,
+                  "sha256": "17c49ce37de0eedb8aa5077564fd29ec5f789c440057c3126cbe09bf7dd88c33"
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -1672,7 +2415,7 @@
       "name": "stable-diffusion.cpp",
       "kind": "managed",
       "comparison_url": "https://api.github.com/repos/leejet/stable-diffusion.cpp/compare",
-      "latest": "master-1106-532d2c1",
+      "latest": "master-1141-e637c7b",
       "versions": {
         "master-1031-c6dfa9d": {
           "release_number": 1,
@@ -2018,6 +2761,121 @@
               ]
             }
           ]
+        },
+        "master-1141-e637c7b": {
+          "release_number": 4,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "sd-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-win-cpu-x64.zip",
+                  "size_bytes": 19123577,
+                  "sha256": "dae8a190227736d987486ab7d7697616ad1dea872f758e5ca550ad7e6692311c"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "sd-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-win-vulkan-x64.zip",
+                  "size_bytes": 31077171,
+                  "sha256": "85759479401535711cf8c43e60de9e64ff67a30fbbb76828eb20dcca432155fa"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.0"
+              },
+              "executable": "sd-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-win-cuda12-x64.zip",
+                  "size_bytes": 412901652,
+                  "sha256": "47e70997b28054176c81cf5a6cfec883133674677828c1b0c0f48af701fb0a3b"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/cudart-sd-bin-win-cu12-x64.zip",
+                  "size_bytes": 563452046,
+                  "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "sd-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-Linux-Ubuntu-26.04-x86_64.zip",
+                  "size_bytes": 30952119,
+                  "sha256": "abe1561e7b706394a1a242c4d9480cc0391845dbc28dcd258843e98eb7948010"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "sd-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+                  "size_bytes": 44035900,
+                  "sha256": "70c577cfe447f3550a93e3973cc67f635e2f2676b4ada9c92b2e2b52a90f6bbc"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "metal"
+              },
+              "executable": "sd-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-Darwin-macOS-26.7.2-arm64.zip",
+                  "size_bytes": 39906958,
+                  "sha256": "50f4fe2d0b28e9c3a1155cdab859042c3355e543792b07da760c6aba56d18380"
+                }
+              ]
+            }
+          ]
         }
       }
     },
@@ -2025,7 +2883,7 @@
       "id": "llama-server-prism",
       "name": "llama-server-prism",
       "kind": "managed",
-      "latest": "prism-b12128-d7b2896",
+      "latest": "prism-b12232-f702476",
       "versions": {
         "prism-b10831-9d9efea": {
           "release_number": 1,
@@ -2600,6 +3458,293 @@
               "executable": "llama-server.exe"
             }
           ]
+        },
+        "prism-b12232-f702476": {
+          "release_number": 3,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.4"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-linux-cuda-12.4-x64.tar.gz",
+                  "size_bytes": 361399028,
+                  "sha256": "b5750a2e4eb7369093d5ec7a1e82bf3e3772fefd5e398a46e8f245d4fb3490ed"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.8"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-linux-cuda-12.8-x64.tar.gz",
+                  "size_bytes": 227998718,
+                  "sha256": "5aeef1a6c543765a488920a771c4cde0931b95f4cb52dfa9aa3c7e0e106d329f"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.3"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-linux-cuda-13.3-x64.tar.gz",
+                  "size_bytes": 224483425,
+                  "sha256": "69db0170344c7d57e0f60c1431bc6c36abd43ae81e032be013787b5e450ad472"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-macos-arm64.tar.gz",
+                  "size_bytes": 13217281,
+                  "sha256": "d39332891793dfcaf690ed86a783bd3eda30c5a855c453c179a197236243e19d"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-macos-x64.tar.gz",
+                  "size_bytes": 12636129,
+                  "sha256": "cd690318a3cc0418f723ceb31d162307835433d028cac371aaebebf16a2d9a58"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-ubuntu-arm64.tar.gz",
+                  "size_bytes": 15091998,
+                  "sha256": "fd96b0a238c8efe51abfe1f27d025d83db80583761efa860c2ac3faab5f0b3de"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-ubuntu-x64.tar.gz",
+                  "size_bytes": 19834002,
+                  "sha256": "c768a086d35baebcd836c68d4eeecf12c5221b6c6123aeed3c8d9b15e9dedbea"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "aarch64",
+                "accelerator": "vulkan"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-ubuntu-vulkan-arm64.tar.gz",
+                  "size_bytes": 26235315,
+                  "sha256": "4d5f0f3610fc6373990949a804a97bd6f44c01a2fd19c59f13738fecf9fcf028"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "llama-server",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "tar.gz",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-ubuntu-vulkan-x64.tar.gz",
+                  "size_bytes": 34017697,
+                  "sha256": "c65f0134336b8c60cf18998cfd5ac0dd863340e756bcf9ed255c3e463d64f263"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-cpu-arm64.zip",
+                  "size_bytes": 13517237,
+                  "sha256": "b3a0d5ccc6ec11d1cd1cfec5f2ee9738660ae6a7bf5d4d8e54557f779ac3d970"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-cpu-x64.zip",
+                  "size_bytes": 21709114,
+                  "sha256": "0d130c303efab5a3703695357ba92946024f97df91701616c56879fe7f50c022"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "vulkan"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-vulkan-x64.zip",
+                  "size_bytes": 28904782,
+                  "sha256": "9c9799c56a5290079fe0b40be79278eb54ba2c07392a33e1f67dd3df6f3ffcfc"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "12.4"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-cuda-12.4-x64.zip",
+                  "size_bytes": 345008231,
+                  "sha256": "b8fc8ed66a77b946792c03d388df1f935acd292d59c8568468ea38d1f457b499"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/cudart-llama-bin-win-cuda-12.4-x64.zip",
+                  "size_bytes": 391443627,
+                  "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cuda",
+                "cuda_version": "13.3"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-cuda-13.3-x64.zip",
+                  "size_bytes": 218615991,
+                  "sha256": "20601cbf586ca4383b6c0cd9fc8020d24a45b5240da37b445bd01cf4676c5a6c"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/cudart-llama-bin-win-cuda-13.3-x64.zip",
+                  "size_bytes": 390970417,
+                  "sha256": "1462a050eb4c684921ba51dcc4cc488a036674c3e73e9945ee705b854808d03e"
+                }
+              ]
+            },
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "aarch64",
+                "accelerator": "cuda",
+                "cuda_version": "13.4"
+              },
+              "executable": "llama-server.exe",
+              "files": [
+                {
+                  "id": "engine",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/llama-prism-b12232-f702476-bin-win-cuda-13.4-arm64.zip",
+                  "size_bytes": 185343598,
+                  "sha256": "ce56192007bb10826435cc9f2a62d7fb4586fcaca271b0a026dabbe55b8588e6"
+                },
+                {
+                  "id": "runtime",
+                  "format": "zip",
+                  "url": "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12232-f702476/cudart-llama-bin-win-cuda-13.4-arm64.zip",
+                  "size_bytes": 153262407,
+                  "sha256": "642dcde8805b3e3165ca710a5443b3b4044b27d96bd3ee3132473988c9bcb774"
+                }
+              ]
+            }
+          ]
         }
       }
     }
@@ -2609,45 +3754,65 @@
       "llama-server": {
         "b11960": "2026-10-28",
         "b12027": "2026-11-01",
-        "b12603": "2026-11-21"
+        "b12603": "2026-11-21",
+        "b12806": "2026-11-27"
       },
       "llama-server-unsloth": {
-        "b12651-mix-c7059d6": "2026-11-23"
+        "b12651-mix-c7059d6": "2026-11-23",
+        "b12776-mix-ef2df21": "2026-11-27"
       },
       "llama-server-prism": {
         "prism-b10831-9d9efea": "2026-10-29",
-        "prism-b12128-d7b2896": "2026-10-31"
+        "prism-b12128-d7b2896": "2026-10-31",
+        "prism-b12232-f702476": "2026-11-26"
       },
       "sd-server": {
         "master-1031-c6dfa9d": "2026-10-31",
         "master-1043-3be2378": "2026-11-02",
-        "master-1106-532d2c1": "2026-11-16"
+        "master-1106-532d2c1": "2026-11-16",
+        "master-1141-e637c7b": "2026-11-26"
       },
       "needle": {
-        "revision d6c7d6a2e9655505e0f8e23339356dd1705900eb": "2026-10-19"
+        "revision d6c7d6a2e9655505e0f8e23339356dd1705900eb": "2026-10-19",
+        "revision f4ab2741203a282c6e7b89983de2b5e5b2e805a8": "2026-11-18"
       }
     },
     "llama_windows_x64": {
-      "tag": "b12651-mix-c7059d6",
-      "build": 12651,
-      "commit": "d426a3774f880823d0064b5a13312bea946f2fb3",
-      "release_number": 4,
+      "tag": "b12776-mix-ef2df21",
+      "build": 12776,
+      "commit": "5a0c0deaa4979b9a17e3e18413e98f95358a3ab4",
+      "release_number": 5,
+      "previous_builds": {
+        "12651": 4
+      },
       "cpu": {
         "id": "engine",
         "format": "zip",
-        "url": "https://github.com/unslothai/llama.cpp/releases/download/b12651-mix-c7059d6/app-b12651-mix-c7059d6-windows-x64-cpu.zip",
-        "size_bytes": 21480727,
-        "sha256": "90215f5b245351625f6922051bd297a030733b083768c726c937d2e5800acf18"
+        "url": "https://github.com/unslothai/llama.cpp/releases/download/b12776-mix-ef2df21/app-b12776-mix-ef2df21-windows-x64-cpu.zip",
+        "size_bytes": 21683995,
+        "sha256": "505437a83be5942078e7c0947d4dcec780797e8428fbc7b8ef58a64310725172"
       },
       "cuda": {
-        "toolkit": [13, 3],
-        "compute_capabilities": ["7.5", "8.0", "8.6", "8.9", "9.0", "10.0", "10.3", "12.0"],
+        "toolkit": [
+          13,
+          3
+        ],
+        "compute_capabilities": [
+          "7.5",
+          "8.0",
+          "8.6",
+          "8.9",
+          "9.0",
+          "10.0",
+          "10.3",
+          "12.0"
+        ],
         "package": {
           "id": "engine",
           "format": "zip",
-          "url": "https://github.com/unslothai/llama.cpp/releases/download/b12651-mix-c7059d6/app-b12651-mix-c7059d6-windows-x64-cuda13-portable.zip",
-          "size_bytes": 435756017,
-          "sha256": "e3b9282157da3ea76fae7c47f878201394496e0e563697d2e8fff1ee04cdd2a9"
+          "url": "https://github.com/unslothai/llama.cpp/releases/download/b12776-mix-ef2df21/app-b12776-mix-ef2df21-windows-x64-cuda13-portable.zip",
+          "size_bytes": 453486491,
+          "sha256": "41278d73d18fde9c0cc8f028881ff98158575cfc02fa3d6c57505613b3cfb4ce"
         }
       }
     },

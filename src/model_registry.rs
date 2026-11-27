@@ -115,6 +115,8 @@ pub struct LocalModel {
     pub install_dir: Option<String>,
     pub name: String,
     pub description: String,
+    #[serde(default)]
+    pub release_date: Option<String>,
     pub license: String,
     pub source_url: String,
     pub engine: String,
@@ -495,6 +497,13 @@ fn supports_model(model: &LocalModel) -> bool {
 
 fn validate_model(model: &LocalModel) -> Result<()> {
     ensure!(valid_model_id(&model.id), "Invalid local model ID");
+    ensure!(
+        model
+            .release_date
+            .as_deref()
+            .is_none_or(|d| { chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok() }),
+        "Invalid model release_date"
+    );
     ensure!(
         !model.name.trim().is_empty() && !model.license.trim().is_empty(),
         "Missing model name or license"
@@ -1409,6 +1418,9 @@ fn install_with(
     };
     let mut entry = serde_json::json!({"id": model.id, "name": model.name, "description": model.description,
         "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": local_path}});
+    if let Some(release_date) = &model.release_date {
+        entry["release_date"] = serde_json::json!(release_date);
+    }
     if let Some(defaults) = &model.catalog {
         let allowed = if is_dense_face_model(model) {
             defaults.tasks == ["image-to-detection"]
@@ -2147,7 +2159,9 @@ mod tests {
         let bytes: &'static [u8] = b"GGUF fixture model bytes";
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
-            .remove(0);
+            .into_iter()
+            .find(|m| m.id == "qwen3.5-0.8b")
+            .unwrap();
         let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
         file.sha256 = hex::encode(Sha256::digest(bytes));
         file.size_bytes = bytes.len() as u64;
@@ -2877,7 +2891,8 @@ mod tests {
     #[test]
     fn bundled_local_entries_are_valid() {
         let models = parse(include_bytes!("../registry/models.json")).unwrap();
-        assert_eq!(models[0].id, "qwen3.5-0.8b");
+        assert!(!models.is_empty());
+        assert!(models.iter().any(|m| m.id == "qwen3.5-0.8b"));
     }
     #[test]
     fn bad_integrity_and_release_order_are_rejected() {
@@ -3028,7 +3043,7 @@ mod tests {
                     .find(|entry| entry["id"] == model.id)
                     .unwrap();
                 assert!(entry["extra"]["llama_backend"].is_null());
-                assert_eq!(entry["local"]["context_length"], 8192);
+                assert_eq!(entry["local"]["context_length"], 32768);
                 assert_eq!(entry["tool_call_support"]["status"], "supported");
             }
             std::fs::remove_dir_all(root).unwrap();
