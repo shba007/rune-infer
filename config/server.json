@@ -5,8 +5,8 @@
     "port": 8981,
     "api_key": null,
     "max_loaded_models": 1,
-    "idle_unload_seconds": 60,
-    "vram_budget_ratio": 0.9,
-    "ram_budget_ratio": 0.20
+    "idle_unload_seconds": 180,
+    "vram_budget_ratio": 0.85,
+    "ram_budget_ratio": 0.50
   }
 }

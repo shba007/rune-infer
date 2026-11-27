@@ -461,6 +461,16 @@ pub fn classify(info: &GgufInfo, file_name: &str) -> Classified {
     {
         return Classified::Draft;
     }
+    if arch == "gemma4" && lower_name.contains("bison") {
+        let mut d = det(
+            Modality::Decision,
+            vec![EngineKind::LlamaServer],
+            "decision model",
+            vec!["Decision", "System1", "Classification", "Scoring", "Vision"],
+        );
+        d.class = Class::Llm;
+        return Classified::Model(d);
+    }
     if info.has_tokenizer && info.has_token_embd && is_omni_family(info, &arch, file_name) {
         let mut d = det(
             Modality::Text,

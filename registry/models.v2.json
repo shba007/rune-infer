@@ -342,7 +342,9 @@
       "source_url": "https://huggingface.co/google/gnm-v3",
       "engine": "gnm",
       "format": "npz",
-      "capabilities": ["Mesh Generation"],
+      "capabilities": [
+        "Mesh Generation"
+      ],
       "hardware_mode": "cpu",
       "install_dir": "google/gnm-v3",
       "latest": "3.0",
@@ -361,9 +363,15 @@
         }
       },
       "catalog": {
-        "tasks": ["parameters-to-mesh"],
+        "tasks": [
+          "parameters-to-mesh"
+        ],
         "max_context_length": null,
-        "local": {"context_length": -1, "gpu_layers": 0, "args": ""}
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 0,
+          "args": ""
+        }
       }
     },
     {
@@ -374,7 +382,10 @@
       "source_url": "https://huggingface.co/LinzhouLi/RealDenseFace",
       "engine": "onnx",
       "format": "onnx",
-      "capabilities": ["Vision", "Pose Estimation"],
+      "capabilities": [
+        "Vision",
+        "Pose Estimation"
+      ],
       "hardware_mode": "cpu",
       "install_dir": "LinzhouLi/RealDenseFace",
       "latest": "1",
@@ -399,15 +410,32 @@
         }
       },
       "catalog": {
-        "tasks": ["image-to-detection"],
+        "tasks": [
+          "image-to-detection"
+        ],
         "max_context_length": null,
-        "local": {"context_length": -1, "gpu_layers": 0, "args": ""},
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 0,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "kind": "dense-face-landmarks",
-            "input_size": [512, 512],
-            "mean": [0.485, 0.456, 0.406],
-            "std": [0.229, 0.224, 0.225],
+            "input_size": [
+              512,
+              512
+            ],
+            "mean": [
+              0.485,
+              0.456,
+              0.406
+            ],
+            "std": [
+              0.229,
+              0.224,
+              0.225
+            ],
             "dense_face": {
               "uv_asset": "flame_assets.npz",
               "coordinate_scale": 1.0,
@@ -1141,7 +1169,7 @@
       "family": "Inkling 2",
       "id": "inkling-2-mini",
       "name": "Inkling 2 Mini",
-      "description": "Thinking Machines Lab’s looped mixture-of-experts model for text and image inputs",
+      "description": "Thinking Machines Lab\u2019s looped mixture-of-experts model for text and image inputs",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/ggml-org/Inkling-2-Mini-GGUF",
       "param_count": "26.4B",
@@ -1515,7 +1543,7 @@
               "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256"
             },
             "extra": {
-              "max_resolution": "4096×4096 (Dynamic 4K)"
+              "max_resolution": "4096\u00d74096 (Dynamic 4K)"
             }
           }
         },
@@ -1645,7 +1673,7 @@
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
             },
             "extra": {
-              "max_resolution": "4096×4096 (Dynamic 4K)"
+              "max_resolution": "4096\u00d74096 (Dynamic 4K)"
             }
           }
         }
@@ -1705,7 +1733,7 @@
           "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256"
         },
         "extra": {
-          "max_resolution": "4096×4096 (Dynamic 4K)"
+          "max_resolution": "4096\u00d74096 (Dynamic 4K)"
         }
       }
     },
@@ -3566,17 +3594,17 @@
       }
     },
     {
-      "family": "Liquid AI d1",
-      "id": "liquid-d1-3b",
-      "name": "Liquid AI d1-3B",
-      "description": "Multimodal System 1 zero-token decision model for instant classification, routing, and scoring",
-      "license": "LFM Open License v1.0 (commercial restrictions)",
-      "source_url": "https://huggingface.co/LiquidAI/d1-3B-GGUF",
+      "family": "Base Labs Bison",
+      "id": "bison-1",
+      "name": "Baseten Bison 1",
+      "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
+      "license": "MIT + Apache 2.0 (Gemma 4 base weights)",
+      "source_url": "https://huggingface.co/Interchained/bison-1-GGUF",
       "score_range": {
-        "min": 53.5,
-        "max": 64
+        "min": 76,
+        "max": 76
       },
-      "param_count": "3B",
+      "param_count": "31B",
       "engine": "llama-server",
       "format": "gguf",
       "capabilities": [
@@ -3585,178 +3613,74 @@
       "hardware_mode": "any",
       "quantizations": [
         {
-          "name": "Q4_K_M",
+          "name": "Q2_K",
           "recommended": true,
-          "bits_per_weight": 4.5,
-          "size_bytes": 1581129704,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 53.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 59.4,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 58,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 44,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 62.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 24.2,
-              "budget_tokens": 16384
-            }
-          ]
-        },
-        {
-          "name": "Q8_0",
-          "recommended": false,
-          "bits_per_weight": 8.5,
-          "size_bytes": 2731042216,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 55,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 59.4,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 59.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 44,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 64,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 24.2,
-              "budget_tokens": 16384
-            }
-          ]
+          "bits_per_weight": 2.0,
+          "size_bytes": 12378737216,
+          "note": "Fits 16 GB VRAM alongside F16 vision projector"
         }
       ],
       "variants": [
         {
-          "param_count": "3B",
-          "id": "liquid-d1-3b",
-          "name": "Liquid AI d1-3B",
-          "description": "Multimodal System 1 zero-token decision model for instant classification, routing, and scoring",
+          "param_count": "31B",
+          "id": "bison-1",
+          "name": "Baseten Bison 1",
+          "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
           "score_range": {
-            "min": 53.5,
-            "max": 64
+            "min": 76,
+            "max": 76
           },
-          "params": 3120000000,
-          "default_context": 32768,
-          "install_dir": "LiquidAI/d1-3B-GGUF",
+          "params": 31000000000,
+          "default_context": 8192,
+          "install_dir": "Interchained/bison-1-GGUF",
           "quantizations": [
             {
-              "name": "Q4_K_M",
+              "name": "Q2_K",
               "recommended": true,
-              "bits_per_weight": 4.5,
-              "size_bytes": 1581129704,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 53.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 59.4,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 58,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 44,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 62.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 24.2,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "size_bytes": 2731042216,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 55,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 59.4,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 59.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 44,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 64,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 24.2,
-                  "budget_tokens": 16384
-                }
-              ]
+              "bits_per_weight": 2.0,
+              "size_bytes": 12378737216,
+              "note": "Fits 16 GB VRAM alongside F16 vision projector"
             }
           ],
-          "latest": "bb1e436ea78eb96a3f1acb6da865f70c2fbeb563",
+          "latest": "b292a20ae711b460132b1978ac9177693e971855",
           "versions": {
-            "bb1e436ea78eb96a3f1acb6da865f70c2fbeb563": {
+            "b292a20ae711b460132b1978ac9177693e971855": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
-                  "filename": "d1-3B-Q8_0.gguf",
-                  "size_bytes": 2874781280,
-                  "sha256": "2f0942d5a5f64cf69c3356d2be439b71644b1f0eb3a580912a5a0179eeaba77d",
-                  "url": "https://huggingface.co/LiquidAI/d1-3B-GGUF/resolve/bb1e436ea78eb96a3f1acb6da865f70c2fbeb563/d1-3B-Q8_0.gguf"
+                  "filename": "bison-1-q2_k.gguf",
+                  "size_bytes": 12378737216,
+                  "sha256": "05c6e158e5a5a3a232c2e033cecdc878a44148a514a420977e489c55f2325dcd",
+                  "url": "https://huggingface.co/Interchained/bison-1-GGUF/resolve/b292a20ae711b460132b1978ac9177693e971855/bison-1-q2_k.gguf"
                 },
                 {
                   "id": "projector",
-                  "filename": "mmproj-d1-3B-F16.gguf",
-                  "size_bytes": 853993696,
-                  "sha256": "093be6e3437800b868bc24df13f1d6f6da877ad28dfa5a5da5db01e9e8df7128",
-                  "url": "https://huggingface.co/LiquidAI/d1-3B-GGUF/resolve/bb1e436ea78eb96a3f1acb6da865f70c2fbeb563/mmproj-d1-3B-F16.gguf"
+                  "filename": "mmproj-bison-1-f16.gguf",
+                  "size_bytes": 1198957216,
+                  "sha256": "a365dd0caed7705e919495a35b8cead2edb63f6cedc16e5b8023b7aa9d42d2a1",
+                  "url": "https://huggingface.co/Interchained/bison-1-GGUF/resolve/b292a20ae711b460132b1978ac9177693e971855/mmproj-bison-1-f16.gguf"
                 }
               ]
             }
           },
           "catalog": {
             "tasks": [
-              "text-to-decision"
+              "text-to-decision",
+              "text-image-to-decision"
             ],
             "capabilities": [
               "Classification",
-              "Scoring"
+              "Scoring",
+              "Vision"
             ],
-            "max_context_length": 32768,
+            "max_context_length": 131072,
             "local": {
-              "params": 3120000000,
-              "bits_per_weight": 4.5,
-              "context_length": 32768,
+              "params": 31000000000,
+              "bits_per_weight": 2.0,
+              "context_length": 8192,
               "gpu_layers": 99,
-              "args": ""
+              "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
             },
             "engines": [
               "llama-server"
@@ -3765,44 +3689,46 @@
           }
         }
       ],
-      "install_dir": "LiquidAI/d1-3B-GGUF",
-      "latest": "bb1e436ea78eb96a3f1acb6da865f70c2fbeb563",
+      "install_dir": "Interchained/bison-1-GGUF",
+      "latest": "b292a20ae711b460132b1978ac9177693e971855",
       "versions": {
-        "bb1e436ea78eb96a3f1acb6da865f70c2fbeb563": {
+        "b292a20ae711b460132b1978ac9177693e971855": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
-              "filename": "d1-3B-Q8_0.gguf",
-              "size_bytes": 2874781280,
-              "sha256": "2f0942d5a5f64cf69c3356d2be439b71644b1f0eb3a580912a5a0179eeaba77d",
-              "url": "https://huggingface.co/LiquidAI/d1-3B-GGUF/resolve/bb1e436ea78eb96a3f1acb6da865f70c2fbeb563/d1-3B-Q8_0.gguf"
+              "filename": "bison-1-q2_k.gguf",
+              "size_bytes": 12378737216,
+              "sha256": "05c6e158e5a5a3a232c2e033cecdc878a44148a514a420977e489c55f2325dcd",
+              "url": "https://huggingface.co/Interchained/bison-1-GGUF/resolve/b292a20ae711b460132b1978ac9177693e971855/bison-1-q2_k.gguf"
             },
             {
               "id": "projector",
-              "filename": "mmproj-d1-3B-F16.gguf",
-              "size_bytes": 853993696,
-              "sha256": "093be6e3437800b868bc24df13f1d6f6da877ad28dfa5a5da5db01e9e8df7128",
-              "url": "https://huggingface.co/LiquidAI/d1-3B-GGUF/resolve/bb1e436ea78eb96a3f1acb6da865f70c2fbeb563/mmproj-d1-3B-F16.gguf"
+              "filename": "mmproj-bison-1-f16.gguf",
+              "size_bytes": 1198957216,
+              "sha256": "a365dd0caed7705e919495a35b8cead2edb63f6cedc16e5b8023b7aa9d42d2a1",
+              "url": "https://huggingface.co/Interchained/bison-1-GGUF/resolve/b292a20ae711b460132b1978ac9177693e971855/mmproj-bison-1-f16.gguf"
             }
           ]
         }
       },
       "catalog": {
         "tasks": [
-          "text-to-decision"
+          "text-to-decision",
+          "text-image-to-decision"
         ],
         "capabilities": [
           "Classification",
-          "Scoring"
+          "Scoring",
+          "Vision"
         ],
-        "max_context_length": 32768,
+        "max_context_length": 131072,
         "local": {
-          "params": 3120000000,
-          "bits_per_weight": 4.5,
-          "context_length": 32768,
+          "params": 31000000000,
+          "bits_per_weight": 2.0,
+          "context_length": 8192,
           "gpu_layers": 99,
-          "args": ""
+          "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
         },
         "engines": [
           "llama-server"
@@ -3815,7 +3741,7 @@
       "id": "holo4-27b-q4",
       "name": "Holo4 27B",
       "description": "Computer-use vision model; integration and hardware compatibility require validation.",
-      "license": "CC BY-NC 4.0 · non-commercial only",
+      "license": "CC BY-NC 4.0 \u00b7 non-commercial only",
       "source_url": "https://huggingface.co/Hcompany/Holo4-27B-GGUF",
       "score_range": {
         "min": 83.5,
@@ -4380,7 +4306,7 @@
       "family": "Ternary Bonsai",
       "id": "ternary-bonsai-2.5-27b-q2-0",
       "name": "Ternary Bonsai 2.5 27B Q2_0",
-      "description": "PrismML’s Qwen3.8-based ternary reasoning model packed for upstream llama.cpp, with a Q8_0 vision projector.",
+      "description": "PrismML\u2019s Qwen3.8-based ternary reasoning model packed for upstream llama.cpp, with a Q8_0 vision projector.",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF",
       "engine": "llama-server",
@@ -4420,11 +4346,17 @@
         "capabilities": [
           "Chat",
           "Vision",
-          "Reasoning"
+          "Reasoning",
+          "Tool Call"
         ],
         "tool_call_support": {
-          "status": "unverified",
-          "reason": "Tool calls have not yet been verified through Rune Infer with this GGUF."
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "Unsloth llama.cpp b12651 (CUDA, d426a3774)"
+            }
+          ]
         },
         "max_context_length": 262144,
         "sampling": {
@@ -4650,7 +4582,7 @@
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
             },
             "extra": {
-              "max_resolution": "4096×4096 (Dynamic 4K)"
+              "max_resolution": "4096\u00d74096 (Dynamic 4K)"
             }
           }
         }
@@ -4707,7 +4639,7 @@
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
         },
         "extra": {
-          "max_resolution": "4096×4096 (Dynamic 4K)"
+          "max_resolution": "4096\u00d74096 (Dynamic 4K)"
         }
       }
     },
@@ -4919,7 +4851,7 @@
               "args": ""
             },
             "extra": {
-              "max_resolution": "3840×2160 (4K UHD)"
+              "max_resolution": "3840\u00d72160 (4K UHD)"
             }
           }
         }
@@ -4977,7 +4909,7 @@
           "args": ""
         },
         "extra": {
-          "max_resolution": "3840×2160 (4K UHD)"
+          "max_resolution": "3840\u00d72160 (4K UHD)"
         }
       }
     },
@@ -5157,7 +5089,7 @@
               "default_cfg_scale": 4,
               "default_sample_method": "euler",
               "default_steps": 30,
-              "max_resolution": "2048×2048 (Native DiT)"
+              "max_resolution": "2048\u00d72048 (Native DiT)"
             },
             "image_reference_checks": [
               {
@@ -5287,7 +5219,7 @@
               "default_cfg_scale": 4,
               "default_sample_method": "euler",
               "default_steps": 30,
-              "max_resolution": "2048×2048 (Native DiT)"
+              "max_resolution": "2048\u00d72048 (Native DiT)"
             }
           }
         },
@@ -5444,7 +5376,7 @@
           "default_cfg_scale": 4,
           "default_sample_method": "euler",
           "default_steps": 30,
-          "max_resolution": "2048×2048 (Native DiT)"
+          "max_resolution": "2048\u00d72048 (Native DiT)"
         },
         "image_reference_checks": [
           {
@@ -6025,7 +5957,9 @@
       "source_url": "https://huggingface.co/axiomofmind/Moss-image-nsfw-uncensored-lora-GGUF",
       "engine": "sd-server",
       "format": "gguf",
-      "capabilities": ["Image Generation"],
+      "capabilities": [
+        "Image Generation"
+      ],
       "install_dir": "axiomofmind/moss-image-sft-uncensored",
       "latest": "a21e2465ff6a3ba099439fa9b8c4af708ed19761",
       "versions": {
@@ -6043,10 +5977,19 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-image"],
+        "tasks": [
+          "text-to-image"
+        ],
         "max_context_length": null,
-        "local": {"context_length": -1, "gpu_layers": 99, "args": ""},
-        "image_adapter": {"base_model": "moss-image-sft", "scale": 0.8}
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 99,
+          "args": ""
+        },
+        "image_adapter": {
+          "base_model": "moss-image-sft",
+          "scale": 0.8
+        }
       }
     },
     {
@@ -6058,7 +6001,9 @@
       "source_url": "https://huggingface.co/krea/Krea-2-Raw",
       "engine": "sd-server",
       "format": "gguf",
-      "capabilities": ["Image Generation"],
+      "capabilities": [
+        "Image Generation"
+      ],
       "install_dir": "krea/krea-2-raw",
       "latest": "9721c3ec932c43dff6dbb5793a816d9ad105277f",
       "versions": {
@@ -6090,10 +6035,21 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-image"],
+        "tasks": [
+          "text-to-image"
+        ],
         "max_context_length": null,
-        "local": {"params": 12000000000, "context_length": -1, "gpu_layers": 99, "args": "--offload-to-cpu"},
-        "extra": {"default_steps": 20, "default_cfg_scale": 3.5, "default_sample_method": "euler"}
+        "local": {
+          "params": 12000000000,
+          "context_length": -1,
+          "gpu_layers": 99,
+          "args": "--offload-to-cpu"
+        },
+        "extra": {
+          "default_steps": 20,
+          "default_cfg_scale": 3.5,
+          "default_sample_method": "euler"
+        }
       }
     },
     {
@@ -6105,7 +6061,9 @@
       "source_url": "https://huggingface.co/f23gg/Krea-2-NSFW-V5",
       "engine": "sd-server",
       "format": "safetensors",
-      "capabilities": ["Image Generation"],
+      "capabilities": [
+        "Image Generation"
+      ],
       "install_dir": "f23gg/krea-2-nsfw-v5",
       "latest": "45263ccb4d3072f48746811edbf7a94faa3ca839",
       "versions": {
@@ -6123,10 +6081,19 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-image"],
+        "tasks": [
+          "text-to-image"
+        ],
         "max_context_length": null,
-        "local": {"context_length": -1, "gpu_layers": 99, "args": ""},
-        "image_adapter": {"base_model": "krea-2-raw", "scale": 1.0}
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 99,
+          "args": ""
+        },
+        "image_adapter": {
+          "base_model": "krea-2-raw",
+          "scale": 1.0
+        }
       }
     },
     {
@@ -6138,7 +6105,9 @@
       "source_url": "https://huggingface.co/Sentinel7/minimax-h3-image/blob/2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e/380283/3482304/README.md",
       "engine": "sd-server",
       "format": "safetensors",
-      "capabilities": ["Image Generation"],
+      "capabilities": [
+        "Image Generation"
+      ],
       "install_dir": "Sentinel7/minimax-h3-image-lora-3482304",
       "latest": "2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e",
       "versions": {
@@ -6156,10 +6125,19 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-image"],
+        "tasks": [
+          "text-to-image"
+        ],
         "max_context_length": null,
-        "local": {"context_length": -1, "gpu_layers": 99, "args": ""},
-        "image_adapter": {"base_model": "h3-image", "scale": 0.8}
+        "local": {
+          "context_length": -1,
+          "gpu_layers": 99,
+          "args": ""
+        },
+        "image_adapter": {
+          "base_model": "h3-image",
+          "scale": 0.8
+        }
       }
     },
     {
@@ -6333,13 +6311,13 @@
               "bits_per_weight": 3.5,
               "context_length": -1,
               "gpu_layers": 99,
-              "args": "--sigmas minimax-h3-image --diffusion-fa --params-backend disk --vae-tiling"
+              "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
             },
             "extra": {
               "default_steps": 6,
               "default_cfg_scale": 1,
               "default_sample_method": "euler",
-              "max_resolution": "4096×4096 (Native DiT)"
+              "max_resolution": "4096\u00d74096 (Native DiT)"
             },
             "image_reference_checks": [
               {
@@ -6400,13 +6378,13 @@
           "bits_per_weight": 3.5,
           "context_length": -1,
           "gpu_layers": 99,
-          "args": "--sigmas minimax-h3-image --diffusion-fa --params-backend disk --vae-tiling"
+          "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
         },
         "extra": {
           "default_steps": 6,
           "default_cfg_scale": 1,
           "default_sample_method": "euler",
-          "max_resolution": "4096×4096 (Native DiT)"
+          "max_resolution": "4096\u00d74096 (Native DiT)"
         },
         "benchmarks": {
           "index_name": "Artificial Analysis Image Editing Elo",
@@ -13556,7 +13534,7 @@
       "family": "Depth Anything",
       "id": "depth-anything-v2-small",
       "name": "Depth Anything V2 Small FP32",
-      "description": "Imported by setup wizard (relative depth estimation · depth-anything-v2-small architecture)",
+      "description": "Imported by setup wizard (relative depth estimation \u00b7 depth-anything-v2-small architecture)",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/litert-community/depth-anything-v2-small",
       "score_range": {
@@ -13646,7 +13624,7 @@
           "param_count": "Small (25M)",
           "id": "depth-anything-v2-small",
           "name": "Depth Anything V2 Small FP32",
-          "description": "Imported by setup wizard (relative depth estimation · depth-anything-v2-small architecture)",
+          "description": "Imported by setup wizard (relative depth estimation \u00b7 depth-anything-v2-small architecture)",
           "score_range": {
             "min": 75.5,
             "max": 83.5
@@ -13757,7 +13735,7 @@
           "param_count": "Base",
           "id": "depth-anything-v2-large",
           "name": "Depth Anything V2 Large FP32",
-          "description": "Imported by setup wizard (relative depth estimation · depth-anything-v2-large architecture)",
+          "description": "Imported by setup wizard (relative depth estimation \u00b7 depth-anything-v2-large architecture)",
           "score_range": {
             "min": 75.5,
             "max": 83.5

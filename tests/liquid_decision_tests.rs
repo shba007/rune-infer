@@ -11,22 +11,22 @@ use rune_infer::types::{DecisionAnswer, DecisionQuestion, DecisionResponse};
 use std::path::Path;
 use tower::ServiceExt;
 
-fn sample_liquid_d1_config() -> ModelConfig {
+fn sample_bison_config() -> ModelConfig {
     let raw = r#"{
-        "id": "liquid-d1-3b",
-        "name": "Liquid AI d1-3B",
+        "id": "bison-1",
+        "name": "Baseten Bison 1",
         "description": "Multimodal System 1 decision model",
         "modality": "Decision",
-        "tasks": ["text-image-to-decision"],
+        "tasks": ["text-to-decision", "text-image-to-decision"],
         "capabilities": ["Decision", "System1", "Classification", "Scoring", "Vision"],
         "engine": { "supported": ["encoder"], "preferred": "encoder" },
-        "max_context_length": 32768,
+        "max_context_length": 131072,
         "sampling": {},
         "local": {
             "path": "Cargo.toml",
-            "params": 3120000000,
-            "bits_per_weight": 4.5,
-            "context_length": 32768,
+            "params": 31000000000,
+            "bits_per_weight": 2.0,
+            "context_length": 8192,
             "gpu_layers": 99,
             "args": ""
         },
@@ -49,7 +49,7 @@ fn create_test_app() -> axum::Router {
         },
         ..Default::default()
     };
-    catalog.models.push(sample_liquid_d1_config());
+    catalog.models.push(sample_bison_config());
 
     common::create_mock_app(catalog)
 }
@@ -67,7 +67,7 @@ fn sample_png_base64() -> String {
 }
 
 #[test]
-fn test_liquid_d1_catalog_configuration() {
+fn test_bison_1_catalog_configuration() {
     let server_path = Path::new("config/server.json");
     let catalog_path = Path::new("config/catalog.json");
     let overrides = vec![
@@ -81,39 +81,44 @@ fn test_liquid_d1_catalog_configuration() {
     let registry = ModelRegistry::from_files_with_env(server_path, catalog_path, &overrides)
         .expect("Failed to parse server and catalog config");
 
-    let model = registry
-        .find("liquid-d1-3b")
-        .expect("Model 'liquid-d1-3b' must be present in catalog");
+    assert!(
+        registry.find("liquid-d1-3b").is_none(),
+        "Legacy 'liquid-d1-3b' must be removed from catalog"
+    );
 
-    assert_eq!(model.id, "liquid-d1-3b");
-    assert_eq!(model.name, "Liquid AI d1-3B");
+    let model = registry
+        .find("bison-1")
+        .expect("Model 'bison-1' must be present in catalog");
+
+    assert_eq!(model.id, "bison-1");
+    assert_eq!(model.name, "Baseten Bison 1");
     assert_eq!(model.modality, Modality::Decision);
     assert!(model.is_decision());
-    assert!(!model.is_vision());
-    assert_eq!(model.tasks, ["text-to-decision"]);
+    assert!(model.is_vision());
+    assert_eq!(model.tasks, ["text-to-decision", "text-image-to-decision"]);
 
     let engine = model.engine.as_ref().expect("Local model must have engine");
     assert!(engine.supported.contains(&EngineKind::LlamaServer));
     assert_eq!(model.engine_plan().first(), Some(&EngineKind::LlamaServer));
-    assert_eq!(model.max_context_length, Some(32768));
+    assert_eq!(model.max_context_length, Some(131072));
 
     assert_eq!(
-        registry.find("LIQUID-D1-3B").map(|m| m.id.as_str()),
-        Some("liquid-d1-3b")
+        registry.find("BISON-1").map(|m| m.id.as_str()),
+        Some("bison-1")
     );
     assert_eq!(
-        registry.find("d1-3b").map(|m| m.id.as_str()),
-        Some("liquid-d1-3b")
+        registry.find("bison").map(|m| m.id.as_str()),
+        Some("bison-1")
     );
     assert_eq!(
-        registry.find("Liquid AI d1-3B").map(|m| m.id.as_str()),
-        Some("liquid-d1-3b")
+        registry.find("Baseten Bison 1").map(|m| m.id.as_str()),
+        Some("bison-1")
     );
 }
 
 #[test]
 fn test_encoder_engine_decision_execution() {
-    let config = sample_liquid_d1_config();
+    let config = sample_bison_config();
     let engine = EncoderEngine::new(&config).expect("failed to create encoder engine");
 
     let questions = vec![
@@ -138,7 +143,7 @@ fn test_encoder_engine_decision_execution() {
     ];
 
     let task = InferenceTaskRequest::Decision {
-        model: Some("liquid-d1-3b".to_string()),
+        model: Some("bison-1".to_string()),
         text: "User is requesting a system kernel update in production environment.".to_string(),
         images: Vec::new(),
         questions,
@@ -148,7 +153,7 @@ fn test_encoder_engine_decision_execution() {
     match result.response {
         InferenceTaskResponse::Decision(resp) => {
             assert_eq!(resp.object, "decision");
-            assert_eq!(resp.model, "liquid-d1-3b");
+            assert_eq!(resp.model, "bison-1");
             assert_eq!(resp.usage.completion_tokens, 0);
 
             if let Some(DecisionAnswer::Choice {
@@ -196,7 +201,7 @@ async fn test_api_v1_decisions_choice_and_noul() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "liquid-d1-3b",
+        "model": "bison-1",
         "state": "System memory usage at 94%, incoming high-priority transaction batch.",
         "questions": [
             {
@@ -227,7 +232,7 @@ async fn test_api_v1_decisions_choice_and_noul() {
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(res.object, "decision");
-    assert_eq!(res.model, "liquid-d1-3b");
+    assert_eq!(res.model, "bison-1");
     assert_eq!(res.usage.completion_tokens, 0);
     assert!(res.answers.contains_key("action"));
     assert!(res.answers.contains_key("is_critical"));
@@ -239,7 +244,7 @@ async fn test_api_v1_decisions_multimodal_vision_state() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "liquid-d1-3b",
+        "model": "bison-1",
         "state": {
             "text": "Inspect UI frame for pop-up modal and security alert confirmation button.",
             "images": [img_uri]
@@ -283,7 +288,7 @@ async fn test_api_v1_decisions_empty_questions_validation() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "liquid-d1-3b",
+        "model": "bison-1",
         "state": "Some state description",
         "questions": []
     });
@@ -308,7 +313,7 @@ async fn test_api_v1_decisions_empty_state_validation() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "liquid-d1-3b",
+        "model": "bison-1",
         "state": "   ",
         "questions": [
             {
@@ -340,7 +345,7 @@ async fn test_api_v1_decisions_top_level_images_and_screenshot() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "liquid-d1-3b",
+        "model": "bison-1",
         "state": "Evaluate current application UI screenshot.",
         "images": [img_uri.clone()],
         "questions": [
@@ -365,7 +370,7 @@ async fn test_api_v1_decisions_top_level_images_and_screenshot() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "liquid-d1-3b");
+    assert_eq!(res.model, "bison-1");
     assert!(res.answers.contains_key("dialog_open"));
     assert!(res.usage.prompt_tokens >= 256);
 }
@@ -376,7 +381,7 @@ async fn test_api_v1_decisions_state_only_images_no_text() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "d1-3b",
+        "model": "bison",
         "state": {
             "images": [img_uri]
         },
@@ -402,7 +407,7 @@ async fn test_api_v1_decisions_state_only_images_no_text() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "liquid-d1-3b");
+    assert_eq!(res.model, "bison-1");
     assert!(res.answers.contains_key("is_alert_visible"));
     assert!(res.usage.prompt_tokens >= 256);
 }
@@ -413,7 +418,7 @@ async fn test_api_v1_decisions_questions_as_map_with_instructions_plural() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "d1-3b-q8-0",
+        "model": "bison-1",
         "state": {
             "screenshot": img_uri
         },
@@ -443,7 +448,7 @@ async fn test_api_v1_decisions_questions_as_map_with_instructions_plural() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "liquid-d1-3b");
+    assert_eq!(res.model, "bison-1");
     assert!(res.answers.contains_key("popup_detected"));
     assert!(res.answers.contains_key("suggested_action"));
 }

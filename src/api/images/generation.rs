@@ -72,10 +72,12 @@ pub async fn image_generation_handler(
         Err(resp) => return resp,
     };
 
+    let (max_w, max_h) = gate.model_config.max_dimensions();
+    let default_size = format!("{}x{}", max_w.clamp(64, 1024), max_h.clamp(64, 1024));
     let resolved_size = resolve_image_dimensions(
         request.size.as_deref(),
         request.aspect_ratio.as_deref(),
-        gate.model_config.max_resolution.as_deref(),
+        Some(&default_size),
     );
 
     let task = InferenceTaskRequest::ImageGeneration {

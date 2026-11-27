@@ -147,6 +147,7 @@ impl SdServerEngine {
             self.port,
             self.default_steps,
             self.default_cfg,
+            self.model.default_sample_method.as_deref(),
             task,
         )
     }
@@ -157,6 +158,7 @@ fn execute_edit(
     port: u16,
     default_steps: u32,
     default_cfg: f32,
+    default_sample_method: Option<&str>,
     task: &InferenceTaskRequest,
 ) -> Result<InferenceOutput, Box<dyn Error>> {
     validate_task(task)?;
@@ -180,7 +182,7 @@ fn execute_edit(
     let final_prompt = if prompt.contains("<sd_cpp_extra_args>") {
         prompt.clone()
     } else {
-        let mut extra = serde_json::json!({"sample_params":native_sampling_args(steps.unwrap_or(default_steps),cfg_scale.unwrap_or(default_cfg),None)});
+        let mut extra = serde_json::json!({"sample_params":native_sampling_args(steps.unwrap_or(default_steps),cfg_scale.unwrap_or(default_cfg),default_sample_method)});
         if let Some(seed) = seed {
             extra["seed"] = (*seed).into();
         }
@@ -420,8 +422,15 @@ mod tests {
         value["seed"] = json!(42);
         let task = serde_json::from_value(value).unwrap();
         let output = tokio::task::spawn_blocking(move || {
-            execute_edit(&reqwest::blocking::Client::new(), port, 30, 5.0, &task)
-                .map_err(|error| error.to_string())
+            execute_edit(
+                &reqwest::blocking::Client::new(),
+                port,
+                30,
+                5.0,
+                None,
+                &task,
+            )
+            .map_err(|error| error.to_string())
         })
         .await
         .unwrap()

@@ -55,11 +55,10 @@ pub async fn decisions_handler(
             m.modality == crate::config::Modality::Decision
                 || m.is_decision()
                 || m.id.contains("decision")
-                || m.id.contains("d1-3b")
-                || m.id.contains("liquid")
+                || m.id.contains("bison")
         }) {
             Some(m) => m.id.clone(),
-            None => "liquid-d1-3b".to_string(),
+            None => "bison-1".to_string(),
         },
     };
 

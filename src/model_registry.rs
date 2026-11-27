@@ -160,6 +160,8 @@ impl LocalModel {
             "Fish Audio S2".into()
         } else if id.starts_with("gemma") {
             "Gemma".into()
+        } else if id.starts_with("bison") {
+            "Base Labs Bison".into()
         } else if id.starts_with("lfm") || id.starts_with("liquid") || id == "d1-3b" {
             "Liquid AI".into()
         } else if id.starts_with("yolo") {
@@ -1426,7 +1428,11 @@ fn install_with(
                             == ["text-to-image", "text-image-to-image", "image-to-image"]
                 }
                 [a] if a == "Video Generation" => defaults.tasks == ["text-to-video"],
-                [a] if a == "Decision" => defaults.tasks == ["text-to-decision"],
+                [a] if a == "Decision" => {
+                    defaults.tasks == ["text-to-decision"]
+                        || (projector.is_some()
+                            && defaults.tasks == ["text-to-decision", "text-image-to-decision"])
+                }
                 [a] if a == "Reranking" => defaults.tasks == ["text-to-ranking"],
                 [a] if a == "Nlu" => defaults.tasks == ["text-to-intent"],
                 [a] if a == "Voice Activity Detection" => defaults.tasks == ["audio-to-vad"],

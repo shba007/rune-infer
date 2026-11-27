@@ -546,7 +546,7 @@ impl ModelRegistry {
                     Modality::ObjectDetection
                 } else if has(&["diar", "diariz", "nemotron", "speaker"]) {
                     Modality::SpeechAnalysis
-                } else if has(&["decision", "system1", "d1-3b"]) {
+                } else if has(&["decision", "system1", "bison"]) {
                     Modality::Decision
                 } else if has(&["omni", "multimodal"]) {
                     Modality::Omni

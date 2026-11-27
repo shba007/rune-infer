@@ -98,5 +98,9 @@ mod dimension_tests {
             resolve_image_dimensions(None, Some("16:9"), None),
             "1024x576"
         );
+        assert_eq!(
+            resolve_image_dimensions(None, None, Some("1024x1024")),
+            "1024x1024"
+        );
     }
 }
