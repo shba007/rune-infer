@@ -137,11 +137,13 @@ pub enum InferenceTaskRequest {
         sample_rate: u32,
         threshold: Option<f32>,
     },
-    /// Score one two-second, mono, signed 16-bit PCM window at 16 kHz.
+    /// Score mono, signed 16-bit PCM audio at 16 kHz for wake-word / keyword spotting.
     WakeWord {
         samples: Vec<i16>,
         sample_rate: u32,
         threshold: Option<f32>,
+        #[serde(default)]
+        keywords: Option<Vec<String>>,
     },
     Embedding {
         model: Option<String>,
@@ -194,6 +196,8 @@ pub enum InferenceTaskRequest {
         model: Option<String>,
         image_bytes: Vec<u8>,
         regions: Option<Vec<RegionCrop>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        face_landmarks: Option<crate::types::FaceLandmarks>,
         encoding_format: Option<String>,
     },
     RecognizeObjects {

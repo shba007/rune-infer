@@ -327,6 +327,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "sd-server" => EngineKind::SdServer,
         "crispasr" => EngineKind::Crispasr,
         "nemo-speech" => EngineKind::NemoSpeech,
+        "sherpa-onnx" => EngineKind::SherpaOnnx,
         "needle" => EngineKind::Needle,
         "whisper-cpp" => EngineKind::WhisperCpp,
         "litert" => EngineKind::Litert,

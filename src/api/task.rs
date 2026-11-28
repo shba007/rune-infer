@@ -19,6 +19,7 @@ pub(super) struct Requirements {
     onnx_segmentation_error: Option<&'static str>,
     onnx_oriented_error: Option<&'static str>,
     detection_boxes: Option<Result<bool, &'static str>>,
+    face_alignment: Option<Result<(), &'static str>>,
     mesh_error: Option<String>,
     audio_detection_error: Option<(&'static str, &'static str)>,
     image_references: Option<(usize, bool)>,
@@ -94,6 +95,7 @@ impl Requirements {
             onnx_segmentation_error: None,
             onnx_oriented_error: None,
             detection_boxes: None,
+            face_alignment: None,
             mesh_error: None,
             audio_detection_error: None,
             image_references: None,
@@ -200,7 +202,10 @@ impl Requirements {
                 .err()
                 .map(|error| error.to_string());
         }
-        use crate::inference::engines::onnx::{vad, wake_word};
+        use crate::inference::engines::{
+            onnx::{vad, wake_word},
+            sherpa_onnx,
+        };
         requirements.audio_detection_error = match task {
             VoiceActivity {
                 samples,
@@ -213,11 +218,34 @@ impl Requirements {
                 samples,
                 sample_rate,
                 threshold,
+                keywords: _,
             } => wake_word::validate(samples, *sample_rate, *threshold)
+                .or_else(|err| {
+                    sherpa_onnx::validate(samples, *sample_rate, *threshold).map_err(|_| err)
+                })
                 .err()
                 .map(|error| ("invalid_wake_word_input", error)),
             _ => None,
         };
+        if let ImageEmbedding {
+            face_landmarks: Some(points),
+            regions,
+            ..
+        } = task
+        {
+            requirements.face_alignment =
+                Some(if regions.as_ref().is_some_and(|r| !r.is_empty()) {
+                    Err("face_landmarks and regions cannot be combined")
+                } else if points
+                    .iter()
+                    .flatten()
+                    .any(|coordinate| !(0.0..=1.0).contains(coordinate))
+                {
+                    Err("face_landmarks must use normalized image coordinates between 0 and 1")
+                } else {
+                    Ok(())
+                });
+        }
         if let ImageEdit { images, mask, .. } = task {
             requirements.image_references = Some((images.len(), mask.is_some()));
         }
@@ -257,6 +285,20 @@ impl Requirements {
                 "Mesh generation requires a local GNM model".into(),
             );
         }
+        if let Some(result) = self.face_alignment {
+            let error = result.err().or_else(|| {
+                (engine != Some(EngineKind::Onnx)
+                    || !crate::inference::engines::onnx::supports_arcface_alignment(model))
+                .then_some("This model does not support face_landmarks")
+            });
+            if let Some(message) = error {
+                return refuse(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_face_landmarks",
+                    message.into(),
+                );
+            }
+        }
         if let Some(result) = self.detection_boxes {
             let required = crate::inference::engines::onnx::requires_face_and_body(model);
             let error = match result {
@@ -273,17 +315,23 @@ impl Requirements {
                 );
             }
         }
-        if matches!(self.operation, "voice-activity" | "wake-word")
+        if self.operation == "voice-activity"
             && (!model.is_local() || engine != Some(EngineKind::Onnx))
         {
             return refuse(
                 StatusCode::BAD_REQUEST,
                 "model_operation_unsupported",
-                if self.operation == "voice-activity" {
-                    "Voice activity detection requires a local ONNX model".into()
-                } else {
-                    "Wake word detection requires a local ONNX model".into()
-                },
+                "Voice activity detection requires a local ONNX model".into(),
+            );
+        }
+        if self.operation == "wake-word"
+            && (!model.is_local()
+                || !matches!(engine, Some(EngineKind::Onnx | EngineKind::SherpaOnnx)))
+        {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "model_operation_unsupported",
+                "Wake word detection requires a local ONNX or sherpa-onnx model".into(),
             );
         }
         if let Some((code, error)) = self.audio_detection_error {
@@ -374,7 +422,7 @@ impl Requirements {
             use EngineKind::*;
             let implemented = match engine {
                 Gnm => self.operation == "mesh-generation",
-                LlamaServer if self.operation == "reranking" => true,
+                LlamaServer if matches!(self.operation, "reranking" | "detection") => true,
                 LlamaServer | LlamaServerPrism => matches!(
                     self.operation,
                     "chat"
@@ -410,6 +458,7 @@ impl Requirements {
                         ) && self.inputs == ["image"]
                 }
                 Litert => self.operation == "depth",
+                SherpaOnnx => self.operation == "wake-word",
             };
             if !implemented {
                 return refuse(

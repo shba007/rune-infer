@@ -48,7 +48,7 @@ pub(super) struct ReviewedModels {
     #[cfg(any(windows, test))]
     pub(super) nlu_max_input_tokens: usize,
     #[cfg(any(windows, test))]
-    pub(super) wake_word_frontend: [crate::model_registry::File; 2],
+    pub(super) wake_word_frontend: Option<[crate::model_registry::File; 2]>,
 }
 
 pub(super) fn reviewed() -> &'static ReviewedModels {
@@ -140,7 +140,7 @@ fn load_reviewed() -> Result<ReviewedModels> {
         #[cfg(any(windows, test))]
         nlu_max_input_tokens,
         #[cfg(any(windows, test))]
-        wake_word_frontend: wake_word_frontend.context("missing reviewed wake word profile")?,
+        wake_word_frontend,
     })
 }
 
@@ -159,7 +159,6 @@ mod tests {
             Profile::Matting,
             Profile::Nlu,
             Profile::Vad,
-            Profile::WakeWord,
         ];
         let profiles = &reviewed().profiles_by_hash;
         assert_eq!(profiles.len(), expected.len());
@@ -174,11 +173,8 @@ mod tests {
         assert_eq!(metadata.nlu_labels.len(), 14);
         assert_eq!(reviewed().nlu_tokenizer_sha.len(), 64);
         assert!(reviewed().nlu_max_input_tokens > 0);
-        assert!(
-            reviewed()
-                .wake_word_frontend
-                .iter()
-                .all(|file| file.sha256.len() == 64)
-        );
+        if let Some(frontend) = &reviewed().wake_word_frontend {
+            assert!(frontend.iter().all(|file| file.sha256.len() == 64));
+        }
     }
 }

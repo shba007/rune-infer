@@ -28,6 +28,7 @@ pub(super) fn execute(
         samples,
         sample_rate,
         threshold,
+        keywords: _,
     } = task
     else {
         return Err("The classifier only supports wake word detection".into());
@@ -52,6 +53,7 @@ pub(super) fn execute(
             model: engine.id.clone(),
             score,
             detected: score >= threshold,
+            keyword: None,
         }),
         usage: Usage::default(),
     })
@@ -94,7 +96,10 @@ pub(super) fn worker(
     let directory = model
         .parent()
         .context("Wake word bundle directory missing")?;
-    let [mel_file, embedding_file] = &super::metadata::reviewed().wake_word_frontend;
+    let [mel_file, embedding_file] = super::metadata::reviewed()
+        .wake_word_frontend
+        .as_ref()
+        .context("No reviewed openWakeWord front-end configured")?;
     let load = |file: &crate::model_registry::File| -> anyhow::Result<Session> {
         let path = directory.join(&file.filename);
         crate::model_registry::verify_file(&path, file)

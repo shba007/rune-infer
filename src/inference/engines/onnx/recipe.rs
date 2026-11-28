@@ -13,6 +13,7 @@ use serde::Deserialize;
 use std::error::Error;
 use std::path::Path;
 
+mod arcface;
 mod dense_face;
 pub(super) use dense_face::DenseFace;
 
@@ -100,11 +101,16 @@ pub struct Recipe {
     /// Classification: one label list per model output, in output order.
     #[serde(default)]
     pub heads: Vec<Vec<String>>,
+    /// Measurements appended to the logits of a single classification head.
+    #[serde(default)]
+    pub trailing_measurements: Vec<String>,
     /// Semantic segmentation: class labels indexed by class id.
     #[serde(default)]
     pub labels: Vec<String>,
     #[serde(default)]
     pub fit: Fit,
+    #[serde(default)]
+    pub arcface_alignment: bool,
     /// Face detection: feature-map strides, in output order.
     #[serde(default = "default_strides")]
     pub strides: Vec<u32>,
@@ -139,6 +145,16 @@ impl Recipe {
                 "extra.onnx_recipe mean, std and pixel_scale must be finite and std non-zero"
                     .into(),
             );
+        }
+        if recipe.arcface_alignment
+            && (recipe.kind != Kind::Embedding || recipe.input_size != [arcface::SIZE; 2])
+        {
+            return Err("ArcFace alignment requires a 112×112 embedding recipe".into());
+        }
+        if !recipe.trailing_measurements.is_empty()
+            && (recipe.kind != Kind::Classification || recipe.heads.len() != 1)
+        {
+            return Err("Trailing measurements require a single classification head".into());
         }
         match recipe.kind {
             Kind::Classification
@@ -280,6 +296,26 @@ pub fn preprocess(bytes: &[u8], recipe: &Recipe) -> Result<Prepared, Box<dyn Err
         bytes: input,
         width: w,
         height: h,
+        scale,
+    })
+}
+
+pub fn preprocess_aligned_face(
+    bytes: &[u8],
+    recipe: &Recipe,
+    landmarks: &crate::types::FaceLandmarks,
+) -> Result<Prepared, Box<dyn Error>> {
+    if !recipe.arcface_alignment {
+        return Err("This embedding model does not support face alignment".into());
+    }
+    let image = decode_image(bytes)?;
+    let (width, height) = image.dimensions();
+    let aligned = arcface::align(&image, landmarks)?;
+    let (bytes, scale) = prepare_crop(&aligned, recipe);
+    Ok(Prepared {
+        bytes,
+        width,
+        height,
         scale,
     })
 }
@@ -435,7 +471,7 @@ pub fn decode_classification(
     tensors: &[Tensor],
     recipe: &Recipe,
     top_k: usize,
-) -> Result<Vec<ClassificationHead>, Box<dyn Error>> {
+) -> Result<(Vec<ClassificationHead>, Vec<Measurement>), Box<dyn Error>> {
     if tensors.len() < recipe.heads.len() {
         return Err(format!(
             "ONNX returned {} outputs but the recipe declares {} heads",
@@ -445,8 +481,28 @@ pub fn decode_classification(
         .into());
     }
     let mut heads = Vec::new();
+    let mut measurements = Vec::new();
     for (index, labels) in recipe.heads.iter().enumerate() {
-        let data = &tensors[index].data;
+        let mut data = tensors[index].data.as_slice();
+        if !recipe.trailing_measurements.is_empty() {
+            if data.len() != labels.len() + recipe.trailing_measurements.len() {
+                return Err(
+                    "Classifier output does not match labels and trailing measurements".into(),
+                );
+            }
+            let (logits, readings) = data.split_at(labels.len());
+            if !data.iter().all(|value| value.is_finite()) {
+                return Err("Classifier output contains a non-finite value".into());
+            }
+            data = logits;
+            measurements.extend(recipe.trailing_measurements.iter().zip(readings).map(
+                |(name, &value)| Measurement {
+                    name: name.clone(),
+                    value: f64::from(value),
+                    unit: "score".into(),
+                },
+            ));
+        }
         let scores = if data.len() == 1 {
             // An already-decided class id.
             let id = data[0];
@@ -477,7 +533,7 @@ pub fn decode_classification(
         };
         heads.push(ClassificationHead { index, scores });
     }
-    Ok(heads)
+    Ok((heads, measurements))
 }
 
 fn softmax(values: &[f32]) -> Vec<f32> {
@@ -487,26 +543,40 @@ fn softmax(values: &[f32]) -> Vec<f32> {
     exp.iter().map(|v| v / sum).collect()
 }
 
-/// A 3x3 rotation matrix to pitch, yaw and roll in degrees (6DRepNet convention).
-pub fn decode_head_pose(tensors: &[Tensor]) -> Result<Vec<Measurement>, Box<dyn Error>> {
-    let r = &tensors.first().ok_or("ONNX returned no outputs")?.data;
-    if r.len() != 9 {
+/// Read the model's row-major 3x3 rotation matrix.
+pub fn head_rotation(tensors: &[Tensor]) -> Result<[[f32; 3]; 3], Box<dyn Error>> {
+    let [r00, r01, r02, r10, r11, r12, r20, r21, r22] = tensors
+        .first()
+        .ok_or("ONNX returned no outputs")?
+        .data
+        .as_slice()
+    else {
         return Err("Head-pose output must be a 3x3 rotation matrix".into());
+    };
+    let rotation = [[*r00, *r01, *r02], [*r10, *r11, *r12], [*r20, *r21, *r22]];
+    if !rotation.iter().flatten().all(|value| value.is_finite()) {
+        return Err("Head-pose rotation matrix must contain finite values".into());
     }
+    Ok(rotation)
+}
+
+/// Convert the rotation matrix to pitch, yaw and roll in degrees.
+pub fn decode_head_pose(rotation: &[[f32; 3]; 3]) -> Vec<Measurement> {
+    let r = rotation.as_flattened();
     let sy = (r[0] * r[0] + r[3] * r[3]).sqrt();
     let (pitch, yaw, roll) = if sy >= 1e-6 {
         (r[7].atan2(r[8]), (-r[6]).atan2(sy), r[3].atan2(r[0]))
     } else {
         ((-r[5]).atan2(r[4]), (-r[6]).atan2(sy), 0.0)
     };
-    Ok([("pitch", pitch), ("yaw", yaw), ("roll", roll)]
+    [("pitch", pitch), ("yaw", yaw), ("roll", roll)]
         .into_iter()
         .map(|(name, radians)| Measurement {
             name: name.into(),
             value: radians.to_degrees() as f64,
             unit: "degrees".into(),
         })
-        .collect())
+        .collect()
 }
 
 /// Two binned outputs (yaw then pitch): softmax expectation, scaled to degrees.
@@ -742,9 +812,19 @@ pub fn worker(
             .map_err(|e| anyhow::anyhow!("{e}"))?;
     }
     let mut session = builder.commit_from_file(model)?;
+    let (width, height) = (width as usize, height as usize);
+    let nhwc = session
+        .inputs()
+        .first()
+        .and_then(|input| input.dtype().tensor_shape())
+        .is_some_and(|shape| {
+            matches!(&shape[..], [1 | -1, h, w, c] if
+                (*h, *w, *c) == (height as i64, width as i64, channels as i64))
+        });
     let mut stdin = std::io::stdin().lock();
     let mut stdout = std::io::stdout().lock();
-    let mut bytes = vec![0u8; width as usize * height as usize * channels * 4];
+    let plane = width * height;
+    let mut bytes = vec![0u8; plane * channels * 4];
     loop {
         if stdin.read(&mut bytes[..1])? == 0 {
             break;
@@ -756,10 +836,18 @@ pub fn worker(
             .iter()
             .map(|x| f32::from_le_bytes([x[0], x[1], x[2], x[3]]))
             .collect();
-        let outputs = session.run(ort::inputs![Tensor::from_array((
-            [1usize, channels, height as usize, width as usize],
-            input
-        ))?])?;
+        let tensor = if nhwc {
+            let mut interleaved = Vec::with_capacity(input.len());
+            for pixel in 0..plane {
+                for channel in 0..channels {
+                    interleaved.push(input[channel * plane + pixel]);
+                }
+            }
+            Tensor::from_array(([1, height, width, channels], interleaved))?
+        } else {
+            Tensor::from_array(([1, channels, height, width], input))?
+        };
+        let outputs = session.run(ort::inputs![tensor])?;
         let mut reply = Vec::new();
         reply.extend_from_slice(&(outputs.len() as u32).to_le_bytes());
         for index in 0..outputs.len() {
@@ -946,7 +1034,8 @@ mod tests {
         .unwrap();
         let tensors =
             parse_tensors(&framed(&[(&[1, 3], &[0.1, 2.0, 0.5]), (&[1], &[1.0])])).unwrap();
-        let heads = decode_classification(&tensors, &recipe, 2).unwrap();
+        let (heads, measurements) = decode_classification(&tensors, &recipe, 2).unwrap();
+        assert!(measurements.is_empty());
         assert_eq!(heads[0].scores.len(), 2);
         assert_eq!(heads[0].scores[0].label, "b");
         assert!(heads[0].scores[0].score > heads[0].scores[1].score);
@@ -955,6 +1044,22 @@ mod tests {
             ("y", 1.0)
         );
         assert!(decode_classification(&tensors[..1], &recipe, 2).is_err());
+    }
+
+    #[test]
+    fn classification_keeps_trailing_measurements_out_of_softmax() {
+        let recipe = Recipe::parse(&serde_json::json!({
+            "kind": "classification", "input_size": [8, 8],
+            "heads": [["neutral", "happy"]], "trailing_measurements": ["valence", "arousal"]
+        }))
+        .unwrap();
+        let tensors = parse_tensors(&framed(&[(&[1, 4], &[0.0, 0.0, -0.2, 0.8])])).unwrap();
+        let (heads, measurements) = decode_classification(&tensors, &recipe, 2).unwrap();
+        assert_eq!(heads[0].scores[0].score, 0.5);
+        assert_eq!(measurements[0].name, "valence");
+        assert_eq!(measurements[1].value as f32, 0.8);
+        let short = parse_tensors(&framed(&[(&[1, 2], &[0.0, 0.0])])).unwrap();
+        assert!(decode_classification(&short, &recipe, 2).is_err());
     }
 
     #[test]
@@ -975,7 +1080,9 @@ mod tests {
     fn head_pose_reads_euler_angles_from_a_rotation_matrix() {
         let identity = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
         let tensors = parse_tensors(&framed(&[(&[1, 3, 3], &identity)])).unwrap();
-        let pose = decode_head_pose(&tensors).unwrap();
+        let rotation = head_rotation(&tensors).unwrap();
+        assert_eq!(rotation.as_flattened(), &identity);
+        let pose = decode_head_pose(&rotation);
         assert_eq!(
             pose.iter().map(|m| m.name.as_str()).collect::<Vec<_>>(),
             ["pitch", "yaw", "roll"]
@@ -987,10 +1094,8 @@ mod tests {
         // Rotation of 90 degrees about the x axis is a pitch of 90.
         let about_x = [1.0, 0.0, 0.0, 0.0, 0.0, -1.0, 0.0, 1.0, 0.0];
         let tensors = parse_tensors(&framed(&[(&[1, 3, 3], &about_x)])).unwrap();
-        assert!((decode_head_pose(&tensors).unwrap()[0].value - 90.0).abs() < 1e-4);
-        assert!(
-            decode_head_pose(&parse_tensors(&framed(&[(&[2], &[0.0, 1.0])])).unwrap()).is_err()
-        );
+        assert!((decode_head_pose(&head_rotation(&tensors).unwrap())[0].value - 90.0).abs() < 1e-4);
+        assert!(head_rotation(&parse_tensors(&framed(&[(&[2], &[0.0, 1.0])])).unwrap()).is_err());
     }
 
     #[test]

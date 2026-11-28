@@ -1191,6 +1191,8 @@ pub struct WakeWordResponse {
     pub model: String,
     pub score: f32,
     pub detected: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyword: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1487,6 +1489,9 @@ pub struct RegionCrop {
     pub label: Option<String>,
 }
 
+/// Five normalized image points in SCRFD order: eyes, nose, mouth corners (left then right).
+pub type FaceLandmarks = [[f32; 2]; 5];
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageEmbeddingsRequest {
     #[serde(default)]
@@ -1494,6 +1499,8 @@ pub struct ImageEmbeddingsRequest {
     pub image: Option<String>,
     #[serde(default)]
     pub regions: Option<Vec<RegionCrop>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_landmarks: Option<FaceLandmarks>,
     #[serde(default)]
     pub encoding_format: Option<String>,
 }
@@ -1604,6 +1611,9 @@ pub struct ImageClassificationResponse {
     /// Numeric readings for models that estimate quantities (head pose, gaze).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub measurements: Vec<Measurement>,
+    /// Model rotation matrix for head pose, in row-major order.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotation_matrix: Option<[[f32; 3]; 3]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

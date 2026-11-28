@@ -117,6 +117,7 @@ pub fn install_engine(engine: EngineKind) -> Result<PathBuf, String> {
         needle::NeedleEngine,
         nemo_speech::NemoSpeechEngine,
         sd_server::SdServerEngine,
+        sherpa_onnx::SherpaOnnxEngine,
         whisper::WhisperCppEngine,
     };
     let result = match engine {
@@ -126,6 +127,7 @@ pub fn install_engine(engine: EngineKind) -> Result<PathBuf, String> {
         EngineKind::AudioCpp => AudioEngine::ensure_binary_installed(),
         EngineKind::NemoSpeech => NemoSpeechEngine::ensure_binary_installed(),
         EngineKind::Crispasr => CrispAsrEngine::ensure_binary_installed(),
+        EngineKind::SherpaOnnx => SherpaOnnxEngine::ensure_binary_installed(),
         EngineKind::WhisperCpp => WhisperCppEngine::ensure_binary_installed(),
         EngineKind::Needle => NeedleEngine::ensure_binary_installed(),
         EngineKind::Litert => crate::inference::engines::litert::ensure_runtime_installed(),

@@ -506,6 +506,13 @@ impl OnnxEngine {
         }
         let prepared = match (recipe.kind, task) {
             (
+                Kind::Embedding,
+                InferenceTaskRequest::ImageEmbedding {
+                    face_landmarks: Some(points),
+                    ..
+                },
+            ) => recipe::preprocess_aligned_face(image_bytes, recipe, points)?,
+            (
                 Kind::AgeGender,
                 InferenceTaskRequest::DetectObjects {
                     face_box: Some(face),
@@ -533,13 +540,15 @@ impl OnnxEngine {
                 })
             }
             InferenceTaskRequest::ImageClassification { top_k, .. } => {
+                let mut rotation_matrix = None;
                 let (heads, measurements) = match recipe.kind {
-                    Kind::HeadPose => (Vec::new(), recipe::decode_head_pose(&tensors)?),
+                    Kind::HeadPose => {
+                        let rotation = recipe::head_rotation(&tensors)?;
+                        rotation_matrix = Some(rotation);
+                        (Vec::new(), recipe::decode_head_pose(&rotation))
+                    }
                     Kind::Gaze => (Vec::new(), recipe::decode_gaze(&tensors, recipe)?),
-                    _ => (
-                        recipe::decode_classification(&tensors, recipe, top_k.unwrap_or(5))?,
-                        Vec::new(),
-                    ),
+                    _ => recipe::decode_classification(&tensors, recipe, top_k.unwrap_or(5))?,
                 };
                 InferenceTaskResponse::Classification(crate::types::ImageClassificationResponse {
                     model: self.id.clone(),
@@ -548,6 +557,7 @@ impl OnnxEngine {
                     height,
                     heads,
                     measurements,
+                    rotation_matrix,
                 })
             }
             InferenceTaskRequest::DetectObjects {
@@ -791,6 +801,13 @@ fn decode_matte(values: &[f32], w: u32, h: u32) -> Result<String, Box<dyn Error>
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(png.into_inner())
     ))
+}
+
+pub(crate) fn supports_arcface_alignment(model: &ModelConfig) -> bool {
+    model
+        .onnx_recipe
+        .as_ref()
+        .is_some_and(|recipe| recipe["kind"] == "embedding" && recipe["arcface_alignment"] == true)
 }
 
 pub(crate) fn requires_face_and_body(model: &ModelConfig) -> bool {
