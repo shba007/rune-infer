@@ -287,15 +287,24 @@ pub struct ImageAdapter {
     base_model: String,
     scale: f32,
 }
+fn default_context_length() -> i64 {
+    -1
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalDefaults {
     #[serde(default)]
     pub path: Option<String>,
+    #[serde(default)]
     pub params: Option<u64>,
+    #[serde(default)]
     pub bits_per_weight: Option<f64>,
+    #[serde(default = "default_context_length")]
     pub context_length: i64,
+    #[serde(default)]
     pub gpu_layers: u32,
+    #[serde(default)]
     pub args: String,
 }
 #[derive(Clone, Debug, Deserialize)]
@@ -479,7 +488,7 @@ fn supports_model(model: &LocalModel) -> bool {
         model.engine.as_str(),
         "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
     ) && model.format == "gguf"
-        || (model.engine == "onnx"
+        || (matches!(model.engine.as_str(), "onnx" | "sherpa-onnx")
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
                 || model.capabilities == ["Nlu"]
@@ -552,6 +561,9 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                         || file.filename.ends_with(".safetensors")
                         || file.filename.ends_with(".json")
                         || file.filename.ends_with(".onnx")
+                        || (model.engine == "sherpa-onnx"
+                            && (file.filename.ends_with(".txt")
+                                || file.filename.ends_with(".model")))
                         || ((is_gnm_model(model) || is_dense_face_model(model))
                             && file.filename.ends_with(".npz")))
                     && file
@@ -810,7 +822,11 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     }
     ensure!(
         if wake_word {
-            version.files.len() == 3
+            if model.engine == "sherpa-onnx" {
+                (4..=5).contains(&version.files.len())
+            } else {
+                version.files.len() == 3
+            }
         } else if image {
             (3..=32).contains(&version.files.len())
         } else {
@@ -849,8 +865,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         );
     } else if wake_word {
         ensure!(
-            model.engine == "onnx" && model.format == "onnx",
-            "Wake word detection requires an ONNX classifier and front end"
+            matches!(model.engine.as_str(), "onnx" | "sherpa-onnx") && model.format == "onnx",
+            "Wake word detection requires an ONNX or sherpa-onnx model"
         );
     } else if matting || vad {
         ensure!(
@@ -895,10 +911,17 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         | "audio_vae"
                 ) || encoder_directory_file(file)
             } else if wake_word {
-                matches!(
-                    file.id.as_str(),
-                    "model" | WAKE_WORD_MEL_ROLE | WAKE_WORD_EMBEDDING_ROLE
-                )
+                if model.engine == "sherpa-onnx" {
+                    matches!(
+                        file.id.as_str(),
+                        "model" | "decoder" | "joiner" | "tokens" | "bpe_model"
+                    )
+                } else {
+                    matches!(
+                        file.id.as_str(),
+                        "model" | WAKE_WORD_MEL_ROLE | WAKE_WORD_EMBEDDING_ROLE
+                    )
+                }
             } else if dense_face {
                 matches!(file.id.as_str(), "model" | "uv_asset")
             } else if nlu {
@@ -924,6 +947,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                     "text_encoder" =>
                         file.filename.ends_with(".safetensors") || file.filename.ends_with(".gguf"),
                     "uv_asset" if dense_face => file.filename.ends_with(".npz"),
+                    "tokens" if wake_word => file.filename.ends_with(".txt"),
+                    "bpe_model" if wake_word => file.filename.ends_with(".model"),
                     _ if matting || nlu || vad || wake_word || dense_face =>
                         file.filename.ends_with(".onnx"),
                     "model" if mesh => file.filename.ends_with(".npz"),
@@ -1472,6 +1497,7 @@ fn install_with(
                     defaults.tasks == ["text-to-text"]
                         || (projector.is_some()
                             && (defaults.tasks == ["text-to-text", "text-image-to-text"]
+                                || defaults.tasks == ["text-image-to-detection"]
                                 || defaults.tasks
                                     == [
                                         "text-to-text",
@@ -2962,7 +2988,7 @@ mod tests {
             "kokoro-82m",
             "qwen3-reranker-0.6b",
             "silero-vad",
-            "openwakeword-hey-jarvis",
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3m",
         ] {
             assert!(
                 models.iter().any(|model| model.id == id),

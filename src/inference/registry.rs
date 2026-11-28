@@ -539,6 +539,12 @@ impl ModelRegistry {
             return Ok(Arc::new(engine));
         }
 
+        if kind == EngineKind::SherpaOnnx {
+            return Ok(Arc::new(
+                crate::inference::engines::sherpa_onnx::SherpaOnnxEngine::new(model)?,
+            ));
+        }
+
         if kind == EngineKind::WhisperCpp {
             return Ok(Arc::new(
                 crate::inference::engines::whisper::WhisperCppEngine::new(model)?,

@@ -11,6 +11,7 @@ pub mod onnx;
 pub(crate) mod registry;
 pub(crate) mod release_cache;
 pub mod sd_server;
+pub mod sherpa_onnx;
 pub mod whisper;
 
 #[cfg_attr(not(feature = "tui"), allow(dead_code))]

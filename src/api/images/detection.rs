@@ -335,6 +335,7 @@ pub async fn image_embeddings_handler(
         model: Some(model_id.clone()),
         image_bytes,
         regions: request.regions,
+        face_landmarks: request.face_landmarks,
         encoding_format: request.encoding_format,
     };
 

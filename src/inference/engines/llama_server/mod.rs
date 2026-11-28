@@ -5,7 +5,10 @@ pub mod tools;
 use crate::inference::process::{ProcessGuard, configure_death_signal};
 use crate::inference::traits::InferenceEngine;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
-use crate::types::{ImageCaptionResponse, Usage};
+use crate::types::{
+    DetectObjectsResponse, DetectObjectsUsage, DetectionBboxPixels, DetectionBox, DetectionItem,
+    ImageCaptionResponse, Usage,
+};
 use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::error::Error;
@@ -880,6 +883,77 @@ impl InferenceEngine for LlamaServerEngine {
                         usage: Usage::new(85, 12),
                     }),
                     usage: Usage::new(85, 12),
+                })
+            }
+            InferenceTaskRequest::DetectObjects {
+                image_bytes,
+                prompt,
+                categories,
+                ..
+            } => {
+                let (w, h) = image::ImageReader::new(std::io::Cursor::new(image_bytes))
+                    .with_guessed_format()?
+                    .into_dimensions()?;
+                let endpoint = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
+                let mime = if image_bytes.starts_with(b"\x89PNG") {
+                    "image/png"
+                } else {
+                    "image/jpeg"
+                };
+                let b64 = base64::engine::general_purpose::STANDARD.encode(image_bytes);
+                let prompt_text = if let Some(p) =
+                    prompt.as_deref().map(str::trim).filter(|s| !s.is_empty())
+                {
+                    p.to_string()
+                } else if let Some(cats) = categories.as_ref().filter(|c| !c.is_empty()) {
+                    format!(
+                        "Detect {}. Output the bounding box coordinates in [x0, y0, x1, y1] format.",
+                        cats.join(", ")
+                    )
+                } else {
+                    "Detect all objects. Output the bounding box coordinates in [x0, y0, x1, y1] format.".to_string()
+                };
+
+                let body = serde_json::json!({
+                    "messages": [{
+                        "role": "user",
+                        "content": [
+                            { "type": "text", "text": prompt_text },
+                            { "type": "image_url", "image_url": { "url": format!("data:{mime};base64,{b64}") } }
+                        ]
+                    }],
+                    "max_tokens": 1024,
+                    "temperature": 0.0,
+                    "stream": false
+                });
+
+                let resp = self.client.post(&endpoint).json(&body).send()?;
+                let result: serde_json::Value = resp.json()?;
+                let content = result["choices"][0]["message"]["content"]
+                    .as_str()
+                    .unwrap_or("");
+                let data = parse_rex_omni_detections(content, w, h);
+                let created = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                let count = data.len();
+
+                Ok(InferenceOutput {
+                    response: InferenceTaskResponse::Detection(DetectObjectsResponse {
+                        id: format!("det_{created}"),
+                        object: "list".into(),
+                        created,
+                        model: self.id.clone(),
+                        execution_provider: Some("llama-server".into()),
+                        data,
+                        usage: DetectObjectsUsage {
+                            image_width: w,
+                            image_height: h,
+                            total_objects: count,
+                        },
+                    }),
+                    usage: Usage::new(85, count.max(1) as u32),
                 })
             }
             InferenceTaskRequest::Embedding {
@@ -1902,4 +1976,90 @@ mod structured_transport_tests {
             server.join().unwrap();
         }
     }
+
+    #[test]
+    fn parses_rex_omni_bounding_boxes() {
+        let raw = "<|object_ref_start|>person<|object_ref_end|><|box_start|><0><35><980><987>, <646><0><999><940><|box_end|><|object_ref_start|>dog<|object_ref_end|><|box_start|><100><200><300><400><|box_end|>";
+        let items = parse_rex_omni_detections(raw, 1000, 500);
+        assert_eq!(items.len(), 3);
+        assert_eq!(items[0].label, "person");
+        assert_eq!(items[0].bbox_pixels.x_min, 0);
+        assert_eq!(
+            items[0].bbox_pixels.x_max,
+            ((980.0_f64 / 999.0) * 1000.0).round() as u32
+        );
+        assert_eq!(items[1].label, "person");
+        assert_eq!(items[2].label, "dog");
+    }
+}
+
+fn parse_rex_omni_detections(text: &str, width: u32, height: u32) -> Vec<DetectionItem> {
+    let text = text.split("<|im_end|>").next().unwrap_or(text);
+    let mut items = Vec::new();
+    let mut rest = text;
+    while let Some(ref_start) = rest.find("<|object_ref_start|>") {
+        let after_ref = &rest[ref_start + "<|object_ref_start|>".len()..];
+        let Some(ref_end) = after_ref.find("<|object_ref_end|>") else {
+            break;
+        };
+        let label = after_ref[..ref_end].trim();
+        let after_label = &after_ref[ref_end + "<|object_ref_end|>".len()..];
+        let Some(box_start) = after_label.find("<|box_start|>") else {
+            rest = after_label;
+            continue;
+        };
+        let after_box_start = &after_label[box_start + "<|box_start|>".len()..];
+        let box_end = after_box_start
+            .find("<|box_end|>")
+            .unwrap_or(after_box_start.len());
+        let coords_text = &after_box_start[..box_end];
+
+        for segment in coords_text.split(',') {
+            let mut nums = Vec::new();
+            let mut s = segment;
+            while let Some(open) = s.find('<') {
+                let after_open = &s[open + 1..];
+                if let Some(close) = after_open.find('>') {
+                    if let Ok(val) = after_open[..close].trim().parse::<u32>() {
+                        nums.push(val);
+                    }
+                    s = &after_open[close + 1..];
+                } else {
+                    break;
+                }
+            }
+            if nums.len() == 4 {
+                let x1 = (nums[0].min(999) as f64) / 999.0;
+                let y1 = (nums[1].min(999) as f64) / 999.0;
+                let x2 = (nums[2].min(999) as f64) / 999.0;
+                let y2 = (nums[3].min(999) as f64) / 999.0;
+                let (x_min_f, x_max_f) = if x1 <= x2 { (x1, x2) } else { (x2, x1) };
+                let (y_min_f, y_max_f) = if y1 <= y2 { (y1, y2) } else { (y2, y1) };
+                items.push(DetectionItem {
+                    object: "detection".to_string(),
+                    index: items.len(),
+                    label: label.to_string(),
+                    confidence: 1.0,
+                    box_: DetectionBox {
+                        x: x_min_f,
+                        y: y_min_f,
+                        width: (x_max_f - x_min_f).max(0.0),
+                        height: (y_max_f - y_min_f).max(0.0),
+                    },
+                    bbox_pixels: DetectionBboxPixels {
+                        x_min: (x_min_f * width as f64).round() as u32,
+                        y_min: (y_min_f * height as f64).round() as u32,
+                        x_max: (x_max_f * width as f64).round() as u32,
+                        y_max: (y_max_f * height as f64).round() as u32,
+                    },
+                    oriented_box: None,
+                    mask: None,
+                    pose: None,
+                    attributes: None,
+                });
+            }
+        }
+        rest = &after_box_start[box_end..];
+    }
+    items
 }

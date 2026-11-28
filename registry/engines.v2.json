@@ -3747,6 +3747,70 @@
           ]
         }
       }
+    },
+    {
+      "id": "sherpa-onnx",
+      "name": "sherpa-onnx keyword spotter",
+      "kind": "managed",
+      "latest": "2.0.3",
+      "versions": {
+        "2.0.3": {
+          "release_number": 1,
+          "artifacts": [
+            {
+              "platform": {
+                "os": "windows",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-x64-shared-MT-Release.tar.bz2",
+                  "sha256": "1d2414ac8921f718ba3188782f80475f525a3d82eeb59cef75ceb9360fbf8182",
+                  "size_bytes": 32180449,
+                  "format": "tar.bz2"
+                }
+              ],
+              "executable": "sherpa-onnx-keyword-spotter.exe"
+            },
+            {
+              "platform": {
+                "os": "linux",
+                "arch": "x86_64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-x64-shared.tar.bz2",
+                  "sha256": "615b1bf0140bf09051c15fde6579e48543696352ebd477217d2e69b49d9aec13",
+                  "size_bytes": 29936514,
+                  "format": "tar.bz2"
+                }
+              ],
+              "executable": "sherpa-onnx-keyword-spotter"
+            },
+            {
+              "platform": {
+                "os": "macos",
+                "arch": "aarch64",
+                "accelerator": "cpu"
+              },
+              "files": [
+                {
+                  "id": "engine",
+                  "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-universal2-shared.tar.bz2",
+                  "sha256": "563e084981190996f3f5620000b1c62447182ff01ff39dea1158df9dc4fd229c",
+                  "size_bytes": 46933788,
+                  "format": "tar.bz2"
+                }
+              ],
+              "executable": "sherpa-onnx-keyword-spotter"
+            }
+          ]
+        }
+      }
     }
   ],
   "extensions": {
