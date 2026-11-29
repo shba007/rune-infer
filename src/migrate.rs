@@ -458,6 +458,7 @@ pub fn run(config: &Path, dry_run: bool) -> Result<()> {
     let server_file = crate::schema::ServerFile {
         schema_version: SCHEMA_VERSION,
         server: registry_file.server,
+        bundled_defaults: None,
     };
     let catalog_file = crate::schema::CatalogFile {
         schema_version: SCHEMA_VERSION,

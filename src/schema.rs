@@ -14,6 +14,9 @@ pub const SCHEMA_VERSION: u32 = 3;
 pub struct ServerFile {
     pub schema_version: u32,
     pub server: ServerConfig,
+    /// Bundled fallback policy is kept when setup rewrites the checkout config.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bundled_defaults: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

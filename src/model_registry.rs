@@ -1323,6 +1323,7 @@ fn install_with(
         Some(raw) => serde_json::from_slice(raw).context("Invalid server configuration")?,
         None => serde_json::to_value(crate::schema::ServerFile {
             schema_version: crate::schema::SCHEMA_VERSION,
+            bundled_defaults: None,
             server: crate::config::ServerConfig {
                 host: "127.0.0.1".into(),
                 ..crate::config::ServerConfig::default()
@@ -2829,6 +2830,7 @@ mod tests {
         let server_data = crate::schema::ServerFile {
             schema_version: crate::schema::SCHEMA_VERSION,
             server: crate::config::ServerConfig::default(),
+            bundled_defaults: None,
         };
         std::fs::write(&server, serde_json::to_vec(&server_data).unwrap()).unwrap();
         std::fs::write(&catalog, br#"{"schema_version":3,"models":[]}"#).unwrap();
@@ -2854,6 +2856,7 @@ mod tests {
         let server_data = crate::schema::ServerFile {
             schema_version: crate::schema::SCHEMA_VERSION,
             server: crate::config::ServerConfig::default(),
+            bundled_defaults: None,
         };
         std::fs::write(&server, serde_json::to_vec(&server_data).unwrap()).unwrap();
         let original = br#"{"schema_version":3,"models":[],"roles":{},"aliases":{}}"#;
@@ -2900,6 +2903,7 @@ mod tests {
         let server_data = crate::schema::ServerFile {
             schema_version: crate::schema::SCHEMA_VERSION,
             server: crate::config::ServerConfig::default(),
+            bundled_defaults: None,
         };
         std::fs::write(&server, serde_json::to_vec(&server_data).unwrap()).unwrap();
         let contents = serde_json::json!({"schema_version":3,"models":[{"id":model.id,"name":"Existing", "capabilities":["Chat"], "engine":["llama-server"], "local":{"path":"existing.gguf"}}]});

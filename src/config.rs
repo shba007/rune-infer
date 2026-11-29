@@ -57,8 +57,11 @@ pub(crate) fn defaults() -> &'static Defaults {
 // Serde field defaults read the source directly to avoid reentering the typed initializer.
 fn raw_defaults() -> &'static serde_json::Value {
     static JSON: std::sync::LazyLock<serde_json::Value> = std::sync::LazyLock::new(|| {
-        serde_json::from_str(include_str!("../config/defaults.json"))
-            .expect("bundled defaults must be valid JSON")
+        serde_json::from_str(include_str!(concat!(
+            env!("OUT_DIR"),
+            "/bundled-server-defaults.json"
+        )))
+        .expect("bundled defaults must be valid JSON")
     });
     &JSON
 }
@@ -1487,6 +1490,20 @@ impl ModelConfig {
 mod tests {
     use super::*;
     use crate::schema::ModelEntry;
+
+    #[test]
+    fn server_file_round_trips_its_bundled_policy() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("config/server.json");
+        let server_file: crate::schema::ServerFile =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(server_file.bundled_defaults.as_ref(), Some(raw_defaults()));
+        let encoded = serde_json::to_value(server_file).unwrap();
+        assert_eq!(&encoded["bundled_defaults"], raw_defaults());
+        assert_eq!(
+            Some(u64::from(defaults().server.port)),
+            raw_defaults()["server"]["port"].as_u64()
+        );
+    }
 
     fn try_model(json: &str) -> Result<ModelConfig> {
         ModelConfig::try_from(serde_json::from_str::<ModelEntry>(json)?)

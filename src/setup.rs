@@ -525,6 +525,7 @@ fn write_setup_inner(
         ServerFile {
             schema_version: SCHEMA_VERSION,
             server: ServerConfig::default(),
+            bundled_defaults: None,
         }
     };
 
