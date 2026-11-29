@@ -62,6 +62,9 @@ reqwest = { version = "0.13.5", features = [
 ratatui = { version = "0.30.2", optional = true }
 tui-input = { version = "0.15.5", optional = true }
 
+[build-dependencies]
+serde_json = "1.0"
+
 [dev-dependencies]
 divan = "0.1"
 tower = { version = "0.5", features = ["util"] }

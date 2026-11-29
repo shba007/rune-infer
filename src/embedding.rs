@@ -297,6 +297,7 @@ pub fn prepare_config(root: &Path) -> anyhow::Result<()> {
     );
     let server_bytes = serde_json::to_vec_pretty(&crate::schema::ServerFile {
         schema_version: crate::schema::SCHEMA_VERSION,
+        bundled_defaults: None,
         server: crate::config::ServerConfig {
             host: "127.0.0.1".into(),
             ..Default::default()
