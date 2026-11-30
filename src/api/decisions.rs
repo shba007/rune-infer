@@ -58,7 +58,7 @@ pub async fn decisions_handler(
                 || m.id.contains("bison")
         }) {
             Some(m) => m.id.clone(),
-            None => "bison-1".to_string(),
+            None => "bison-1-31b-q2-k".to_string(),
         },
     };
 

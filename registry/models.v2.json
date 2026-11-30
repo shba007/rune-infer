@@ -1576,7 +1576,7 @@
           "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
         },
         "image_adapter": {
-          "base_model": "h3-image",
+          "base_model": "minimax-h3-image-33.1b-q3-k-m",
           "scale": 0.8
         },
         "capabilities": [
@@ -1601,7 +1601,7 @@
     },
     {
       "family": "Base Labs Bison",
-      "id": "bison-1",
+      "id": "bison-1-31b-q2-k",
       "name": "Baseten Bison 1",
       "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
       "release_date": "2026-11-20",
@@ -1630,7 +1630,7 @@
       "variants": [
         {
           "param_count": "31B",
-          "id": "bison-1",
+          "id": "bison-1-31b-q2-k",
           "name": "Baseten Bison 1",
           "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
           "score_range": {
@@ -1745,7 +1745,68 @@
     },
     {
       "family": "Inkling 2",
-      "id": "inkling-2-mini",
+      "id": "inkling-2-mini-uncensored-26.4b-ad-iq3-s",
+      "name": "Inkling 2 Mini Uncensored AD-IQ3_S",
+      "description": "AtomicChat’s pre-merged Inkling 2 Mini fine-tune for text and image input. Requires llama.cpp b12600 or newer with merged Inkling 2 loop support.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "param_count": "26.4B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "quantizations": [
+        {
+          "name": "AD-IQ3_S",
+          "recommended": true,
+          "size_bytes": 13340510176
+        }
+      ],
+      "install_dir": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "latest": "08c8d66f208fc48bb0d801cd5374e38fc691cfd3",
+      "versions": {
+        "08c8d66f208fc48bb0d801cd5374e38fc691cfd3": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Inkling-2-Mini-Uncensored-AD-IQ3_S.gguf",
+              "size_bytes": 13340510176,
+              "sha256": "23a8e6792481b6f1d0ebad51399e9ee2a2c2be8525b09ed1ae6737811159f892",
+              "url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/Inkling-2-Mini-Uncensored-AD-IQ3_S.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+              "size_bytes": 639348448,
+              "sha256": "5a72e0b6e2bef13c3f455f4edb85df0c752b92ff76ab46af879eae088163efe6",
+              "url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/mmproj-Inkling-2-Mini-Uncensored-F16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "local": {
+          "params": 26400000000,
+          "bits_per_weight": 4.04,
+          "context_length": 32768,
+          "gpu_layers": 99,
+          "args": "--gpu-layers auto --fit on --no-mmproj-offload"
+        },
+        "engines": [
+          "llama-server"
+        ]
+      }
+    },
+    {
+      "family": "Inkling 2",
+      "id": "inkling-2-mini-26.4b-iq4-nl",
       "name": "Inkling 2 Mini",
       "description": "Thinking Machines Lab’s looped mixture-of-experts model for text and image inputs",
       "release_date": "2026-11-20",
@@ -2054,7 +2115,7 @@
     },
     {
       "family": "MiniMax H3",
-      "id": "h3-image",
+      "id": "minimax-h3-image-33.1b-q3-k-m",
       "name": "MiniMax H3-Image",
       "description": "MiniMax H3-Image 33.1B DiT with native 4K rendering, 6-step distilled sampling, and support for up to 16 reference images",
       "release_date": "2026-11-10",
@@ -2122,7 +2183,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "h3-image",
+          "id": "minimax-h3-image-33.1b-q3-k-m",
           "name": "MiniMax H3-Image",
           "description": "MiniMax H3-Image 33.1B DiT with native 4K rendering, 6-step distilled sampling, and support for up to 16 reference images",
           "score_range": {
@@ -2399,7 +2460,7 @@
           "args": ""
         },
         "image_adapter": {
-          "base_model": "krea-2-raw",
+          "base_model": "krea-2-raw-12b-q4-k-m",
           "scale": 1
         }
       }
@@ -2885,7 +2946,7 @@
           "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
         },
         "image_adapter": {
-          "base_model": "moss-image-sft",
+          "base_model": "moss-image-sft-5.1b-q8-0",
           "scale": 0.8
         },
         "capabilities": [
@@ -2909,7 +2970,7 @@
     },
     {
       "family": "MOSS Image",
-      "id": "moss-image-sft",
+      "id": "moss-image-sft-5.1b-q8-0",
       "name": "MOSS Image SFT",
       "description": "OpenMOSS MOSS-Image-SFT text-to-image model using the local Qwen3.5 encoder, tokenizer and VAE",
       "release_date": "2026-10-16",
@@ -2919,7 +2980,7 @@
         "min": 76.5,
         "max": 86
       },
-      "param_count": "7B",
+      "param_count": "5.1B",
       "engine": "sd-server",
       "format": "gguf",
       "capabilities": [
@@ -2977,7 +3038,7 @@
       "variants": [
         {
           "param_count": "7B",
-          "id": "moss-image-sft",
+          "id": "moss-image-sft-5.1b-q8-0",
           "name": "MOSS Image SFT",
           "description": "OpenMOSS MOSS-Image-SFT text-to-image model using the local Qwen3.5 encoder, tokenizer and VAE",
           "score_range": {
@@ -3191,7 +3252,7 @@
       }
     },
     {
-      "id": "qwen-image-2.1-turbo",
+      "id": "qwen-image-2.1-turbo-7b-q8-0",
       "name": "Qwen-Image-2.1 Turbo 7B",
       "description": "Fast 8-step distilled text-to-image foundation model by Qwen team",
       "release_date": "2026-10-09",
@@ -3274,221 +3335,9 @@
       }
     },
     {
-      "family": "Embedding Gemma",
-      "id": "embeddinggemma-2-gguf",
-      "name": "Embedding Gemma 2 GGUF",
-      "description": "Gemma-2 based text embedding model quantized in GGUF format",
-      "release_date": "2026-10-06",
-      "license": "Apache-2.0",
-      "source_url": "https://huggingface.co/unsloth/embeddinggemma-2-GGUF",
-      "score_range": {
-        "min": 75.5,
-        "max": 83.5
-      },
-      "param_count": "Base",
-      "engine": "llama-server",
-      "format": "gguf",
-      "capabilities": [
-        "Embedding"
-      ],
-      "hardware_mode": "any",
-      "quantizations": [
-        {
-          "name": "Q4_K_M",
-          "recommended": true,
-          "bits_per_weight": 4.5,
-          "size_bytes": 136846618,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "realtime",
-              "score": 75.5,
-              "index_name": "Artificial Analysis Accuracy Index",
-              "tokens_per_second": 85,
-              "budget_tokens": 1
-            },
-            {
-              "effort": "accurate",
-              "score": 82,
-              "index_name": "Artificial Analysis Accuracy Index",
-              "tokens_per_second": 38,
-              "budget_tokens": 1
-            }
-          ]
-        },
-        {
-          "name": "Q8_0",
-          "recommended": false,
-          "bits_per_weight": 8.5,
-          "size_bytes": 236371430,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "realtime",
-              "score": 77,
-              "index_name": "Artificial Analysis Accuracy Index",
-              "tokens_per_second": 85,
-              "budget_tokens": 1
-            },
-            {
-              "effort": "accurate",
-              "score": 83.5,
-              "index_name": "Artificial Analysis Accuracy Index",
-              "tokens_per_second": 38,
-              "budget_tokens": 1
-            }
-          ]
-        }
-      ],
-      "variants": [
-        {
-          "param_count": "Base",
-          "id": "embeddinggemma-2-gguf",
-          "name": "Embedding Gemma 2 GGUF",
-          "description": "Gemma-2 based text embedding model quantized in GGUF format",
-          "score_range": {
-            "min": 75.5,
-            "max": 83.5
-          },
-          "params": 740000000,
-          "default_context": 8192,
-          "install_dir": "unsloth/embeddinggemma-2-GGUF",
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "size_bytes": 136846618,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "realtime",
-                  "score": 75.5,
-                  "index_name": "Artificial Analysis Accuracy Index",
-                  "tokens_per_second": 85,
-                  "budget_tokens": 1
-                },
-                {
-                  "effort": "accurate",
-                  "score": 82,
-                  "index_name": "Artificial Analysis Accuracy Index",
-                  "tokens_per_second": 38,
-                  "budget_tokens": 1
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "size_bytes": 236371430,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "realtime",
-                  "score": 77,
-                  "index_name": "Artificial Analysis Accuracy Index",
-                  "tokens_per_second": 85,
-                  "budget_tokens": 1
-                },
-                {
-                  "effort": "accurate",
-                  "score": 83.5,
-                  "index_name": "Artificial Analysis Accuracy Index",
-                  "tokens_per_second": 38,
-                  "budget_tokens": 1
-                }
-              ]
-            }
-          ],
-          "latest": "031f0d4b35536f69ab3509d4893c923264fcf253",
-          "versions": {
-            "031f0d4b35536f69ab3509d4893c923264fcf253": {
-              "release_number": 1,
-              "files": [
-                {
-                  "id": "model",
-                  "filename": "embeddinggemma-2-UD-Q6_K_XL.gguf",
-                  "size_bytes": 248812032,
-                  "sha256": "dc84f042bc3ffbe6122b3b38b2fb299d66f5f37b276c9d458db85d4a4f1e6ba3",
-                  "url": "https://huggingface.co/unsloth/embeddinggemma-2-GGUF/resolve/031f0d4b35536f69ab3509d4893c923264fcf253/embeddinggemma-2-UD-Q6_K_XL.gguf"
-                },
-                {
-                  "id": "projector",
-                  "filename": "mmproj-F16.gguf",
-                  "size_bytes": 980895232,
-                  "sha256": "74bf65c860d292a1eebafd7ca85b44532a2528f03017f9204fe1695916d2c66f",
-                  "url": "https://huggingface.co/unsloth/embeddinggemma-2-GGUF/resolve/031f0d4b35536f69ab3509d4893c923264fcf253/mmproj-F16.gguf"
-                }
-              ]
-            }
-          },
-          "catalog": {
-            "tasks": [
-              "text-to-embedding"
-            ],
-            "capabilities": [
-              "Semantic Search",
-              "Code Retrieval",
-              "Matryoshka Representations"
-            ],
-            "max_context_length": 8192,
-            "local": {
-              "params": 740000000,
-              "bits_per_weight": 8,
-              "context_length": 8192,
-              "gpu_layers": 99,
-              "args": ""
-            }
-          }
-        }
-      ],
-      "install_dir": "unsloth/embeddinggemma-2-GGUF",
-      "latest": "031f0d4b35536f69ab3509d4893c923264fcf253",
-      "versions": {
-        "031f0d4b35536f69ab3509d4893c923264fcf253": {
-          "release_number": 1,
-          "files": [
-            {
-              "id": "model",
-              "filename": "embeddinggemma-2-UD-Q6_K_XL.gguf",
-              "size_bytes": 248812032,
-              "sha256": "dc84f042bc3ffbe6122b3b38b2fb299d66f5f37b276c9d458db85d4a4f1e6ba3",
-              "url": "https://huggingface.co/unsloth/embeddinggemma-2-GGUF/resolve/031f0d4b35536f69ab3509d4893c923264fcf253/embeddinggemma-2-UD-Q6_K_XL.gguf"
-            },
-            {
-              "id": "projector",
-              "filename": "mmproj-F16.gguf",
-              "size_bytes": 980895232,
-              "sha256": "74bf65c860d292a1eebafd7ca85b44532a2528f03017f9204fe1695916d2c66f",
-              "url": "https://huggingface.co/unsloth/embeddinggemma-2-GGUF/resolve/031f0d4b35536f69ab3509d4893c923264fcf253/mmproj-F16.gguf"
-            }
-          ]
-        }
-      },
-      "catalog": {
-        "tasks": [
-          "text-to-embedding"
-        ],
-        "capabilities": [
-          "Semantic Search",
-          "Code Retrieval",
-          "Matryoshka Representations"
-        ],
-        "max_context_length": 8192,
-        "local": {
-          "params": 740000000,
-          "bits_per_weight": 8,
-          "context_length": 8192,
-          "gpu_layers": 99,
-          "args": ""
-        }
-      }
-    },
-    {
       "family": "EmbeddingGemma",
-      "id": "google/embeddinggemma-2",
-      "name": "Google EmbeddingGemma 2",
+      "id": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+      "name": "Embedding Gemma 2 GGUF",
       "description": "Google DeepMind EmbeddingGemma 2 740M multimodal embedding foundation model with Matryoshka Representation Learning (MRL)",
       "release_date": "2026-10-06",
       "license": "Apache-2.0",
@@ -3512,8 +3361,8 @@
       "variants": [
         {
           "param_count": "740M",
-          "id": "google/embeddinggemma-2",
-          "name": "Google EmbeddingGemma 2",
+          "id": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+          "name": "Embedding Gemma 2 GGUF",
           "description": "Google DeepMind EmbeddingGemma 2 740M multimodal embedding foundation model with Matryoshka Representation Learning (MRL)",
           "params": 740000000,
           "default_context": 8192,
@@ -3615,9 +3464,6 @@
         "engines": [
           "llama-server"
         ],
-        "extra": {
-          "mmproj_path": "D:/Projects/Public/rune/code-models/unsloth/embeddinggemma-2-GGUF/mmproj-F16.gguf"
-        },
         "benchmarks": {
           "index_name": "MTEB Multilingual Retrieval (NDCG@10)",
           "score": 64.5,
@@ -3658,7 +3504,7 @@
     },
     {
       "family": "Holo 4",
-      "id": "holo4-27b-q4",
+      "id": "holo4-27b-q4-k-m",
       "name": "Holo4 27B",
       "description": "Computer-use vision model; integration and hardware compatibility require validation.",
       "release_date": "2026-09-28",
@@ -3741,7 +3587,7 @@
       "variants": [
         {
           "param_count": "27B",
-          "id": "holo4-27b-q4",
+          "id": "holo4-27b-q4-k-m",
           "name": "Holo4 27B",
           "description": "Computer-use vision model; integration and hardware compatibility require validation.",
           "score_range": {
@@ -3851,9 +3697,9 @@
             "local": {
               "params": 27000000000,
               "bits_per_weight": 5.6,
-              "context_length": -1,
+              "context_length": 32768,
               "gpu_layers": 99,
-              "args": "-fa on"
+              "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
             }
           }
         }
@@ -3897,9 +3743,9 @@
         "local": {
           "params": 27000000000,
           "bits_per_weight": 5.6,
-          "context_length": 16384,
+          "context_length": 32768,
           "gpu_layers": 99,
-          "args": "-fa on"
+          "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
         },
         "extra": {
           "mmproj_path": "D:/Projects/Public/rune/code-models/hcompany/holo4-27b-q4/mmproj.f16.gguf"
@@ -3951,7 +3797,7 @@
     },
     {
       "family": "NVIDIA Nemotron",
-      "id": "nemotron-3-diarization",
+      "id": "nemotron-3-diarization-100m-q8-0",
       "name": "NVIDIA Nemotron-3 Diarization",
       "description": "Neural speaker diarization model identifying speaker turns, roster, and activity timelines",
       "release_date": "2026-09-23",
@@ -4033,7 +3879,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "nemotron-3-diarization",
+          "id": "nemotron-3-diarization-100m-q8-0",
           "name": "NVIDIA Nemotron-3 Diarization",
           "description": "Neural speaker diarization model identifying speaker turns, roster, and activity timelines",
           "score_range": {
@@ -4207,7 +4053,7 @@
     },
     {
       "family": "Qwen Image",
-      "id": "qwen-image-2.1",
+      "id": "qwen-image-2.1-7b-q4-k-m",
       "name": "Qwen-Image-2.1 7B",
       "description": "Qwen-Image-2.1 7B with native 2K rendering, RGBA transparency, live-verified instruction edits and image variations, up to ten unmasked references and two references with alpha masks",
       "release_date": "2026-09-20",
@@ -4275,7 +4121,7 @@
       "variants": [
         {
           "param_count": "7B",
-          "id": "qwen-image-2.1",
+          "id": "qwen-image-2.1-7b-q4-k-m",
           "name": "Qwen-Image-2.1 7B",
           "description": "Qwen-Image-2.1 7B with native 2K rendering, RGBA transparency, live-verified instruction edits and image variations, up to ten unmasked references and two references with alpha masks",
           "score_range": {
@@ -4404,7 +4250,7 @@
         },
         {
           "param_count": "7B",
-          "id": "qwen-image-2.1-uncensored",
+          "id": "qwen-image-2.1-uncensored-7b-q8-0",
           "name": "Qwen-Image-2.1 7B Uncensored",
           "description": "Qwen-Image-2.1 7B Uncensored variant with bypassed alignment filtering",
           "score_range": {
@@ -4518,7 +4364,7 @@
         },
         {
           "param_count": "7B",
-          "id": "qwen-image-2.1-turbo",
+          "id": "qwen-image-2.1-turbo-7b-q8-0",
           "name": "Qwen-Image-2.1 Turbo 7B",
           "description": "Fast 8-step distilled text-to-image foundation model by Qwen team",
           "score_range": {
@@ -4690,7 +4536,7 @@
       }
     },
     {
-      "id": "qwen-image-2.1-uncensored",
+      "id": "qwen-image-2.1-uncensored-7b-q8-0",
       "name": "Qwen-Image-2.1 7B Uncensored",
       "description": "Qwen-Image-2.1 7B Uncensored variant with bypassed alignment filtering",
       "release_date": "2026-09-20",
@@ -5263,7 +5109,7 @@
     },
     {
       "family": "Qwen3.8 Flash Next",
-      "id": "qwen3.8-flash-next-ud-iq1-s",
+      "id": "qwen3.8-flash-next-125b-ud-iq1-s",
       "name": "Qwen3.8 Flash Next (UD-IQ1_S)",
       "description": "Alibaba Qwen3.8 Flash Next, a 125B mixture-of-experts model with 6B active parameters and a 51B n-gram embedding, for text, image and video input",
       "release_date": "2026-08-26",
@@ -5354,7 +5200,7 @@
     },
     {
       "family": "Ornith",
-      "id": "ornith-1.5-9b",
+      "id": "ornith-1.5-9b-q8-0",
       "name": "Ornith 1.5 9B",
       "description": "Multimodal vision-language reasoning model specialized for agentic coding and technical tasks",
       "release_date": "2026-08-19",
@@ -5437,7 +5283,7 @@
       "variants": [
         {
           "param_count": "9B",
-          "id": "ornith-1.5-9b",
+          "id": "ornith-1.5-9b-q8-0",
           "name": "Ornith 1.5 9B",
           "description": "Multimodal vision-language reasoning model specialized for agentic coding and technical tasks",
           "score_range": {
@@ -5625,7 +5471,7 @@
     },
     {
       "family": "Qwen 3.8",
-      "id": "qwen3.8-27b",
+      "id": "qwen3.8-27b-ud-iq3-s",
       "name": "Qwen3.8 27B",
       "description": "Qwen3.8 27B multimodal vision-language model with separate Unsloth MTP speculative draft head",
       "release_date": "2026-08-14",
@@ -5708,7 +5554,7 @@
       "variants": [
         {
           "param_count": "27B",
-          "id": "qwen3.8-27b",
+          "id": "qwen3.8-27b-ud-iq3-s",
           "name": "Qwen3.8 27B",
           "description": "Qwen3.8 27B multimodal vision-language model with separate Unsloth MTP speculative draft head",
           "score_range": {
@@ -5831,7 +5677,7 @@
               "bits_per_weight": 3.44,
               "context_length": 32768,
               "gpu_layers": 99,
-              "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256"
+              "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 -b 2048 -ub 1024 --cache-reuse 256"
             },
             "extra": {
               "max_resolution": "4096×4096 (Dynamic 4K)"
@@ -5840,7 +5686,7 @@
         },
         {
           "param_count": "27B",
-          "id": "huihui-qwen3.8-27b-abliterated",
+          "id": "qwen3.8-huihui-abliterated-27b-gsq-rco-iq3-s",
           "name": "Huihui Qwen3.8 27B Abliterated",
           "description": "Huihui-AI abliterated uncensored Qwen3.8 27B instruction and reasoning model",
           "score_range": {
@@ -6021,7 +5867,7 @@
           "bits_per_weight": 3.44,
           "context_length": 32768,
           "gpu_layers": 99,
-          "args": "-fa on --cache-type-k q4_0 --cache-type-v q4_0 -b 2048 -ub 1024 --cache-reuse 256"
+          "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 -b 2048 -ub 1024 --cache-reuse 256"
         },
         "extra": {
           "max_resolution": "4096×4096 (Dynamic 4K)"
@@ -6595,7 +6441,7 @@
     },
     {
       "family": "Krea 2",
-      "id": "krea-2-raw",
+      "id": "krea-2-raw-12b-q4-k-m",
       "name": "Krea 2 Raw Q4_K_M",
       "description": "Krea 2 Raw text-to-image diffusion model with its Qwen3-VL 4B text encoder and Wan 2.1 VAE.",
       "release_date": "2026-06-22",
@@ -6656,7 +6502,7 @@
     },
     {
       "family": "Higgs Audio",
-      "id": "higgs-audio-v3-tts-4b",
+      "id": "higgs-audio-v3-tts-4b-q8-0",
       "name": "Higgs Audio v3 TTS 4B",
       "description": "Next-generation multimodal audio text-to-speech foundation model",
       "release_date": "2026-06-04",
@@ -6725,7 +6571,7 @@
       "variants": [
         {
           "param_count": "4B",
-          "id": "higgs-audio-v3-tts-4b",
+          "id": "higgs-audio-v3-tts-4b-q8-0",
           "name": "Higgs Audio v3 TTS 4B",
           "description": "Next-generation multimodal audio text-to-speech foundation model",
           "score_range": {
@@ -7043,7 +6889,7 @@
     },
     {
       "family": "Holo 3.1",
-      "id": "holo3.1-4b-q4",
+      "id": "holo3.1-4b-q4-k-m",
       "name": "Holo3.1 4B",
       "description": "Computer-use vision model; integration and hardware compatibility require validation.",
       "release_date": "2026-06-02",
@@ -7126,7 +6972,7 @@
       "variants": [
         {
           "param_count": "4B",
-          "id": "holo3.1-4b-q4",
+          "id": "holo3.1-4b-q4-k-m",
           "name": "Holo3.1 4B",
           "description": "Computer-use vision model; integration and hardware compatibility require validation.",
           "params": 4000000000,
@@ -7196,7 +7042,7 @@
         },
         {
           "param_count": "9B",
-          "id": "holo3.1-9b-q4",
+          "id": "holo3.1-9b-q4-k-m",
           "name": "Holo3.1 9B",
           "description": "Computer-use vision model; integration and hardware compatibility require validation.",
           "score_range": {
@@ -7364,7 +7210,7 @@
     },
     {
       "family": "PaddleOCR-VL",
-      "id": "paddleocr-vl-1.6",
+      "id": "paddleocr-vl-1.6-0.9b-bf16",
       "name": "PaddleOCR-VL-1.6",
       "description": "PaddlePaddle's vision-language model for recognizing text, formulas and tables in document images through chat completions",
       "release_date": "2026-05-28",
@@ -7667,7 +7513,7 @@
     },
     {
       "family": "Granite Embedding",
-      "id": "granite-embedding-311m-multilingual-r2",
+      "id": "granite-embedding-multilingual-r2-311m-q4-k-m",
       "name": "IBM Granite Embedding 311M Multilingual R2",
       "description": "Multilingual text embedding model",
       "release_date": "2026-04-20",
@@ -7735,7 +7581,7 @@
       "variants": [
         {
           "param_count": "311M",
-          "id": "granite-embedding-311m-multilingual-r2",
+          "id": "granite-embedding-multilingual-r2-311m-q4-k-m",
           "name": "IBM Granite Embedding 311M Multilingual R2",
           "description": "Multilingual text embedding model",
           "score_range": {
@@ -7973,7 +7819,7 @@
     },
     {
       "family": "VoxCPM2",
-      "id": "voxcpm2-audiocpp",
+      "id": "voxcpm2-2.4b-q8-0",
       "name": "VoxCPM2 (audio.cpp)",
       "description": "VoxCPM2 native GGUF with live-verified GPU/CPU 48 kHz WAV speech at normal speed using its default voice",
       "release_date": "2026-04-03",
@@ -8041,7 +7887,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "voxcpm2-audiocpp",
+          "id": "voxcpm2-2.4b-q8-0",
           "name": "VoxCPM2 (audio.cpp)",
           "description": "VoxCPM2 native GGUF with live-verified GPU/CPU 48 kHz WAV speech at normal speed using its default voice",
           "score_range": {
@@ -8217,7 +8063,7 @@
     },
     {
       "family": "OmniVoice",
-      "id": "omnivoice",
+      "id": "omnivoice-1.5b-q8-0",
       "name": "OmniVoice",
       "license": "Apache-2.0",
       "param_count": "Base",
@@ -8246,7 +8092,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "omnivoice",
+          "id": "omnivoice-1.5b-q8-0",
           "name": "OmniVoice",
           "description": "OmniVoice native audio.cpp GGUF; live-verified WAV speech at normal speed using its default voice",
           "score_range": {
@@ -8386,7 +8232,7 @@
     },
     {
       "family": "Vevo2",
-      "id": "vevo2-audiocpp",
+      "id": "vevo2-3b-q8-0",
       "name": "Vevo2 (audio.cpp)",
       "description": "Vevo2 audio synthesis and voice generation model in GGUF format",
       "release_date": "2026-03-25",
@@ -8455,7 +8301,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "vevo2-audiocpp",
+          "id": "vevo2-3b-q8-0",
           "name": "Vevo2 (audio.cpp)",
           "description": "Vevo2 audio synthesis and voice generation model in GGUF format",
           "score_range": {
@@ -8762,7 +8608,7 @@
         },
         {
           "param_count": "Base",
-          "id": "fish-audio-drama-3-q4",
+          "id": "fish-audio-drama-3-35b-q4-k-m",
           "name": "Fish Audio Drama 3 (Q4_K_M)",
           "description": "35B MoE (3B active) Theatrical Multi-Speaker Text-to-Speech & Voice Acting Model with Natural-Language Stage Directions (Q4_K_M GGUF for 16GB VRAM)",
           "score_range": {
@@ -8954,7 +8800,7 @@
     },
     {
       "family": "LTX Video",
-      "id": "ltx-2.3-22b-distilled",
+      "id": "ltx-2.3-distilled-22b-q4-k-m",
       "name": "LTX-2.3 22B Distilled",
       "description": "Lightricks LTX-2.3 22B distilled 1.1 (Q4_K_M): few-step text-to-video up to 720p at 24 fps with a Gemma 3 12B text encoder; runs on 16 GB of VRAM with the encoder and weights offloaded",
       "release_date": "2026-03-05",
@@ -9036,7 +8882,7 @@
       "variants": [
         {
           "param_count": "22B",
-          "id": "ltx-2.3-22b-distilled",
+          "id": "ltx-2.3-distilled-22b-q4-k-m",
           "name": "LTX-2.3 22B Distilled",
           "description": "Lightricks LTX-2.3 22B distilled 1.1 (Q4_K_M): few-step text-to-video up to 720p at 24 fps with a Gemma 3 12B text encoder; runs on 16 GB of VRAM with the encoder and weights offloaded",
           "score_range": {
@@ -9274,7 +9120,7 @@
     },
     {
       "family": "Qwen 3.5",
-      "id": "qwen3.5-0.8b",
+      "id": "qwen3.5-0.8b-bf16",
       "name": "Qwen3.5 0.8B",
       "description": "Qwen3.5 0.8B reasoning model",
       "release_date": "2026-03-02",
@@ -9356,7 +9202,7 @@
       "variants": [
         {
           "param_count": "0.8B",
-          "id": "qwen3.5-0.8b",
+          "id": "qwen3.5-0.8b-bf16",
           "name": "Qwen3.5 0.8B",
           "description": "Qwen3.5 0.8B reasoning model",
           "score_range": {
@@ -9472,7 +9318,7 @@
         },
         {
           "param_count": "4B",
-          "id": "qwen3.5-4b-q4",
+          "id": "qwen3.5-4b-q4-k-m",
           "name": "Qwen3.5 4B Q4",
           "description": "Local image and text model; basic tool calls tested. Screen coordinate accuracy is not established.",
           "params": 4000000000,
@@ -9561,7 +9407,7 @@
         },
         {
           "param_count": "9B",
-          "id": "qwen3.5-9b-gguf",
+          "id": "qwen3.5-9b-q8-0",
           "name": "Qwen3.5 9B GGUF",
           "description": "Qwen3.5 9B vision and reasoning model with F16 vision projector",
           "score_range": {
@@ -9878,7 +9724,7 @@
       }
     },
     {
-      "id": "qwen3.5-4b-q4",
+      "id": "qwen3.5-4b-q4-k-m",
       "name": "Qwen3.5 4B Q4",
       "description": "Local image and text model; basic tool calls tested. Screen coordinate accuracy is not established.",
       "release_date": "2026-03-02",
@@ -10227,7 +10073,7 @@
     },
     {
       "family": "MiniCPM-o",
-      "id": "minicpm-o-4-5-q8-0",
+      "id": "minicpm-o-4.5-8.2b-q8-0",
       "name": "MiniCPM-o 4.5 Q8_0",
       "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
       "release_date": "2026-02-05",
@@ -10260,7 +10106,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "minicpm-o-4-5-q8-0",
+          "id": "minicpm-o-4.5-8.2b-q8-0",
           "name": "MiniCPM-o 4.5 Q8_0",
           "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
           "default_context": 40960,
@@ -10616,7 +10462,7 @@
     },
     {
       "family": "ACE-Step",
-      "id": "acestep-v1.5-turbo",
+      "id": "acestep-v1.5-turbo-4.5b-q8-0",
       "name": "ACE-Step 1.5 Turbo",
       "description": "Fast text-to-music / audio foundation model",
       "release_date": "2026-01-31",
@@ -10649,7 +10495,7 @@
       "variants": [
         {
           "param_count": "1.5 Turbo",
-          "id": "acestep-v1.5-turbo",
+          "id": "acestep-v1.5-turbo-4.5b-q8-0",
           "name": "ACE-Step 1.5 Turbo",
           "description": "Fast text-to-music / audio foundation model",
           "params": 4500000000,
@@ -10961,7 +10807,7 @@
     },
     {
       "family": "Qwen3 TTS",
-      "id": "qwen3-tts-1.7b-customvoice",
+      "id": "qwen3-tts-customvoice-1.7b-q8-0",
       "name": "Qwen3 TTS 12Hz 1.7B CustomVoice",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/audio-cpp/audio.cpp-gguf",
@@ -10990,7 +10836,7 @@
       "variants": [
         {
           "param_count": "1.7B",
-          "id": "qwen3-tts-1.7b-customvoice",
+          "id": "qwen3-tts-customvoice-1.7b-q8-0",
           "name": "Qwen3 TTS 12Hz 1.7B CustomVoice",
           "description": "Qwen3-TTS 1.7B CustomVoice native audio.cpp GGUF with preset speakers; live-verified WAV speech at normal speed",
           "score_range": {
@@ -11981,7 +11827,7 @@
     },
     {
       "family": "Qwen Image Edit",
-      "id": "qwen-image-edit-2511",
+      "id": "qwen-image-edit-2511-20.4b-q3-k-l",
       "name": "Qwen Image Edit 2511",
       "description": "Qwen-Image-Edit 2511 with live-verified instruction edits, one or two reference images and alpha masks preserving protected pixels",
       "release_date": "2025-12-23",
@@ -11991,7 +11837,7 @@
         "min": 76.5,
         "max": 86
       },
-      "param_count": "7B",
+      "param_count": "20.4B",
       "engine": "sd-server",
       "format": "gguf",
       "capabilities": [
@@ -12049,7 +11895,7 @@
       "variants": [
         {
           "param_count": "7B",
-          "id": "qwen-image-edit-2511",
+          "id": "qwen-image-edit-2511-20.4b-q3-k-l",
           "name": "Qwen Image Edit 2511",
           "description": "Qwen-Image-Edit 2511 with live-verified instruction edits, one or two reference images and alpha masks preserving protected pixels",
           "score_range": {
@@ -12337,7 +12183,7 @@
     },
     {
       "family": "Rex-Omni",
-      "id": "rex-omni",
+      "id": "rex-omni-3b-ud-iq4-xs",
       "name": "Rex-Omni",
       "description": "3B Multimodal LLM for open-set object detection, visual grounding, and pointing via next-point prediction",
       "release_date": "2025-10-14",
@@ -12363,7 +12209,7 @@
       "variants": [
         {
           "param_count": "3B",
-          "id": "rex-omni",
+          "id": "rex-omni-3b-ud-iq4-xs",
           "name": "Rex-Omni",
           "description": "3B Multimodal LLM for open-set object detection, visual grounding, and pointing via next-point prediction",
           "params": 3000000000,
@@ -12523,7 +12369,7 @@
     },
     {
       "family": "NVIDIA Parakeet",
-      "id": "parakeet-tdt-0.6b-v3",
+      "id": "parakeet-tdt-v3-0.6b-q8-0",
       "name": "NVIDIA Parakeet TDT 0.6B v3",
       "description": "NVIDIA Parakeet TDT 0.6B v3 FastConformer multilingual speech-to-text model supporting 25 European languages with automatic language detection",
       "release_date": "2025-08-14",
@@ -12605,7 +12451,7 @@
       "variants": [
         {
           "param_count": "0.6B",
-          "id": "parakeet-tdt-0.6b-v3",
+          "id": "parakeet-tdt-v3-0.6b-q8-0",
           "name": "NVIDIA Parakeet TDT 0.6B v3",
           "description": "NVIDIA Parakeet TDT 0.6B v3 FastConformer multilingual speech-to-text model supporting 25 European languages with automatic language detection",
           "score_range": {
@@ -12803,7 +12649,7 @@
     },
     {
       "family": "Wan Video",
-      "id": "wan2.2-ti2v-5b",
+      "id": "wan2.2-ti2v-5b-q8-0",
       "name": "Wan2.2 TI2V 5B",
       "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
       "release_date": "2025-07-28",
@@ -12835,7 +12681,7 @@
       "variants": [
         {
           "param_count": "5B",
-          "id": "wan2.2-ti2v-5b",
+          "id": "wan2.2-ti2v-5b-q8-0",
           "name": "Wan2.2 TI2V 5B",
           "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
           "params": 5000000000,
@@ -12995,7 +12841,7 @@
     },
     {
       "family": "Qwen 3 Embedding",
-      "id": "qwen3-embedding-4b",
+      "id": "qwen3-embedding-4b-q4-k-m",
       "name": "Qwen3 Embedding 4B",
       "description": "High-capacity dense text embedding and retrieval model",
       "release_date": "2025-06-05",
@@ -13063,7 +12909,7 @@
       "variants": [
         {
           "param_count": "4B",
-          "id": "qwen3-embedding-4b",
+          "id": "qwen3-embedding-4b-q4-k-m",
           "name": "Qwen3 Embedding 4B",
           "description": "High-capacity dense text embedding and retrieval model",
           "score_range": {
@@ -13386,7 +13232,7 @@
     },
     {
       "family": "Qwen3 Reranker",
-      "id": "qwen3-reranker-0.6b",
+      "id": "qwen3-reranker-0.6b-q4-k-m",
       "name": "Qwen3-Reranker-0.6B",
       "description": "Qwen text reranker for scoring documents against a query",
       "release_date": "2025-06-05",
@@ -13613,7 +13459,7 @@
     },
     {
       "family": "Qwen 2.5-VL",
-      "id": "qwen2.5-vl-7b-instruct-gguf",
+      "id": "qwen2.5-vl-instruct-7b-ud-q4-k-xl",
       "name": "Qwen2.5-VL 7B Instruct GGUF",
       "description": "Vision-language chat model quantized in GGUF format",
       "release_date": "2025-01-26",
@@ -13696,7 +13542,7 @@
       "variants": [
         {
           "param_count": "7B",
-          "id": "qwen2.5-vl-7b-instruct-gguf",
+          "id": "qwen2.5-vl-instruct-7b-ud-q4-k-xl",
           "name": "Qwen2.5-VL 7B Instruct GGUF",
           "description": "Vision-language chat model quantized in GGUF format",
           "score_range": {
@@ -13857,7 +13703,7 @@
     },
     {
       "family": "Kokoro",
-      "id": "kokoro-82m",
+      "id": "kokoro-82m-q8-0",
       "name": "Kokoro-82M",
       "description": "Compact text-to-speech model with built-in voices packaged for audio.cpp",
       "release_date": "2024-12-25",
@@ -15436,7 +15282,7 @@
     },
     {
       "family": "SNAC",
-      "id": "snac-24khz",
+      "id": "snac-24khz-50m-f16",
       "name": "SNAC 24kHz Tokenizer",
       "description": "Multi-scale neural audio codec operating at 24kHz",
       "release_date": "2024-03-05",
@@ -15518,7 +15364,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "snac-24khz",
+          "id": "snac-24khz-50m-f16",
           "name": "SNAC 24kHz Tokenizer",
           "description": "Multi-scale neural audio codec operating at 24kHz",
           "score_range": {
@@ -15679,7 +15525,7 @@
     },
     {
       "family": "sherpa-onnx",
-      "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3m",
+      "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8",
       "name": "sherpa-onnx KWS Zipformer GigaSpeech 3.3M",
       "description": "Open-vocabulary Zipformer transducer keyword spotting model trained on GigaSpeech for 16 kHz mono PCM audio",
       "release_date": "2024-01-01",
@@ -15808,7 +15654,7 @@
     },
     {
       "family": "BGE Embedding",
-      "id": "bge-small-en-v1.5",
+      "id": "bge-small-en-v1.5-33m-q8-0",
       "name": "BGE Small EN v1.5",
       "description": "Fast high performance English text embedding model",
       "release_date": "2023-09-12",
@@ -15890,7 +15736,7 @@
       "variants": [
         {
           "param_count": "Base",
-          "id": "bge-small-en-v1.5",
+          "id": "bge-small-en-v1.5-33m-q8-0",
           "name": "BGE Small EN v1.5",
           "description": "Fast high performance English text embedding model",
           "score_range": {
@@ -17393,7 +17239,7 @@
       "tasks": [
         "image-to-detection"
       ],
-      "path": "D:/Projects/Public/rune/code-model/.misc/person-identifier/models/detection/scrfd_34g_gnkps.onnx",
+      "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-34g-gnkps/scrfd_34g_gnkps.onnx",
       "release_date": "2021-05-01",
       "catalog": {
         "tasks": [
@@ -17495,6 +17341,52 @@
     }
   ],
   "extensions": {
+    "model_id_aliases": {
+      "moss-image-sft": "moss-image-sft-5.1b-q8-0",
+      "qwen-image-edit-2511": "qwen-image-edit-2511-20.4b-q3-k-l",
+      "paddleocr-vl-1.6": "paddleocr-vl-1.6-0.9b-bf16",
+      "bison-1": "bison-1-31b-q2-k",
+      "inkling-2-mini": "inkling-2-mini-26.4b-iq4-nl",
+      "h3-image": "minimax-h3-image-33.1b-q3-k-m",
+      "krea-2-raw": "krea-2-raw-12b-q4-k-m",
+      "qwen-image-2.1-turbo": "qwen-image-2.1-turbo-7b-q8-0",
+      "embeddinggemma-2-gguf": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+      "google/embeddinggemma-2": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+      "embeddinggemma-2-740m-ud-q6-k-xl": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+      "holo4-27b-q4": "holo4-27b-q4-k-m",
+      "nemotron-3-diarization": "nemotron-3-diarization-100m-q8-0",
+      "qwen-image-2.1": "qwen-image-2.1-7b-q4-k-m",
+      "qwen-image-2.1-uncensored": "qwen-image-2.1-uncensored-7b-q8-0",
+      "qwen3.8-flash-next-ud-iq1-s": "qwen3.8-flash-next-125b-ud-iq1-s",
+      "ornith-1.5-9b": "ornith-1.5-9b-q8-0",
+      "qwen3.8-27b": "qwen3.8-27b-ud-iq3-s",
+      "huihui-qwen3.8-27b-abliterated": "qwen3.8-huihui-abliterated-27b-gsq-rco-iq3-s",
+      "higgs-audio-v3-tts-4b": "higgs-audio-v3-tts-4b-q8-0",
+      "holo3.1-4b-q4": "holo3.1-4b-q4-k-m",
+      "holo3.1-9b-q4": "holo3.1-9b-q4-k-m",
+      "granite-embedding-311m-multilingual-r2": "granite-embedding-multilingual-r2-311m-q4-k-m",
+      "voxcpm2-audiocpp": "voxcpm2-2.4b-q8-0",
+      "omnivoice": "omnivoice-1.5b-q8-0",
+      "vevo2-audiocpp": "vevo2-3b-q8-0",
+      "fish-audio-drama-3-q4": "fish-audio-drama-3-35b-q4-k-m",
+      "ltx-2.3-22b-distilled": "ltx-2.3-distilled-22b-q4-k-m",
+      "qwen3.5-0.8b": "qwen3.5-0.8b-bf16",
+      "qwen3.5-4b-q4": "qwen3.5-4b-q4-k-m",
+      "qwen3.5-9b-gguf": "qwen3.5-9b-q8-0",
+      "minicpm-o-4-5-q8-0": "minicpm-o-4.5-8.2b-q8-0",
+      "acestep-v1.5-turbo": "acestep-v1.5-turbo-4.5b-q8-0",
+      "qwen3-tts-1.7b-customvoice": "qwen3-tts-customvoice-1.7b-q8-0",
+      "rex-omni": "rex-omni-3b-ud-iq4-xs",
+      "parakeet-tdt-0.6b-v3": "parakeet-tdt-v3-0.6b-q8-0",
+      "wan2.2-ti2v-5b": "wan2.2-ti2v-5b-q8-0",
+      "qwen3-embedding-4b": "qwen3-embedding-4b-q4-k-m",
+      "qwen3-reranker-0.6b": "qwen3-reranker-0.6b-q4-k-m",
+      "qwen2.5-vl-7b-instruct-gguf": "qwen2.5-vl-instruct-7b-ud-q4-k-xl",
+      "kokoro-82m": "kokoro-82m-q8-0",
+      "snac-24khz": "snac-24khz-50m-f16",
+      "bge-small-en-v1.5": "bge-small-en-v1.5-33m-q8-0",
+      "sherpa-onnx-kws-zipformer-gigaspeech-3.3m": "sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8"
+    },
     "onnx": {
       "profiles": {
         "yolo26x": "detection",

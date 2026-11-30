@@ -499,7 +499,7 @@ mod tests {
         let entry = catalog
             .models
             .into_iter()
-            .find(|model| model.id == "minicpm-o-4-5-q8-0")
+            .find(|model| model.id == "minicpm-o-4.5-8.2b-q8-0")
             .unwrap();
         assert_eq!(
             entry.engine.as_ref().unwrap().plan(),

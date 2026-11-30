@@ -11,6 +11,21 @@ pub use crate::inference::budget::{MachineSweetSpotVerdict, evaluate_machine_swe
 pub(crate) const WAKE_WORD_MEL_ROLE: &str = "mel_spectrogram";
 pub(crate) const WAKE_WORD_EMBEDDING_ROLE: &str = "speech_embedding";
 
+pub(crate) fn canonical_local_model_id(id: &str) -> &str {
+    static ALIASES: std::sync::LazyLock<BTreeMap<String, String>> =
+        std::sync::LazyLock::new(|| {
+            let registry: serde_json::Value =
+                serde_json::from_str(crate::registry_document::MODELS)
+                    .expect("bundled model registry must be valid JSON");
+            serde_json::from_value(registry["extensions"]["model_id_aliases"].clone())
+                .expect("bundled model ID aliases must be a string map")
+        });
+    ALIASES
+        .get(id)
+        .or_else(|| ALIASES.get(&id.to_ascii_lowercase()))
+        .map_or(id, String::as_str)
+}
+
 #[derive(Deserialize)]
 struct RawRegistry {
     schema_version: u32,
@@ -156,7 +171,7 @@ impl LocalModel {
             "Qwen Image".into()
         } else if id.starts_with("holo") {
             "Holo".into()
-        } else if id.starts_with("minimax") || id == "h3-image" {
+        } else if canonical_local_model_id(&id).starts_with("minimax") {
             "MiniMax H3".into()
         } else if id.starts_with("fish-audio") {
             "Fish Audio S2".into()
@@ -217,11 +232,12 @@ impl LocalModel {
     }
 
     pub fn resolve_variant(&self, target_id: &str) -> Option<LocalModel> {
-        if self.id == target_id {
+        let target_id = canonical_local_model_id(target_id);
+        if canonical_local_model_id(&self.id) == target_id {
             return Some(self.clone());
         }
         for v in &self.variants {
-            if v.id == target_id {
+            if canonical_local_model_id(&v.id) == target_id {
                 let mut m = self.clone();
                 m.id = v.id.clone();
                 if let Some(name) = &v.name {
@@ -339,6 +355,20 @@ pub fn load_listing_from_path(path: &Path) -> Result<Vec<LocalModel>> {
 
 pub fn bundled() -> Result<Vec<LocalModel>> {
     parse(crate::registry_document::MODELS.as_bytes()).context("Invalid bundled model registry")
+}
+
+pub(crate) fn resolve_installable_model(models: &[LocalModel], id: &str) -> Option<LocalModel> {
+    let canonical = canonical_local_model_id(id);
+    models
+        .iter()
+        .find(|model| canonical_local_model_id(&model.id) == canonical)
+        .cloned()
+        .or_else(|| {
+            models
+                .iter()
+                .filter_map(|model| model.resolve_variant(id))
+                .find(|model| validate_model(model).is_ok())
+        })
 }
 
 pub(crate) fn bundled_listing() -> Result<Vec<LocalModel>> {
@@ -784,6 +814,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     let transcription = capabilities_are(&model.capabilities, "Transcription");
     let speech = capabilities_are(&model.capabilities, "Speech Generation");
     let diarization = model.capabilities == ["Audio"];
+    let embedding = model.capabilities == ["Embedding"];
     let reranking = model.capabilities == ["Reranking"];
     ensure!(
         mesh || dense_face
@@ -796,6 +827,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
             || transcription
             || speech
             || diarization
+            || embedding
             || reranking
             || model.capabilities == ["Chat"]
             || model.capabilities == ["Decision"],
@@ -811,6 +843,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         || transcription
         || speech
         || diarization
+        || embedding
         || reranking
         || model.capabilities == ["Decision"]
         || model.capabilities == ["Chat", "Vision", "Audio", "Video"]
@@ -1056,9 +1089,7 @@ pub fn download_from_folder_for_cli(
         }
         return Ok(());
     };
-    let model = models
-        .into_iter()
-        .find(|model| model.id == id)
+    let model = resolve_installable_model(&models, id)
         .with_context(|| format!("Unknown model '{id}'; run `rune-infer download` to list them"))?;
     if let Some(folder) = folder {
         ensure!(
@@ -1066,7 +1097,9 @@ pub fn download_from_folder_for_cli(
             "Folder installation is available for dense face ONNX bundles"
         );
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        crate::model_management::stage_import(root, &model, folder, &cancel)
+        let server_before = read_regular(server)?;
+        let models = model_install_root(root, server_before.as_deref())?;
+        crate::model_management::stage_import(&models, &model, folder, &cancel)
             .map_err(anyhow::Error::msg)?;
     }
     let mut last = std::time::Instant::now() - std::time::Duration::from_secs(5);
@@ -1099,6 +1132,29 @@ pub fn download_from_folder_for_cli(
         println!("Engine {} ready at {}", model.engine, binary.display());
     }
     Ok(())
+}
+
+pub(crate) fn model_install_root(root: &Path, server: Option<&[u8]>) -> Result<PathBuf> {
+    let configured = server
+        .map(serde_json::from_slice::<crate::schema::ServerFile>)
+        .transpose()
+        .context("Invalid server configuration")?
+        .and_then(|file| file.server.model_install_root);
+    if let Some(path) = configured {
+        ensure!(path.is_absolute(), "Model install root must be absolute");
+        Ok(path)
+    } else {
+        Ok(root.join("models"))
+    }
+}
+
+fn same_install_path(configured: &Path, expected: &Path) -> bool {
+    configured == expected
+        || configured.canonicalize().ok().is_some_and(|path| {
+            expected
+                .canonicalize()
+                .is_ok_and(|expected| path == expected)
+        })
 }
 
 pub(crate) fn regular_dir(path: &Path) -> Result<()> {
@@ -1239,25 +1295,30 @@ fn install_with(
     ensure!(valid_model_id(&model.id), "Invalid model ID");
     regular_dir(root)?;
     let root = std::fs::canonicalize(root)?;
-    let models = root.join("models");
+    let server_before = read_regular(server_path)?;
+    let models = model_install_root(&root, server_before.as_deref())?;
     regular_dir(&models)?;
+    let models = std::fs::canonicalize(models)?;
     let mut model_dir = models.clone();
     let catalog_before = read_regular(catalog_path)?;
-    let legacy_dir = models.join(&model.id);
-    let legacy_dest = legacy_dir.join(&file.filename);
     let registered = catalog_before
         .as_ref()
         .and_then(|raw| serde_json::from_slice::<crate::schema::CatalogFile>(raw).ok())
         .and_then(|catalog| {
-            catalog
-                .models
-                .into_iter()
-                .find(|entry| entry.id == model.id)
+            catalog.models.into_iter().find(|entry| {
+                entry.local.is_some() && canonical_local_model_id(&entry.id) == model.id
+            })
         });
+    let legacy_dir = models.join(
+        registered
+            .as_ref()
+            .map_or(model.id.as_str(), |entry| &entry.id),
+    );
+    let legacy_dest = legacy_dir.join(&file.filename);
     let registered_legacy = registered
         .as_ref()
         .and_then(|entry| entry.local.as_ref())
-        .is_some_and(|local| Path::new(&local.path) == legacy_dest);
+        .is_some_and(|local| same_install_path(Path::new(&local.path), &legacy_dest));
     let interrupted_legacy = registered.is_none()
         && (legacy_dest.exists()
             || version.files.iter().any(|file| {
@@ -1308,7 +1369,6 @@ fn install_with(
     }
     let _lock = model_install_lock(&model_dir)?;
     let dest = model_dir.join(&file.filename);
-    let server_before = read_regular(server_path)?;
     if server_before.is_none() && catalog_before.is_none() {
         ensure!(
             !root.join("config/models.json").exists(),
@@ -1348,7 +1408,11 @@ fn install_with(
         .and_then(|catalog| catalog.image_adapter.as_ref());
     let base_entry = adapter
         .map(|adapter| -> Result<&serde_json::Value> {
-            let base = existing.models.iter().find(|entry| entry.id == adapter.base_model)
+            let base = existing.models.iter().find(|entry| {
+                entry.local.is_some()
+                    && canonical_local_model_id(&entry.id)
+                        == canonical_local_model_id(&adapter.base_model)
+            })
                 .with_context(|| format!("Install '{}' before installing this image adapter", adapter.base_model))?;
             ensure!(
                 base.local.as_ref().is_some_and(|local| Path::new(&local.path).is_file())
@@ -1360,7 +1424,7 @@ fn install_with(
                 "Image adapter requires a configured, installed sd-server image base without adapters"
             );
             catalog_value["models"].as_array()
-                .and_then(|models| models.iter().find(|entry| entry["id"] == adapter.base_model))
+                .and_then(|models| models.iter().find(|entry| entry["id"] == base.id))
                 .context("Base model was missing from the catalog")
         })
         .transpose()?;
@@ -1374,12 +1438,15 @@ fn install_with(
             "scale": adapter.scale,
         }])
     });
-    if let Some(entry) = existing.models.iter().find(|entry| entry.id == model.id) {
+    if let Some(entry) = existing.models.iter().find(|entry| {
+        entry.id == model.id
+            || (entry.local.is_some() && canonical_local_model_id(&entry.id) == model.id)
+    }) {
         ensure!(
-            entry
-                .local
-                .as_ref()
-                .is_some_and(|local| Path::new(&local.path) == Path::new(local_path)),
+            entry.local.as_ref().is_some_and(|local| same_install_path(
+                Path::new(&local.path),
+                Path::new(local_path)
+            )),
             "Model ID already exists with different configuration"
         );
         if let Some(lora) = &installed_lora {
@@ -1395,7 +1462,7 @@ fn install_with(
                     .extra
                     .get("mmproj_path")
                     .and_then(|value| value.as_str())
-                    .is_some_and(|path| Path::new(path) == projector_path),
+                    .is_some_and(|path| same_install_path(Path::new(path), &projector_path)),
                 "Model ID already exists with a different projector"
             );
         }
@@ -1413,7 +1480,7 @@ fn install_with(
                         .extra
                         .get(key)
                         .and_then(|value| value.as_str())
-                        .is_some_and(|path| Path::new(path) == expected),
+                        .is_some_and(|path| same_install_path(Path::new(path), &expected)),
                     "Model ID already exists with different companion paths"
                 );
             }
@@ -1424,7 +1491,7 @@ fn install_with(
                     .extra
                     .get("text_encoder_path")
                     .and_then(|value| value.as_str())
-                    .is_some_and(|path| Path::new(path) == encoder_dir),
+                    .is_some_and(|path| same_install_path(Path::new(path), &encoder_dir)),
                 "Model ID already exists with different encoder directory"
             );
         }
@@ -1471,6 +1538,7 @@ fn install_with(
                         || (projector.is_some()
                             && defaults.tasks == ["text-to-decision", "text-image-to-decision"])
                 }
+                [a] if a == "Embedding" => defaults.tasks == ["text-to-embedding"],
                 [a] if a == "Reranking" => defaults.tasks == ["text-to-ranking"],
                 [a] if a == "Nlu" => defaults.tasks == ["text-to-intent"],
                 [a] if a == "Voice Activity Detection" => defaults.tasks == ["audio-to-vad"],
@@ -2187,7 +2255,7 @@ mod tests {
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
             .into_iter()
-            .find(|m| m.id == "qwen3.5-0.8b")
+            .find(|m| m.id == "qwen3.5-0.8b-bf16")
             .unwrap();
         let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
         file.sha256 = hex::encode(Sha256::digest(bytes));
@@ -2290,7 +2358,7 @@ mod tests {
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "holo3.1-4b-q4")
+            .find(|model| model.id == "holo3.1-4b-q4-k-m")
             .unwrap();
         for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
             let bytes = if file.id == "model" {
@@ -2302,6 +2370,41 @@ mod tests {
             file.size_bytes = bytes.len() as u64;
         }
         (root, model)
+    }
+
+    #[test]
+    fn embeddinggemma_is_listed_once_and_installs_with_its_projector() {
+        let id = "embeddinggemma-2-text-740m-ud-q6-k-xl";
+        let old_id = "embeddinggemma-2-740m-ud-q6-k-xl";
+        for document in [
+            include_str!("../registry/models.json"),
+            crate::registry_document::MODELS,
+        ] {
+            let listing = parse_listing(document.as_bytes()).unwrap();
+            assert_eq!(listing.iter().filter(|model| model.id == id).count(), 1);
+            assert!(listing.iter().all(|model| model.id != old_id));
+        }
+        let mut model = resolve_installable_model(&bundled().unwrap(), old_id).unwrap();
+        assert_eq!(model.id, id);
+        for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
+            let bytes = fixture_bytes(file);
+            file.sha256 = hex::encode(Sha256::digest(bytes));
+            file.size_bytes = bytes.len() as u64;
+        }
+        let (root, _, _) = fixture();
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        install_with(&model, &root, &server, &catalog, |file, path| {
+            std::fs::write(path, fixture_bytes(file))?;
+            Ok(())
+        })
+        .unwrap();
+        let registry = crate::config::ModelRegistry::from_files(&server, &catalog).unwrap();
+        let entry = registry.find(old_id).unwrap();
+        assert_eq!(entry.id, id);
+        assert_eq!(entry.tasks, ["text-to-embedding"]);
+        assert!(Path::new(entry.mmproj_path.as_ref().unwrap()).is_file());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2405,7 +2508,7 @@ mod tests {
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "qwen-image-2.1")
+            .find(|model| model.id == "qwen-image-2.1-7b-q4-k-m")
             .unwrap();
         for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
             let contents = fixture_bytes(file);
@@ -2504,7 +2607,7 @@ mod tests {
                 .as_array_mut()
                 .unwrap()
                 .iter_mut()
-                .find(|model| model["id"] == "qwen-image-2.1")
+                .find(|model| model["id"] == "qwen-image-2.1-7b-q4-k-m")
                 .unwrap();
             let latest = model["latest"].as_str().unwrap().to_owned();
             let files = model["versions"][&latest]["files"].as_array_mut().unwrap();
@@ -2527,7 +2630,7 @@ mod tests {
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "moss-image-sft")
+            .find(|model| model.id == "moss-image-sft-5.1b-q8-0")
             .unwrap();
         for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
             let bytes = fixture_bytes(file);
@@ -2586,7 +2689,7 @@ mod tests {
         let mut model = parse(include_bytes!("../registry/models.json"))
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "qwen-image-edit-2511")
+            .find(|model| model.id == "qwen-image-edit-2511-20.4b-q3-k-l")
             .unwrap();
         for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
             let bytes = fixture_bytes(file);
@@ -2722,7 +2825,7 @@ mod tests {
                     model.id
                 );
             }
-            if model.id == "moss-image-sft" {
+            if model.id == "moss-image-sft-5.1b-q8-0" {
                 assert_eq!(
                     actual["local"]["args"].as_str().unwrap(),
                     original["local"]["args"]
@@ -2757,6 +2860,50 @@ mod tests {
             }
             std::fs::remove_dir_all(root).unwrap();
         }
+    }
+
+    #[test]
+    fn installs_in_the_configured_model_store() {
+        let (root, model, contents) = fixture();
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let model_store = root.join("shared-store");
+        std::fs::create_dir_all(server.parent().unwrap()).unwrap();
+        let config = crate::schema::ServerFile {
+            schema_version: crate::schema::SCHEMA_VERSION,
+            server: crate::config::ServerConfig {
+                model_install_root: Some(model_store.clone()),
+                ..Default::default()
+            },
+            bundled_defaults: None,
+        };
+        std::fs::write(&server, serde_json::to_vec(&config).unwrap()).unwrap();
+        std::fs::write(
+            &catalog,
+            serde_json::json!({"schema_version": crate::schema::SCHEMA_VERSION, "models": []})
+                .to_string(),
+        )
+        .unwrap();
+        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
+            std::fs::write(path, contents)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(installed.starts_with(std::fs::canonicalize(&model_store).unwrap()));
+        assert!(!root.join("models").exists());
+        assert_eq!(std::fs::read(&installed).unwrap(), contents);
+        let store_root = model_store.canonicalize().unwrap();
+        let relative = installed.strip_prefix(store_root).unwrap();
+        let mut saved: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        saved["models"][0]["local"]["path"] = serde_json::json!(model_store.join(relative));
+        std::fs::write(&catalog, serde_json::to_vec(&saved).unwrap()).unwrap();
+        let reused = install_with(&model, &root, &server, &catalog, |_, _| {
+            panic!("verified weights must be reused")
+        })
+        .unwrap();
+        assert_eq!(reused, installed);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -2920,9 +3067,25 @@ mod tests {
     }
     #[test]
     fn bundled_local_entries_are_valid() {
-        let models = parse(include_bytes!("../registry/models.json")).unwrap();
-        assert!(!models.is_empty());
-        assert!(models.iter().any(|m| m.id == "qwen3.5-0.8b"));
+        for document in [
+            include_str!("../registry/models.json"),
+            crate::registry_document::MODELS,
+        ] {
+            let models = parse(document.as_bytes()).unwrap();
+            for (legacy, filename) in [
+                ("qwen3.5-0.8b", "Qwen3.5-0.8B-BF16.gguf"),
+                ("qwen3.5-4b-q4", "Qwen3.5-4B-Q4_K_M.gguf"),
+            ] {
+                let model = resolve_installable_model(&models, legacy).unwrap();
+                assert_eq!(model.id, canonical_local_model_id(legacy));
+                assert!(
+                    model.versions[&model.latest]
+                        .files
+                        .iter()
+                        .any(|file| file.id == "model" && file.filename == filename)
+                );
+            }
+        }
     }
     #[test]
     fn bad_integrity_and_release_order_are_rejected() {
@@ -2935,7 +3098,7 @@ mod tests {
     }
     #[test]
     fn model_identifiers_allow_catalog_dots_but_not_path_components() {
-        assert!(valid_model_id("qwen3.5-0.8b"));
+        assert!(valid_model_id("qwen3.5-0.8b-bf16"));
         for invalid in [
             "../model",
             "..",
@@ -2985,14 +3148,14 @@ mod tests {
             "moss-image-sft-uncensored",
             "h3-image-sentinel7-3482304",
             "ternary-bonsai-2.5-27b-q2-0",
-            "krea-2-raw",
+            "krea-2-raw-12b-q4-k-m",
             "krea-2-nsfw-v5",
-            "inkling-2-mini",
-            "paddleocr-vl-1.6",
-            "kokoro-82m",
-            "qwen3-reranker-0.6b",
+            "inkling-2-mini-26.4b-iq4-nl",
+            "paddleocr-vl-1.6-0.9b-bf16",
+            "kokoro-82m-q8-0",
+            "qwen3-reranker-0.6b-q4-k-m",
             "silero-vad",
-            "sherpa-onnx-kws-zipformer-gigaspeech-3.3m",
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8",
         ] {
             assert!(
                 models.iter().any(|model| model.id == id),
@@ -3063,7 +3226,7 @@ mod tests {
             } else {
                 install_fixture(model.clone(), &root, &server, &catalog);
             }
-            if model.id == "inkling-2-mini" {
+            if model.id == "inkling-2-mini-26.4b-iq4-nl" {
                 let catalog: serde_json::Value =
                     serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
                 let entry = catalog["models"]
@@ -3115,7 +3278,7 @@ mod tests {
             "variants": [
                 {
                     "param_count": "0.8B",
-                    "id": "qwen3.5-0.8b",
+                    "id": "qwen3.5-0.8b-bf16",
                     "params": 873000000,
                     "score_range": { "min": 45.5, "max": 53.0 },
                     "quantizations": [

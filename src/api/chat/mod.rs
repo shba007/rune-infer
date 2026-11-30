@@ -423,6 +423,11 @@ pub async fn chat_completions_handler(
         }
     };
 
+    if let Some(limit) = engine.context_limit()
+        && let Err(response) = prepared.check_context(&model_config.id, limit)
+    {
+        return response.into_response();
+    }
     if let Err(response) = requirements.check(&state, &model_config, Some(&engine)) {
         return response;
     }

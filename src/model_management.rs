@@ -101,6 +101,10 @@ pub fn candidates(
     disk: Option<u64>,
 ) -> anyhow::Result<Vec<Candidate>> {
     let models = crate::model_registry::bundled()?;
+    let ids: std::collections::HashSet<_> = ids
+        .iter()
+        .map(|id| crate::model_registry::canonical_local_model_id(id))
+        .collect();
     let usable =
         memory.map(|bytes| bytes.saturating_sub(if gpu { 2 } else { 4 } * 1024 * 1024 * 1024));
     let basis = memory.map(|bytes| {
@@ -118,7 +122,7 @@ pub fn candidates(
     let mut all_models = Vec::new();
     for model in models {
         for variant in &model.variants {
-            if variant.id != model.id && ids.contains(&variant.id) {
+            if variant.id != model.id && ids.contains(variant.id.as_str()) {
                 if let Some(resolved) = model.resolve_variant(&variant.id) {
                     all_models.push(resolved);
                 }
@@ -128,7 +132,7 @@ pub fn candidates(
     }
     let mut output: Vec<_> = all_models
         .into_iter()
-        .filter(|model| ids.contains(&model.id))
+        .filter(|model| ids.contains(model.id.as_str()))
         .filter_map(|model| {
             let version = model.versions.get(&model.latest)?;
             let bytes = version
@@ -328,10 +332,8 @@ impl Downloads {
         {
             return Err("Choose an existing folder on the Infer server".into());
         }
-        let model = crate::model_registry::bundled()
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .find(|model| model.id == id)
+        let models = crate::model_registry::bundled().map_err(|e| e.to_string())?;
+        let model = crate::model_registry::resolve_installable_model(&models, &id)
             .ok_or("Model is no longer available")?;
         if model.engine != "llama-server" {
             return Err(
@@ -386,7 +388,12 @@ impl Downloads {
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 if let Some(directory) = directory {
-                    import::stage(&root, &model, &directory, &cancel)?;
+                    let server_before =
+                        crate::model_registry::read_regular(&server).map_err(|e| e.to_string())?;
+                    let models =
+                        crate::model_registry::model_install_root(&root, server_before.as_deref())
+                            .map_err(|e| e.to_string())?;
+                    import::stage(&models, &model, &directory, &cancel)?;
                 }
                 let report = |state: Arc<Mutex<Status>>| {
                     move |progress: crate::inference::engines::download::DownloadProgress| {
@@ -540,7 +547,7 @@ mod tests {
         let mut model = crate::model_registry::bundled()
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "holo3.1-4b-q4")
+            .find(|model| model.id == "holo3.1-4b-q4-k-m")
             .unwrap();
         let catalog = model.catalog.as_mut().unwrap();
         assert!(supports_computer_use(catalog));
@@ -552,13 +559,13 @@ mod tests {
     }
     #[test]
     fn lists_only_requested_models_and_recommends_one_that_fits() {
-        let ids = ["holo3.1-4b-q4", "holo3.1-9b-q4", "holo4-27b-q4"].map(str::to_owned);
+        let ids = ["holo3.1-4b-q4-k-m", "holo3.1-9b-q4-k-m", "holo4-27b-q4-k-m"].map(str::to_owned);
         let gib = 1024 * 1024 * 1024;
         let models = candidates(&ids, Some(8 * gib), true, Some(20 * gib)).unwrap();
         assert_eq!(models.len(), 3);
         assert_eq!(
             models.iter().find(|model| model.recommended).unwrap().id,
-            "holo3.1-4b-q4"
+            "holo3.1-4b-q4-k-m"
         );
         assert_eq!(
             candidates(&ids, None, false, None)

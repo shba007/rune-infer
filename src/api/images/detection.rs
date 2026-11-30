@@ -455,7 +455,7 @@ pub async fn image_grounding_handler(
         Some(ref m) if !m.trim().is_empty() => m.trim().to_string(),
         _ => match state.config().models.iter().find(|m| m.is_vision()) {
             Some(m) => m.id.clone(),
-            None => "qwen3.8-27b".to_string(),
+            None => "qwen3.8-27b-ud-iq3-s".to_string(),
         },
     };
 

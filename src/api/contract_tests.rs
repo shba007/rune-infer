@@ -476,7 +476,7 @@ async fn live_minicpm_task_combinations() {
             .as_array()
             .unwrap()
             .iter()
-            .find(|entry| entry["id"] == "minicpm-o-4-5-q8-0")
+            .find(|entry| entry["id"] == "minicpm-o-4.5-8.2b-q8-0")
             .unwrap()
             .clone(),
     )
@@ -512,7 +512,7 @@ async fn live_minicpm_task_combinations() {
             vec!["red", "square"],
         ),
     ] {
-        let body = serde_json::json!({"model":"minicpm-o-4-5-q8-0","messages":[{"role":"user","content":content}],"thinking":false,"reasoning_effort":"none","temperature":0,"max_tokens":64});
+        let body = serde_json::json!({"model":"minicpm-o-4.5-8.2b-q8-0","messages":[{"role":"user","content":content}],"thinking":false,"reasoning_effort":"none","temperature":0,"max_tokens":64});
         let mut request = Request::builder()
             .method("POST")
             .uri("/v1/chat/completions")
@@ -555,10 +555,10 @@ async fn live_minicpm_task_combinations() {
         if task == "text-to-text" {
             let state = inference.clone();
             tokio::task::spawn_blocking(move || {
-                assert!(state.unload_model("minicpm-o-4-5-q8-0").unwrap());
+                assert!(state.unload_model("minicpm-o-4.5-8.2b-q8-0").unwrap());
                 assert!(state.loaded_models().is_empty());
-                state.load_model("minicpm-o-4-5-q8-0").unwrap();
-                state.load_model("minicpm-o-4-5-q8-0").unwrap();
+                state.load_model("minicpm-o-4.5-8.2b-q8-0").unwrap();
+                state.load_model("minicpm-o-4.5-8.2b-q8-0").unwrap();
                 println!("Manual unload and prompt-free reload succeeded");
             })
             .await
@@ -566,9 +566,11 @@ async fn live_minicpm_task_combinations() {
         }
     }
     let state = inference.clone();
-    tokio::task::spawn_blocking(move || assert!(state.unload_model("minicpm-o-4-5-q8-0").unwrap()))
-        .await
-        .unwrap();
+    tokio::task::spawn_blocking(move || {
+        assert!(state.unload_model("minicpm-o-4.5-8.2b-q8-0").unwrap())
+    })
+    .await
+    .unwrap();
     drop(router);
     drop(inference);
 }
@@ -966,7 +968,7 @@ fn catalog_vision_models_do_not_match_unrelated_filters() {
         serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
     for id in [
         "gemma-4-12b-it",
-        "minicpm-o-4-5-q8-0",
+        "minicpm-o-4.5-8.2b-q8-0",
         "ternary-bonsai-2-27b-pq2-0",
     ] {
         let entry = catalog

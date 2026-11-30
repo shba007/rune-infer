@@ -10,6 +10,8 @@ pub(crate) struct Defaults {
     proxy_rate_limits: RateLimitConfig,
     pub(crate) registry: RegistryDefaults,
     pub(crate) downloads: DownloadDefaults,
+    pub(crate) llama_kv_cache_type: String,
+    pub(crate) llama_min_context_tokens: u32,
     pub(crate) voice_activity: VoiceActivityDefaults,
     pub(crate) wake_word_threshold: f32,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
@@ -278,6 +280,10 @@ pub struct ServerConfig {
     pub ram_budget_ratio: f64,
     #[serde(default)]
     pub engine_backend: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub model_storage_roots: Vec<std::path::PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_install_root: Option<std::path::PathBuf>,
 }
 
 impl ServerConfig {
@@ -513,6 +519,16 @@ impl ModelRegistry {
                 self.models
                     .iter()
                     .find(|m| m.id.eq_ignore_ascii_case(id) || m.name.eq_ignore_ascii_case(id))
+            })
+            .or_else(|| {
+                let canonical = crate::model_registry::canonical_local_model_id(id);
+                self.models
+                    .iter()
+                    .filter(|model| model.is_local())
+                    .find(|model| {
+                        crate::model_registry::canonical_local_model_id(&model.id)
+                            .eq_ignore_ascii_case(canonical)
+                    })
             })
             .or_else(|| {
                 let req_clean = Self::clean_model_slug(id);
@@ -1477,12 +1493,29 @@ impl ModelConfig {
     }
 
     pub fn effective_context_limit(&self) -> u32 {
+        if self.uses_adaptive_context() {
+            return self
+                .max_context_length
+                .unwrap_or(defaults().llama_min_context_tokens);
+        }
         if let Some(ref r) = self.runtime {
             if r.context_length > 0 {
                 return (r.context_length as u32).min(self.max_context_length.unwrap_or(131072));
             }
         }
         self.max_context_length.unwrap_or(8192)
+    }
+
+    pub(crate) fn uses_adaptive_context(&self) -> bool {
+        self.is_local()
+            && matches!(
+                self.modality,
+                Modality::Text | Modality::VisionText | Modality::Omni
+            )
+            && matches!(
+                self.engine_plan().first(),
+                Some(EngineKind::LlamaServer | EngineKind::LlamaServerPrism)
+            )
     }
 }
 
@@ -1855,5 +1888,12 @@ mod tests {
                 .filter(|m| m.is_local())
                 .all(|m| !m.engine_plan().is_empty())
         );
+        for (legacy, canonical) in [
+            ("qwen3.5-0.8b", "qwen3.5-0.8b-bf16"),
+            ("qwen3.5-4b-q4", "qwen3.5-4b-q4-k-m"),
+        ] {
+            assert_eq!(reg.find(legacy).unwrap().id, canonical);
+            assert_eq!(reg.find(canonical).unwrap().id, canonical);
+        }
     }
 }

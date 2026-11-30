@@ -4,12 +4,16 @@
     "host": "127.0.0.1",
     "port": 8981,
     "api_key": null,
-    "max_loaded_models": 5,
+    "max_loaded_models": 1,
     "idle_unload_seconds": 180,
     "vram_budget_ratio": 0.85,
-    "ram_budget_ratio": 0.50
+    "ram_budget_ratio": 0.50,
+    "model_storage_roots": ["D:/Projects/Public/rune/code-models"],
+    "model_install_root": "D:/Projects/Public/rune/code-models"
   },
   "bundled_defaults": {
+    "llama_kv_cache_type": "q8_0",
+    "llama_min_context_tokens": 32768,
     "server": {
       "host": "0.0.0.0",
       "port": 8080,

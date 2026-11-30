@@ -41,7 +41,7 @@
       }
     },
     {
-      "id": "inkling-2-mini",
+      "id": "inkling-2-mini-26.4b-iq4-nl",
       "name": "Inkling 2 Mini",
       "description": "Thinking Machines Lab’s looped mixture-of-experts model for text and image inputs",
       "release_date": "2026-11-20",
@@ -1094,7 +1094,7 @@
       }
     },
     {
-      "id": "h3-image",
+      "id": "minimax-h3-image-33.1b-q3-k-m",
       "name": "MiniMax H3-Image",
       "description": "MiniMax H3-Image 33.1B DiT with native 4K rendering, 6-step distilled sampling, and support for up to 16 reference images",
       "release_date": "2026-11-10",
@@ -1223,7 +1223,7 @@
       }
     },
     {
-      "id": "moss-image-sft",
+      "id": "moss-image-sft-5.1b-q8-0",
       "name": "MOSS Image SFT",
       "description": "OpenMOSS MOSS-Image-SFT text-to-image model using the local Qwen3.5 encoder, tokenizer and VAE",
       "release_date": "2026-10-16",
@@ -1529,7 +1529,7 @@
       }
     },
     {
-      "id": "qwen-image-2.1-turbo",
+      "id": "qwen-image-2.1-turbo-7b-q8-0",
       "name": "Qwen-Image-2.1 Turbo 7B",
       "description": "Fast 8-step distilled text-to-image foundation model by Qwen team",
       "release_date": "2026-10-09",
@@ -1608,7 +1608,8 @@
       }
     },
     {
-      "id": "google/embeddinggemma-2",
+      "id": "embeddinggemma-2-text-740m-ud-q6-k-xl",
+      "aliases": ["embeddinggemma-2", "embeddinggemma-2-740m-ud-q6-k-xl", "google/embeddinggemma-2"],
       "name": "Google EmbeddingGemma 2",
       "description": "Google DeepMind EmbeddingGemma 2 740M multimodal embedding foundation model with Matryoshka Representation Learning (MRL)",
       "release_date": "2026-10-06",
@@ -1828,7 +1829,7 @@
       }
     },
     {
-      "id": "nemotron-3-diarization",
+      "id": "nemotron-3-diarization-100m-q8-0",
       "name": "NVIDIA Nemotron-3 Diarization",
       "description": "Neural speaker diarization model identifying speaker turns, roster, and activity timelines",
       "release_date": "2026-09-23",
@@ -1878,7 +1879,7 @@
       }
     },
     {
-      "id": "qwen-image-2.1-uncensored",
+      "id": "qwen-image-2.1-uncensored-7b-q8-0",
       "name": "Qwen-Image-2.1 7B Uncensored",
       "description": "Qwen-Image-2.1 7B Uncensored variant with bypassed alignment filtering",
       "release_date": "2026-09-20",
@@ -2528,7 +2529,7 @@
       }
     },
     {
-      "id": "paddleocr-vl-1.6",
+      "id": "paddleocr-vl-1.6-0.9b-bf16",
       "name": "PaddleOCR-VL-1.6",
       "description": "PaddlePaddle's vision-language model for recognizing text, formulas and tables in document images through chat completions",
       "release_date": "2026-05-28",
@@ -2618,7 +2619,7 @@
       }
     },
     {
-      "id": "voxcpm2-audiocpp",
+      "id": "voxcpm2-2.4b-q8-0",
       "name": "VoxCPM2 (audio.cpp)",
       "description": "VoxCPM2 native GGUF with live-verified GPU/CPU 48 kHz WAV speech at normal speed using its default voice",
       "release_date": "2026-04-03",
@@ -2683,7 +2684,7 @@
       }
     },
     {
-      "id": "omnivoice",
+      "id": "omnivoice-1.5b-q8-0",
       "name": "OmniVoice",
       "description": "K2-FSA zero-shot multilingual voice cloning and speech generation engine",
       "release_date": "2026-03-31",
@@ -2817,7 +2818,7 @@
       }
     },
     {
-      "id": "ltx-2.3-22b-distilled",
+      "id": "ltx-2.3-distilled-22b-q4-k-m",
       "name": "LTX-2.3 22B Distilled",
       "description": "Lightricks LTX-2.3 22B distilled 1.1 (Q4_K_M): few-step text-to-video up to 720p at 24 fps with a Gemma 3 12B text encoder; runs on 16 GB of VRAM with the encoder and weights offloaded",
       "release_date": "2026-03-05",
@@ -2881,7 +2882,7 @@
       }
     },
     {
-      "id": "qwen3.5-0.8b",
+      "id": "qwen3.5-0.8b-bf16",
       "name": "Qwen3.5 0.8B",
       "description": "Qwen3.5 0.8B reasoning model",
       "release_date": "2026-03-02",
@@ -3067,7 +3068,7 @@
       }
     },
     {
-      "id": "qwen3.5-4b-q4",
+      "id": "qwen3.5-4b-q4-k-m",
       "name": "Qwen3.5 4B Q4",
       "description": "Local image and text model; basic tool calls tested. Screen coordinate accuracy is not established.",
       "release_date": "2026-03-02",
@@ -3385,7 +3386,7 @@
       }
     },
     {
-      "id": "minicpm-o-4-5-q8-0",
+      "id": "minicpm-o-4.5-8.2b-q8-0",
       "name": "MiniCPM-o 4.5 Q8_0",
       "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
       "release_date": "2026-02-05",
@@ -3650,7 +3651,7 @@
       }
     },
     {
-      "id": "acestep-v1.5-turbo",
+      "id": "acestep-v1.5-turbo-4.5b-q8-0",
       "name": "AceStep v1.5 Turbo",
       "description": "AceStep v1.5 Turbo accelerated diffusion model for sub-second generation",
       "release_date": "2026-01-31",
@@ -3741,7 +3742,7 @@
       }
     },
     {
-      "id": "qwen3-tts-1.7b-customvoice",
+      "id": "qwen3-tts-customvoice-1.7b-q8-0",
       "name": "Qwen3 TTS 12Hz 1.7B CustomVoice",
       "description": "Zero-shot voice cloning and custom reference speaker voice synthesis",
       "release_date": "2026-01-22",
@@ -3819,7 +3820,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/yolo26x_detect.onnx",
+        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x_detect.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -3864,7 +3865,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/yolo26x-obb.onnx",
+        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-obb.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -3909,7 +3910,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/yolo26x-pose.onnx",
+        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-pose.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -3954,7 +3955,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/yolo26x-seg.onnx",
+        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-seg.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -3999,7 +4000,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/yolo26x-sem-ade20k.onnx",
+        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-sem-ade20k.onnx",
         "params": null,
         "bits_per_weight": null,
         "context_length": -1,
@@ -4030,7 +4031,7 @@
       }
     },
     {
-      "id": "qwen-image-edit-2511",
+      "id": "qwen-image-edit-2511-20.4b-q3-k-l",
       "name": "Qwen Image Edit 2511",
       "description": "Qwen-Image-Edit 2511 with live-verified instruction edits, one or two reference images and alpha masks preserving protected pixels",
       "release_date": "2025-12-23",
@@ -4101,7 +4102,7 @@
       }
     },
     {
-      "id": "parakeet-tdt-0.6b-v3",
+      "id": "parakeet-tdt-v3-0.6b-q8-0",
       "name": "NVIDIA Parakeet TDT 0.6B v3",
       "description": "NVIDIA Parakeet TDT 0.6B v3 FastConformer multilingual speech-to-text model supporting 25 European languages with automatic language detection",
       "release_date": "2025-08-14",
@@ -4166,7 +4167,7 @@
       }
     },
     {
-      "id": "wan2.2-ti2v-5b",
+      "id": "wan2.2-ti2v-5b-q8-0",
       "name": "Wan2.2 TI2V 5B",
       "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
       "release_date": "2025-07-28",
@@ -4230,7 +4231,7 @@
       }
     },
     {
-      "id": "qwen3-embedding-4b",
+      "id": "qwen3-embedding-4b-q4-k-m",
       "name": "Qwen3 Embedding 4B",
       "description": "Dense dense text and code embeddings foundation model for semantic retrieval and RAG",
       "release_date": "2025-06-05",
@@ -4298,7 +4299,7 @@
       }
     },
     {
-      "id": "qwen3-reranker-0.6b",
+      "id": "qwen3-reranker-0.6b-q4-k-m",
       "name": "Qwen3-Reranker-0.6B",
       "description": "Qwen text reranker for scoring documents against a query",
       "release_date": "2025-06-05",
@@ -4322,7 +4323,7 @@
       }
     },
     {
-      "id": "kokoro-82m",
+      "id": "kokoro-82m-q8-0",
       "name": "Kokoro-82M",
       "description": "Compact text-to-speech model with built-in voices packaged for audio.cpp",
       "release_date": "2024-12-25",
@@ -4480,7 +4481,7 @@
       ],
       "max_context_length": null,
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/litert/depth_anything_v2_large_gpu_fp32.tflite",
+        "path": "D:/Projects/Public/rune/code-models/depth-anything/Depth-Anything-V2-Large-hf/depth_anything_v2_large_gpu_fp32.tflite",
         "params": null,
         "bits_per_weight": 32,
         "context_length": -1,
@@ -4573,7 +4574,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/demographics/mivolo_v2_age_gender.onnx"
+        "path": "D:/Projects/Public/rune/code-models/WildChlamydia/MiVOLO-v2-age-gender/mivolo_v2_age_gender.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4679,7 +4680,7 @@
       }
     },
     {
-      "id": "rex-omni",
+      "id": "rex-omni-3b-ud-iq4-xs",
       "name": "Rex-Omni",
       "description": "3B Multimodal LLM for open-set object detection, visual grounding, and pointing via next-point prediction",
       "release_date": "2025-10-14",
@@ -4708,7 +4709,7 @@
       }
     },
     {
-      "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3m",
+      "id": "sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8",
       "name": "sherpa-onnx KWS Zipformer GigaSpeech 3.3M",
       "description": "Open-vocabulary Zipformer transducer keyword spotting model trained on GigaSpeech for 16 kHz mono PCM audio",
       "release_date": "2024-01-01",
@@ -4739,7 +4740,7 @@
       "tasks": ["image-to-classification"],
       "engine": ["onnx"],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/aesthetic/nima_mobilenet_aesthetic.onnx"
+        "path": "D:/Projects/Public/rune/code-models/custom/nima-mobilenet-aesthetic/nima_mobilenet_aesthetic.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4766,7 +4767,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/aesthetic/aesthetic_score_mlp.onnx"
+        "path": "D:/Projects/Public/rune/code-models/custom/aesthetic-score-mlp/aesthetic_score_mlp.onnx"
       },
       "benchmarks": {
         "results": [
@@ -4791,7 +4792,7 @@
       "tasks": ["image-to-segmentation"],
       "engine": ["onnx"],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/segmentation/bisenet_face_parsing.onnx"
+        "path": "D:/Projects/Public/rune/code-models/yakhyo/bisenet-face-parsing/bisenet_face_parsing.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4822,7 +4823,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/segmentation/segformer_face_parsing.onnx"
+        "path": "D:/Projects/Public/rune/code-models/jonathandinu/face-parsing/segformer_face_parsing.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4894,7 +4895,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/gaze/resnet50_gaze.onnx"
+        "path": "D:/Projects/Public/rune/code-models/yakhyo/resnet50-gaze/resnet50_gaze.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4945,7 +4946,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/pose/head_pose/sixdrepnet.onnx"
+        "path": "D:/Projects/Public/rune/code-models/thohemp/6DRepNet/sixdrepnet.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -4998,7 +4999,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/emotion/enet_b0_8_va_mtl.onnx"
+        "path": "D:/Projects/Public/rune/code-models/av-savchenko/enet-b0-8-va-mtl/enet_b0_8_va_mtl.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5026,7 +5027,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/emotion/enet_b2_8.onnx"
+        "path": "D:/Projects/Public/rune/code-models/av-savchenko/enet-b2-8/enet_b2_8.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5092,7 +5093,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/recognition/glintr100.onnx"
+        "path": "D:/Projects/Public/rune/code-models/deepinsight/glintr100/glintr100.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5144,7 +5145,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/recognition/w600k_r50.onnx"
+        "path": "D:/Projects/Public/rune/code-models/deepinsight/w600k-r50/w600k_r50.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5199,7 +5200,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/detection/scrfd_10g_bnkps.onnx"
+        "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-10g-bnkps/scrfd_10g_bnkps.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5238,7 +5239,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/detection/scrfd_34g_gnkps.onnx"
+        "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-34g-gnkps/scrfd_34g_gnkps.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5290,7 +5291,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/liveness/minifasnet_v2.onnx"
+        "path": "D:/Projects/Public/rune/code-models/yakhyo/minifasnet-v2/minifasnet_v2.onnx"
       },
       "extra": {
         "onnx_recipe": {
@@ -5340,7 +5341,7 @@
         "onnx"
       ],
       "local": {
-        "path": "D:/Projects/Public/rune/code-models/.misc/person-identifier/models/demographics/fairface_redconsole_cnano.onnx",
+        "path": "D:/Projects/Public/rune/code-models/custom/fairface-redconsole-cnano/fairface_redconsole_cnano.onnx",
         "params": 14963457
       },
       "extra": {
@@ -5424,7 +5425,7 @@
       }
     },
     {
-      "id": "holo4-27b-q4",
+      "id": "holo4-27b-q4-k-m",
       "name": "Holo4 27B",
       "description": "Computer-use vision model; integration and hardware compatibility require validation.",
       "release_date": "2026-09-28",
@@ -5447,9 +5448,9 @@
         "path": "D:/Projects/Public/rune/code-models/hcompany/holo4-27b-q4/q4_k_m.gguf",
         "params": 27000000000,
         "bits_per_weight": 5.6,
-        "context_length": 16384,
+        "context_length": 32768,
         "gpu_layers": 99,
-        "args": "-fa on"
+        "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-models/hcompany/holo4-27b-q4/mmproj.f16.gguf"
@@ -5500,8 +5501,8 @@
     }
   ],
   "aliases": {
-    "ltx-2.3": "ltx-2.3-22b-distilled",
-    "ltx-2.3-22b-distilled": "ltx-2.3-22b-distilled",
-    "ltx-video": "ltx-2.3-22b-distilled"
+    "ltx-2.3": "ltx-2.3-distilled-22b-q4-k-m",
+    "ltx-2.3-22b-distilled": "ltx-2.3-distilled-22b-q4-k-m",
+    "ltx-video": "ltx-2.3-distilled-22b-q4-k-m"
   }
 }

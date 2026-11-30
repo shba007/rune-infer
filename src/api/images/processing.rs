@@ -40,7 +40,7 @@ pub async fn image_caption_handler(
         Some(ref m) if !m.trim().is_empty() => m.trim().to_string(),
         _ => match state.config().models.iter().find(|m| m.is_vision()) {
             Some(m) => m.id.clone(),
-            None => "ornith-1.5-9b".to_string(),
+            None => "ornith-1.5-9b-q8-0".to_string(),
         },
     };
 

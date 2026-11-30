@@ -101,9 +101,64 @@ fn record_tool_diagnostic(diagnostic: &serde_json::Value) {
 
 pub struct LlamaServerEngine {
     id: String,
+    context_limit: u32,
+    inventory_name: Option<&'static str>,
     port: u16,
     client: crate::inference::process::SafeBlockingClient,
     _process: Arc<Mutex<ProcessGuard>>,
+}
+
+pub(crate) fn memory_allocation_failed(error: &dyn Error) -> bool {
+    let log = error.to_string().to_ascii_lowercase();
+    [
+        "out of memory",
+        "failed to allocate",
+        "unable to allocate",
+        "failed to reserve buffer",
+    ]
+    .iter()
+    .any(|message| log.contains(message))
+}
+
+pub(in crate::inference) fn cli_option<'a>(
+    extras: &'a str,
+    long: &str,
+    short: &str,
+) -> Option<&'a str> {
+    let mut args = extras.split_whitespace();
+    while let Some(arg) = args.next() {
+        if arg == long || arg == short {
+            return Some(args.next().unwrap_or(""));
+        }
+        if let Some((flag, value)) = arg.split_once('=')
+            && (flag == long || flag == short)
+        {
+            return Some(value);
+        }
+    }
+    None
+}
+
+pub(in crate::inference) fn default_kv_cache_type(flash: Option<&str>) -> Option<&'static str> {
+    (flash != Some("off")).then(|| crate::config::defaults().llama_kv_cache_type.as_str())
+}
+
+fn configure_kv_cache(cmd: &mut Command, extras: &str, gpu_layers: u32) {
+    let flash = cli_option(extras, "--flash-attn", "-fa");
+    let default_cache = default_kv_cache_type(flash);
+    let key = cli_option(extras, "--cache-type-k", "-ctk");
+    let value = cli_option(extras, "--cache-type-v", "-ctv");
+    if flash.is_none() && (gpu_layers > 0 || (default_cache.is_some() && value.is_none())) {
+        cmd.args(["-fa", "on"]);
+    }
+    if let Some(cache_type) = default_cache {
+        if key.is_none() {
+            cmd.args(["--cache-type-k", cache_type]);
+        }
+        if value.is_none() {
+            cmd.args(["--cache-type-v", cache_type]);
+        }
+    }
 }
 
 impl LlamaServerEngine {
@@ -119,10 +174,12 @@ impl LlamaServerEngine {
         flavor: RuntimeFlavor,
     ) -> Result<Self, Box<dyn Error>> {
         let bin_path = install::resolve_binary(flavor, false)?;
+        let inventory_name = install::unsloth_binary(&bin_path).then_some(install::UNSLOTH_NAME);
         let port = Self::find_free_port()?;
 
         tracing::info!(
-            "[LlamaServerEngine] Launching managed llama-server ({:?}) for '{}' on port {}...",
+            "[LlamaServerEngine] Launching managed {} ({:?}) for '{}' on port {}...",
+            inventory_name.unwrap_or("llama-server"),
             flavor,
             id,
             port
@@ -132,6 +189,7 @@ impl LlamaServerEngine {
         crate::embedding::configure_child(&mut cmd, &bin_path);
         configure_death_signal(&mut cmd);
 
+        let context_limit = n_ctx.unwrap_or(crate::config::defaults().llama_min_context_tokens);
         cmd.arg("-m")
             .arg(model_path.as_ref())
             .arg("--host")
@@ -139,18 +197,13 @@ impl LlamaServerEngine {
             .arg("--port")
             .arg(port.to_string())
             .arg("-c")
-            .arg(n_ctx.unwrap_or(32768).to_string())
+            .arg(context_limit.to_string())
             .arg("-ngl")
             .arg(n_gpu_layers.unwrap_or(99).to_string())
             .arg("--jinja");
 
         let extras_str = extra_args.as_deref().unwrap_or("");
-        if !extras_str.contains("-fa")
-            && !extras_str.contains("--flash-attn")
-            && n_gpu_layers.unwrap_or(99) > 0
-        {
-            cmd.arg("-fa").arg("on");
-        }
+        configure_kv_cache(&mut cmd, extras_str, n_gpu_layers.unwrap_or(99));
         if !extras_str.contains("-np") && !extras_str.contains("--parallel") {
             cmd.arg("--parallel").arg("1");
         }
@@ -221,6 +274,8 @@ impl LlamaServerEngine {
 
         Ok(Self {
             id,
+            context_limit,
+            inventory_name,
             port,
             client: crate::inference::process::SafeBlockingClient::new(client),
             _process: guard,
@@ -318,6 +373,13 @@ impl LlamaServerEngine {
 }
 
 impl InferenceEngine for LlamaServerEngine {
+    fn context_limit(&self) -> Option<u32> {
+        Some(self.context_limit)
+    }
+    fn inventory_name(&self) -> Option<&'static str> {
+        self.inventory_name
+    }
+
     fn supports_cancellation(&self) -> bool {
         true
     }
@@ -1705,6 +1767,30 @@ mod structured_transport_tests {
     use std::io::{Read, Write};
 
     #[test]
+    fn kv_cache_defaults_to_q8_and_preserves_explicit_options() {
+        for (extras, expected) in [
+            (
+                "",
+                &[
+                    "-fa",
+                    "on",
+                    "--cache-type-k",
+                    "q8_0",
+                    "--cache-type-v",
+                    "q8_0",
+                ][..],
+            ),
+            ("-fa on -ctk q4_0", &["--cache-type-v", "q8_0"]),
+            ("--flash-attn=off", &[]),
+            ("--flash-attn off", &[]),
+        ] {
+            let mut command = Command::new("llama-server");
+            configure_kv_cache(&mut command, extras, 0);
+            assert_eq!(command.get_args().collect::<Vec<_>>(), expected);
+        }
+    }
+
+    #[test]
     fn reranking_uses_rank_endpoint_and_preserves_original_indices() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -1751,7 +1837,9 @@ mod structured_transport_tests {
             .spawn()
             .unwrap();
         let engine = LlamaServerEngine {
+            context_limit: 32768,
             id: "fixture".into(),
+            inventory_name: None,
             port,
             client: crate::inference::process::SafeBlockingClient::new(
                 reqwest::blocking::Client::builder()
@@ -1844,7 +1932,9 @@ mod structured_transport_tests {
             .spawn()
             .unwrap();
         let engine = LlamaServerEngine {
+            context_limit: 32768,
             id: "fixture".into(),
+            inventory_name: None,
             port,
             client: crate::inference::process::SafeBlockingClient::new(
                 reqwest::blocking::Client::new(),
@@ -1943,7 +2033,9 @@ mod structured_transport_tests {
                 .spawn()
                 .unwrap();
             let engine = LlamaServerEngine {
+                context_limit: 32768,
                 id: "fixture".into(),
+                inventory_name: None,
                 port,
                 client: crate::inference::process::SafeBlockingClient::new(
                     reqwest::blocking::Client::new(),

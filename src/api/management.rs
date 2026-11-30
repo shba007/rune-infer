@@ -901,7 +901,11 @@ pub(super) async fn remove_model(
     }
     let registered = crate::model_registry::bundled()
         .ok()
-        .and_then(|models| models.into_iter().find(|model| model.id == id))
+        .and_then(|models| {
+            models
+                .into_iter()
+                .find(|model| model.id == crate::model_registry::canonical_local_model_id(&id))
+        })
         .ok_or((
             StatusCode::UNPROCESSABLE_ENTITY,
             "Only reviewed registry models can be removed",
@@ -960,11 +964,20 @@ fn remove_with(
             ));
         }
     }
+    let server_before = crate::model_registry::read_regular(&store.server).map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Cannot read server config",
+        )
+    })?;
     let root = store
         .server
         .parent()
         .and_then(|parent| parent.parent())
-        .and_then(|root| std::fs::canonicalize(root.join("models")).ok())
+        .and_then(|root| {
+            crate::model_registry::model_install_root(root, server_before.as_deref()).ok()
+        })
+        .and_then(|root| std::fs::canonicalize(root).ok())
         .ok_or((
             StatusCode::INTERNAL_SERVER_ERROR,
             "Cannot find model storage",
