@@ -286,6 +286,12 @@ pub async fn anthropic_messages_handler(
             }
         };
 
+    if let Some(limit) = engine.context_limit()
+        && let Err(response) = prepared.check_context(&model_config.id, limit)
+    {
+        return response.into_response();
+    }
+
     let created = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()

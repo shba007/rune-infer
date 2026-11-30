@@ -28,7 +28,7 @@ fn test_embeddinggemma2_catalog_configuration() {
         .find("google/embeddinggemma-2")
         .expect("Model 'google/embeddinggemma-2' must be present in catalog");
 
-    assert_eq!(model.id, "google/embeddinggemma-2");
+    assert_eq!(model.id, "embeddinggemma-2-text-740m-ud-q6-k-xl");
     assert_eq!(model.name, "Google EmbeddingGemma 2");
     assert_eq!(model.modality, Modality::Embedding);
 
@@ -56,29 +56,35 @@ fn test_embeddinggemma2_bidirectional_and_case_insensitive_lookup() {
 
     let exact = registry.find("google/embeddinggemma-2");
     assert!(exact.is_some(), "Exact lookup failed");
-    assert_eq!(exact.unwrap().id, "google/embeddinggemma-2");
+    assert_eq!(exact.unwrap().id, "embeddinggemma-2-text-740m-ud-q6-k-xl");
 
     let short = registry.find("embeddinggemma-2");
     assert!(
         short.is_some(),
         "Short name resolution 'embeddinggemma-2' failed"
     );
-    assert_eq!(short.unwrap().id, "google/embeddinggemma-2");
+    assert_eq!(short.unwrap().id, "embeddinggemma-2-text-740m-ud-q6-k-xl");
 
     let upper_exact = registry.find("GOOGLE/EMBEDDINGGEMMA-2");
     assert!(upper_exact.is_some(), "Case-insensitive lookup failed");
-    assert_eq!(upper_exact.unwrap().id, "google/embeddinggemma-2");
+    assert_eq!(
+        upper_exact.unwrap().id,
+        "embeddinggemma-2-text-740m-ud-q6-k-xl"
+    );
 
     let upper_short = registry.find("EmbeddingGemma-2");
     assert!(
         upper_short.is_some(),
         "Case-insensitive short lookup failed"
     );
-    assert_eq!(upper_short.unwrap().id, "google/embeddinggemma-2");
+    assert_eq!(
+        upper_short.unwrap().id,
+        "embeddinggemma-2-text-740m-ud-q6-k-xl"
+    );
 
     let by_name = registry.find("Google EmbeddingGemma 2");
     assert!(by_name.is_some(), "Lookup by display name failed");
-    assert_eq!(by_name.unwrap().id, "google/embeddinggemma-2");
+    assert_eq!(by_name.unwrap().id, "embeddinggemma-2-text-740m-ud-q6-k-xl");
 }
 
 #[test]

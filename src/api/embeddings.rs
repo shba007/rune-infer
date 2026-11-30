@@ -57,7 +57,7 @@ pub async fn embeddings_handler(
                 || m.name.to_lowercase().contains("embedding")
         }) {
             Some(m) => m.id.clone(),
-            None => "granite-embedding-311m-multilingual-r2".to_string(),
+            None => "granite-embedding-multilingual-r2-311m-q4-k-m".to_string(),
         },
     };
 

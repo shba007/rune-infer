@@ -14,6 +14,34 @@ pub struct PreparedPrompt {
     pub image_count: usize,
     pub video_count: usize,
     pub audio_count: usize,
+    prompt_tokens: u32,
+    requested_tokens: Option<u32>,
+}
+
+impl PreparedPrompt {
+    pub(crate) fn check_context(
+        &self,
+        model: &str,
+        limit: u32,
+    ) -> Result<(), (StatusCode, Json<ErrorResponse>)> {
+        let reserved = self
+            .requested_tokens
+            .unwrap_or_else(|| 16384.min(limit / 4));
+        let required = self.prompt_tokens.saturating_add(reserved);
+        if required > limit {
+            return Err((
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(ErrorResponse {
+                    error: ApiError::new(format!(
+                        "Request token budget estimated at ~{required} tokens exceeds model '{model}' limit of {limit} tokens."
+                    ))
+                    .with_type("invalid_request_error")
+                    .with_code("context_length_exceeded"),
+                }),
+            ));
+        }
+        Ok(())
+    }
 }
 
 pub fn prepare_prompt(
@@ -392,29 +420,6 @@ pub(super) fn prepare_validated_prompt(
     prompt.push_str("<|im_start|>assistant\n");
 
     let est_text_tokens = ((prompt.len() / 4).max(1)) as u32;
-    let context_limit = model_config.effective_context_limit();
-    let reserved_tokens = sampling
-        .max_tokens
-        .map(|t| t as u32)
-        .unwrap_or_else(|| 16384.min(context_limit / 4));
-    let total_required = est_text_tokens
-        .saturating_add(total_media_tokens)
-        .saturating_add(reserved_tokens);
-
-    if total_required > context_limit {
-        let err_msg = format!(
-            "Request token budget estimated at ~{} tokens exceeds model '{}' limit of {} tokens.",
-            total_required, model_config.id, context_limit
-        );
-        return Err((
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ErrorResponse {
-                error: ApiError::new(err_msg)
-                    .with_type("invalid_request_error")
-                    .with_code("context_length_exceeded"),
-            }),
-        ));
-    }
 
     let task_schema = if is_structured_mode {
         structured_schema
@@ -424,7 +429,7 @@ pub(super) fn prepare_validated_prompt(
         serde_json::json!({})
     };
 
-    Ok(PreparedPrompt {
+    let prepared = PreparedPrompt {
         task: InferenceTaskRequest::ToolCall {
             prompt,
             schema: task_schema,
@@ -445,7 +450,11 @@ pub(super) fn prepare_validated_prompt(
         image_count,
         video_count,
         audio_count,
-    })
+        prompt_tokens: est_text_tokens.saturating_add(total_media_tokens),
+        requested_tokens: sampling.max_tokens.map(|tokens| tokens as u32),
+    };
+    prepared.check_context(&model_config.id, model_config.effective_context_limit())?;
+    Ok(prepared)
 }
 
 #[cfg(test)]

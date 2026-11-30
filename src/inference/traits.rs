@@ -3,6 +3,15 @@ use std::error::Error;
 
 pub trait InferenceEngine: Send + Sync {
     fn id(&self) -> &str;
+
+    fn inventory_name(&self) -> Option<&'static str> {
+        None
+    }
+
+    fn context_limit(&self) -> Option<u32> {
+        None
+    }
+
     fn execute(
         &self,
         task: &InferenceTaskRequest,

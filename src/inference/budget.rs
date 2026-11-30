@@ -291,30 +291,21 @@ pub fn estimate_total_layers(model: &ModelConfig) -> u32 {
 }
 
 pub fn parse_cache_type_multiplier(args: &str, flag_long: &str, flag_short: &str) -> f64 {
-    let tokens: Vec<&str> = args.split_whitespace().collect();
-    for (i, &t) in tokens.iter().enumerate() {
-        let val = if t == flag_long || t == flag_short {
-            tokens.get(i + 1).copied()
-        } else if let Some(stripped) = t.strip_prefix(&format!("{flag_long}=")) {
-            Some(stripped)
-        } else {
-            t.strip_prefix(&format!("{flag_short}="))
-        };
+    let value = super::engines::llama_server::cli_option(args, flag_long, flag_short);
+    cache_type_multiplier(value)
+}
 
-        if let Some(v) = val {
-            let clean = v.to_lowercase();
-            if clean.contains("q4_0") || clean.contains("q4_1") || clean.contains("iq4") {
-                return 0.28;
-            } else if clean.contains("q5_0") || clean.contains("q5_1") {
-                return 0.35;
-            } else if clean.contains("q8_0") || clean.contains("fp8") || clean.contains("f8") {
-                return 0.53;
-            } else if clean.contains("f16") || clean.contains("bf16") {
-                return 1.0;
-            }
-        }
+fn cache_type_multiplier(value: Option<&str>) -> f64 {
+    let clean = value.unwrap_or_default().to_ascii_lowercase();
+    if clean.contains("q4_0") || clean.contains("q4_1") || clean.contains("iq4") {
+        0.28
+    } else if clean.contains("q5_0") || clean.contains("q5_1") {
+        0.35
+    } else if clean.contains("q8_0") || clean.contains("fp8") || clean.contains("f8") {
+        0.53
+    } else {
+        1.0
     }
-    1.0
 }
 
 pub fn estimate_bytes_per_token(model: &ModelConfig) -> u64 {
@@ -336,15 +327,35 @@ pub fn estimate_bytes_per_token(model: &ModelConfig) -> u64 {
         _ => 128 * 1024,
     };
 
-    let k_mult = parse_cache_type_multiplier(extra_args, "--cache-type-k", "-ctk");
-    let v_mult = parse_cache_type_multiplier(extra_args, "--cache-type-v", "-ctv");
+    use super::engines::llama_server::{cli_option, default_kv_cache_type};
+    use crate::config::EngineKind::{LlamaServer, LlamaServerPrism};
+    let llama_default = match model.engine_plan().first() {
+        Some(LlamaServer | LlamaServerPrism) => {
+            default_kv_cache_type(cli_option(extra_args, "--flash-attn", "-fa"))
+        }
+        _ => None,
+    };
+    let k_mult =
+        cache_type_multiplier(cli_option(extra_args, "--cache-type-k", "-ctk").or(llama_default));
+    let v_mult =
+        cache_type_multiplier(cli_option(extra_args, "--cache-type-v", "-ctv").or(llama_default));
     let quant_mult = (k_mult + v_mult) / 2.0;
 
     ((base as f64 * quant_mult).max(1024.0)) as u64
 }
 
 pub fn calculate_budget(model: &ModelConfig, server: &ServerConfig) -> VramBudgetPlan {
-    let total_vram = detect_total_gpu_vram().unwrap_or(24 * 1024 * 1024 * 1024);
+    let total = detect_total_gpu_vram();
+    calculate_budget_for_load(model, server, total, detect_used_gpu_vram())
+}
+
+pub(crate) fn calculate_budget_for_load(
+    model: &ModelConfig,
+    server: &ServerConfig,
+    total: Option<u64>,
+    used: Option<u64>,
+) -> VramBudgetPlan {
+    let total_vram = total.unwrap_or(24 * 1024 * 1024 * 1024);
     let budget_ratio = server.vram_budget_ratio.clamp(0.0, 1.0);
     let budget_bytes = (total_vram as f64 * budget_ratio) as u64;
 
@@ -404,7 +415,28 @@ pub fn calculate_budget(model: &ModelConfig, server: &ServerConfig) -> VramBudge
         768 * 1024 * 1024
     };
 
-    let n_ctx = if configured_ctx <= 0 {
+    let n_ctx = if model.uses_adaptive_context() {
+        let maximum = model.effective_context_limit();
+        let minimum = maximum.min(crate::config::defaults().llama_min_context_tokens);
+        let fixed_overhead =
+            model_vram_on_gpu + projector_vram + mtp_vram + overhead_scratch + mtp_headroom;
+        let available = match (total, used) {
+            (Some(_), Some(used))
+                if gpu_layers > 0
+                    && server.engine_backend.as_deref() != Some("cpu")
+                    && !std::env::var("RUNE_FORCE_CPU")
+                        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+                    && !std::env::var("RUNE_ENGINE_BACKEND")
+                        .is_ok_and(|value| value.eq_ignore_ascii_case("cpu")) =>
+            {
+                budget_bytes
+                    .saturating_sub(used)
+                    .saturating_sub(fixed_overhead)
+            }
+            _ => 0,
+        };
+        fit_context(minimum, maximum, available, bytes_per_token)
+    } else if configured_ctx <= 0 {
         let fixed_overhead =
             model_vram_on_gpu + projector_vram + mtp_vram + overhead_scratch + mtp_headroom;
         let remaining_kv = budget_bytes.saturating_sub(fixed_overhead);
@@ -431,6 +463,11 @@ pub fn calculate_budget(model: &ModelConfig, server: &ServerConfig) -> VramBudge
         mtp_vram_bytes: mtp_vram,
         total_gpu_vram_bytes: total_vram,
     }
+}
+
+fn fit_context(minimum: u32, maximum: u32, available: u64, bytes_per_token: u64) -> u32 {
+    let tokens = available.checked_div(bytes_per_token).unwrap_or(0);
+    tokens.clamp(u64::from(minimum), u64::from(maximum)) as u32
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -588,6 +625,21 @@ mod tests {
         assert_eq!(format_tokens(8192), "8K tokens");
         assert_eq!(format_tokens(131072), "128K tokens");
         assert_eq!(format_tokens(1_000_000), "1.0M tokens");
+    }
+
+    #[test]
+    fn adaptive_context_uses_the_model_limit_when_it_fits() {
+        let bytes_per_token = 64 * 1024;
+        assert_eq!(
+            fit_context(32768, 262144, 20 * 1024 * 1024 * 1024, bytes_per_token),
+            262144
+        );
+        assert_eq!(
+            fit_context(32768, 262144, 4 * 1024 * 1024 * 1024, bytes_per_token),
+            65536
+        );
+        assert_eq!(fit_context(32768, 262144, 0, bytes_per_token), 32768);
+        assert_eq!(fit_context(8192, 8192, 0, bytes_per_token), 8192);
     }
 
     #[test]

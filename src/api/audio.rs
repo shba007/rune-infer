@@ -266,7 +266,7 @@ pub async fn audio_transcriptions_handler(
                 .iter()
                 .find(|m| m.modality == crate::config::Modality::SpeechAnalysis)
                 .map(|m| m.id.clone())
-                .unwrap_or_else(|| "nemotron-3-diarization".to_string());
+                .unwrap_or_else(|| "nemotron-3-diarization-100m-q8-0".to_string());
 
             let auxiliary_gate =
                 match crate::api::ModelExecutionGate::enter(&state, &headers, &diar_model_id) {
@@ -1028,7 +1028,7 @@ pub async fn audio_diarization_handler(
             .find(|m| m.modality == crate::config::Modality::SpeechAnalysis)
         {
             Some(m) => m.id.clone(),
-            None => "nemotron-3-diarization".to_string(),
+            None => "nemotron-3-diarization-100m-q8-0".to_string(),
         },
     };
 

@@ -8,7 +8,7 @@ library and models already on disk; it downloads nothing.
   rune-infer serve --headless          # in one terminal
   python scripts/smoke_models.py       # in another
 
-  python scripts/smoke_models.py --only yolo26x,qwen3.5-0.8b --out smoke.md
+  python scripts/smoke_models.py --only yolo26x,qwen3.5-0.8b-bf16 --out smoke.md
   python scripts/smoke_models.py --binary target/debug/rune-infer.exe   # spawns the server
 
 Cloud models are skipped unless --include-cloud is given (they cost money).

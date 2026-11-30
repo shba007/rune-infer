@@ -13,7 +13,7 @@ use tower::ServiceExt;
 
 fn sample_bison_config() -> ModelConfig {
     let raw = r#"{
-        "id": "bison-1",
+        "id": "bison-1-31b-q2-k",
         "name": "Baseten Bison 1",
         "description": "Multimodal System 1 decision model",
         "modality": "Decision",
@@ -87,10 +87,10 @@ fn test_bison_1_catalog_configuration() {
     );
 
     let model = registry
-        .find("bison-1")
+        .find("bison-1-31b-q2-k")
         .expect("Model 'bison-1' must be present in catalog");
 
-    assert_eq!(model.id, "bison-1");
+    assert_eq!(model.id, "bison-1-31b-q2-k");
     assert_eq!(model.name, "Baseten Bison 1");
     assert_eq!(model.modality, Modality::Decision);
     assert!(model.is_decision());
@@ -104,15 +104,15 @@ fn test_bison_1_catalog_configuration() {
 
     assert_eq!(
         registry.find("BISON-1").map(|m| m.id.as_str()),
-        Some("bison-1")
+        Some("bison-1-31b-q2-k")
     );
     assert_eq!(
         registry.find("bison").map(|m| m.id.as_str()),
-        Some("bison-1")
+        Some("bison-1-31b-q2-k")
     );
     assert_eq!(
         registry.find("Baseten Bison 1").map(|m| m.id.as_str()),
-        Some("bison-1")
+        Some("bison-1-31b-q2-k")
     );
 }
 
@@ -143,7 +143,7 @@ fn test_encoder_engine_decision_execution() {
     ];
 
     let task = InferenceTaskRequest::Decision {
-        model: Some("bison-1".to_string()),
+        model: Some("bison-1-31b-q2-k".to_string()),
         text: "User is requesting a system kernel update in production environment.".to_string(),
         images: Vec::new(),
         questions,
@@ -153,7 +153,7 @@ fn test_encoder_engine_decision_execution() {
     match result.response {
         InferenceTaskResponse::Decision(resp) => {
             assert_eq!(resp.object, "decision");
-            assert_eq!(resp.model, "bison-1");
+            assert_eq!(resp.model, "bison-1-31b-q2-k");
             assert_eq!(resp.usage.completion_tokens, 0);
 
             if let Some(DecisionAnswer::Choice {
@@ -201,7 +201,7 @@ async fn test_api_v1_decisions_choice_and_noul() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": "System memory usage at 94%, incoming high-priority transaction batch.",
         "questions": [
             {
@@ -232,7 +232,7 @@ async fn test_api_v1_decisions_choice_and_noul() {
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
     assert_eq!(res.object, "decision");
-    assert_eq!(res.model, "bison-1");
+    assert_eq!(res.model, "bison-1-31b-q2-k");
     assert_eq!(res.usage.completion_tokens, 0);
     assert!(res.answers.contains_key("action"));
     assert!(res.answers.contains_key("is_critical"));
@@ -244,7 +244,7 @@ async fn test_api_v1_decisions_multimodal_vision_state() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": {
             "text": "Inspect UI frame for pop-up modal and security alert confirmation button.",
             "images": [img_uri]
@@ -288,7 +288,7 @@ async fn test_api_v1_decisions_empty_questions_validation() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": "Some state description",
         "questions": []
     });
@@ -313,7 +313,7 @@ async fn test_api_v1_decisions_empty_state_validation() {
     let app = create_test_app();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": "   ",
         "questions": [
             {
@@ -345,7 +345,7 @@ async fn test_api_v1_decisions_top_level_images_and_screenshot() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": "Evaluate current application UI screenshot.",
         "images": [img_uri.clone()],
         "questions": [
@@ -370,7 +370,7 @@ async fn test_api_v1_decisions_top_level_images_and_screenshot() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "bison-1");
+    assert_eq!(res.model, "bison-1-31b-q2-k");
     assert!(res.answers.contains_key("dialog_open"));
     assert!(res.usage.prompt_tokens >= 256);
 }
@@ -407,7 +407,7 @@ async fn test_api_v1_decisions_state_only_images_no_text() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "bison-1");
+    assert_eq!(res.model, "bison-1-31b-q2-k");
     assert!(res.answers.contains_key("is_alert_visible"));
     assert!(res.usage.prompt_tokens >= 256);
 }
@@ -418,7 +418,7 @@ async fn test_api_v1_decisions_questions_as_map_with_instructions_plural() {
     let img_uri = sample_png_base64();
 
     let payload = serde_json::json!({
-        "model": "bison-1",
+        "model": "bison-1-31b-q2-k",
         "state": {
             "screenshot": img_uri
         },
@@ -448,7 +448,7 @@ async fn test_api_v1_decisions_questions_as_map_with_instructions_plural() {
     let body = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
     let res: DecisionResponse = serde_json::from_slice(&body).unwrap();
 
-    assert_eq!(res.model, "bison-1");
+    assert_eq!(res.model, "bison-1-31b-q2-k");
     assert!(res.answers.contains_key("popup_detected"));
     assert!(res.answers.contains_key("suggested_action"));
 }

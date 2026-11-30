@@ -118,8 +118,8 @@ mod tests {
     #[test]
     fn model_ids_map_to_their_family_and_unknown_models_have_none() {
         for (id, expected) in [
-            ("qwen3.5-4b-q4", Some("qwen")),
-            ("holo3.1-4b-q4", None),
+            ("qwen3.5-4b-q4-k-m", Some("qwen")),
+            ("holo3.1-4b-q4-k-m", None),
             ("unsloth/Qwen3.8-27B-GGUF", Some("qwen")),
             ("lfm3-omni-2b", Some("liquid")),
             ("liquid-d1-3b", Some("liquid")),

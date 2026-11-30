@@ -134,7 +134,7 @@ pub fn scan(dir: &Path) -> Result<Vec<Found>, String> {
 }
 
 pub(crate) fn stage(
-    root: &Path,
+    models: &Path,
     model: &crate::model_registry::LocalModel,
     dir: &Path,
     cancel: &AtomicBool,
@@ -159,9 +159,7 @@ pub(crate) fn stage(
         .ok_or("Model has no install location")?;
     let parts = crate::model_registry::validate_install_path(&relative, &main.0.filename)
         .map_err(|e| e.to_string())?;
-    let mut target = root.to_path_buf();
-    crate::model_registry::regular_dir(&target).map_err(|e| e.to_string())?;
-    target.push("models");
+    let mut target = models.to_path_buf();
     crate::model_registry::regular_dir(&target).map_err(|e| e.to_string())?;
     for part in &parts[..parts.len() - 1] {
         target.push(part);
@@ -266,7 +264,7 @@ mod tests {
         let source = root.join("source");
         let target = root.join("home");
         let cancel = AtomicBool::new(false);
-        stage(&target, &model, &source, &cancel).unwrap();
+        stage(&target.join("models"), &model, &source, &cancel).unwrap();
         let hash = &model.versions["v1"].files[0].sha256;
         let staged = target
             .join("models/author/family")
@@ -274,7 +272,7 @@ mod tests {
         std::fs::write(source.join("model.gguf"), b"changed").unwrap();
         assert_eq!(std::fs::read(&staged).unwrap(), b"GGUFxxx");
         std::fs::write(source.join("model.gguf"), b"GGUFxxx").unwrap();
-        stage(&target, &model, &source, &cancel).unwrap();
+        stage(&target.join("models"), &model, &source, &cancel).unwrap();
         assert_eq!(std::fs::read(&staged).unwrap(), b"GGUFxxx");
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -287,9 +285,23 @@ mod tests {
         let folder = target.join("models/author/family");
         std::fs::create_dir_all(&folder).unwrap();
         let lock = crate::model_registry::model_install_lock(&folder).unwrap();
-        assert!(stage(&target, &model, &source, &AtomicBool::new(false)).is_err());
+        assert!(
+            stage(
+                &target.join("models"),
+                &model,
+                &source,
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
         drop(lock);
-        stage(&target, &model, &source, &AtomicBool::new(false)).unwrap();
+        stage(
+            &target.join("models"),
+            &model,
+            &source,
+            &AtomicBool::new(false),
+        )
+        .unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -303,9 +315,25 @@ mod tests {
         let hash = &model.versions["v1"].files[0].sha256;
         let staged = folder.join(format!(".rune-model-download-model-{hash}.part"));
         std::fs::write(&staged, b"conflicting contents").unwrap();
-        assert!(stage(&target, &model, &source, &AtomicBool::new(false)).is_err());
+        assert!(
+            stage(
+                &target.join("models"),
+                &model,
+                &source,
+                &AtomicBool::new(false)
+            )
+            .is_err()
+        );
         assert_eq!(std::fs::read(&staged).unwrap(), b"conflicting contents");
-        assert!(stage(&target, &model, &source, &AtomicBool::new(true)).is_err());
+        assert!(
+            stage(
+                &target.join("models"),
+                &model,
+                &source,
+                &AtomicBool::new(true)
+            )
+            .is_err()
+        );
         assert_eq!(std::fs::read(&staged).unwrap(), b"conflicting contents");
         std::fs::remove_dir_all(root).unwrap();
     }

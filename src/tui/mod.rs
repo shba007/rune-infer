@@ -1,4 +1,5 @@
 mod dashboard;
+mod model_storage;
 mod theme;
 mod wizard;
 

@@ -21,6 +21,7 @@ use ratatui::{DefaultTerminal, Frame};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::Level;
 
+use super::model_storage::StorageView;
 use super::theme::*;
 #[cfg(test)]
 use crate::engine_inventory::parse_engine_version;
@@ -390,6 +391,7 @@ struct ModelState {
 enum Tab {
     Dashboard,
     Models,
+    Storage,
     Engines,
     Logs,
 }
@@ -401,6 +403,7 @@ const HISTORY: usize = 80;
 struct App {
     info: DashboardInfo,
     models: Vec<ModelState>,
+    storage: StorageView,
     model_selected: usize,
     model_sort: ModelSort,
     benchmark_view: bool,
@@ -508,6 +511,7 @@ impl App {
         Self {
             info,
             models,
+            storage: StorageView::default(),
             model_selected: 0,
             model_sort: ModelSort::Default,
             benchmark_view: false,
@@ -1117,6 +1121,9 @@ impl App {
             self.help = false;
             return;
         }
+        if self.tab == Tab::Storage && self.storage.on_key(code) {
+            return;
+        }
         if self.tab == Tab::Models && self.model_registry_open {
             match code {
                 KeyCode::Char('i') | KeyCode::Esc => {
@@ -1153,6 +1160,15 @@ impl App {
         match code {
             KeyCode::Char('q') => self.quit = true,
             KeyCode::Char('?') => self.help = true,
+            KeyCode::Char('d') => {
+                self.tab = if self.tab == Tab::Storage {
+                    Tab::Dashboard
+                } else {
+                    self.storage.refresh();
+                    Tab::Storage
+                };
+            }
+            KeyCode::Esc if self.tab == Tab::Storage => self.tab = Tab::Dashboard,
             KeyCode::Char('l') => {
                 self.tab = if self.tab == Tab::Logs {
                     Tab::Dashboard
@@ -1280,6 +1296,7 @@ fn run_dashboard_inner(
     while !app.quit {
         app.process_model_action(state.as_ref());
         app.process_model_registry();
+        app.storage.process(&app.info, state.as_deref());
         if app.tick.is_multiple_of(15) {
             app.sync_configured_models(state.as_ref());
         }
@@ -1475,6 +1492,7 @@ fn draw(f: &mut Frame, app: &mut App) {
     match app.tab {
         Tab::Dashboard => draw_dashboard(f, body, app),
         Tab::Models => draw_all_models(f, body, app),
+        Tab::Storage => app.storage.draw(f, body),
         Tab::Engines => draw_engines(f, body, app),
         Tab::Logs => draw_logs(f, body, app),
     }
@@ -1541,6 +1559,19 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             "engines"
         },
     ));
+    spans.extend(key_hint(
+        "d",
+        if app.tab == Tab::Storage {
+            "dashboard"
+        } else {
+            "disk usage"
+        },
+    ));
+    if app.tab == Tab::Storage {
+        spans.extend(key_hint("↑↓", "select"));
+        spans.extend(key_hint("Enter/←", "open/back"));
+        spans.extend(key_hint("r", "rescan"));
+    }
     if app.tab == Tab::Engines {
         spans.extend(key_hint("↑↓", "select"));
         spans.extend(key_hint("r", "check versions"));
@@ -2689,11 +2720,17 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
             ram_budget_bytes as f64 / 1_073_741_824.0
         );
 
+        let weight_line = model
+            .versions
+            .get(&model.latest)
+            .and_then(|version| version.files.iter().find(|file| file.id == "model"))
+            .map_or_else(String::new, |file| {
+                format!("Weight file: {}\n", file.filename)
+            });
         let quant_line = match (model.recommended_quantization(), model.recommended_note()) {
-            (Some(q), Some(note)) => format!("Quantization: {q} · {note}\n"),
-            (Some(q), None) => format!("Quantization: {q}\n"),
-            (None, Some(note)) => format!("Quantization: {note}\n"),
-            (None, None) => String::new(),
+            (Some(q), Some(note)) => format!("Recommended quantization: {q} · {note}\n"),
+            (Some(q), None) => format!("Recommended quantization: {q}\n"),
+            (None, _) => String::new(),
         };
         let all_quants = if !model.quantizations.is_empty() {
             let items: Vec<String> = model
@@ -2764,7 +2801,7 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
         );
 
         format!(
-            "{status}\nEngine: {} · License: {}\n{class_line}{quant_line}{all_quants}{hw_profile}{}",
+            "{status}\nEngine: {} · License: {}\n{class_line}{weight_line}{quant_line}{all_quants}{hw_profile}{}",
             model.engine,
             model.license,
             model
@@ -2980,6 +3017,7 @@ fn draw_help(f: &mut Frame) {
         Line::from("  Enter           toggle selected model load/unload"),
         Line::from("  i               browse/install registry models"),
         Line::from("  Enter / c       install / cancel in registry"),
+        Line::from("  d               browse model disk usage"),
         Line::from("  e               toggle engines"),
         Line::from("  ↑ ↓             select an engine"),
         Line::from("  r               check engine releases"),
@@ -3226,7 +3264,7 @@ mod tests {
         assert_eq!(app.size_filter, SizeFilter::Large);
 
         let (size_a, p_a) =
-            SizeCategory::from_model("qwen3.8-27b", "Qwen3.8 27B", Some(27_000_000_000));
+            SizeCategory::from_model("qwen3.8-27b-ud-iq3-s", "Qwen3.8 27B", Some(27_000_000_000));
         assert_eq!(size_a, SizeCategory::Small);
         assert_eq!(p_a, Some(27_000_000_000));
 
@@ -3234,15 +3272,18 @@ mod tests {
         assert_eq!(size_gemini, SizeCategory::Large);
 
         let (size_08b, _) =
-            SizeCategory::from_model("qwen3.5-0.8b", "Qwen3.5 0.8B", Some(873_000_000));
+            SizeCategory::from_model("qwen3.5-0.8b-bf16", "Qwen3.5 0.8B", Some(873_000_000));
         assert_eq!(size_08b, SizeCategory::Tiny);
 
         let (size_nemo, _) =
             SizeCategory::from_model("nemotron-3.5-super-vl", "Nemotron 3.5 Super-VL", None);
         assert_eq!(size_nemo, SizeCategory::Medium);
 
-        let tasks_edit =
-            classify_real_life_tasks("qwen-image-edit-2511", &["image-to-image".into()], &[]);
+        let tasks_edit = classify_real_life_tasks(
+            "qwen-image-edit-2511-20.4b-q3-k-l",
+            &["image-to-image".into()],
+            &[],
+        );
         assert!(tasks_edit.contains(&RealLifeTask::ImageEditing));
 
         let tasks_ox = classify_real_life_tasks(
@@ -3283,7 +3324,7 @@ mod tests {
         )
         .unwrap()
         .into_iter()
-        .find(|model| model.id == "qwen3.5-0.8b")
+        .find(|model| model.id == "qwen3.5-0.8b-bf16")
         .unwrap();
         let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
         let bytes = b"GGUF fixture dashboard";
@@ -3478,8 +3519,22 @@ mod tests {
                 name: "llama-server",
                 path: "llama".into(),
                 managed: true,
+                installed: false,
+                version: "Not installed".into(),
+                latest: "Not checked".into(),
+                build_tag: None,
+                registry_versions: None,
+                registry_revisions: None,
+                published_at: None,
+                gpu_upgrade: false,
+                check_detail: None,
+            },
+            EngineRow {
+                name: UNSLOTH_NAME,
+                path: "llama-unsloth/llama-server".into(),
+                managed: true,
                 installed: true,
-                version: "1.0".into(),
+                version: "1.1.0".into(),
                 latest: "Not checked".into(),
                 build_tag: None,
                 registry_versions: None,
@@ -3512,6 +3567,14 @@ mod tests {
         let active = render(&mut terminal, &app);
         assert!(active.contains("audio-cpp"));
         assert!(!active.contains("llama-server"));
+        app.models[0].status = Status::Loaded {
+            load_ms: 10,
+            detail: format!("{UNSLOTH_NAME} · +1 GiB VRAM"),
+        };
+        let active = render(&mut terminal, &app);
+        assert!(active.contains(UNSLOTH_NAME));
+        assert!(active.contains("1.1.0"));
+        assert!(!active.contains("Not installed"));
         app.models[0].status = Status::Idle;
         assert!(render(&mut terminal, &app).contains("No engines active"));
         for (key, tab) in [('l', Tab::Logs), ('m', Tab::Models), ('e', Tab::Engines)] {

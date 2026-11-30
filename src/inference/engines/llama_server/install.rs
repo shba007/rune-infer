@@ -33,6 +33,15 @@ fn is_unsloth_tag(tag: &str) -> bool {
         .is_some_and(|(build, _)| !build.is_empty() && build.bytes().all(|b| b.is_ascii_digit()))
 }
 
+pub(super) fn unsloth_binary(path: &std::path::Path) -> bool {
+    path.ancestors().any(|directory| {
+        directory.file_name().is_some_and(|name| {
+            name == UNSLOTH_DIRECTORY
+                || (name == UPSTREAM_DIRECTORY && is_legacy_unsloth(directory))
+        })
+    })
+}
+
 pub fn ensure_binary_installed(flavor: RuntimeFlavor) -> Result<PathBuf, Box<dyn Error>> {
     resolve_binary(flavor, true)
 }
