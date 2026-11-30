@@ -1647,6 +1647,97 @@ async fn completed_background_stream_does_not_wait_for_a_future_foreground() {
 }
 
 struct StructuredEngine(&'static str, bool);
+
+#[tokio::test]
+async fn chat_rejects_bad_tool_history_and_never_exposes_an_incomplete_call() {
+    struct Completion(InferenceTaskResponse);
+    impl InferenceEngine for Completion {
+        fn id(&self) -> &str {
+            "fixture"
+        }
+        fn execute(
+            &self,
+            _: &InferenceTaskRequest,
+            _: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            Ok(InferenceOutput {
+                response: self.0.clone(),
+                usage: crate::types::Usage::new(10, 20),
+            })
+        }
+    }
+
+    let incomplete = serde_json::json!([{
+        "id": "call_fixture", "type": "function",
+        "function": {"name":"act", "arguments":"{\"payload\":\"unfinished"}
+    }]);
+    for stream in [false, true] {
+        for truncated in [false, true] {
+            let output = if truncated {
+                InferenceTaskResponse::TruncatedText {
+                    partial_text: "prefix".into(),
+                }
+            } else {
+                InferenceTaskResponse::ToolCall {
+                    content: None,
+                    tool_calls: incomplete.clone(),
+                }
+            };
+            let (router, _) = app(Some(Arc::new(Completion(output))));
+            let post = |messages: serde_json::Value| {
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/chat/completions")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({
+                            "model":"fixture", "stream":stream, "messages":messages
+                        })
+                        .to_string(),
+                    ))
+                    .unwrap()
+            };
+            let response = router
+                .clone()
+                .oneshot(post(serde_json::json!([
+                    {"role":"user","content":"test"}
+                ])))
+                .await
+                .unwrap();
+            assert_eq!(
+                response.status(),
+                if stream || truncated {
+                    StatusCode::OK
+                } else {
+                    StatusCode::BAD_GATEWAY
+                }
+            );
+            let raw = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body = std::str::from_utf8(&raw).unwrap();
+            assert!(!body.contains("call_fixture") && !body.contains("unfinished"));
+            if truncated {
+                assert!(body.contains("\"finish_reason\":\"length\""));
+                assert!(body.contains("prefix"));
+            } else {
+                assert!(body.contains("Model returned invalid tool call arguments"));
+            }
+
+            let response = router
+                .oneshot(post(serde_json::json!([
+                    {"role":"assistant","tool_calls":incomplete}
+                ])))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+            let error: serde_json::Value =
+                serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                    .unwrap();
+            assert_eq!(error["error"]["code"], "invalid_tool_call");
+            assert_eq!(error["error"]["param"], "messages[0].tool_calls[0]");
+        }
+    }
+}
+
 impl InferenceEngine for StructuredEngine {
     fn id(&self) -> &str {
         "fixture"

@@ -7,6 +7,8 @@ use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+pub(crate) const NEEDLE_ERROR_PREFIX: &str = "Needle runtime:";
+
 pub struct NeedleEngine {
     id: String,
     bin_path: PathBuf,
@@ -201,7 +203,12 @@ impl InferenceEngine for NeedleEngine {
         _on_token: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> Result<InferenceOutput, Box<dyn Error>> {
         match task {
-            InferenceTaskRequest::ToolCall { prompt, schema, .. } => {
+            InferenceTaskRequest::ToolCall {
+                prompt,
+                schema,
+                tool_choice,
+                ..
+            } => {
                 let schema_str = schema.to_string();
                 let temp_tools_path = std::env::temp_dir().join(format!(
                     "needle_tools_{}_{}.json",
@@ -227,34 +234,22 @@ impl InferenceEngine for NeedleEngine {
                 let output = cmd.output();
                 let _ = std::fs::remove_file(&temp_tools_path);
 
-                let output = output.map_err(|e| format!("Failed to run Needle binary: {e}"))?;
+                let output =
+                    output.map_err(|e| format!("{NEEDLE_ERROR_PREFIX} launch failed: {e}"))?;
+                if !output.status.success() {
+                    return Err(format!(
+                        "{NEEDLE_ERROR_PREFIX} process exited with {}",
+                        output.status
+                    )
+                    .into());
+                }
                 let raw_output = String::from_utf8_lossy(&output.stdout).trim().to_string();
 
                 let prompt_tokens = ((prompt.len() + schema_str.len()) / 4).max(1) as u32;
                 let completion_tokens = (raw_output.len() / 4).max(1) as u32;
 
-                if let Ok(val) = serde_json::from_str::<serde_json::Value>(&raw_output) {
-                    if let Some(calls) = val.get("function_calls").filter(|c| c.is_array()) {
-                        return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::ToolCall {
-                                content: None,
-                                tool_calls: calls.clone(),
-                            },
-                            usage: Usage::new(prompt_tokens, completion_tokens),
-                        });
-                    } else if val.is_array() || val.is_object() {
-                        return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::ToolCall {
-                                content: None,
-                                tool_calls: val,
-                            },
-                            usage: Usage::new(prompt_tokens, completion_tokens),
-                        });
-                    }
-                }
-
                 Ok(InferenceOutput {
-                    response: InferenceTaskResponse::Text(raw_output),
+                    response: decode_response(raw_output, tool_choice.as_ref())?,
                     usage: Usage::new(prompt_tokens, completion_tokens),
                 })
             }
@@ -263,9 +258,56 @@ impl InferenceEngine for NeedleEngine {
     }
 }
 
+fn decode_response(
+    raw_output: String,
+    tool_choice: Option<&serde_json::Value>,
+) -> Result<InferenceTaskResponse, Box<dyn Error>> {
+    use serde_json::Value;
+
+    match serde_json::from_str::<Value>(&raw_output) {
+        Ok(value) if value.get("function_calls").is_some() || value.get("success").is_some() => {
+            if value["success"] == false {
+                return Err(format!("{NEEDLE_ERROR_PREFIX} inference failed").into());
+            }
+            let calls = value["function_calls"]
+                .as_array()
+                .ok_or_else(|| format!("{NEEDLE_ERROR_PREFIX} invalid function_calls response"))?;
+            if calls.is_empty() {
+                if tool_choice.is_some_and(|choice| choice == "required" || choice.is_object()) {
+                    return Err(
+                        format!("{NEEDLE_ERROR_PREFIX} no required tool call returned").into(),
+                    );
+                }
+                // Needle can abstain, including when it suppresses an ungrounded call.
+                return Ok(InferenceTaskResponse::Text(String::new()));
+            }
+            Ok(InferenceTaskResponse::ToolCall {
+                content: None,
+                tool_calls: value["function_calls"].clone(),
+            })
+        }
+        Ok(value) if value.is_array() || value.is_object() => Ok(InferenceTaskResponse::ToolCall {
+            content: None,
+            tool_calls: value,
+        }),
+        _ => Ok(InferenceTaskResponse::Text(raw_output)),
+    }
+}
+
 #[cfg(test)]
 mod install_tests {
     use super::*;
+
+    #[test]
+    fn needle_abstention_is_a_normal_stop_with_no_executable_calls() {
+        let raw = r#"{"type":"call","success":true,"function_calls":[],"suppressed_calls":[{"name":"act"}]}"#;
+        assert!(matches!(
+            decode_response(raw.into(), None).unwrap(),
+            InferenceTaskResponse::Text(text) if text.is_empty()
+        ));
+        assert!(decode_response(raw.into(), Some(&serde_json::json!("required"))).is_err());
+        assert!(decode_response(r#"{"success":false,"function_calls":[]}"#.into(), None).is_err());
+    }
 
     #[test]
     #[ignore = "requires an isolated RUNE_HOME, a verified Needle model, and network access"]

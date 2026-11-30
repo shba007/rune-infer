@@ -20,6 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub(crate) const STREAM_ERROR_PREFIX: &str = "llama-server stream error:";
+pub(crate) const UPSTREAM_HTTP_ERROR_PREFIX: &str = "llama-server upstream HTTP status:";
+pub(crate) const INVALID_TOOL_OUTPUT: &str = "Model returned invalid tool call arguments";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuntimeFlavor {
@@ -45,6 +47,51 @@ fn upstream_usage(value: &serde_json::Value) -> Option<Usage> {
         .get("prompt_tokens_details")
         .and_then(|details| serde_json::from_value(details.clone()).ok());
     Some(result)
+}
+
+fn finish_chat(
+    text: String,
+    native_calls: Option<serde_json::Value>,
+    has_tools: bool,
+    finish_reason: Option<&str>,
+    usage: Usage,
+    max_tokens: usize,
+) -> Result<InferenceOutput, Box<dyn Error>> {
+    let marker = has_tools.then(|| text.find("<tool_call>")).flatten();
+    let incomplete = || InferenceTaskResponse::TruncatedText {
+        partial_text: text[..marker.unwrap_or(text.len())].trim_end().to_owned(),
+    };
+    let response = if finish_reason == Some("length") {
+        incomplete()
+    } else {
+        let from_native = native_calls.is_some();
+        let candidate = native_calls
+            .map(|calls| ((!text.is_empty()).then(|| text.clone()), calls))
+            .or_else(|| {
+                has_tools
+                    .then(|| tools::extract_tool_calls(&text))
+                    .flatten()
+            });
+        match candidate {
+            Some((content, tool_calls))
+                if crate::api::chat::tools::convert_to_tool_calls(&tool_calls, 0).is_some() =>
+            {
+                InferenceTaskResponse::ToolCall {
+                    content,
+                    tool_calls,
+                }
+            }
+            _ if from_native || marker.is_some() || finish_reason == Some("tool_calls") => {
+                if usage.completion_tokens as usize >= max_tokens {
+                    incomplete()
+                } else {
+                    return Err(INVALID_TOOL_OUTPUT.into());
+                }
+            }
+            _ => InferenceTaskResponse::Text(text),
+        }
+    };
+    Ok(InferenceOutput { response, usage })
 }
 
 fn tool_diagnostic(result: &serde_json::Value) -> serde_json::Value {
@@ -521,6 +568,12 @@ impl InferenceEngine for LlamaServerEngine {
                         } else {
                             msg_obj["content"] = serde_json::Value::String(text);
                         }
+                        if let Some(call_id) = &msg.tool_call_id {
+                            msg_obj["tool_call_id"] = serde_json::json!(call_id);
+                        }
+                        if let Some(name) = &msg.name {
+                            msg_obj["name"] = serde_json::json!(name);
+                        }
                         server_messages.push(msg_obj);
                     }
                 } else {
@@ -533,12 +586,13 @@ impl InferenceEngine for LlamaServerEngine {
                         .push(serde_json::json!({ "role": "user", "content": clean_prompt }));
                 }
 
+                let max_tokens = max_tokens.unwrap_or(16384);
                 let mut body = serde_json::json!({
                     "messages": server_messages,
                     "temperature": temperature.unwrap_or(1.0),
                     "top_p": top_p.unwrap_or(0.95),
                     "stream": stream_mode,
-                    "max_tokens": max_tokens.unwrap_or(16384)
+                    "max_tokens": max_tokens
                 });
                 if stream_mode {
                     body["stream_options"] = serde_json::json!({ "include_usage": true });
@@ -603,6 +657,13 @@ impl InferenceEngine for LlamaServerEngine {
 
                 let resp = self.client.post(&endpoint).json(&body).send()?;
                 if !resp.status().is_success() {
+                    if resp.status().is_server_error() {
+                        return Err(format!(
+                            "{UPSTREAM_HTTP_ERROR_PREFIX} {}",
+                            resp.status().as_u16()
+                        )
+                        .into());
+                    }
                     return Err(
                         format!("llama-server error: {}", resp.text().unwrap_or_default()).into(),
                     );
@@ -614,14 +675,22 @@ impl InferenceEngine for LlamaServerEngine {
                     let mut in_reasoning = false;
                     let mut has_reasoning = false;
                     let mut finish_reason: Option<String> = None;
-                    let mut tool_accumulators: Vec<ToolCallAccumulator> = Vec::new();
+                    let mut tool_accumulators = std::collections::BTreeMap::new();
                     let mut stream_usage: Option<Usage> = None;
                     let reader = std::io::BufReader::new(resp);
+                    let mut cancelled = false;
 
-                    for line in reader.lines().map_while(Result::ok) {
+                    for line in reader.lines() {
+                        let line = line.map_err(|_| {
+                            format!("{STREAM_ERROR_PREFIX} failed to read response")
+                        })?;
                         if let Some(data) = line.strip_prefix("data:") {
-                            if data.trim() == "[DONE]" {
+                            let data = data.trim();
+                            if data == "[DONE]" {
                                 break;
+                            }
+                            if data.is_empty() {
+                                continue;
                             }
                             if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
                                 if let Some(error) = v.get("error").filter(|error| !error.is_null())
@@ -657,6 +726,7 @@ impl InferenceEngine for LlamaServerEngine {
                                         if let Some(ref mut cb) = on_token {
                                             if !cb(reasoning) {
                                                 self.cancel();
+                                                cancelled = true;
                                                 break;
                                             }
                                         }
@@ -677,6 +747,7 @@ impl InferenceEngine for LlamaServerEngine {
                                     if let Some(ref mut cb) = on_token {
                                         if !cb(content) {
                                             self.cancel();
+                                            cancelled = true;
                                             break;
                                         }
                                     }
@@ -687,17 +758,9 @@ impl InferenceEngine for LlamaServerEngine {
                                 {
                                     for tc in tc_array {
                                         let idx =
-                                            tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0)
-                                                as usize;
-                                        while tool_accumulators.len() <= idx {
-                                            tool_accumulators.push(ToolCallAccumulator {
-                                                id: String::new(),
-                                                name: String::new(),
-                                                arguments: String::new(),
-                                            });
-                                        }
-
-                                        let target = &mut tool_accumulators[idx];
+                                            tc.get("index").and_then(|i| i.as_u64()).unwrap_or(0);
+                                        let target: &mut ToolCallAccumulator =
+                                            tool_accumulators.entry(idx).or_default();
                                         if let Some(id) = tc.get("id").and_then(|s| s.as_str()) {
                                             if !id.is_empty() {
                                                 target.id = id.to_string();
@@ -717,6 +780,10 @@ impl InferenceEngine for LlamaServerEngine {
                                         }
                                     }
                                 }
+                            } else {
+                                return Err(
+                                    format!("{STREAM_ERROR_PREFIX} malformed JSON event").into()
+                                );
                             }
                         }
                     }
@@ -728,21 +795,20 @@ impl InferenceEngine for LlamaServerEngine {
                         }
                     }
 
-                    let valid_accumulated: Vec<serde_json::Value> = tool_accumulators
-                        .into_iter()
-                        .filter(|t| !t.name.trim().is_empty())
+                    if finish_reason.is_none() && !cancelled {
+                        return Err(
+                            format!("{STREAM_ERROR_PREFIX} ended before a finish reason").into(),
+                        );
+                    }
+                    let accumulated: Vec<serde_json::Value> = tool_accumulators
+                        .into_values()
                         .map(|t| {
-                            let args = if t.arguments.trim().is_empty() {
-                                "{}".to_string()
-                            } else {
-                                t.arguments
-                            };
                             serde_json::json!({
-                                "id": if t.id.is_empty() { format!("call_{}", std::process::id()) } else { t.id },
+                                "id": t.id,
                                 "type": "function",
                                 "function": {
                                     "name": t.name,
-                                    "arguments": args
+                                    "arguments": t.arguments
                                 }
                             })
                         })
@@ -751,7 +817,7 @@ impl InferenceEngine for LlamaServerEngine {
                     if has_tools {
                         record_tool_diagnostic(&tool_diagnostic_fields(
                             finish_reason.as_deref(),
-                            valid_accumulated.len(),
+                            accumulated.len(),
                             &structured_content,
                             has_reasoning,
                         ));
@@ -769,42 +835,31 @@ impl InferenceEngine for LlamaServerEngine {
 
                     if schema.is_object() && !schema.as_object().is_none_or(|o| o.is_empty()) {
                         return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::Text(structured_content),
-                            usage: final_usage,
-                        });
-                    }
-
-                    if !valid_accumulated.is_empty() {
-                        return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::ToolCall {
-                                content: if full_output.trim().is_empty() {
-                                    None
-                                } else {
-                                    Some(full_output.trim().to_string())
-                                },
-                                tool_calls: serde_json::Value::Array(valid_accumulated),
+                            response: if finish_reason.as_deref() == Some("length") {
+                                InferenceTaskResponse::TruncatedStructuredText {
+                                    partial_json: structured_content,
+                                }
+                            } else {
+                                InferenceTaskResponse::Text(structured_content)
                             },
                             usage: final_usage,
                         });
                     }
 
-                    if has_tools
-                        && let Some((clean_content, parsed_tools)) =
-                            tools::extract_tool_calls(&full_output)
-                    {
+                    if cancelled {
                         return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::ToolCall {
-                                content: clean_content,
-                                tool_calls: parsed_tools,
-                            },
+                            response: InferenceTaskResponse::Text(full_output),
                             usage: final_usage,
                         });
                     }
-
-                    return Ok(InferenceOutput {
-                        response: InferenceTaskResponse::Text(full_output),
-                        usage: final_usage,
-                    });
+                    return finish_chat(
+                        full_output,
+                        (!accumulated.is_empty()).then_some(serde_json::Value::Array(accumulated)),
+                        has_tools,
+                        finish_reason.as_deref(),
+                        final_usage,
+                        max_tokens,
+                    );
                 }
 
                 let result: serde_json::Value = resp.json()?;
@@ -856,37 +911,23 @@ impl InferenceEngine for LlamaServerEngine {
                     });
                 }
 
-                if let Some(tc) = choice["message"]
+                let calls = choice["message"]
                     .get("tool_calls")
                     .filter(|v| v.is_array() && !v.as_array().unwrap().is_empty())
-                {
-                    let content_str = choice["message"]["content"].as_str().map(|s| s.to_string());
-                    return Ok(InferenceOutput {
-                        response: InferenceTaskResponse::ToolCall {
-                            content: content_str,
-                            tool_calls: tc.clone(),
-                        },
-                        usage: non_stream_usage,
-                    });
-                }
-
-                if has_tools
-                    && let Some((clean_content, parsed_tools)) =
-                        tools::extract_tool_calls(&combined_content)
-                {
-                    return Ok(InferenceOutput {
-                        response: InferenceTaskResponse::ToolCall {
-                            content: clean_content,
-                            tool_calls: parsed_tools,
-                        },
-                        usage: non_stream_usage,
-                    });
-                }
-
-                Ok(InferenceOutput {
-                    response: InferenceTaskResponse::Text(combined_content),
-                    usage: non_stream_usage,
-                })
+                    .cloned();
+                let text = if calls.is_some() {
+                    raw_content.to_owned()
+                } else {
+                    combined_content
+                };
+                finish_chat(
+                    text,
+                    calls,
+                    has_tools,
+                    choice["finish_reason"].as_str(),
+                    non_stream_usage,
+                    max_tokens,
+                )
             }
             InferenceTaskRequest::ImageCaption {
                 image_bytes,
@@ -1912,6 +1953,9 @@ mod structured_transport_tests {
             }
             let mut bytes = vec![0; length];
             reader.read_exact(&mut bytes).unwrap();
+            let request: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(request["messages"][1]["tool_call_id"], "history-call");
+            assert_eq!(request["messages"][1]["name"], "act");
             let body = format!(
                 "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
                 json!({"choices":[{"delta":{"content":"private text"}}]}),
@@ -1941,10 +1985,78 @@ mod structured_transport_tests {
             ),
             _process: ProcessGuard::new(child, "tool-diagnostic-test"),
         };
-        let task: InferenceTaskRequest = serde_json::from_value(json!({"type":"tool_call","prompt":"test","schema":[{"type":"function","function":{"name":"act","parameters":{"type":"object"}}}]})).unwrap();
+        let task: InferenceTaskRequest = serde_json::from_value(json!({
+            "type":"tool_call","prompt":"test",
+            "messages":[
+                {"role":"assistant","tool_calls":[{"id":"history-call","type":"function","function":{"name":"act","arguments":"{}"}}]},
+                {"role":"tool","tool_call_id":"history-call","name":"act","content":"ok"}
+            ],
+            "schema":[{"type":"function","function":{"name":"act","parameters":{"type":"object"}}}]
+        })).unwrap();
         let mut callback = |_: &str| true;
         engine.execute(&task, Some(&mut callback)).unwrap();
         server.join().unwrap();
+    }
+
+    #[test]
+    fn incomplete_tool_calls_are_never_returned_as_executable() {
+        let valid = json!([{"id":"good","function":{"name":"act","arguments":"{}"}}]);
+        let invalid = json!([
+            {"id":"good","function":{"name":"act","arguments":"{}"}},
+            {"id":"bad","function":{"name":"act","arguments":"{\"payload\":\"unfinished"}}
+        ]);
+        for reason in ["length", "tool_calls"] {
+            let output = finish_chat(
+                "Some text".into(),
+                Some(invalid.clone()),
+                true,
+                Some(reason),
+                Usage::new(4, 12),
+                12,
+            )
+            .unwrap();
+            assert!(
+                matches!(output.response, InferenceTaskResponse::TruncatedText { partial_text } if partial_text == "Some text")
+            );
+            assert_eq!(output.usage.completion_tokens, 12);
+        }
+        let error = finish_chat(
+            String::new(),
+            Some(invalid),
+            true,
+            Some("tool_calls"),
+            Usage::new(4, 11),
+            12,
+        )
+        .unwrap_err();
+        assert_eq!(error.to_string(), INVALID_TOOL_OUTPUT);
+        let output = finish_chat(
+            String::new(),
+            Some(valid),
+            true,
+            Some("tool_calls"),
+            Usage::new(4, 12),
+            12,
+        )
+        .unwrap();
+        assert!(matches!(
+            output.response,
+            InferenceTaskResponse::ToolCall { .. }
+        ));
+        let partial_markup = "Some text<tool_call><function=act><parameter=text>partial";
+        let output = finish_chat(
+            partial_markup.into(),
+            None,
+            true,
+            Some("length"),
+            Usage::new(4, 12),
+            12,
+        )
+        .unwrap();
+        assert!(
+            matches!(output.response, InferenceTaskResponse::TruncatedText { partial_text } if partial_text == "Some text")
+        );
+        assert!(tools::extract_tool_calls(partial_markup).is_none());
     }
 
     #[test]
@@ -1955,6 +2067,7 @@ mod structured_transport_tests {
             (true, false, false, false),
             (true, false, false, true),
             (true, true, false, false),
+            (true, true, false, true),
             (false, true, true, false),
         ] {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -2010,7 +2123,7 @@ mod structured_transport_tests {
                 } else if streaming {
                     format!(
                         "data: {}\n\ndata: {}\n\ndata: [DONE]\n\n",
-                        json!({"choices":[{"delta":{"content":content}}]}),
+                        json!({"choices":[{"delta":{"content":content},"finish_reason":if truncated { "length" } else { "stop" }}]}),
                         json!({"choices":[],"usage":{"prompt_tokens":4,"completion_tokens":12}})
                     )
                 } else if truncated {

@@ -90,77 +90,54 @@ pub fn build_system_prompt(
 }
 
 pub fn parse_single_tool_call(val: &serde_json::Value, fallback_id: String) -> Option<ToolCall> {
-    let obj = val.as_object()?;
-
-    if let Some(func) = obj.get("function").and_then(|f| f.as_object()) {
-        let name = func.get("name")?.as_str()?.to_string();
-        let args = match func.get("arguments") {
-            Some(serde_json::Value::String(s)) => {
-                if s.trim().is_empty() {
-                    "{}".to_string()
-                } else {
-                    s.clone()
-                }
-            }
-            Some(other) => serde_json::to_string(other).unwrap_or_else(|_| "{}".to_string()),
-            None => "{}".to_string(),
-        };
-        let id = obj
-            .get("id")
-            .and_then(|i| i.as_str())
-            .filter(|s| !s.trim().is_empty())
-            .map(|s| s.to_string())
-            .unwrap_or(fallback_id);
-        let r#type = obj
-            .get("type")
-            .and_then(|t| t.as_str())
-            .filter(|s| !s.trim().is_empty())
-            .unwrap_or("function")
-            .to_string();
-
-        return Some(ToolCall {
-            id,
-            r#type,
-            function: FunctionCall {
-                name,
-                arguments: args,
-            },
-        });
-    }
-
-    let name = obj.get("name")?.as_str()?.to_string();
-    let args = match obj.get("arguments") {
-        Some(serde_json::Value::String(s)) => {
-            if s.trim().is_empty() {
-                "{}".to_string()
-            } else {
-                s.clone()
-            }
-        }
-        Some(other) => serde_json::to_string(other).unwrap_or_else(|_| "{}".to_string()),
-        None => "{}".to_string(),
+    let function = val.get("function").unwrap_or(val);
+    let name = function.get("name")?.as_str()?.to_string();
+    let arguments = match function.get("arguments")? {
+        serde_json::Value::String(args) => args.clone(),
+        args @ serde_json::Value::Object(_) => args.to_string(),
+        _ => return None,
     };
-    let id = obj
-        .get("id")
-        .and_then(|i| i.as_str())
-        .filter(|s| !s.trim().is_empty())
-        .map(|s| s.to_string())
-        .unwrap_or(fallback_id);
-    let r#type = obj
-        .get("type")
-        .and_then(|t| t.as_str())
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("function")
-        .to_string();
-
-    Some(ToolCall {
+    let id = val["id"]
+        .as_str()
+        .filter(|id| !id.trim().is_empty())
+        .map_or(fallback_id, str::to_owned);
+    let r#type = val["type"].as_str().unwrap_or("function").to_owned();
+    let call = ToolCall {
         id,
         r#type,
-        function: FunctionCall {
-            name,
-            arguments: args,
-        },
-    })
+        function: FunctionCall { name, arguments },
+    };
+    valid_tool_call(&call).then_some(call)
+}
+
+fn valid_tool_call(call: &ToolCall) -> bool {
+    call.r#type == "function"
+        && !call.function.name.trim().is_empty()
+        && serde_json::from_str::<serde_json::Map<String, serde_json::Value>>(
+            &call.function.arguments,
+        )
+        .is_ok()
+}
+
+pub(super) fn validate_tool_history(
+    messages: &[crate::types::ChatMessage],
+) -> Result<(), (StatusCode, Json<ErrorResponse>)> {
+    for (message_index, message) in messages.iter().enumerate() {
+        for (call_index, call) in message.tool_calls.iter().flatten().enumerate() {
+            if message.role != "assistant" || call.id.trim().is_empty() || !valid_tool_call(call) {
+                return Err((
+                    StatusCode::BAD_REQUEST,
+                    Json(ErrorResponse {
+                        error: ApiError::new("Assistant tool calls must have an ID, a function name, and a complete JSON object for arguments.")
+                            .with_type("invalid_request_error")
+                            .with_param(format!("messages[{message_index}].tool_calls[{call_index}]"))
+                            .with_code("invalid_tool_call"),
+                    }),
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 pub fn convert_to_tool_calls(value: &serde_json::Value, created: u64) -> Option<Vec<ToolCall>> {
@@ -172,17 +149,11 @@ pub fn convert_to_tool_calls(value: &serde_json::Value, created: u64) -> Option<
                 None
             }
         }
-        serde_json::Value::Array(arr) if !arr.is_empty() => {
-            let mut calls = Vec::new();
-            for (idx, item) in arr.iter().enumerate() {
-                if let Some(call) =
-                    parse_single_tool_call(item, format!("call_{}_{}", created, idx))
-                {
-                    calls.push(call);
-                }
-            }
-            if calls.is_empty() { None } else { Some(calls) }
-        }
+        serde_json::Value::Array(arr) if !arr.is_empty() => arr
+            .iter()
+            .enumerate()
+            .map(|(idx, item)| parse_single_tool_call(item, format!("call_{created}_{idx}")))
+            .collect(),
         serde_json::Value::Object(_) => {
             parse_single_tool_call(value, format!("call_{}_0", created)).map(|c| vec![c])
         }
