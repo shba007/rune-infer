@@ -254,6 +254,9 @@ pub enum InferenceTaskResponse {
         tool_calls: serde_json::Value,
     },
     Text(String),
+    TruncatedText {
+        partial_text: String,
+    },
     /// Structured generation stopped at the completion token limit.
     TruncatedStructuredText {
         partial_json: String,

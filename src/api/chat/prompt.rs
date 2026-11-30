@@ -235,18 +235,22 @@ pub(super) fn prepare_validated_prompt(
             "<|im_start|>system\n{}<|im_end|>\n",
             default_tool_system
         ));
-        augmented_messages.insert(
-            0,
-            ChatMessage {
-                role: "system".to_string(),
-                content: Some(crate::types::MessageContent::Text(
-                    default_tool_system.clone(),
-                )),
-                tool_calls: None,
-                tool_call_id: None,
-                name: None,
-            },
-        );
+        // Engines receiving structured messages get native tool definitions.
+        // The fallback markup belongs only in the rendered prompt.
+        if !has_tools || is_structured_mode {
+            augmented_messages.insert(
+                0,
+                ChatMessage {
+                    role: "system".to_string(),
+                    content: Some(crate::types::MessageContent::Text(
+                        default_tool_system.clone(),
+                    )),
+                    tool_calls: None,
+                    tool_call_id: None,
+                    name: None,
+                },
+            );
+        }
     }
 
     for (m_idx, msg) in request.messages.iter().enumerate() {
@@ -257,7 +261,7 @@ pub(super) fn prepare_validated_prompt(
             msg.role.trim()
         };
 
-        if role == "system" && (has_tools || is_structured_mode) {
+        if role == "system" && is_structured_mode {
             if let Some(sys_msg) = augmented_messages.iter_mut().find(|m| m.role == "system") {
                 let current_text = sys_msg.text_content();
                 sys_msg.content = Some(crate::types::MessageContent::Text(format!(
@@ -492,6 +496,36 @@ mod tests {
         r: Result<PreparedPrompt, (StatusCode, Json<ErrorResponse>)>,
     ) -> Option<String> {
         r.err().and_then(|(_, Json(e))| e.error.code)
+    }
+
+    #[test]
+    fn native_tool_messages_keep_the_callers_system_prompt() {
+        let config = model("Text", r#"["Chat","Tool Call"]"#, None);
+        for system in [None, Some("Answer in English.")] {
+            let mut request = request("");
+            if let Some(content) = system {
+                request.messages.insert(
+                    0,
+                    serde_json::from_value(serde_json::json!({"role":"system","content":content}))
+                        .unwrap(),
+                );
+            }
+            let tools = serde_json::json!([{"type":"function","function":{"name":"act"}}]);
+            request.tools = Some(tools.clone());
+
+            let prepared = prepare_prompt(&request, &config).ok().unwrap();
+            let InferenceTaskRequest::ToolCall {
+                schema, messages, ..
+            } = prepared.task
+            else {
+                panic!("expected a chat task");
+            };
+            assert_eq!(schema, tools);
+            assert_eq!(messages.len(), if system.is_some() { 2 } else { 1 });
+            if let Some(content) = system {
+                assert_eq!(messages[0].text_content(), content);
+            }
+        }
     }
 
     #[test]

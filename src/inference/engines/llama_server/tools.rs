@@ -11,7 +11,7 @@ pub fn parse_xml_tool_call(block: &str) -> Option<serde_json::Value> {
     }
 
     let mut args = serde_json::Map::new();
-    let mut cursor = &after_fn[fn_end + 1..];
+    let (mut cursor, _) = after_fn[fn_end + 1..].split_once("</function>")?;
 
     while let Some(p_start) = cursor.find("<parameter=") {
         let after_p = &cursor[p_start + "<parameter=".len()..];
@@ -23,24 +23,18 @@ pub fn parse_xml_tool_call(block: &str) -> Option<serde_json::Value> {
             .to_string();
         let val_start = &after_p[p_end + 1..];
 
-        let val_end = val_start
-            .find("<parameter=")
-            .or_else(|| val_start.find("</parameter>"))
-            .or_else(|| val_start.find("</function>"))
-            .unwrap_or(val_start.len());
-
-        let raw_val = val_start[..val_end].trim();
+        let (raw_val, rest) = val_start.split_once("</parameter>")?;
+        if param_name.is_empty() || raw_val.contains("<parameter=") {
+            return None;
+        }
+        let raw_val = raw_val.trim();
         let val = serde_json::from_str::<serde_json::Value>(raw_val)
             .unwrap_or_else(|_| serde_json::Value::String(raw_val.to_string()));
 
-        if !param_name.is_empty() {
-            args.insert(param_name, val);
+        if args.insert(param_name, val).is_some() {
+            return None;
         }
-
-        cursor = &val_start[val_end..];
-        if let Some(stripped) = cursor.strip_prefix("</parameter>") {
-            cursor = stripped;
-        }
+        cursor = rest;
     }
 
     Some(serde_json::json!({
@@ -61,13 +55,7 @@ pub fn extract_tool_calls(raw: &str) -> Option<(Option<String>, serde_json::Valu
                 text_parts.push(before.trim());
             }
             let after_start = &remaining[start + "<tool_call>".len()..];
-            let (block, next_rem) = match after_start.find("</tool_call>") {
-                Some(end) => (
-                    &after_start[..end],
-                    &after_start[end + "</tool_call>".len()..],
-                ),
-                None => (after_start, ""),
-            };
+            let (block, next_rem) = after_start.split_once("</tool_call>")?;
             remaining = next_rem;
             let block = block.trim();
 
@@ -76,13 +64,13 @@ pub fn extract_tool_calls(raw: &str) -> Option<(Option<String>, serde_json::Valu
                     calls.extend(arr.clone());
                 } else if parsed.is_object() {
                     calls.push(parsed);
+                } else {
+                    return None;
                 }
                 continue;
             }
 
-            if let Some(call) = parse_xml_tool_call(block) {
-                calls.push(call);
-            }
+            calls.push(parse_xml_tool_call(block)?);
         }
 
         if !remaining.trim().is_empty() {
@@ -98,6 +86,7 @@ pub fn extract_tool_calls(raw: &str) -> Option<(Option<String>, serde_json::Valu
             };
             return Some((content_opt, serde_json::Value::Array(calls)));
         }
+        return None;
     }
 
     let mut cleaned = raw;

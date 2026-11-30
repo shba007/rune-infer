@@ -20,6 +20,24 @@ use super::AppState;
 use crate::inference::types::InferenceTaskResponse;
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse};
 
+fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode {
+    use crate::inference::engines::llama_server::{
+        INVALID_TOOL_OUTPUT, STREAM_ERROR_PREFIX, UPSTREAM_HTTP_ERROR_PREFIX,
+    };
+    if invalid_structured_output
+        || error == INVALID_TOOL_OUTPUT
+        || error.starts_with(STREAM_ERROR_PREFIX)
+        || error.starts_with(UPSTREAM_HTTP_ERROR_PREFIX)
+        || error.starts_with(crate::inference::engines::needle::NEEDLE_ERROR_PREFIX)
+    {
+        StatusCode::BAD_GATEWAY
+    } else if error.contains("context") || error.contains("tokens") || error.contains("limit") {
+        StatusCode::PAYLOAD_TOO_LARGE
+    } else {
+        StatusCode::BAD_REQUEST
+    }
+}
+
 #[axum::debug_handler]
 pub async fn chat_completions_handler(
     State(state): State<Arc<AppState>>,
@@ -193,6 +211,9 @@ pub async fn chat_completions_handler(
     };
 
     crate::telemetry::set_request_model(&request.model);
+    if let Err(error) = tools::validate_tool_history(&request.messages) {
+        return error.into_response();
+    }
 
     if request.model.trim().is_empty() {
         return (
@@ -636,6 +657,12 @@ pub async fn chat_completions_handler(
         invalid_structured_output = true;
         res = Err(error);
     }
+    if let Ok(output) = &res
+        && let InferenceTaskResponse::ToolCall { tool_calls, .. } = &output.response
+        && tools::convert_to_tool_calls(tool_calls, created).is_none()
+    {
+        res = Err(crate::inference::engines::llama_server::INVALID_TOOL_OUTPUT.to_string());
+    }
     is_completed.store(true, std::sync::atomic::Ordering::Relaxed);
 
     if cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
@@ -647,18 +674,37 @@ pub async fn chat_completions_handler(
         );
     } else {
         match &res {
-            Ok(out) => crate::telemetry::record_completion(
-                &model_for_stats,
-                start_time.elapsed().as_millis(),
-                out.usage.prompt_tokens,
-                out.usage.completion_tokens,
-                gen_elapsed.as_millis(),
-            ),
+            Ok(out)
+                if matches!(
+                    out.response,
+                    InferenceTaskResponse::Text(_)
+                        | InferenceTaskResponse::ToolCall { .. }
+                        | InferenceTaskResponse::TruncatedText { .. }
+                        | InferenceTaskResponse::TruncatedStructuredText { .. }
+                ) =>
+            {
+                crate::telemetry::record_completion(
+                    &model_for_stats,
+                    start_time.elapsed().as_millis(),
+                    out.usage.prompt_tokens,
+                    out.usage.completion_tokens,
+                    gen_elapsed.as_millis(),
+                )
+            }
             Err(e) => crate::telemetry::record_failure(
                 &model_for_stats,
-                if invalid_structured_output { 502 } else { 500 },
+                chat_error_status(e, invalid_structured_output).as_u16(),
                 start_time.elapsed().as_millis(),
                 e,
+            ),
+            Ok(out) => crate::telemetry::record_failure(
+                &model_for_stats,
+                500,
+                start_time.elapsed().as_millis(),
+                match &out.response {
+                    InferenceTaskResponse::Error(error) => error,
+                    _ => "Unexpected response type from text inference",
+                },
             ),
         }
     }
@@ -669,31 +715,17 @@ pub async fn chat_completions_handler(
                 content,
                 tool_calls,
             } => {
-                let json_resp = if let Some(parsed_calls) =
-                    tools::convert_to_tool_calls(&tool_calls, created)
-                {
-                    let resp = response::chat_completion_response(
-                        &model_config.id,
-                        content,
-                        Some(parsed_calls),
-                        "tool_calls",
-                        created,
-                        output.usage,
-                    );
-                    Json(resp).into_response()
-                } else {
-                    let resp = response::chat_completion_response(
-                        &model_config.id,
-                        Some(tool_calls.to_string()),
-                        None,
-                        "stop",
-                        created,
-                        output.usage,
-                    );
-                    Json(resp).into_response()
-                };
-
-                attach_attribution_headers(json_resp)
+                let parsed_calls = tools::convert_to_tool_calls(&tool_calls, created)
+                    .expect("tool calls validated before response");
+                let resp = response::chat_completion_response(
+                    &model_config.id,
+                    content,
+                    Some(parsed_calls),
+                    "tool_calls",
+                    created,
+                    output.usage,
+                );
+                attach_attribution_headers(Json(resp).into_response())
             }
             InferenceTaskResponse::Text(text) => {
                 let resp = response::chat_completion_response(
@@ -706,10 +738,11 @@ pub async fn chat_completions_handler(
                 );
                 attach_attribution_headers(Json(resp).into_response())
             }
-            InferenceTaskResponse::TruncatedStructuredText { partial_json } => {
+            InferenceTaskResponse::TruncatedStructuredText { partial_json: text }
+            | InferenceTaskResponse::TruncatedText { partial_text: text } => {
                 let resp = response::chat_completion_response(
                     &model_config.id,
-                    (!partial_json.is_empty()).then_some(partial_json),
+                    (!text.is_empty()).then_some(text),
                     None,
                     "length",
                     created,
@@ -744,7 +777,7 @@ pub async fn chat_completions_handler(
             "structured_output_invalid",
             e,
         )),
-        Err(e) if e.starts_with(crate::inference::engines::llama_server::STREAM_ERROR_PREFIX) => {
+        Err(e) if chat_error_status(&e, false) == StatusCode::BAD_GATEWAY => {
             attach_attribution_headers(
                 (
                     StatusCode::BAD_GATEWAY,
@@ -758,11 +791,7 @@ pub async fn chat_completions_handler(
             )
         }
         Err(e) => {
-            let status = if e.contains("context") || e.contains("tokens") || e.contains("limit") {
-                StatusCode::PAYLOAD_TOO_LARGE
-            } else {
-                StatusCode::BAD_REQUEST
-            };
+            let status = chat_error_status(&e, false);
             attach_attribution_headers(
                 (
                     status,

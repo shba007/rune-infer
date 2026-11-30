@@ -175,6 +175,9 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|h| h.to_str().ok())
         .is_some_and(|s| s.starts_with("text/event-stream"));
+    if !is_sse && lifecycle.status >= 400 {
+        context.lock().unwrap_or_else(|e| e.into_inner()).status = lifecycle.status;
+    }
     let stream = async_stream::stream! {
         let mut lifecycle = lifecycle;
         let mut body = body.into_data_stream();
@@ -190,7 +193,9 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
                                         if value.get("error").is_some() {
                                             let mut r = context.lock().unwrap_or_else(|e| e.into_inner());
                                             if r.status < 400 { r.status = 500; }
-                                            r.error = Some("Stream reported an error".into());
+                                            if r.error.is_none() {
+                                                r.error = Some("Stream reported an error".into());
+                                            }
                                         }
                                     }
                                 }
