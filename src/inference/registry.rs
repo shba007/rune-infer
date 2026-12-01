@@ -560,11 +560,9 @@ impl ModelRegistry {
 
         let budget_plan = crate::inference::budget::calculate_budget_for_load(
             model,
-            server,
             Self::detect_total_gpu_vram(),
-            vram_before,
         );
-        let mut n_ctx = budget_plan.n_ctx;
+        let n_ctx = budget_plan.n_ctx;
         let model_vram_on_gpu = budget_plan.model_vram_on_gpu_bytes;
         let projector_vram = budget_plan.projector_vram_bytes;
         let mtp_vram = budget_plan.mtp_vram_bytes;
@@ -598,36 +596,21 @@ impl ModelRegistry {
                 }
             };
             let mmproj_path = model.mmproj_path.as_deref().map(std::path::Path::new);
-            let minimum = crate::config::defaults().llama_min_context_tokens;
-            loop {
-                match LlamaServerEngine::new(
-                    model.id.clone(),
-                    model_path,
-                    mmproj_path,
-                    mtp_path,
-                    Some(n_ctx),
-                    gpu_layers,
-                    mtp_heads,
-                    extra_args.clone(),
-                    flavor,
-                ) {
-                    Ok(engine) => break Arc::new(engine),
-                    Err(error) if model.uses_adaptive_context() && n_ctx > minimum
-                        && crate::inference::engines::llama_server::memory_allocation_failed(&*error) =>
-                    {
-                        let retry_context = (n_ctx / 2).max(minimum);
-                        tracing::warn!(model = %model.id, context = n_ctx, retry_context, "GPU allocation failed while loading context");
-                        n_ctx = retry_context;
-                    }
-                    Err(error) => return Err(error),
-                }
-            }
+            Arc::new(LlamaServerEngine::new(
+                model.id.clone(),
+                model_path,
+                mmproj_path,
+                mtp_path,
+                model.configured_context_length(),
+                gpu_layers,
+                mtp_heads,
+                extra_args,
+                flavor,
+            )?)
         };
 
-        let context_vram =
-            u64::from(n_ctx) * crate::inference::budget::estimate_bytes_per_token(model);
-        let total_est = budget_plan.total_estimated_vram_bytes() - budget_plan.context_vram_bytes
-            + context_vram;
+        let context_vram = budget_plan.context_vram_bytes;
+        let total_est = budget_plan.total_estimated_vram_bytes();
         let real_str =
             if let (Some(before), Some(after)) = (vram_before, Self::detect_used_gpu_vram()) {
                 let actual_used = after.saturating_sub(before);

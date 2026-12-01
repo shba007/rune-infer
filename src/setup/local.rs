@@ -2,6 +2,7 @@ use super::LocalCandidate;
 use crate::audio_operations::{AudioOperation, AudioOperations, EngineVerification, SupportStatus};
 use crate::config::{EngineKind, Modality, ModelConfig, ServerConfig};
 use crate::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
+use crate::schema::{LocalBlock, ModelEntry};
 use base64::Engine;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -36,6 +37,7 @@ pub struct PreparedLocal {
     gpu: bool,
     tasks: Vec<Vec<String>>,
     audio_operations: Vec<AudioOperations>,
+    runtime: Vec<LocalBlock>,
 }
 impl PreparedLocal {
     pub(super) fn entries(
@@ -44,15 +46,20 @@ impl PreparedLocal {
         gpu: bool,
     ) -> Result<Vec<crate::schema::ModelEntry>, String> {
         self.validate(models, gpu)?;
-        if self.tasks.len() != models.len() || self.audio_operations.len() != models.len() {
+        if self.tasks.len() != models.len()
+            || self.audio_operations.len() != models.len()
+            || self.runtime.len() != models.len()
+        {
             return Err("Incomplete local verification; run the checks again.".into());
         }
         Ok(models
             .iter()
             .zip(&self.tasks)
             .zip(&self.audio_operations)
-            .map(|((model, tasks), operations)| {
+            .zip(&self.runtime)
+            .map(|(((model, tasks), operations), runtime)| {
                 let mut entry = super::local_entry(model, gpu);
+                entry.local = Some(runtime.clone());
                 entry.tasks = tasks.clone();
                 entry.audio_operations = operations.clone();
                 entry
@@ -108,6 +115,22 @@ pub fn validate_local_files(model: &LocalCandidate) -> Result<(), String> {
     }
     Ok(())
 }
+
+pub(super) fn fit_local_entry(entry: &mut ModelEntry, server: &ServerConfig) -> anyhow::Result<()> {
+    let config = ModelConfig::try_from(entry.clone())?;
+    if config.uses_llama_context() {
+        let (tokens, cpu) = crate::inference::budget::setup_context(&config, server)?;
+        let runtime = entry
+            .local
+            .as_mut()
+            .ok_or_else(|| anyhow::anyhow!("Missing local model settings"))?;
+        runtime.context_length = i64::from(tokens);
+        if cpu {
+            runtime.gpu_layers = 0;
+        }
+    }
+    Ok(())
+}
 fn model_files(model: &LocalCandidate) -> Vec<PathBuf> {
     let mut files = vec![model.path.clone()];
     if model.engines.contains(&EngineKind::Litert) {
@@ -131,20 +154,49 @@ pub fn prepare_local_models(
     gpu: bool,
     progress: impl FnMut(String),
 ) -> Result<PreparedLocal, String> {
-    prepare_local_models_with(
+    prepare_local_models_for_server(models, gpu, &ServerConfig::default(), progress)
+}
+
+pub(crate) fn prepare_local_models_for_server(
+    models: &[LocalCandidate],
+    gpu: bool,
+    server: &ServerConfig,
+    progress: impl FnMut(String),
+) -> Result<PreparedLocal, String> {
+    prepare_local_models_inner(
         models,
         gpu,
+        server,
         super::install_engine,
-        |model| smoke_model(model, gpu),
+        |model, runtime| smoke_model(model, gpu, runtime, server),
         progress,
     )
 }
 
+#[cfg(test)]
 pub(crate) fn prepare_local_models_with(
     models: &[LocalCandidate],
     gpu: bool,
+    install: impl FnMut(EngineKind) -> Result<PathBuf, String>,
+    smoke: impl FnMut(&LocalCandidate, &LocalBlock) -> Result<(), String>,
+    progress: impl FnMut(String),
+) -> Result<PreparedLocal, String> {
+    prepare_local_models_inner(
+        models,
+        gpu,
+        &ServerConfig::default(),
+        install,
+        smoke,
+        progress,
+    )
+}
+
+fn prepare_local_models_inner(
+    models: &[LocalCandidate],
+    gpu: bool,
+    server: &ServerConfig,
     mut install: impl FnMut(EngineKind) -> Result<PathBuf, String>,
-    mut smoke: impl FnMut(&LocalCandidate) -> Result<(), String>,
+    mut smoke: impl FnMut(&LocalCandidate, &LocalBlock) -> Result<(), String>,
     mut progress: impl FnMut(String),
 ) -> Result<PreparedLocal, String> {
     let mut report = PreparedLocal {
@@ -154,6 +206,7 @@ pub(crate) fn prepare_local_models_with(
         gpu,
         tasks: Vec::new(),
         audio_operations: Vec::new(),
+        runtime: Vec::new(),
     };
     for model in models {
         if model.engines.is_empty() || model.engines.contains(&EngineKind::Encoder) {
@@ -165,7 +218,11 @@ pub(crate) fn prepare_local_models_with(
         validate_local_files(model)?;
         checked_tasks(&model.modality)?;
         smoke_task(&model.modality)?;
-        ModelConfig::try_from(super::local_entry(model, gpu)).map_err(|e| e.to_string())?;
+        let mut entry = super::local_entry(model, gpu);
+        fit_local_entry(&mut entry, server).map_err(|error| error.to_string())?;
+        report
+            .runtime
+            .push(entry.local.ok_or("Missing local model settings")?);
         for path in model_files(model) {
             report.files.push(CheckedFile::read(&path)?);
         }
@@ -197,7 +254,8 @@ pub(crate) fn prepare_local_models_with(
             ));
             let mut selected = model.clone();
             selected.engines = vec![engine];
-            smoke(&selected).map_err(|e| format!("{} · {}: {e}", model.display_name, engine))?;
+            smoke(&selected, &report.runtime[i])
+                .map_err(|e| format!("{} · {}: {e}", model.display_name, engine))?;
             let operation = match model.modality {
                 Modality::SpeechToText => Some(AudioOperation::Transcription),
                 Modality::TextToSpeech => Some(AudioOperation::SpeechGeneration),
@@ -227,11 +285,17 @@ pub(crate) fn prepare_local_models_with(
     Ok(report)
 }
 
-fn smoke_model(model: &LocalCandidate, gpu: bool) -> Result<(), String> {
+fn smoke_model(
+    model: &LocalCandidate,
+    gpu: bool,
+    runtime: &LocalBlock,
+    server: &ServerConfig,
+) -> Result<(), String> {
     let mut default_model = model.clone();
     default_model.engines = vec![model.engine()];
-    let mut config = ModelConfig::try_from(super::local_entry(&default_model, gpu))
-        .map_err(|e| e.to_string())?;
+    let mut entry = super::local_entry(&default_model, gpu);
+    entry.local = Some(runtime.clone());
+    let mut config = ModelConfig::try_from(entry).map_err(|e| e.to_string())?;
     config.id = "rune-setup-check".into();
     let task = if model.engine() == EngineKind::Needle {
         serde_json::from_value(serde_json::json!({"type":"tool_call", "prompt":"Call rune_setup_probe with reply OK.", "schema":[{"type":"function","function":{"name":"rune_setup_probe","description":"Report the setup test reply.","parameters":{"type":"object","properties":{"reply":{"type":"string"}},"required":["reply"]}}}],"tool_choice":"required","images":[],"audios":[],"messages":[],"max_tokens":64,"temperature":0}))
@@ -248,7 +312,7 @@ fn smoke_model(model: &LocalCandidate, gpu: bool) -> Result<(), String> {
         } else {
             crate::inference::registry::ModelRegistry::create_engine(
                 &config,
-                &ServerConfig::default(),
+                server,
                 crate::inference::registry::ModelRegistry::detect_used_gpu_vram(),
             )
             .map_err(|e| e.to_string())?
@@ -639,7 +703,9 @@ mod tests {
                 installations += 1;
                 Ok(binary.clone())
             },
-            |m| {
+            |m, runtime| {
+                assert!(runtime.context_length > 0);
+                assert_eq!(runtime.gpu_layers, 0);
                 checked.push(m.path.clone());
                 Ok(())
             },
@@ -670,6 +736,9 @@ mod tests {
         super::super::write_setup(&plan, &server, &catalog, &env).unwrap();
         let mut existing: crate::schema::CatalogFile =
             serde_json::from_str(&std::fs::read_to_string(&catalog).unwrap()).unwrap();
+        let chosen_context = existing.models[0].local.as_ref().unwrap().context_length;
+        assert!(chosen_context > 0);
+        existing.models[0].local.as_mut().unwrap().context_length = -1;
         existing.models[0].aliases = vec!["owner-alias".into()];
         existing.models[0].roles = vec!["owner-role".into()];
         std::fs::write(&catalog, serde_json::to_vec(&existing).unwrap()).unwrap();
@@ -687,6 +756,10 @@ mod tests {
         );
         assert_eq!(loaded.models[0].aliases, ["owner-alias"]);
         assert_eq!(loaded.models[0].roles, ["owner-role"]);
+        assert_eq!(
+            loaded.models[0].runtime.as_ref().unwrap().context_length,
+            chosen_context
+        );
         assert_eq!(
             super::super::write_verified_setup(&plan, Some(&proof), &server, &catalog, &env)
                 .unwrap(),
@@ -743,7 +816,7 @@ mod tests {
                     installs += 1;
                     Ok(binary.clone())
                 },
-                |_| Ok(()),
+                |_, _| Ok(()),
                 |_| {}
             )
             .is_err()
@@ -756,7 +829,7 @@ mod tests {
                 &models,
                 false,
                 |_| panic!("must not install synthetic engine"),
-                |_| Ok(()),
+                |_, _| Ok(()),
                 |_| {}
             )
             .is_err()
@@ -767,7 +840,7 @@ mod tests {
             &models,
             false,
             |_| Ok(binary.clone()),
-            |_| {
+            |_, _| {
                 checked += 1;
                 Err("load failed".into())
             },
@@ -819,7 +892,7 @@ mod tests {
                 installed.push(engine);
                 Ok(binary.clone())
             },
-            |model| {
+            |model, _| {
                 checked.push(model.engine());
                 Ok(())
             },

@@ -1524,11 +1524,9 @@
           "Structured Output",
           "Uncensored"
         ],
-        "max_context_length": 262144,
         "local": {
           "params": 27000000000,
           "bits_per_weight": 4.85,
-          "context_length": 32768,
           "gpu_layers": 99,
           "args": "-fa on"
         }
@@ -1567,11 +1565,9 @@
         "tasks": [
           "text-to-image"
         ],
-        "max_context_length": null,
         "local": {
           "params": 33100000000,
           "bits_per_weight": 3.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
         },
@@ -1681,11 +1677,9 @@
               "Scoring",
               "Vision"
             ],
-            "max_context_length": 131072,
             "local": {
               "params": 31000000000,
               "bits_per_weight": 2,
-              "context_length": 8192,
               "gpu_layers": 99,
               "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
             },
@@ -1729,11 +1723,9 @@
           "Scoring",
           "Vision"
         ],
-        "max_context_length": 131072,
         "local": {
           "params": 31000000000,
           "bits_per_weight": 2,
-          "context_length": 8192,
           "gpu_layers": 99,
           "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
         },
@@ -1795,9 +1787,68 @@
         "local": {
           "params": 26400000000,
           "bits_per_weight": 4.04,
-          "context_length": 32768,
           "gpu_layers": 99,
           "args": "--gpu-layers auto --fit on --no-mmproj-offload"
+        },
+        "engines": [
+          "llama-server"
+        ]
+      }
+    },
+    {
+      "family": "Inkling 2",
+      "id": "inkling-2-mini-uncensored-26.4b-ad-iq4-xs",
+      "name": "Inkling 2 Mini Uncensored AD-IQ4_XS",
+      "description": "AtomicChat’s pre-merged Inkling 2 Mini fine-tune for text and image input. Requires llama.cpp b12600 or newer with merged Inkling 2 loop support.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "param_count": "26.4B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "quantizations": [
+        {
+          "name": "AD-IQ4_XS",
+          "recommended": true,
+          "size_bytes": 15079901152
+        }
+      ],
+      "install_dir": "AtomicChat/Inkling-2-Mini-Uncensored-GGUF",
+      "latest": "08c8d66f208fc48bb0d801cd5374e38fc691cfd3",
+      "versions": {
+        "08c8d66f208fc48bb0d801cd5374e38fc691cfd3": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Inkling-2-Mini-Uncensored-AD-IQ4_XS.gguf",
+              "size_bytes": 15079901152,
+              "sha256": "a502159b19bc58ad4b06ad4976676de5b16f1cbbe11c99640adf7816faafab06",
+              "url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/Inkling-2-Mini-Uncensored-AD-IQ4_XS.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Inkling-2-Mini-Uncensored-F16.gguf",
+              "size_bytes": 639348448,
+              "sha256": "5a72e0b6e2bef13c3f455f4edb85df0c752b92ff76ab46af879eae088163efe6",
+              "url": "https://huggingface.co/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/resolve/08c8d66f208fc48bb0d801cd5374e38fc691cfd3/mmproj-Inkling-2-Mini-Uncensored-F16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "local": {
+          "params": 26400000000,
+          "bits_per_weight": 4.57,
+          "gpu_layers": 99,
+          "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
         },
         "engines": [
           "llama-server"
@@ -1875,11 +1926,9 @@
             }
           ]
         },
-        "max_context_length": 1048576,
         "local": {
           "params": 26400000000,
           "bits_per_weight": 5.34,
-          "context_length": 65536,
           "gpu_layers": 25,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -ot blk\\.18\\.ffn_(gate|gate_up|down).*=CPU,blk\\.19\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.20\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.21\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.22\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.23\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.24\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU"
         },
@@ -2279,11 +2328,9 @@
               "High Resolution (4K)",
               "Multi-Reference Editing"
             ],
-            "max_context_length": null,
             "local": {
               "params": 33100000000,
               "bits_per_weight": 3.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
             },
@@ -2346,11 +2393,9 @@
           "High Resolution (4K)",
           "Multi-Reference Editing"
         ],
-        "max_context_length": null,
         "local": {
           "params": 33100000000,
           "bits_per_weight": 3.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
         },
@@ -2453,9 +2498,7 @@
         "tasks": [
           "text-to-image"
         ],
-        "max_context_length": null,
         "local": {
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -2588,11 +2631,9 @@
             "tasks": [
               "text-to-audio"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -2668,11 +2709,9 @@
         "tasks": [
           "text-to-audio"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         }
@@ -2854,7 +2893,6 @@
               "text-to-text"
             ],
             "capabilities": [],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0.1,
               "top_k": 50
@@ -2862,7 +2900,6 @@
             "local": {
               "params": 1700000000,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--repeat-penalty 1.1"
             }
@@ -2890,7 +2927,6 @@
           "text-to-text"
         ],
         "capabilities": [],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 0.1,
           "top_k": 50
@@ -2898,7 +2934,6 @@
         "local": {
           "params": 1700000000,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--repeat-penalty 1.1"
         }
@@ -2937,11 +2972,9 @@
         "tasks": [
           "text-to-image"
         ],
-        "max_context_length": null,
         "local": {
           "params": 5082308624,
           "bits_per_weight": 8.63,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
         },
@@ -3136,11 +3169,9 @@
               "text-to-image"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": 5082308624,
               "bits_per_weight": 8.63,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa --params-backend disk --flow-shift 5"
             },
@@ -3194,11 +3225,9 @@
           "text-to-image"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": 5082308624,
           "bits_per_weight": 8.63,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
         },
@@ -3269,7 +3298,6 @@
           "Photorealism",
           "Fast Generation"
         ],
-        "max_context_length": null,
         "sampling": {
           "default_cfg_scale": 1,
           "default_sample_method": "euler",
@@ -3278,7 +3306,6 @@
         "local": {
           "params": 7000000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa"
         },
@@ -3407,11 +3434,9 @@
               "Code Retrieval",
               "Matryoshka Representations"
             ],
-            "max_context_length": 8192,
             "local": {
               "params": 740000000,
               "bits_per_weight": 8,
-              "context_length": 8192,
               "gpu_layers": 99,
               "args": ""
             },
@@ -3453,11 +3478,9 @@
           "Code Retrieval",
           "Matryoshka Representations"
         ],
-        "max_context_length": 8192,
         "local": {
           "params": 740000000,
           "bits_per_weight": 8,
-          "context_length": 8192,
           "gpu_layers": 99,
           "args": "-fa on --parallel 1"
         },
@@ -3689,7 +3712,6 @@
             "capabilities": [
               "Tool Call"
             ],
-            "max_context_length": 32768,
             "sampling": {
               "temperature": 0,
               "max_tokens": 512
@@ -3697,7 +3719,6 @@
             "local": {
               "params": 27000000000,
               "bits_per_weight": 5.6,
-              "context_length": 32768,
               "gpu_layers": 99,
               "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
             }
@@ -3735,7 +3756,6 @@
         "capabilities": [
           "Tool Call"
         ],
-        "max_context_length": 32768,
         "sampling": {
           "temperature": 0,
           "max_tokens": 512
@@ -3743,7 +3763,6 @@
         "local": {
           "params": 27000000000,
           "bits_per_weight": 5.6,
-          "context_length": 32768,
           "gpu_layers": 99,
           "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
         },
@@ -3975,11 +3994,9 @@
               "Multi-Speaker",
               "Timestamps"
             ],
-            "max_context_length": null,
             "local": {
               "params": 100000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -4015,11 +4032,9 @@
           "Multi-Speaker",
           "Timestamps"
         ],
-        "max_context_length": null,
         "local": {
           "params": 100000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -4216,11 +4231,9 @@
             "capabilities": [
               "Transparency (RGBA)"
             ],
-            "max_context_length": null,
             "local": {
               "params": 7000000000,
               "bits_per_weight": 4.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa --params-backend disk"
             },
@@ -4346,11 +4359,9 @@
               "Uncensored",
               "Transparency (RGBA)"
             ],
-            "max_context_length": null,
             "local": {
               "params": 7000000000,
               "bits_per_weight": 8.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa --params-backend disk"
             },
@@ -4452,7 +4463,6 @@
             "local": {
               "params": 7000000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa"
             },
@@ -4503,11 +4513,9 @@
         "capabilities": [
           "Transparency (RGBA)"
         ],
-        "max_context_length": null,
         "local": {
           "params": 7000000000,
           "bits_per_weight": 4.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --params-backend disk"
         },
@@ -4555,11 +4563,9 @@
           "Uncensored",
           "Transparency (RGBA)"
         ],
-        "max_context_length": null,
         "local": {
           "params": 7000000000,
           "bits_per_weight": 8.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --params-backend disk --vae-tiling"
         },
@@ -4793,7 +4799,6 @@
               "Tool Call",
               "Structured Output"
             ],
-            "max_context_length": 8192,
             "sampling": {
               "temperature": 0.1,
               "top_p": 0.95,
@@ -4804,7 +4809,6 @@
             "local": {
               "params": 121000000,
               "bits_per_weight": 2,
-              "context_length": -1,
               "gpu_layers": 0,
               "args": ""
             },
@@ -4854,11 +4858,9 @@
             "tasks": [
               "text-to-text"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -4889,7 +4891,6 @@
           "Tool Call",
           "Structured Output"
         ],
-        "max_context_length": 8192,
         "sampling": {
           "temperature": 0.1,
           "top_p": 0.95,
@@ -4900,7 +4901,6 @@
         "local": {
           "params": 121000000,
           "bits_per_weight": 2,
-          "context_length": -1,
           "gpu_layers": 0,
           "args": ""
         },
@@ -5094,11 +5094,9 @@
         "tasks": [
           "parameters-to-mesh"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 0,
           "args": ""
         },
@@ -5179,7 +5177,6 @@
           "Reasoning",
           "Tool Call"
         ],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 1,
           "top_p": 0.95,
@@ -5189,7 +5186,6 @@
         "local": {
           "params": 176000000000,
           "bits_per_weight": 3.02,
-          "context_length": 8192,
           "gpu_layers": 12,
           "args": ""
         },
@@ -5391,7 +5387,6 @@
               "Structured Output",
               "Tool Call"
             ],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0.6,
               "top_p": 0.95,
@@ -5402,7 +5397,6 @@
             "local": {
               "params": 9400000000,
               "bits_per_weight": 8.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -5449,7 +5443,6 @@
           "Structured Output",
           "Tool Call"
         ],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 0.6,
           "top_p": 0.95,
@@ -5460,7 +5453,6 @@
         "local": {
           "params": 9400000000,
           "bits_per_weight": 8.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -5664,7 +5656,6 @@
               "Person Identification",
               "MTP"
             ],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0.3,
               "top_p": 0.9,
@@ -5675,7 +5666,6 @@
             "local": {
               "params": 27000000000,
               "bits_per_weight": 3.44,
-              "context_length": 32768,
               "gpu_layers": 99,
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 -b 2048 -ub 1024 --cache-reuse 256"
             },
@@ -5794,7 +5784,6 @@
               "Structured Output",
               "Uncensored"
             ],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0.7,
               "top_p": 0.95,
@@ -5805,7 +5794,6 @@
             "local": {
               "params": 27000000000,
               "bits_per_weight": 4.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
             },
@@ -5854,7 +5842,6 @@
           "Person Identification",
           "MTP"
         ],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 0.3,
           "top_p": 0.9,
@@ -5865,7 +5852,6 @@
         "local": {
           "params": 27000000000,
           "bits_per_weight": 3.44,
-          "context_length": 32768,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 -b 2048 -ub 1024 --cache-reuse 256"
         },
@@ -5914,7 +5900,6 @@
         "tasks": [
           "image-to-detection"
         ],
-        "max_context_length": null,
         "local": {
           "gpu_layers": 0
         },
@@ -6178,11 +6163,9 @@
             "tasks": [
               "text-to-audio"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -6314,11 +6297,9 @@
             "tasks": [
               "audio-to-text"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -6429,11 +6410,9 @@
         "tasks": [
           "text-to-audio"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         }
@@ -6486,10 +6465,8 @@
         "tasks": [
           "text-to-image"
         ],
-        "max_context_length": null,
         "local": {
           "params": 12000000000,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--offload-to-cpu"
         },
@@ -6693,11 +6670,9 @@
               "Conversational Voice",
               "Expressive Synthesis"
             ],
-            "max_context_length": null,
             "local": {
               "params": 4000000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--tokenizer D:/Models/huggingface/hub/models--bosonai--higgs-audio-v2-tokenizer/snapshots/main"
             },
@@ -6797,11 +6772,9 @@
             "tasks": [
               "audio-to-audio"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -6874,11 +6847,9 @@
           "Conversational Voice",
           "Expressive Synthesis"
         ],
-        "max_context_length": null,
         "local": {
           "params": 4000000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--tokenizer D:/Models/huggingface/hub/models--bosonai--higgs-audio-v2-tokenizer/snapshots/main"
         },
@@ -7026,7 +6997,6 @@
               "Tool Call",
               "Vision"
             ],
-            "max_context_length": 32768,
             "sampling": {
               "temperature": 0,
               "max_tokens": 512
@@ -7034,7 +7004,6 @@
             "local": {
               "params": 4000000000,
               "bits_per_weight": 5.6,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on"
             }
@@ -7146,7 +7115,6 @@
               "Tool Call",
               "Vision"
             ],
-            "max_context_length": 32768,
             "sampling": {
               "temperature": 0,
               "max_tokens": 512
@@ -7154,7 +7122,6 @@
             "local": {
               "params": 9000000000,
               "bits_per_weight": 5.6,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on"
             }
@@ -7194,7 +7161,6 @@
           "Tool Call",
           "Vision"
         ],
-        "max_context_length": 32768,
         "sampling": {
           "temperature": 0,
           "max_tokens": 512
@@ -7202,7 +7168,6 @@
         "local": {
           "params": 4000000000,
           "bits_per_weight": 5.6,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "-fa on"
         }
@@ -7255,7 +7220,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": 131072,
         "sampling": {
           "temperature": 0,
           "max_tokens": 8192
@@ -7263,7 +7227,6 @@
         "local": {
           "params": 900000000,
           "bits_per_weight": null,
-          "context_length": 16384,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
         },
@@ -7377,11 +7340,9 @@
               "text-to-moderation"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -7440,11 +7401,9 @@
           "text-to-moderation"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -7465,11 +7424,9 @@
           "text-to-moderation"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -7713,11 +7670,9 @@
               "text-to-embedding"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -7804,11 +7759,9 @@
           "text-to-embedding"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -7964,11 +7917,9 @@
               "text-to-audio"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": 2384218498,
               "bits_per_weight": 9.9023,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--seed 42"
             },
@@ -8007,11 +7958,9 @@
           "text-to-audio"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": 2384218498,
           "bits_per_weight": 9.9023,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--seed 42"
         },
@@ -8133,11 +8082,9 @@
               "Zero-Shot Cloning",
               "Multilingual"
             ],
-            "max_context_length": null,
             "local": {
               "params": 1500000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -8179,11 +8126,9 @@
           "Zero-Shot Cloning",
           "Multilingual"
         ],
-        "max_context_length": null,
         "local": {
           "params": 1500000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -8381,11 +8326,9 @@
               "Speech Generation",
               "Audio"
             ],
-            "max_context_length": null,
             "local": {
               "params": 3000000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -8416,11 +8359,9 @@
           "Speech Generation",
           "Audio"
         ],
-        "max_context_length": null,
         "local": {
           "params": 3000000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         }
@@ -8585,11 +8526,9 @@
               "text-to-audio"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": 4954823665,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -8691,7 +8630,6 @@
               "Voice Cloning",
               "Multi-Speaker"
             ],
-            "max_context_length": 32768,
             "sampling": {
               "temperature": 0.7,
               "top_p": 0.85,
@@ -8701,7 +8639,6 @@
             "local": {
               "params": 35000000000,
               "bits_per_weight": 4.5,
-              "context_length": 32768,
               "gpu_layers": 48,
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0"
             }
@@ -8741,11 +8678,9 @@
           "text-to-audio"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": 4954823665,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -8979,7 +8914,6 @@
               "Structured Output",
               "Code Generation"
             ],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0.6,
               "top_p": 0.9,
@@ -8990,7 +8924,6 @@
             "local": {
               "params": 873000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -9053,7 +8986,6 @@
               "Vision",
               "Tool Call"
             ],
-            "max_context_length": 262144,
             "sampling": {
               "temperature": 0,
               "max_tokens": 512
@@ -9061,7 +8993,6 @@
             "local": {
               "params": 4000000000,
               "bits_per_weight": 5.6,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on"
             },
@@ -9193,7 +9124,6 @@
               "Reasoning",
               "Tool Call"
             ],
-            "max_context_length": 131072,
             "sampling": {
               "temperature": 0.2,
               "max_tokens": 4096
@@ -9201,7 +9131,6 @@
             "local": {
               "params": 9000000000,
               "bits_per_weight": 8,
-              "context_length": 8192,
               "gpu_layers": 99,
               "args": "-fa on"
             }
@@ -9234,7 +9163,6 @@
           "Structured Output",
           "Code Generation"
         ],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 0.6,
           "top_p": 0.9,
@@ -9245,7 +9173,6 @@
         "local": {
           "params": 873000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
         },
@@ -9425,7 +9352,6 @@
           "Vision",
           "Tool Call"
         ],
-        "max_context_length": 262144,
         "sampling": {
           "temperature": 0.6,
           "top_p": 0.95,
@@ -9436,7 +9362,6 @@
         "local": {
           "params": 4000000000,
           "bits_per_weight": 5.6,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
         },
@@ -9735,11 +9660,9 @@
         "tasks": [
           "audio-to-vad"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 0,
           "args": ""
         },
@@ -9841,7 +9764,6 @@
               "Tool Call",
               "Structured Output"
             ],
-            "max_context_length": 40960,
             "sampling": {
               "temperature": 0.7,
               "top_p": 0.9,
@@ -9852,7 +9774,6 @@
             "local": {
               "params": null,
               "bits_per_weight": 8.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0"
             }
@@ -9894,7 +9815,6 @@
           "Tool Call",
           "Structured Output"
         ],
-        "max_context_length": 40960,
         "sampling": {
           "temperature": 0.7,
           "top_p": 0.9,
@@ -9905,7 +9825,6 @@
         "local": {
           "params": 8189195264,
           "bits_per_weight": 8.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
         },
@@ -10226,11 +10145,9 @@
               "Music Generation",
               "Turbo Generation"
             ],
-            "max_context_length": null,
             "local": {
               "params": 4500000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--vae D:/Models/gguf/ace_1.5_vae.safetensors"
             },
@@ -10289,11 +10206,9 @@
             "tasks": [
               "text-to-audio"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -10331,11 +10246,9 @@
           "Music Generation",
           "Turbo Generation"
         ],
-        "max_context_length": null,
         "local": {
           "params": 4500000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--flash-attn on"
         },
@@ -10419,10 +10332,8 @@
             "capabilities": [
               "Nlu"
             ],
-            "max_context_length": 512,
             "local": {
               "params": 307000000,
-              "context_length": 512,
               "gpu_layers": 0,
               "args": ""
             }
@@ -10459,10 +10370,8 @@
         "capabilities": [
           "Nlu"
         ],
-        "max_context_length": 512,
         "local": {
           "params": 307000000,
-          "context_length": 512,
           "gpu_layers": 0,
           "args": ""
         },
@@ -10557,11 +10466,9 @@
               "Voice Cloning",
               "Zero-Shot TTS"
             ],
-            "max_context_length": null,
             "local": {
               "params": 1700000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--voice-id ryan"
             },
@@ -10603,11 +10510,9 @@
           "Voice Cloning",
           "Zero-Shot TTS"
         ],
-        "max_context_length": null,
         "local": {
           "params": 1700000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--voice-id ryan"
         },
@@ -10800,11 +10705,9 @@
               "image-to-detection"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -10887,11 +10790,9 @@
             "tasks": [
               "image-to-detection"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -10974,11 +10875,9 @@
             "tasks": [
               "image-to-detection"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -11061,11 +10960,9 @@
             "tasks": [
               "image-to-detection"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -11148,11 +11045,9 @@
             "tasks": [
               "image-to-segmentation"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -11180,11 +11075,9 @@
           "image-to-detection"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99
         },
         "benchmarks": {
@@ -11228,11 +11121,9 @@
         "capabilities": [
           "Oriented Bounding Boxes"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99
         },
         "benchmarks": {
@@ -11276,11 +11167,9 @@
         "capabilities": [
           "Pose Estimation"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99
         },
         "benchmarks": {
@@ -11324,11 +11213,9 @@
         "capabilities": [
           "Instance Segmentation"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99
         },
         "benchmarks": {
@@ -11372,11 +11259,9 @@
         "capabilities": [
           "Semantic Segmentation"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99
         },
         "benchmarks": {
@@ -11420,7 +11305,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {
           "params": 14963457
         },
@@ -11709,11 +11593,9 @@
               "image-to-image"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": 20430401088,
               "bits_per_weight": 4.14,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa --params-backend disk --model-args qwen_image_zero_cond_t=true"
             },
@@ -11803,11 +11685,9 @@
           "image-to-image"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": 20430401088,
           "bits_per_weight": 4.14,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --params-backend disk --vae-tiling --model-args qwen_image_zero_cond_t=true"
         },
@@ -11934,11 +11814,9 @@
               "Grounding",
               "Bounding Boxes"
             ],
-            "max_context_length": 32768,
             "local": {
               "params": 3000000000,
               "bits_per_weight": 4.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -11980,11 +11858,9 @@
           "Grounding",
           "Bounding Boxes"
         ],
-        "max_context_length": 32768,
         "local": {
           "params": 3000000000,
           "bits_per_weight": 4.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -12017,11 +11893,9 @@
           "Vision Features",
           "Semantic Search"
         ],
-        "max_context_length": null,
         "local": {
           "params": 6700000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -12227,11 +12101,9 @@
               "Punctuation",
               "FastConformer-TDT"
             ],
-            "max_context_length": null,
             "local": {
               "params": 600000000,
               "bits_per_weight": 8,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -12279,11 +12151,9 @@
           "Punctuation",
           "FastConformer-TDT"
         ],
-        "max_context_length": null,
         "local": {
           "params": 600000000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -12415,11 +12285,9 @@
             "tasks": [
               "text-to-video"
             ],
-            "max_context_length": null,
             "local": {
               "params": 5000000000,
               "bits_per_weight": 8.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--diffusion-fa --offload-to-cpu --vae-tiling --flow-shift 5"
             },
@@ -12466,11 +12334,9 @@
         "tasks": [
           "text-to-video"
         ],
-        "max_context_length": null,
         "local": {
           "params": 5000000000,
           "bits_per_weight": 8.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--diffusion-fa --offload-to-cpu --vae-tiling --flow-shift 5"
         },
@@ -12739,7 +12605,6 @@
               "Semantic Search",
               "Code Retrieval"
             ],
-            "max_context_length": null,
             "sampling": {
               "temperature": 0,
               "top_p": 1,
@@ -12750,7 +12615,6 @@
             "local": {
               "params": 4000000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -12854,7 +12718,6 @@
           "Semantic Search",
           "Code Retrieval"
         ],
-        "max_context_length": null,
         "sampling": {
           "temperature": 0,
           "top_p": 1,
@@ -12865,7 +12728,6 @@
         "local": {
           "params": 4000000000,
           "bits_per_weight": 5,
-          "context_length": 16384,
           "gpu_layers": 99,
           "args": "-fa on --parallel 1"
         },
@@ -12951,11 +12813,9 @@
         "tasks": [
           "text-to-ranking"
         ],
-        "max_context_length": 32768,
         "local": {
           "params": 600000000,
           "bits_per_weight": null,
-          "context_length": 8192,
           "gpu_layers": 99,
           "args": "-fa on --reranking --parallel 1"
         },
@@ -13079,11 +12939,9 @@
               "Speech Generation",
               "Voice Cloning"
             ],
-            "max_context_length": null,
             "local": {
               "params": 350681834,
               "bits_per_weight": 32,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -13124,11 +12982,9 @@
           "Speech Generation",
           "Voice Cloning"
         ],
-        "max_context_length": null,
         "local": {
           "params": 350681834,
           "bits_per_weight": 32,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -13319,7 +13175,6 @@
               "Vision",
               "Tool Call"
             ],
-            "max_context_length": 131072,
             "sampling": {
               "temperature": 0.7,
               "max_tokens": 4096
@@ -13327,7 +13182,6 @@
             "local": {
               "params": 7000000000,
               "bits_per_weight": 4.5,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "-fa on"
             }
@@ -13367,7 +13221,6 @@
           "Vision",
           "Tool Call"
         ],
-        "max_context_length": 131072,
         "sampling": {
           "temperature": 0.7,
           "max_tokens": 4096
@@ -13375,7 +13228,6 @@
         "local": {
           "params": 7000000000,
           "bits_per_weight": 4.5,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "-fa on"
         }
@@ -13423,11 +13275,9 @@
         "tasks": [
           "text-to-audio"
         ],
-        "max_context_length": null,
         "local": {
           "params": 82000000,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 0,
           "args": "--language en-us --voice-id af_heart"
         },
@@ -13602,11 +13452,9 @@
               "Bengali",
               "Timestamps"
             ],
-            "max_context_length": null,
             "local": {
               "params": 809000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--vad"
             },
@@ -13704,11 +13552,9 @@
             "tasks": [
               "audio-to-text"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -13792,11 +13638,9 @@
             "tasks": [
               "audio-to-text"
             ],
-            "max_context_length": null,
             "local": {
               "params": 769000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -13889,11 +13733,9 @@
               "Low WER",
               "Timestamps"
             ],
-            "max_context_length": null,
             "local": {
               "params": 244000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": "--vad -vp 250 -vsd 400"
             },
@@ -13940,11 +13782,9 @@
           "Bengali",
           "Timestamps"
         ],
-        "max_context_length": null,
         "local": {
           "params": 809000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": "--vad"
         },
@@ -14188,11 +14028,9 @@
               "Object Masking",
               "Video Tracking"
             ],
-            "max_context_length": null,
             "local": {
               "params": 224000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -14248,11 +14086,9 @@
           "Object Masking",
           "Video Tracking"
         ],
-        "max_context_length": null,
         "local": {
           "params": 224000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -14296,11 +14132,9 @@
           "image-to-depth"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": 32,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -14521,11 +14355,9 @@
               "image-to-depth"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -14632,11 +14464,9 @@
               "image-to-depth"
             ],
             "capabilities": [],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": 32,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -14664,11 +14494,9 @@
           "image-to-depth"
         ],
         "capabilities": [],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         }
@@ -14819,11 +14647,9 @@
             "tasks": [
               "image-to-matting"
             ],
-            "max_context_length": null,
             "local": {
               "params": null,
               "bits_per_weight": null,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             }
@@ -14850,11 +14676,9 @@
         "tasks": [
           "image-to-matting"
         ],
-        "max_context_length": null,
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -14902,7 +14726,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -15145,11 +14968,9 @@
               "Audio",
               "Neural Codec"
             ],
-            "max_context_length": null,
             "local": {
               "params": 50000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -15190,11 +15011,9 @@
           "Audio",
           "Neural Codec"
         ],
-        "max_context_length": null,
         "local": {
           "params": 50000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -15265,11 +15084,9 @@
         "tasks": [
           "audio-to-wakeword"
         ],
-        "max_context_length": null,
         "local": {
           "params": 3300000,
           "bits_per_weight": 8,
-          "context_length": -1,
           "gpu_layers": 0,
           "args": ""
         },
@@ -15302,11 +15119,9 @@
           "Vision Features",
           "Semantic Search"
         ],
-        "max_context_length": null,
         "local": {
           "params": 1100000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -15569,11 +15384,9 @@
             "tasks": [
               "text-to-embedding"
             ],
-            "max_context_length": null,
             "local": {
               "params": 33000000,
               "bits_per_weight": 8,
-              "context_length": 512,
               "gpu_layers": 99,
               "args": ""
             },
@@ -15666,11 +15479,9 @@
         "tasks": [
           "text-to-embedding"
         ],
-        "max_context_length": null,
         "local": {
           "params": 33000000,
           "bits_per_weight": 8,
-          "context_length": 512,
           "gpu_layers": 99,
           "args": ""
         },
@@ -15869,11 +15680,9 @@
               "Sound Effects",
               "Foley Generation"
             ],
-            "max_context_length": 512,
             "local": {
               "params": 750000000,
               "bits_per_weight": 16,
-              "context_length": 512,
               "gpu_layers": 99,
               "args": ""
             }
@@ -15940,11 +15749,9 @@
           "Sound Effects",
           "Foley Generation"
         ],
-        "max_context_length": 512,
         "local": {
           "params": 750000000,
           "bits_per_weight": 16,
-          "context_length": 512,
           "gpu_layers": 99,
           "args": ""
         }
@@ -15971,11 +15778,9 @@
           "Vision Features",
           "Semantic Search"
         ],
-        "max_context_length": null,
         "local": {
           "params": 86000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -16166,11 +15971,9 @@
               "Vision Features",
               "Semantic Search"
             ],
-            "max_context_length": null,
             "local": {
               "params": 1100000000,
               "bits_per_weight": 16,
-              "context_length": -1,
               "gpu_layers": 99,
               "args": ""
             },
@@ -16218,11 +16021,9 @@
           "Vision Features",
           "Semantic Search"
         ],
-        "max_context_length": null,
         "local": {
           "params": 1100000000,
           "bits_per_weight": 16,
-          "context_length": -1,
           "gpu_layers": 99,
           "args": ""
         },
@@ -16270,7 +16071,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "benchmarks": {
           "results": [
@@ -16304,7 +16104,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16378,7 +16177,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16431,7 +16229,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16487,7 +16284,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16555,7 +16351,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16609,7 +16404,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16929,7 +16723,6 @@
           "Vision",
           "Pose Estimation"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {
@@ -16983,7 +16776,6 @@
         "capabilities": [
           "Vision"
         ],
-        "max_context_length": null,
         "local": {},
         "extra": {
           "onnx_recipe": {

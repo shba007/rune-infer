@@ -457,7 +457,9 @@ pub(super) fn prepare_validated_prompt(
         prompt_tokens: est_text_tokens.saturating_add(total_media_tokens),
         requested_tokens: sampling.max_tokens.map(|tokens| tokens as u32),
     };
-    prepared.check_context(&model_config.id, model_config.effective_context_limit())?;
+    if !model_config.uses_llama_context() || model_config.configured_context_length().is_some() {
+        prepared.check_context(&model_config.id, model_config.effective_context_limit())?;
+    }
     Ok(prepared)
 }
 

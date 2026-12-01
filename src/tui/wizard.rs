@@ -803,6 +803,7 @@ impl<'a> Wizard<'a> {
         }
         let (tx, rx) = channel();
         let gpu = self.gpu_available();
+        let server_path = self.ws.server_path.clone();
         std::thread::spawn(move || {
             let downloads = tx.clone();
             let result = crate::inference::engines::download::with_progress(
@@ -810,7 +811,18 @@ impl<'a> Wizard<'a> {
                     let _ = downloads.send(LocalPreparationEvent::Download(progress));
                 },
                 || {
-                    setup::prepare_local_models(&models, gpu, |status| {
+                    let server = match std::fs::read(&server_path) {
+                        Ok(bytes) => {
+                            serde_json::from_slice::<crate::schema::ServerFile>(&bytes)
+                                .map_err(|error| format!("Invalid server configuration: {error}"))?
+                                .server
+                        }
+                        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                            crate::config::ServerConfig::default()
+                        }
+                        Err(error) => return Err(error.to_string()),
+                    };
+                    setup::prepare_local_models_for_server(&models, gpu, &server, |status| {
                         let _ = tx.send(LocalPreparationEvent::Progress(status));
                     })
                 },
@@ -1907,7 +1919,7 @@ mod tests {
             &models,
             w.gpu_available(),
             |_| Ok(fake_binary.clone()),
-            |_| Ok(()),
+            |_, _| Ok(()),
             |_| {},
         )
         .unwrap();
@@ -2160,7 +2172,7 @@ mod tests {
                 installed.push(engine);
                 Ok(binary.clone())
             },
-            |model| {
+            |model, _| {
                 checked.push(model.path.clone());
                 Ok(())
             },
