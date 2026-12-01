@@ -11,9 +11,9 @@ pub(crate) struct Defaults {
     pub(crate) registry: RegistryDefaults,
     pub(crate) downloads: DownloadDefaults,
     pub(crate) llama_kv_cache_type: String,
-    pub(crate) llama_min_context_tokens: u32,
     pub(crate) voice_activity: VoiceActivityDefaults,
     pub(crate) wake_word_threshold: f32,
+    pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,
 }
@@ -1493,29 +1493,21 @@ impl ModelConfig {
     }
 
     pub fn effective_context_limit(&self) -> u32 {
-        if self.uses_adaptive_context() {
-            return self
-                .max_context_length
-                .unwrap_or(defaults().llama_min_context_tokens);
-        }
-        if let Some(ref r) = self.runtime {
-            if r.context_length > 0 {
-                return (r.context_length as u32).min(self.max_context_length.unwrap_or(131072));
-            }
-        }
-        self.max_context_length.unwrap_or(8192)
+        self.configured_context_length()
+            .or(self.max_context_length)
+            .unwrap_or(8192)
     }
 
-    pub(crate) fn uses_adaptive_context(&self) -> bool {
-        self.is_local()
-            && matches!(
-                self.modality,
-                Modality::Text | Modality::VisionText | Modality::Omni
-            )
-            && matches!(
-                self.engine_plan().first(),
-                Some(EngineKind::LlamaServer | EngineKind::LlamaServerPrism)
-            )
+    pub(crate) fn configured_context_length(&self) -> Option<u32> {
+        self.runtime
+            .as_ref()
+            .and_then(|runtime| u32::try_from(runtime.context_length).ok())
+            .filter(|&tokens| tokens > 0)
+    }
+    pub(crate) fn uses_llama_context(&self) -> bool {
+        self.engine_plan()
+            .iter()
+            .any(|kind| matches!(kind, EngineKind::LlamaServer | EngineKind::LlamaServerPrism))
     }
 }
 
@@ -1523,6 +1515,25 @@ impl ModelConfig {
 mod tests {
     use super::*;
     use crate::schema::ModelEntry;
+
+    #[test]
+    fn local_context_is_the_exact_configured_value() {
+        for (configured, advertised) in [(65536, 8192), (8192, 65536)] {
+            let entry = serde_json::from_value::<ModelEntry>(serde_json::json!({
+                "id": "context-test",
+                "name": "Context test",
+                "tasks": ["text-to-text"],
+                "engine": ["llama-server"],
+                "local": {"path": "fixture.gguf", "context_length": configured},
+                "max_context_length": advertised
+            }))
+            .unwrap();
+            let model = ModelConfig::try_from(entry).unwrap();
+            assert_eq!(model.effective_context_limit(), configured);
+            let plan = crate::inference::budget::calculate_budget_for_load(&model, None);
+            assert_eq!(plan.n_ctx, configured);
+        }
+    }
 
     #[test]
     fn server_file_round_trips_its_bundled_policy() {

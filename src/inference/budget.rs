@@ -1,4 +1,5 @@
 use crate::config::{ModelConfig, ServerConfig};
+use anyhow::Context;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VramBudgetPlan {
@@ -240,6 +241,51 @@ pub fn calculate_ram_budget(server: &ServerConfig) -> u64 {
     ((total_ram as f64) * ratio) as u64
 }
 
+fn detect_available_system_ram() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.ullAvailPhys)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let kib = info
+            .lines()
+            .find_map(|line| line.strip_prefix("MemAvailable:"))?
+            .split_whitespace()
+            .next()?
+            .parse::<u64>()
+            .ok()?;
+        kib.checked_mul(1024)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let output = std::process::Command::new("vm_stat").output().ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let text = String::from_utf8_lossy(&output.stdout);
+        let page_size = text
+            .lines()
+            .next()?
+            .split_whitespace()
+            .find_map(|word| word.parse::<u64>().ok())?;
+        let free = text
+            .lines()
+            .find_map(|line| line.strip_prefix("Pages free:"))?
+            .trim()
+            .trim_end_matches('.')
+            .parse::<u64>()
+            .ok()?;
+        free.checked_mul(page_size)
+    }
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+    None
+}
+
 pub fn heuristic_model_params(model: &ModelConfig) -> u64 {
     if let Some(p) = model.total_params {
         if p > 0 {
@@ -315,10 +361,6 @@ pub fn estimate_bytes_per_token(model: &ModelConfig) -> u64 {
         .and_then(|r| r.extra_args.as_deref())
         .unwrap_or("");
 
-    if extra_args.contains("--no-kv-offload") {
-        return 0;
-    }
-
     let params = heuristic_model_params(model);
     let base = match params {
         p if p < 2_000_000_000 => 16 * 1024,
@@ -344,20 +386,13 @@ pub fn estimate_bytes_per_token(model: &ModelConfig) -> u64 {
     ((base as f64 * quant_mult).max(1024.0)) as u64
 }
 
-pub fn calculate_budget(model: &ModelConfig, server: &ServerConfig) -> VramBudgetPlan {
+pub fn calculate_budget(model: &ModelConfig, _server: &ServerConfig) -> VramBudgetPlan {
     let total = detect_total_gpu_vram();
-    calculate_budget_for_load(model, server, total, detect_used_gpu_vram())
+    calculate_budget_for_load(model, total)
 }
 
-pub(crate) fn calculate_budget_for_load(
-    model: &ModelConfig,
-    server: &ServerConfig,
-    total: Option<u64>,
-    used: Option<u64>,
-) -> VramBudgetPlan {
+pub(crate) fn calculate_budget_for_load(model: &ModelConfig, total: Option<u64>) -> VramBudgetPlan {
     let total_vram = total.unwrap_or(24 * 1024 * 1024 * 1024);
-    let budget_ratio = server.vram_budget_ratio.clamp(0.0, 1.0);
-    let budget_bytes = (total_vram as f64 * budget_ratio) as u64;
 
     let total_model_bytes = model_weights_bytes(&model.model_path).unwrap_or_else(|_| {
         if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
@@ -369,7 +404,9 @@ pub(crate) fn calculate_budget_for_load(
 
     let gpu_layers = model.runtime.as_ref().map(|r| r.gpu_layers).unwrap_or(99);
     let total_layers = estimate_total_layers(model);
-    let model_vram_on_gpu = if gpu_layers >= total_layers || gpu_layers >= 90 {
+    let model_vram_on_gpu = if gpu_layers == 0 {
+        0
+    } else if gpu_layers >= total_layers || gpu_layers >= 90 {
         total_model_bytes
     } else {
         let offload_ratio = (gpu_layers as f64 / total_layers as f64).clamp(0.0, 1.0);
@@ -389,70 +426,12 @@ pub(crate) fn calculate_budget_for_load(
         0
     };
 
-    let bytes_per_token = estimate_bytes_per_token(model);
-    let max_capacity = model.max_context_length.unwrap_or(131072);
-    let configured_ctx = model
-        .runtime
-        .as_ref()
-        .map(|r| r.context_length)
-        .unwrap_or(8192);
-
-    let mtp_headroom = if model.has_mtp() {
-        1536 * 1024 * 1024
-    } else {
+    let n_ctx = model.effective_context_limit();
+    let context_vram = if gpu_layers == 0 || kv_cache_on_cpu(model) {
         0
-    };
-
-    let extra_args = model
-        .runtime
-        .as_ref()
-        .and_then(|r| r.extra_args.as_deref())
-        .unwrap_or("");
-    let has_flash_attn = extra_args.contains("-fa") || extra_args.contains("--flash-attn");
-    let overhead_scratch = if has_flash_attn {
-        512 * 1024 * 1024
     } else {
-        768 * 1024 * 1024
+        u64::from(n_ctx) * estimate_bytes_per_token(model)
     };
-
-    let n_ctx = if model.uses_adaptive_context() {
-        let maximum = model.effective_context_limit();
-        let minimum = maximum.min(crate::config::defaults().llama_min_context_tokens);
-        let fixed_overhead =
-            model_vram_on_gpu + projector_vram + mtp_vram + overhead_scratch + mtp_headroom;
-        let available = match (total, used) {
-            (Some(_), Some(used))
-                if gpu_layers > 0
-                    && server.engine_backend.as_deref() != Some("cpu")
-                    && !std::env::var("RUNE_FORCE_CPU")
-                        .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-                    && !std::env::var("RUNE_ENGINE_BACKEND")
-                        .is_ok_and(|value| value.eq_ignore_ascii_case("cpu")) =>
-            {
-                budget_bytes
-                    .saturating_sub(used)
-                    .saturating_sub(fixed_overhead)
-            }
-            _ => 0,
-        };
-        fit_context(minimum, maximum, available, bytes_per_token)
-    } else if configured_ctx <= 0 {
-        let fixed_overhead =
-            model_vram_on_gpu + projector_vram + mtp_vram + overhead_scratch + mtp_headroom;
-        let remaining_kv = budget_bytes.saturating_sub(fixed_overhead);
-
-        if let Some(raw_tokens) = remaining_kv.checked_div(bytes_per_token) {
-            let rounded = ((raw_tokens as u32) / 1024) * 1024;
-            let auto_cap = max_capacity.min(65536);
-            rounded.clamp(2048, auto_cap)
-        } else {
-            max_capacity.min(65536)
-        }
-    } else {
-        (configured_ctx as u32).min(max_capacity)
-    };
-
-    let context_vram = (n_ctx as u64) * bytes_per_token;
 
     VramBudgetPlan {
         n_ctx,
@@ -465,9 +444,80 @@ pub(crate) fn calculate_budget_for_load(
     }
 }
 
-fn fit_context(minimum: u32, maximum: u32, available: u64, bytes_per_token: u64) -> u32 {
-    let tokens = available.checked_div(bytes_per_token).unwrap_or(0);
-    tokens.clamp(u64::from(minimum), u64::from(maximum)) as u32
+fn kv_cache_on_cpu(model: &ModelConfig) -> bool {
+    model
+        .runtime
+        .as_ref()
+        .and_then(|runtime| runtime.extra_args.as_deref())
+        .is_some_and(|args| args.split_whitespace().any(|arg| arg == "--no-kv-offload"))
+}
+
+/// Select the runtime context once, before persisting the local catalog entry.
+pub(crate) fn setup_context(
+    model: &ModelConfig,
+    server: &ServerConfig,
+) -> anyhow::Result<(u32, bool)> {
+    let native = crate::detect::read_gguf(std::path::Path::new(&model.model_path))
+        .ok()
+        .and_then(|header| header.context_length);
+    let total_vram = detect_total_gpu_vram();
+    let plan = calculate_budget_for_load(model, total_vram);
+    let args = model
+        .runtime
+        .as_ref()
+        .and_then(|runtime| runtime.extra_args.as_deref())
+        .unwrap_or_default();
+    let gpu_enabled = model
+        .runtime
+        .as_ref()
+        .is_none_or(|runtime| runtime.gpu_layers > 0)
+        && server.engine_backend.as_deref() != Some("cpu")
+        && !std::env::var("RUNE_FORCE_CPU")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        && !std::env::var("RUNE_ENGINE_BACKEND")
+            .is_ok_and(|value| value.eq_ignore_ascii_case("cpu"));
+    let flash = super::engines::llama_server::cli_option(args, "--flash-attn", "-fa");
+    let scratch = if flash == Some("off") { 768 } else { 512 } * 1024 * 1024;
+    let draft = if model.has_mtp() {
+        1536 * 1024 * 1024
+    } else {
+        0
+    };
+    let overhead = plan.projector_vram_bytes + plan.mtp_vram_bytes + scratch + draft;
+    let bytes_per_token = estimate_bytes_per_token(model);
+
+    if let Some(maximum) = native
+        && gpu_enabled
+        && !kv_cache_on_cpu(model)
+        && let Some((total, used)) = total_vram.zip(detect_used_gpu_vram())
+    {
+        let budget = (total as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64;
+        let remaining = budget
+            .saturating_sub(used)
+            .saturating_sub(plan.model_vram_on_gpu_bytes + overhead);
+        let tokens = fit_context(remaining, bytes_per_token, Some(maximum));
+        if tokens > 0 {
+            return Ok((tokens, false));
+        }
+    }
+
+    let available = detect_available_system_ram()
+        .context("Cannot measure available RAM for model context setup")?;
+    let remaining = available
+        .min(calculate_ram_budget(server))
+        .saturating_sub(plan.model_vram_total_bytes + overhead);
+    let tokens = fit_context(remaining, bytes_per_token, native);
+    anyhow::ensure!(
+        tokens > 0,
+        "Insufficient available RAM to set a context window for '{}'",
+        model.id
+    );
+    Ok((tokens, true))
+}
+
+fn fit_context(remaining: u64, bytes_per_token: u64, maximum: Option<u32>) -> u32 {
+    let fitting = remaining.checked_div(bytes_per_token).unwrap_or(0);
+    fitting.min(u64::from(maximum.unwrap_or(u32::MAX))) as u32
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -628,18 +678,21 @@ mod tests {
     }
 
     #[test]
-    fn adaptive_context_uses_the_model_limit_when_it_fits() {
+    fn setup_context_is_bounded_by_native_capacity_and_memory() {
         let bytes_per_token = 64 * 1024;
         assert_eq!(
-            fit_context(32768, 262144, 20 * 1024 * 1024 * 1024, bytes_per_token),
+            fit_context(20 * 1024 * 1024 * 1024, bytes_per_token, Some(262144)),
             262144
         );
         assert_eq!(
-            fit_context(32768, 262144, 4 * 1024 * 1024 * 1024, bytes_per_token),
+            fit_context(4 * 1024 * 1024 * 1024, bytes_per_token, Some(262144)),
             65536
         );
-        assert_eq!(fit_context(32768, 262144, 0, bytes_per_token), 32768);
-        assert_eq!(fit_context(8192, 8192, 0, bytes_per_token), 8192);
+        assert_eq!(
+            fit_context(4 * 1024 * 1024 * 1024, bytes_per_token, Some(1024)),
+            1024
+        );
+        assert_eq!(fit_context(0, bytes_per_token, Some(32768)), 0);
     }
 
     #[test]

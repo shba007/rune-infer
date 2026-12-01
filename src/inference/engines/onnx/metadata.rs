@@ -103,17 +103,10 @@ fn load_reviewed() -> Result<ReviewedModels> {
         );
         #[cfg(any(windows, test))]
         if profile == Profile::Nlu {
-            let limit = model
-                .catalog
-                .and_then(|catalog| catalog.max_context_length)
-                .filter(|&value| value > 0)
-                .context("missing NLU context limit")?;
+            let limit = crate::config::defaults().nlu_max_input_tokens.get();
             ensure!(
-                nlu.replace((
-                    artifact("tokenizer")?.sha256.to_ascii_lowercase(),
-                    limit as usize
-                ))
-                .is_none(),
+                nlu.replace((artifact("tokenizer")?.sha256.to_ascii_lowercase(), limit))
+                    .is_none(),
                 "duplicate reviewed NLU model"
             );
         }

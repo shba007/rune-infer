@@ -275,7 +275,8 @@ pub struct CatalogDefaults {
     pub tasks: Vec<String>,
     #[serde(default)]
     pub capabilities: Option<Vec<String>>,
-    pub max_context_length: Option<u32>,
+    #[serde(default, rename = "max_context_length")]
+    _legacy_max_context_length: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     pub sampling: Option<serde_json::Value>,
     pub local: LocalDefaults,
@@ -303,10 +304,6 @@ pub struct ImageAdapter {
     base_model: String,
     scale: f32,
 }
-fn default_context_length() -> i64 {
-    -1
-}
-
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LocalDefaults {
@@ -316,8 +313,8 @@ pub struct LocalDefaults {
     pub params: Option<u64>,
     #[serde(default)]
     pub bits_per_weight: Option<f64>,
-    #[serde(default = "default_context_length")]
-    pub context_length: i64,
+    #[serde(default, rename = "context_length")]
+    _legacy_context_length: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     pub gpu_layers: u32,
     #[serde(default)]
@@ -1607,7 +1604,6 @@ fn install_with(
                 .as_ref()
                 .unwrap_or(&model.capabilities),
         )?;
-        entry["max_context_length"] = serde_json::to_value(defaults.max_context_length)?;
         if let Some(sampling) = &defaults.sampling {
             entry["sampling"] = sampling.clone();
         }
@@ -1626,7 +1622,6 @@ fn install_with(
         }
         entry["local"]["params"] = serde_json::to_value(defaults.local.params)?;
         entry["local"]["bits_per_weight"] = serde_json::to_value(defaults.local.bits_per_weight)?;
-        entry["local"]["context_length"] = serde_json::to_value(defaults.local.context_length)?;
         entry["local"]["gpu_layers"] = serde_json::to_value(defaults.local.gpu_layers)?;
         entry["local"]["args"] = serde_json::to_value(&defaults.local.args)?;
         if let Some(engines) = &defaults.engines {
@@ -1698,7 +1693,8 @@ fn install_with(
             .ok()
             .or_else(|| file_env.get(key).cloned())
     })?;
-    crate::config::ModelRegistry::from_json(&interpolated, None)?.validate()?;
+    let config = crate::config::ModelRegistry::from_json(&interpolated, None)?;
+    config.validate()?;
     for file in &version.files {
         let path = bundle_path(&model_dir, file);
         if path.exists() {
@@ -1747,6 +1743,21 @@ fn install_with(
         Ok(())
     })();
     staged_result?;
+    if let Some(local) = config
+        .models
+        .last()
+        .filter(|model| model.uses_llama_context())
+    {
+        let (tokens, cpu) = crate::inference::budget::setup_context(local, &config.server)?;
+        let entry = catalog_value["models"]
+            .as_array_mut()
+            .and_then(|models| models.last_mut())
+            .context("Missing new catalog entry")?;
+        entry["local"]["context_length"] = serde_json::json!(tokens);
+        if cpu {
+            entry["local"]["gpu_layers"] = serde_json::json!(0);
+        }
+    }
     let catalog_dir = catalog_path
         .parent()
         .context("Catalog has no parent directory")?;
@@ -2810,7 +2821,6 @@ mod tests {
                 "capabilities",
                 "engine",
                 "sampling",
-                "max_context_length",
                 "audio_operations",
                 "tool_call_support",
                 "structured_output_support",
@@ -2818,11 +2828,34 @@ mod tests {
             ] {
                 assert_eq!(actual[field], original[field], "{}: {field}", model.id);
             }
-            for field in ["params", "bits_per_weight", "context_length", "gpu_layers"] {
+            for field in ["params", "bits_per_weight"] {
                 assert_eq!(
                     actual["local"][field], original["local"][field],
                     "{}: local.{field}",
                     model.id
+                );
+            }
+            if installed.models.iter().any(|entry| {
+                entry.id == model.id
+                    && entry.engine.as_ref().is_some_and(|engines| {
+                        engines.plan().iter().any(|kind| {
+                            matches!(
+                                kind,
+                                crate::config::EngineKind::LlamaServer
+                                    | crate::config::EngineKind::LlamaServerPrism
+                            )
+                        })
+                    })
+            }) {
+                assert!(
+                    actual["local"]["context_length"]
+                        .as_u64()
+                        .is_some_and(|tokens| tokens > 0)
+                );
+            } else {
+                assert_eq!(
+                    actual["local"]["gpu_layers"],
+                    original["local"]["gpu_layers"]
                 );
             }
             if model.id == "moss-image-sft-5.1b-q8-0" {
@@ -3236,7 +3269,11 @@ mod tests {
                     .find(|entry| entry["id"] == model.id)
                     .unwrap();
                 assert!(entry["extra"]["llama_backend"].is_null());
-                assert_eq!(entry["local"]["context_length"], 32768);
+                assert!(
+                    entry["local"]["context_length"]
+                        .as_u64()
+                        .is_some_and(|tokens| tokens > 0)
+                );
                 assert_eq!(entry["tool_call_support"]["status"], "supported");
             }
             std::fs::remove_dir_all(root).unwrap();

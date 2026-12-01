@@ -155,18 +155,6 @@ pub struct LlamaServerEngine {
     _process: Arc<Mutex<ProcessGuard>>,
 }
 
-pub(crate) fn memory_allocation_failed(error: &dyn Error) -> bool {
-    let log = error.to_string().to_ascii_lowercase();
-    [
-        "out of memory",
-        "failed to allocate",
-        "unable to allocate",
-        "failed to reserve buffer",
-    ]
-    .iter()
-    .any(|message| log.contains(message))
-}
-
 pub(in crate::inference) fn cli_option<'a>(
     extras: &'a str,
     long: &str,
@@ -220,6 +208,9 @@ impl LlamaServerEngine {
         extra_args: Option<String>,
         flavor: RuntimeFlavor,
     ) -> Result<Self, Box<dyn Error>> {
+        let context_limit = n_ctx
+            .filter(|&tokens| tokens > 0)
+            .ok_or("Set a positive local.context_length in catalog.json or run model setup")?;
         let bin_path = install::resolve_binary(flavor, false)?;
         let inventory_name = install::unsloth_binary(&bin_path).then_some(install::UNSLOTH_NAME);
         let port = Self::find_free_port()?;
@@ -236,15 +227,12 @@ impl LlamaServerEngine {
         crate::embedding::configure_child(&mut cmd, &bin_path);
         configure_death_signal(&mut cmd);
 
-        let context_limit = n_ctx.unwrap_or(crate::config::defaults().llama_min_context_tokens);
         cmd.arg("-m")
             .arg(model_path.as_ref())
             .arg("--host")
             .arg("127.0.0.1")
             .arg("--port")
             .arg(port.to_string())
-            .arg("-c")
-            .arg(context_limit.to_string())
             .arg("-ngl")
             .arg(n_gpu_layers.unwrap_or(99).to_string())
             .arg("--jinja");
@@ -284,6 +272,10 @@ impl LlamaServerEngine {
                 cmd.arg(arg);
             }
         }
+        if n_gpu_layers == Some(0) {
+            cmd.args(["--device", "none", "-ngl", "0"]);
+        }
+        cmd.arg("-c").arg(context_limit.to_string());
 
         let mut child = cmd.spawn().map_err(|e| {
             format!(

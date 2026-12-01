@@ -13,7 +13,6 @@
   },
   "bundled_defaults": {
     "llama_kv_cache_type": "q8_0",
-    "llama_min_context_tokens": 32768,
     "server": {
       "host": "0.0.0.0",
       "port": 8080,
@@ -56,6 +55,7 @@
       "speech_padding_ms": 30
     },
     "wake_word_threshold": 0.45,
+    "nlu_max_input_tokens": 512,
     "event_stream_keep_alive_seconds": 15,
     "config_poll_seconds": 2
   }

@@ -7,6 +7,8 @@ pub use registry::{ModelMetadata, RegistryStatus, registered_model};
 mod cloud;
 pub use cloud::{CloudCapabilities, CloudModel, list_provider_models};
 mod local;
+#[cfg(feature = "tui")]
+pub(crate) use local::prepare_local_models_for_server;
 #[cfg(test)]
 pub(crate) use local::prepare_local_models_with;
 pub use local::{LocalPreparationEvent, PreparedLocal, prepare_local_models, validate_local_files};
@@ -325,7 +327,7 @@ fn local_entry(c: &LocalCandidate, gpu: bool) -> ModelEntry {
             supported: c.engines.clone(),
             preferred: Some(c.engine()),
         }),
-        max_context_length: is_llm.then_some(c.context_length).flatten(),
+        max_context_length: None,
         sampling: if is_llm {
             SamplingConfig {
                 temperature: Some(0.7),
@@ -369,13 +371,6 @@ fn local_entry(c: &LocalCandidate, gpu: bool) -> ModelEntry {
             },
             args: if c.engine() == EngineKind::SdServer {
                 "--diffusion-fa".to_string()
-            } else if gpu
-                && matches!(
-                    c.engine(),
-                    EngineKind::LlamaServer | EngineKind::LlamaServerPrism
-                )
-            {
-                "-fa on --cache-type-k q8_0 --cache-type-v q8_0".to_string()
             } else {
                 String::new()
             },
@@ -476,16 +471,6 @@ fn write_setup_inner(
     env_path: &Path,
     registry: Option<&registry::CloudRegistry>,
 ) -> Result<usize> {
-    let local_entries = match prepared {
-        Some(proof) => proof
-            .entries(&plan.local, plan.gpu_available)
-            .map_err(anyhow::Error::msg)?,
-        None => plan
-            .local
-            .iter()
-            .map(|model| local_entry(model, plan.gpu_available))
-            .collect(),
-    };
     for choice in &plan.cloud {
         let reviewed = registry
             .context("Remote cloud registry was not loaded")?
@@ -536,6 +521,21 @@ fn write_setup_inner(
         .is_some()
         .then(|| "{{RUNE_API_KEY}}".to_string());
 
+    let local_entries = match prepared {
+        Some(proof) => proof
+            .entries(&plan.local, plan.gpu_available)
+            .map_err(anyhow::Error::msg)?,
+        None => plan
+            .local
+            .iter()
+            .map(|model| {
+                let mut entry = local_entry(model, plan.gpu_available);
+                local::fit_local_entry(&mut entry, &server_file.server)?;
+                Ok(entry)
+            })
+            .collect::<Result<Vec<_>>>()?,
+    };
+
     let mut catalog_file: CatalogFile = if catalog_path.exists() {
         let text = std::fs::read_to_string(catalog_path)?;
         let version = serde_json::from_str::<Value>(&text)
@@ -577,7 +577,16 @@ fn write_setup_inner(
             .iter_mut()
             .find(|model| same_source(model))
         {
-            if (existing.tasks.is_empty() && !entry.tasks.is_empty())
+            let checked_context = existing
+                .local
+                .as_ref()
+                .zip(entry.local.as_ref())
+                .filter(|(previous, checked)| {
+                    previous.context_length <= 0 && checked.context_length > 0
+                })
+                .map(|(_, checked)| checked);
+            if checked_context.is_some()
+                || (existing.tasks.is_empty() && !entry.tasks.is_empty())
                 || !entry.audio_operations.is_empty()
             {
                 let execution = |model: &ModelEntry| -> Result<Value> {
@@ -587,13 +596,24 @@ fn write_setup_inner(
                         "sampling":value["sampling"], "extra":value["extra"], "max_context_length":value["max_context_length"]}),
                     )
                 };
+                let mut current_execution = execution(existing)?;
+                if let Some(checked) = checked_context {
+                    current_execution["local"]["context_length"] =
+                        serde_json::json!(checked.context_length);
+                    current_execution["local"]["gpu_layers"] =
+                        serde_json::json!(checked.gpu_layers);
+                }
                 anyhow::ensure!(
-                    execution(existing)? == execution(&entry)?,
+                    current_execution == execution(&entry)?,
                     "Model '{}' has settings that differ from the checked setup selection. Existing configuration is unchanged; review the conflict before replacing it.",
                     existing.id
                 );
                 let mut changed = existing.audio_operations.merge_verified(&entry.audio_operations)
                     .map_err(|error| anyhow::anyhow!("Model '{}': {error}. Existing configuration is unchanged; review the conflict before replacing it.", existing.id))?;
+                if let Some(checked) = checked_context {
+                    existing.local = Some(checked.clone());
+                    changed = true;
+                }
                 if existing.tasks.is_empty() && !entry.tasks.is_empty() {
                     existing.tasks = entry.tasks;
                     changed = true;

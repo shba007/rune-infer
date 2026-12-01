@@ -108,6 +108,7 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
         tensor_count,
         ..Default::default()
     };
+    let mut context_lengths = HashMap::new();
     for _ in 0..kv_count {
         let key = rd_string(r)?;
         let ty = rd_u32(r)?;
@@ -117,8 +118,8 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
             ("general.type", 8) => info.general_type = Some(rd_string(r)?),
             ("general.finetune", 8) => info.finetune = Some(rd_string(r)?),
             ("audiocpp.model_spec.family", 8) => info.audiocpp_family = Some(rd_string(r)?),
-            (k, 4) if k.ends_with(".context_length") && info.context_length.is_none() => {
-                info.context_length = Some(rd_u32(r)?)
+            (k, 4) if k.ends_with(".context_length") => {
+                context_lengths.insert(key, rd_u32(r)?);
             }
             (k, 4)
                 if k.ends_with(".embedding_length")
@@ -147,6 +148,10 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
             }
         }
     }
+    info.context_length = context_lengths
+        .get(&format!("{}.context_length", info.architecture))
+        .copied()
+        .filter(|&tokens| tokens > 0);
     for _ in 0..tensor_count.min(500_000) {
         let name = rd_string(r)?;
         let dims = rd_u32(r)?;

@@ -2697,14 +2697,8 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
             .as_ref()
             .and_then(|c| c.local.bits_per_weight)
             .unwrap_or(4.5);
-        let ctx = model
-            .catalog
-            .as_ref()
-            .and_then(|c| c.max_context_length)
-            .unwrap_or(4096);
-
         let verdict = crate::inference::budget::evaluate_machine_sweet_spot(
-            params_val, current_q, bpw, ctx, None,
+            params_val, current_q, bpw, 0, None,
         );
 
         let vram_disp = match crate::inference::budget::detect_total_gpu_vram() {
@@ -2796,7 +2790,7 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
             )
         };
         let hw_profile = format!(
-            "Host Hardware: {vram_disp} · {ram_disp}\nMachine Sweet Spot: {}\n",
+            "Host Hardware: {vram_disp} · {ram_disp}\nWeight fit: {}\n",
             verdict.reason
         );
 
