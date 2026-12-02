@@ -1,4 +1,5 @@
 use super::download;
+pub(crate) mod unsloth;
 use crate::config::ModelConfig;
 use crate::inference::process::configure_death_signal;
 use crate::inference::traits::InferenceEngine;
@@ -1005,16 +1006,7 @@ impl InferenceEngine for AudioEngine {
                 let result = match cmd.output() {
                     Ok(output) if output.status.success() => std::fs::read(&output_wav_path)
                         .map_err(|e| e.to_string())
-                        .and_then(|bytes| {
-                            if bytes.len() <= 44
-                                || !bytes.starts_with(b"RIFF")
-                                || &bytes[8..12] != b"WAVE"
-                            {
-                                Err("audio.cpp did not return nonempty WAV audio".into())
-                            } else {
-                                Ok(bytes)
-                            }
-                        }),
+                        .and_then(nonempty_wav),
                     Ok(output) => Err(audio_failure("TTS", &output)),
                     Err(error) => Err(format!("audio.cpp could not start: {error}")),
                 };
@@ -1032,6 +1024,13 @@ impl InferenceEngine for AudioEngine {
             _ => Err("AudioEngine only supports Audio tasks".into()),
         }
     }
+}
+
+fn nonempty_wav(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+    if bytes.len() <= 44 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WAVE" {
+        return Err("audio.cpp did not return nonempty WAV audio".into());
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

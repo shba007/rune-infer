@@ -596,6 +596,15 @@ pub(super) struct EngineRelease {
 }
 
 fn can_check_engine_release(name: &str) -> bool {
+    if name == crate::inference::engines::audio::unsloth::NAME {
+        return crate::inference::engines::registry::preferred_audio().is_some();
+    }
+    if name == crate::inference::engines::sd_server::unsloth::NAME {
+        return crate::inference::engines::registry::preferred_sd().is_some();
+    }
+    if name == crate::inference::engines::whisper::unsloth::NAME {
+        return crate::inference::engines::registry::preferred_whisper().is_some();
+    }
     matches!(
         name,
         "llama-server"

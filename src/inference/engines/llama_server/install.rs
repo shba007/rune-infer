@@ -83,10 +83,15 @@ pub(super) fn resolve_binary(
             return Ok(path);
         }
     }
-    if let Ok(custom) = std::env::var("LLAMA_SERVER_PATH") {
+    let custom_var = if flavor == RuntimeFlavor::Prism {
+        "LLAMA_PRISM_PATH"
+    } else {
+        "LLAMA_SERVER_PATH"
+    };
+    if let Ok(custom) = std::env::var(custom_var) {
         let p = PathBuf::from(custom);
         if crate::embedding::root().is_some() && !p.is_absolute() {
-            return Err("LLAMA_SERVER_PATH must be absolute when Infer is embedded".into());
+            return Err(format!("{custom_var} must be absolute when Infer is embedded").into());
         }
         if p.exists() {
             return Ok(p);
@@ -94,7 +99,7 @@ pub(super) fn resolve_binary(
     }
 
     let root_bin = bin.join(exe_name);
-    if root_bin.exists() {
+    if flavor != RuntimeFlavor::Prism && root_bin.is_file() {
         return Ok(root_bin);
     }
 
@@ -124,7 +129,8 @@ pub(super) fn resolve_binary(
         return Ok(exe_path);
     }
 
-    if crate::embedding::root().is_none()
+    if flavor != RuntimeFlavor::Prism
+        && crate::embedding::root().is_none()
         && let Ok(path_var) = std::env::var("PATH")
     {
         for dir in std::env::split_paths(&path_var) {

@@ -728,25 +728,27 @@ pub async fn chat_completions_handler(
                 attach_attribution_headers(Json(resp).into_response())
             }
             InferenceTaskResponse::Text(text) => {
-                let resp = response::chat_completion_response(
+                let resp = response::chat_completion_response_with_format(
                     &model_config.id,
                     Some(text),
                     None,
                     "stop",
                     created,
                     output.usage,
+                    prepared.is_structured_mode,
                 );
                 attach_attribution_headers(Json(resp).into_response())
             }
             InferenceTaskResponse::TruncatedStructuredText { partial_json: text }
             | InferenceTaskResponse::TruncatedText { partial_text: text } => {
-                let resp = response::chat_completion_response(
+                let resp = response::chat_completion_response_with_format(
                     &model_config.id,
                     (!text.is_empty()).then_some(text),
                     None,
                     "length",
                     created,
                     output.usage,
+                    prepared.is_structured_mode,
                 );
                 attach_attribution_headers(Json(resp).into_response())
             }

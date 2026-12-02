@@ -1,3 +1,6 @@
+use super::audio::unsloth as audio_unsloth;
+use super::sd_server::unsloth as sd_unsloth;
+use super::whisper::unsloth as whisper_unsloth;
 use super::{
     audio::windows_audio_assets,
     download,
@@ -32,11 +35,14 @@ pub(crate) fn install_engine(
         EngineKind::LlamaServer if name == UNSLOTH_NAME => UNSLOTH_DIRECTORY,
         EngineKind::LlamaServer => standard_directory(&bin),
         EngineKind::LlamaServerPrism => "llama-prism",
+        EngineKind::AudioCpp if name == audio_unsloth::NAME => audio_unsloth::NAME,
         EngineKind::AudioCpp => "audiocpp",
+        EngineKind::SdServer if name == sd_unsloth::NAME => sd_unsloth::NAME,
         EngineKind::SdServer => "sd-server",
         EngineKind::Crispasr => "crispasr",
         EngineKind::NemoSpeech => "nemo-speech",
         EngineKind::SherpaOnnx => "sherpa-onnx",
+        EngineKind::WhisperCpp if name == whisper_unsloth::NAME => whisper_unsloth::DIRECTORY,
         EngineKind::WhisperCpp => "whisper-cpp",
         EngineKind::Needle => "needle",
         EngineKind::Encoder => return Err("Encoder is built in and uses synthetic output".into()),
@@ -87,6 +93,7 @@ pub(crate) fn install_engine(
             return Ok("Installed verified ONNX CPU + CUDA runtime".into());
         }
     }
+    let paired_bin = bin.clone();
     stage_engine_install(
         bin,
         directory,
@@ -101,11 +108,46 @@ pub(crate) fn install_engine(
                     .map_err(|error| error.to_string())?;
                 install::install_release(&client, &release, stage.join(directory))
                     .map_err(|error| error.to_string())
+            } else if name == whisper_unsloth::NAME {
+                whisper_unsloth::install(&paired_bin, &stage.join(directory))
+                    .map_err(|e| e.to_string())
+            } else if name == sd_unsloth::NAME {
+                sd_unsloth::install(&stage.join(directory)).map_err(|e| e.to_string())
+            } else if name == audio_unsloth::NAME {
+                audio_unsloth::install(&stage.join(directory)).map_err(|e| e.to_string())
             } else {
                 download::with_install_bin(stage, || crate::setup::install_engine(kind))
             }
         },
-        |path| validate_install_binary(kind, path),
+        |path| {
+            if name == audio_unsloth::NAME {
+                if !audio_unsloth::verified_binary(path) {
+                    return Err("Unsloth audio.cpp does not report the pinned release".into());
+                }
+                return audio_unsloth::cuda_ready(path)
+                    .then_some(())
+                    .ok_or_else(|| {
+                        "Unsloth audio.cpp could not initialize its CUDA backend".into()
+                    });
+            }
+            if name == sd_unsloth::NAME {
+                if !sd_unsloth::verified_binary(path) {
+                    return Err("Unsloth sd-server does not report the pinned release".into());
+                }
+                return sd_unsloth::cuda_ready(path).then_some(()).ok_or_else(|| {
+                    "Unsloth sd-server could not initialize CUDA. Check the CUDA runtime on PATH."
+                        .into()
+                });
+            }
+            if name == whisper_unsloth::NAME {
+                return whisper_unsloth::bundled_server(
+                    path.parent().ok_or("Missing engine directory")?,
+                )
+                .map(|_| ())
+                .map_err(|error| error.to_string());
+            }
+            validate_install_binary(kind, path)
+        },
     )
 }
 
@@ -236,11 +278,25 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
     ensure_no_links(destination)?;
     let executable = match kind {
         EngineKind::LlamaServer | EngineKind::LlamaServerPrism => "llama-server",
+        EngineKind::AudioCpp
+            if destination
+                .file_name()
+                .is_some_and(|name| name == audio_unsloth::NAME) =>
+        {
+            audio_unsloth::EXECUTABLE
+        }
         EngineKind::AudioCpp => "audiocpp_cli",
         EngineKind::SdServer => "sd-server",
         EngineKind::Crispasr => "crispasr",
         EngineKind::NemoSpeech => "nemo-speech",
         EngineKind::SherpaOnnx => "sherpa-onnx-keyword-spotter",
+        EngineKind::WhisperCpp
+            if destination
+                .file_name()
+                .is_some_and(|name| name == whisper_unsloth::DIRECTORY) =>
+        {
+            "whisper-server"
+        }
         EngineKind::WhisperCpp => "whisper-cli",
         EngineKind::Needle => "needle",
         EngineKind::Encoder => return Err("Encoder is built in".into()),

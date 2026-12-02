@@ -71,6 +71,54 @@ pub(crate) fn apply_release(
 pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, String> {
     use crate::inference::engines::download;
     crate::inference::engines::release_cache::begin_check();
+    if name == crate::inference::engines::audio::unsloth::NAME {
+        let pin = crate::inference::engines::registry::preferred_audio()
+            .ok_or("Unsloth audio.cpp requires Windows x64")?;
+        return Ok(AvailableRelease {
+            tag: pin.version.clone(),
+            build_tag: Some(pin.tag.clone()),
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some(pin.published_at.clone()),
+            detail: format!(
+                "Pinned Unsloth audio.cpp {} · CUDA {}.{}",
+                pin.tag, pin.cuda_toolkit.0, pin.cuda_toolkit.1
+            ),
+            whisper_gpu: None,
+        });
+    }
+    if name == crate::inference::engines::sd_server::unsloth::NAME {
+        let pin = crate::inference::engines::registry::preferred_sd()
+            .ok_or("Unsloth sd-server requires Windows x64")?;
+        return Ok(AvailableRelease {
+            tag: pin.tag.clone(),
+            build_tag: Some(pin.tag.clone()),
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some(pin.published_at.clone()),
+            detail: format!(
+                "Pinned Unsloth sd-server · CUDA {}.{}",
+                pin.cuda_toolkit.0, pin.cuda_toolkit.1
+            ),
+            whisper_gpu: None,
+        });
+    }
+    if name == crate::inference::engines::whisper::unsloth::NAME {
+        let pin = crate::inference::engines::registry::preferred_whisper()
+            .ok_or("No pinned Unsloth Whisper package is available on this platform")?;
+        return Ok(AvailableRelease {
+            tag: pin.version.clone(),
+            build_tag: Some(pin.tag.clone()),
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: None,
+            detail: format!(
+                "Reviewed Whisper {} · requires Unsloth llama.cpp {}",
+                pin.version, pin.llama_tag
+            ),
+            whisper_gpu: None,
+        });
+    }
     if name == "needle" {
         let runtime = crate::inference::engines::registry::needle_runtime()
             .map_err(|error| error.to_string())?;
@@ -467,6 +515,34 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
     }
     if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
         return unavailable("Unsloth llama.cpp packages currently support Windows x64 only");
+    }
+    if matches!(
+        engine.name,
+        crate::inference::engines::audio::unsloth::NAME
+            | crate::inference::engines::sd_server::unsloth::NAME
+    ) {
+        return if engine.installed {
+            unavailable("Existing pinned Unsloth installation is preserved")
+        } else if os == "windows"
+            && arch == "x86_64"
+            && crate::engine_inventory::installation_available(engine)
+        {
+            EngineAction::Install
+        } else {
+            unavailable("Requires Windows x64 and a compatible NVIDIA GPU and CUDA driver")
+        };
+    }
+    if engine.name == crate::inference::engines::whisper::unsloth::NAME {
+        return if engine.installed {
+            unavailable("Pinned Unsloth Whisper build is installed")
+        } else if os == "windows"
+            && arch == "x86_64"
+            && crate::engine_inventory::installation_available(engine)
+        {
+            EngineAction::Install
+        } else {
+            unavailable("Requires the matching Unsloth llama.cpp build on Windows x64")
+        };
     }
     if engine.installed && !engine.managed {
         return unavailable("Externally managed; update using its original installation method");

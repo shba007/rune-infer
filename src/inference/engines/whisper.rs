@@ -1,4 +1,6 @@
 use super::download;
+#[path = "whisper_unsloth.rs"]
+pub(crate) mod unsloth;
 use crate::config::ModelConfig;
 use crate::inference::process::configure_death_signal;
 use crate::inference::traits::InferenceEngine;
@@ -232,17 +234,40 @@ fn resolve_release_with(
 
 pub struct WhisperCppEngine {
     id: String,
-    binary: PathBuf,
+    runtime: Runtime,
     model: PathBuf,
     no_gpu: bool,
 }
+enum Runtime {
+    Cli(PathBuf),
+    Unsloth(unsloth::Server),
+}
+
 impl WhisperCppEngine {
     pub fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
+        let path = std::fs::canonicalize(&model.model_path)?;
+        let no_gpu = model.runtime.as_ref().is_some_and(|r| r.gpu_layers == 0);
+        let mut runtime = None;
+        if std::env::var_os("WHISPER_CPP_PATH").is_none()
+            && let Ok(bin) = download::engine_bin()
+            && let Some(llama) = unsloth::paired_llama(&bin)
+            && let Ok(binary) = unsloth::bundled_server(&bin.join(unsloth::DIRECTORY))
+        {
+            match unsloth::Server::start(&binary, &llama, &path, no_gpu) {
+                Ok(server) => runtime = Some(Runtime::Unsloth(server)),
+                Err(error) => tracing::warn!(
+                    model = %model.id, %error, "Unsloth Whisper startup failed; using standard Whisper"
+                ),
+            }
+        }
         Ok(Self {
             id: model.id.clone(),
-            binary: std::fs::canonicalize(Self::resolve_binary(false)?)?,
-            model: std::fs::canonicalize(&model.model_path)?,
-            no_gpu: model.runtime.as_ref().is_some_and(|r| r.gpu_layers == 0),
+            runtime: match runtime {
+                Some(runtime) => runtime,
+                None => Runtime::Cli(std::fs::canonicalize(Self::resolve_binary(false)?)?),
+            },
+            model: path,
+            no_gpu,
         })
     }
 
@@ -379,25 +404,48 @@ impl InferenceEngine for WhisperCppEngine {
     fn id(&self) -> &str {
         &self.id
     }
+
+    fn inventory_name(&self) -> Option<&'static str> {
+        match self.runtime {
+            Runtime::Unsloth(_) => Some(unsloth::NAME),
+            Runtime::Cli(_) => None,
+        }
+    }
     fn execute(
         &self,
         task: &InferenceTaskRequest,
         _: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> Result<InferenceOutput, Box<dyn Error>> {
-        let (bytes, prompt, language, temperature, translate) = match task {
+        let (bytes, prompt, language, temperature, translate, format) = match task {
             InferenceTaskRequest::AudioTranscription {
                 audio_bytes,
                 prompt,
                 language,
                 temperature,
+                response_format,
                 ..
-            } => (audio_bytes, prompt, language.as_deref(), temperature, false),
+            } => (
+                audio_bytes,
+                prompt,
+                language.as_deref(),
+                temperature,
+                false,
+                response_format.as_deref(),
+            ),
             InferenceTaskRequest::AudioTranslation {
                 audio_bytes,
                 prompt,
                 temperature,
+                response_format,
                 ..
-            } => (audio_bytes, prompt, None, temperature, true),
+            } => (
+                audio_bytes,
+                prompt,
+                None,
+                temperature,
+                true,
+                response_format.as_deref(),
+            ),
             _ => {
                 return Err(
                     "whisper.cpp supports speech transcription and translation only".into(),
@@ -407,12 +455,25 @@ impl InferenceEngine for WhisperCppEngine {
         if !is_pcm_wav_16k(bytes) {
             return Err("whisper.cpp requires a 16 kHz mono 16-bit PCM WAV input; convert the audio and retry".into());
         }
+        let binary = match &self.runtime {
+            Runtime::Unsloth(server) => {
+                return Ok(server.infer(
+                    bytes,
+                    prompt.as_deref(),
+                    language,
+                    *temperature,
+                    translate,
+                    format,
+                )?);
+            }
+            Runtime::Cli(binary) => binary,
+        };
         let temp = RequestDirectory::new()?;
         let input = temp.0.join("input.wav");
         let output = temp.0.join("transcript");
         std::fs::write(&input, bytes)?;
-        let mut command = Command::new(&self.binary);
-        crate::embedding::configure_child(&mut command, &self.binary);
+        let mut command = Command::new(binary);
+        crate::embedding::configure_child(&mut command, binary);
         configure_death_signal(&mut command);
         command
             .arg("--model")

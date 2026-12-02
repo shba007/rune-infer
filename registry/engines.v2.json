@@ -3841,6 +3841,94 @@
         "revision f4ab2741203a282c6e7b89983de2b5e5b2e805a8": "2026-11-18"
       }
     },
+    "audio_windows_x64": {
+      "tag": "v0.9.6-unsloth.1",
+      "version": "0.9.6",
+      "commit": "04a37f2e80ff2dbcdd84cc67848a970bd02a73e0",
+      "published_at": "2026-11-23T02:27:15Z",
+      "cuda_toolkit": [13, 0],
+      "compute_capabilities": ["7.5", "8.0", "8.6", "8.9", "9.0", "10.0", "10.3", "12.0"],
+      "speech_models": {
+        "fish-audio-s2-pro": {
+          "family": "fish_audio",
+          "cli_args": [],
+          "server_options": {}
+        },
+        "kokoro-82m-q8-0": {
+          "family": "kokoro_tts",
+          "verified_cpu": true,
+          "cli_args": ["--language", "en-us", "--voice-id", "af_heart"],
+          "server_options": {
+            "session_options": {"language": "en-us"},
+            "default_voice_preset": {"voice_id": "af_heart"}
+          }
+        },
+        "omnivoice-1.5b-q8-0": {
+          "family": "omnivoice",
+          "cli_args": [],
+          "server_options": {}
+        },
+        "qwen3-tts-customvoice-1.7b-q8-0": {
+          "family": "qwen3_tts",
+          "cli_args": ["--voice-id", "ryan"],
+          "server_options": {
+            "default_voice_preset": {"voice_id": "ryan"}
+          }
+        },
+        "voxcpm2-2.4b-q8-0": {
+          "family": "voxcpm2",
+          "cli_args": ["--seed", "42"],
+          "server_options": {
+            "default_request_options": {"seed": 42}
+          }
+        }
+      },
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/unslothai/audio.cpp/releases/download/v0.9.6-unsloth.1/audio-v0.9.6-unsloth.1-bin-windows-x64-cuda13.zip",
+        "size_bytes": 189797296,
+        "sha256": "8f69122ae731352f308e8a6f03eb958a4a9e2434c27506d5db74da6e4e1e7c32"
+      },
+      "cuda_runtime": {
+        "id": "runtime",
+        "format": "zip",
+        "url": "https://github.com/unslothai/audio.cpp/releases/download/v0.9.6-unsloth.1/audio-v0.9.6-unsloth.1-cudart-windows-x64-cuda13.zip",
+        "size_bytes": 617567738,
+        "sha256": "3853900a3056a147737f09ffe5f440c3ca8047d4b1ae0554d1799b193db6bd7b"
+      }
+    },
+    "sd_windows_x64": {
+      "tag": "master-982-0518b34-ub6ed0ee",
+      "commit": "b6ed0ee40b655e8abb0d3d295bd8195b1554637c",
+      "published_at": "2026-11-29",
+      "cuda_toolkit": [13, 3],
+      "compute_capabilities": ["8.6", "8.9", "9.0", "10.0", "10.3", "12.0"],
+      "verified_models": [
+        "qwen-image-2.1-turbo-7b-q8-0",
+        "qwen-image-edit-2511-20.4b-q3-k-l",
+        "h3-image-sentinel7-3482304"
+      ],
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/unslothai/stable-diffusion.cpp/releases/download/master-982-0518b34-ub6ed0ee/sd-master-982-0518b34-ub6ed0ee-windows-x64-cuda13-newer.zip",
+        "size_bytes": 140703241,
+        "sha256": "0bea2ee0f6fbebe1415685bf287ca6f7e9528978eed3bd9e3d82a0cd57f652a8"
+      }
+    },
+    "whisper_windows_x64": {
+      "tag": "v1.9.6-unsloth.4",
+      "version": "1.9.6",
+      "llama_tag": "b12776-mix-ef2df21",
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/unslothai/whisper.cpp/releases/download/v1.9.6-unsloth.4/whisper-v1.9.6-unsloth.4-windows-x64-slim.zip",
+        "size_bytes": 651430,
+        "sha256": "b5011048f02b42710316fb11c89d08c1036c800bc701d96eda88b81bbdbfeef3"
+      }
+    },
     "llama_windows_x64": {
       "tag": "b12776-mix-ef2df21",
       "build": 12776,
