@@ -3763,6 +3763,12 @@ mod tests {
         engine.latest = "v0.9.3".into();
         assert_eq!(engine.displayed_installed_version(), "0.9.3");
         assert_eq!(engine.displayed_available_version(), "0.9.3");
+        engine.name = "llama-server-unsloth";
+        engine.version = "1.1.0-dev (build 12776, commit 5a0c0deaa)".into();
+        engine.latest = "b12776-mix-ef2df21".into();
+        engine.published_at = None;
+        assert_eq!(engine.displayed_installed_version(), "26.11.27");
+        assert_eq!(engine.displayed_available_version(), "26.11.27");
         engine.name = "llama-server-prism";
         engine.version = "0.7.0-dev (build 12128, commit d7b289683)".into();
         engine.latest = "prism-b12128-d7b2896".into();

@@ -1,7 +1,10 @@
+use crate::inference::engines::audio::unsloth as audio_unsloth;
 use crate::inference::engines::llama_server::install::{
     UNSLOTH_DIRECTORY, UNSLOTH_NAME, UPSTREAM_DIRECTORY, is_legacy_unsloth, managed_binary,
     standard_directory,
 };
+use crate::inference::engines::sd_server::unsloth as sd_unsloth;
+use crate::inference::engines::whisper::unsloth as whisper_unsloth;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -54,7 +57,8 @@ pub(crate) fn managed_root() -> Result<PathBuf, String> {
 
 fn override_vars(name: &str) -> &'static [&'static str] {
     match name {
-        "llama-server" | "llama-server-prism" => &["LLAMA_SERVER_PATH"],
+        "llama-server" => &["LLAMA_SERVER_PATH"],
+        "llama-server-prism" => &["LLAMA_PRISM_PATH"],
         "audio-cpp" => &["AUDIOCPP_PATH", "AUDIO8_PATH"],
         "sd-server" => &["SD_SERVER_PATH"],
         "crispasr" => &["CRISPASR_PATH"],
@@ -72,6 +76,15 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
             .iter()
             .any(|name| std::env::var_os(name).is_some())
         && install_engine_kind(row.name).is_some()
+        && (row.name != audio_unsloth::NAME || audio_unsloth::supported_host())
+        && (row.name != sd_unsloth::NAME || sd_unsloth::supported_host())
+        && (row.name != whisper_unsloth::NAME
+            || row
+                .path
+                .parent()
+                .and_then(std::path::Path::parent)
+                .and_then(whisper_unsloth::paired_llama)
+                .is_some())
         && (!matches!(row.name, "litert" | "onnx" | UNSLOTH_NAME)
             || cfg!(all(windows, target_arch = "x86_64")))
         && cfg!(any(
@@ -121,11 +134,24 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         (UNSLOTH_NAME, UNSLOTH_DIRECTORY, "llama-server", true),
         ("llama-server-prism", "llama-prism", "llama-server", true),
         ("audio-cpp", "audiocpp", "audiocpp_cli", true),
+        (
+            audio_unsloth::NAME,
+            audio_unsloth::NAME,
+            audio_unsloth::EXECUTABLE,
+            false,
+        ),
         ("sd-server", "sd-server", "sd-server", true),
+        (sd_unsloth::NAME, sd_unsloth::NAME, "sd-server", false),
         ("crispasr", "crispasr", "crispasr", true),
         ("nemo-speech", "nemo-speech", "nemo-speech", true),
         ("needle", "needle", "needle", false),
         ("whisper-cpp", "whisper-cpp", "whisper-cli", true),
+        (
+            whisper_unsloth::NAME,
+            whisper_unsloth::DIRECTORY,
+            "whisper-server",
+            false,
+        ),
         ("litert", "litert", "libLiteRt", false),
         ("onnx", "onnxruntime", "onnxruntime", false),
     ];
@@ -157,9 +183,11 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                         None
                     }
                 })
-            } else if name == "llama-server" || name == "llama-server-prism" {
+            } else if name == "llama-server" {
                 root_binary.map(|p| (p, false))
                     .or_else(|| managed.map(|p| (p, true)))
+            } else if matches!(name, "llama-server-prism" | whisper_unsloth::NAME | sd_unsloth::NAME | audio_unsloth::NAME) {
+                managed.map(|p| (p, true))
             } else {
                 managed.map(|p| (p, true)).or_else(|| {
                     if matches!(name, "needle" | "litert" | "onnx") {
@@ -182,6 +210,19 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 crate::inference::engines::litert::runtime_version(&path)
             } else if name == "needle" && installed && managed {
                 crate::inference::engines::needle::installed_revision(&path)
+            } else if name == audio_unsloth::NAME && installed {
+                crate::inference::engines::registry::preferred_audio()
+                    .filter(|_| audio_unsloth::verified_binary(&path))
+                    .map(|pin| pin.version.clone())
+            } else if name == sd_unsloth::NAME && installed {
+                crate::inference::engines::registry::preferred_sd()
+                    .filter(|_| sd_unsloth::verified_binary(&path))
+                    .map(|pin| pin.tag.clone())
+            } else if name == whisper_unsloth::NAME && installed {
+                whisper_unsloth::bundled_server(&base).ok().and_then(|_| {
+                    crate::inference::engines::registry::preferred_whisper()
+                        .map(|pin| pin.version.clone())
+                })
             } else if version_supported && (managed || name == UNSLOTH_NAME) {
                 probe_engine_version(&path).and_then(|version| {
                     if name == "sd-server" {
@@ -200,6 +241,9 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                     "Not installed".into()
                 }
             });
+            let sd_pin = (name == sd_unsloth::NAME)
+                .then(crate::inference::engines::registry::preferred_sd)
+                .flatten();
             EngineRow {
                 name,
                 path,
@@ -210,6 +254,10 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                     "1.31.1 · pinned".into()
                 } else if name == "litert" {
                     "2.3.0 · pinned".into()
+                } else if let Some(pin) = sd_pin {
+                    pin.tag.clone()
+                } else if name == sd_unsloth::NAME {
+                    "Not checked".into()
                 } else if managed || !installed {
                     "Checking…".into()
                 } else {
@@ -218,7 +266,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 build_tag: None,
                 registry_versions: None,
 registry_revisions: None,
-                published_at: None,
+                published_at: sd_pin.map(|pin| pin.published_at.clone()),
                 gpu_upgrade: false,
                 check_detail: match name {
                     "litert" => Some("Pinned Windows x64 CPU + WebGPU/DXC runtime · GPU requires a parity-verified model export".into()),
@@ -245,11 +293,19 @@ registry_revisions: None,
     rows
 }
 
-fn probe_engine_version(path: &std::path::Path) -> Option<String> {
+pub(crate) fn probe_engine_version(path: &std::path::Path) -> Option<String> {
+    let (stdout, stderr) = probe_engine_command(path, &["--version"])?;
+    parse_engine_version(&stdout, &stderr)
+}
+
+pub(crate) fn probe_engine_command(
+    path: &std::path::Path,
+    arguments: &[&str],
+) -> Option<(String, String)> {
     use std::process::{Command, Stdio};
     let mut command = Command::new(path);
     command
-        .arg("--version")
+        .args(arguments)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -278,7 +334,7 @@ fn probe_engine_version(path: &std::path::Path) -> Option<String> {
                     .take(4096)
                     .read_to_string(&mut stderr)
                     .ok()?;
-                return parse_engine_version(&stdout, &stderr);
+                return Some((stdout, stderr));
             }
             Ok(Some(_)) | Err(_) => return None,
             Ok(None) if start.elapsed() >= Duration::from_secs(3) => {
@@ -323,13 +379,13 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "gnm" => EngineKind::Gnm,
         "llama-server" | UNSLOTH_NAME => EngineKind::LlamaServer,
         "llama-server-prism" => EngineKind::LlamaServerPrism,
-        "audio-cpp" => EngineKind::AudioCpp,
-        "sd-server" => EngineKind::SdServer,
+        "audio-cpp" | audio_unsloth::NAME => EngineKind::AudioCpp,
+        "sd-server" | sd_unsloth::NAME => EngineKind::SdServer,
         "crispasr" => EngineKind::Crispasr,
         "nemo-speech" => EngineKind::NemoSpeech,
         "sherpa-onnx" => EngineKind::SherpaOnnx,
         "needle" => EngineKind::Needle,
-        "whisper-cpp" => EngineKind::WhisperCpp,
+        "whisper-cpp" | whisper_unsloth::NAME => EngineKind::WhisperCpp,
         "litert" => EngineKind::Litert,
         "onnx" => EngineKind::Onnx,
         _ => return None,
@@ -365,6 +421,65 @@ mod tests {
             .unwrap();
         assert!(needle.installed && needle.managed);
         assert_eq!(needle.path, file);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn llama_inventory_keeps_standard_unsloth_and_prism_separate() {
+        let root =
+            std::env::temp_dir().join(format!("rune-infer-llama-inventory-{}", std::process::id()));
+        let bin = root.join("bin");
+        let filename = if cfg!(windows) {
+            "llama-server.exe"
+        } else {
+            "llama-server"
+        };
+        let standard = bin.join(filename);
+        let unsloth = bin.join(UNSLOTH_DIRECTORY).join(filename);
+        std::fs::create_dir_all(unsloth.parent().unwrap()).unwrap();
+        for binary in [&standard, &unsloth] {
+            std::fs::write(binary, b"fixture").unwrap();
+        }
+
+        let engines = discover_engines(&root);
+        let row = |name| engines.iter().find(|engine| engine.name == name).unwrap();
+        assert_eq!(row("llama-server").path, standard);
+        assert_eq!(row(UNSLOTH_NAME).path, unsloth);
+        assert!(!row("llama-server-prism").installed);
+        assert_eq!(
+            row("llama-server-prism").path,
+            bin.join("llama-prism").join(filename)
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn diffusion_inventory_keeps_standard_and_unsloth_separate() {
+        let root =
+            std::env::temp_dir().join(format!("rune-infer-sd-inventory-{}", std::process::id()));
+        let bin = root.join("bin");
+        let filename = if cfg!(windows) {
+            "sd-server.exe"
+        } else {
+            "sd-server"
+        };
+        std::fs::create_dir_all(&bin).unwrap();
+        let standard = bin.join(filename);
+        std::fs::write(&standard, b"fixture").unwrap();
+
+        let engines = discover_engines(&root);
+        let row = |name| engines.iter().find(|engine| engine.name == name).unwrap();
+        assert!(row("sd-server").installed);
+        assert_eq!(row("sd-server").path, standard);
+        assert!(!row(sd_unsloth::NAME).installed);
+        assert_eq!(
+            row(sd_unsloth::NAME).path,
+            bin.join(sd_unsloth::NAME).join(filename)
+        );
+        assert_eq!(
+            install_engine_kind(sd_unsloth::NAME),
+            install_engine_kind("sd-server")
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

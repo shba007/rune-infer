@@ -5,7 +5,7 @@ use std::sync::Arc;
 use tokio_stream::StreamExt;
 use tokio_stream::wrappers::ReceiverStream;
 
-use super::response::make_chunk;
+use super::response::{make_chunk, split_reasoning};
 use super::tools::convert_to_tool_calls;
 use crate::config::ModelConfig;
 use crate::inference::traits::InferenceEngine;
@@ -132,8 +132,8 @@ pub fn handle_chat_stream(
         let tx_sender = tx.clone();
         let tx_status = tx.clone();
         let model_id_clone = model_id.clone();
-        let has_streamed_content = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let has_streamed_clone = has_streamed_content.clone();
+        let mut has_streamed_content = false;
+        let mut has_streamed_reasoning = false;
         let mut is_thinking = false;
         let mut tool_call_buffering = false;
         let mut tool_prefix = String::new();
@@ -153,6 +153,7 @@ pub fn handle_chat_stream(
                     .trim_start_matches('\n')
                     .to_string();
                 if !clean.is_empty() {
+                    has_streamed_reasoning = true;
                     let chunk = make_chunk(
                         &format!("chatcmpl-{created}"),
                         created,
@@ -184,6 +185,7 @@ pub fn handle_chat_stream(
                 is_thinking = false;
                 let clean = piece.replace("</think>", "").trim_matches('\n').to_string();
                 if !clean.is_empty() {
+                    has_streamed_content = true;
                     let chunk = make_chunk(
                         &format!("chatcmpl-{created}"),
                         created,
@@ -212,6 +214,7 @@ pub fn handle_chat_stream(
             }
 
             if is_thinking {
+                has_streamed_reasoning = true;
                 let chunk = make_chunk(
                     &format!("chatcmpl-{created}"),
                     created,
@@ -246,7 +249,7 @@ pub fn handle_chat_stream(
                 return true;
             }
 
-            has_streamed_clone.store(true, std::sync::atomic::Ordering::Relaxed);
+            has_streamed_content = true;
             let chunk = make_chunk(
                 &format!("chatcmpl-{created}"),
                 created,
@@ -338,143 +341,93 @@ pub fn handle_chat_stream(
                 } else {
                     None
                 };
-                match output.response {
+                let (raw_text, tool_calls, reason, structured) = match output.response {
                     InferenceTaskResponse::ToolCall {
                         content,
                         tool_calls,
-                    } => {
-                        let parsed_calls = convert_to_tool_calls(&tool_calls, created)
-                            .expect("tool calls validated before response");
-                        if !has_streamed_content.load(std::sync::atomic::Ordering::Relaxed) {
-                            if let Some(ref text) = content {
-                                if !text.is_empty() {
-                                    let text_chunk = make_chunk(
-                                        &format!("chatcmpl-{created}"),
-                                        created,
-                                        &model_id,
-                                        ChoiceDelta {
-                                            content: Some(text.clone()),
-                                            reasoning_content: None,
-                                            role: None,
-                                            tool_calls: None,
-                                        },
-                                        None,
-                                        None,
-                                    );
-                                    let _ = tx.blocking_send(Event::default().data(
-                                        serde_json::to_string(&text_chunk).unwrap_or_default(),
-                                    ));
-                                }
-                            }
-                        }
-
-                        let tool_chunks = parsed_calls
-                            .into_iter()
-                            .enumerate()
-                            .map(|(idx, tc)| ToolCallChunk {
-                                index: idx,
-                                id: Some(tc.id),
-                                r#type: Some(tc.r#type),
-                                function: Some(crate::types::FunctionCallChunk {
-                                    name: Some(tc.function.name),
-                                    arguments: Some(tc.function.arguments),
-                                }),
-                            })
-                            .collect();
-
-                        let tool_chunk = make_chunk(
-                            &format!("chatcmpl-{created}"),
-                            created,
-                            &model_id,
-                            ChoiceDelta {
-                                content: None,
-                                reasoning_content: None,
-                                role: None,
-                                tool_calls: Some(tool_chunks),
-                            },
-                            None,
-                            None,
-                        );
-                        let _ = tx.blocking_send(
-                            Event::default()
-                                .data(serde_json::to_string(&tool_chunk).unwrap_or_default()),
-                        );
-
-                        let final_chunk = make_chunk(
-                            &format!("chatcmpl-{created}"),
-                            created,
-                            &model_id,
-                            ChoiceDelta {
-                                content: None,
-                                reasoning_content: None,
-                                role: None,
-                                tool_calls: None,
-                            },
-                            Some("tool_calls".to_string()),
-                            usage_to_send,
-                        );
-                        let _ = tx.blocking_send(
-                            Event::default()
-                                .data(serde_json::to_string(&final_chunk).unwrap_or_default()),
-                        );
+                    } => (content, Some(tool_calls), "tool_calls", false),
+                    InferenceTaskResponse::Text(text) => (Some(text), None, "stop", false),
+                    InferenceTaskResponse::TruncatedText { partial_text } => {
+                        (Some(partial_text), None, "length", false)
                     }
-                    response @ (InferenceTaskResponse::Text(_)
-                    | InferenceTaskResponse::TruncatedText { .. }
-                    | InferenceTaskResponse::TruncatedStructuredText { .. }) => {
-                        let (text, reason) = match response {
-                            InferenceTaskResponse::Text(text) => (text, "stop"),
-                            InferenceTaskResponse::TruncatedText { partial_text: text }
-                            | InferenceTaskResponse::TruncatedStructuredText {
-                                partial_json: text,
-                            } => (text, "length"),
-                            _ => unreachable!(),
-                        };
-                        let text =
-                            if has_streamed_content.load(std::sync::atomic::Ordering::Relaxed) {
-                                tool_prefix
-                            } else {
-                                text
-                            };
-                        if !text.is_empty() {
-                            let text_chunk = make_chunk(
-                                &format!("chatcmpl-{created}"),
-                                created,
-                                &model_id,
-                                ChoiceDelta {
-                                    content: Some(text),
-                                    reasoning_content: None,
-                                    role: None,
-                                    tool_calls: None,
-                                },
-                                None,
-                                None,
-                            );
-                            let _ = tx.blocking_send(
-                                Event::default()
-                                    .data(serde_json::to_string(&text_chunk).unwrap_or_default()),
-                            );
-                        }
-
-                        let final_chunk = make_chunk(
-                            &format!("chatcmpl-{created}"),
-                            created,
-                            &model_id,
-                            ChoiceDelta {
-                                content: None,
-                                reasoning_content: None,
-                                role: None,
-                                tool_calls: None,
-                            },
-                            Some(reason.to_string()),
-                            usage_to_send,
-                        );
-                        let _ = tx.blocking_send(
-                            Event::default()
-                                .data(serde_json::to_string(&final_chunk).unwrap_or_default()),
-                        );
+                    InferenceTaskResponse::TruncatedStructuredText { partial_json } => {
+                        (Some(partial_json), None, "length", true)
                     }
-                    _ => {}
+                    _ => unreachable!("chat responses validated before streaming"),
+                };
+                let (reasoning, content) = split_reasoning(raw_text, structured);
+                let reasoning_content = if has_streamed_reasoning {
+                    None
+                } else {
+                    reasoning
+                };
+                let content = if has_streamed_content {
+                    (tool_calls.is_none() && !tool_prefix.is_empty()).then_some(tool_prefix)
+                } else {
+                    content.filter(|text| !text.is_empty())
+                };
+                let send_chunk = |delta, finish_reason, usage| {
+                    let chunk = make_chunk(
+                        &format!("chatcmpl-{created}"),
+                        created,
+                        &model_id,
+                        delta,
+                        finish_reason,
+                        usage,
+                    );
+                    let _ = tx.blocking_send(
+                        Event::default().data(serde_json::to_string(&chunk).unwrap_or_default()),
+                    );
+                };
+                if content.is_some() || reasoning_content.is_some() {
+                    send_chunk(
+                        ChoiceDelta {
+                            content,
+                            reasoning_content,
+                            role: None,
+                            tool_calls: None,
+                        },
+                        None,
+                        None,
+                    );
                 }
+                if let Some(tool_calls) = tool_calls {
+                    let parsed_calls = convert_to_tool_calls(&tool_calls, created)
+                        .expect("tool calls validated before response");
+                    let tool_chunks = parsed_calls
+                        .into_iter()
+                        .enumerate()
+                        .map(|(idx, tc)| ToolCallChunk {
+                            index: idx,
+                            id: Some(tc.id),
+                            r#type: Some(tc.r#type),
+                            function: Some(crate::types::FunctionCallChunk {
+                                name: Some(tc.function.name),
+                                arguments: Some(tc.function.arguments),
+                            }),
+                        })
+                        .collect();
+                    send_chunk(
+                        ChoiceDelta {
+                            content: None,
+                            reasoning_content: None,
+                            role: None,
+                            tool_calls: Some(tool_chunks),
+                        },
+                        None,
+                        None,
+                    );
+                }
+                send_chunk(
+                    ChoiceDelta {
+                        content: None,
+                        reasoning_content: None,
+                        role: None,
+                        tool_calls: None,
+                    },
+                    Some(reason.into()),
+                    usage_to_send,
+                );
             }
             Err(e) => {
                 let err_chunk = serde_json::json!({

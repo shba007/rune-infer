@@ -1649,6 +1649,67 @@ async fn completed_background_stream_does_not_wait_for_a_future_foreground() {
 struct StructuredEngine(&'static str, bool);
 
 #[tokio::test]
+async fn chat_keeps_truncated_reasoning_out_of_assistant_content() {
+    struct Reasoning {
+        with_answer: bool,
+    }
+    impl InferenceEngine for Reasoning {
+        fn id(&self) -> &str {
+            "fixture"
+        }
+
+        fn execute(
+            &self,
+            _: &InferenceTaskRequest,
+            mut on_token: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            let tail = if self.with_answer {
+                "</think>partial answer"
+            } else {
+                "</think>"
+            };
+            if let Some(callback) = on_token.as_mut() {
+                for piece in ["<think>", "unfinished reasoning", tail] {
+                    assert!(callback(piece));
+                }
+            }
+            Ok(InferenceOutput {
+                response: InferenceTaskResponse::TruncatedText {
+                    partial_text: format!("<think>unfinished reasoning{tail}"),
+                },
+                usage: crate::types::Usage::new(10, 20),
+            })
+        }
+    }
+
+    for stream in [true, false] {
+        for with_answer in [false, true] {
+            let (router, _) = app(Some(Arc::new(Reasoning { with_answer })));
+            let response = router.oneshot(Request::builder()
+                .method("POST")
+                .uri("/v1/chat/completions")
+                .header("content-type", "application/json")
+                .body(Body::from(serde_json::json!({
+                    "model":"fixture","stream":stream,"messages":[{"role":"user","content":"test"}]
+                }).to_string()))
+                .unwrap())
+                .await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            let raw = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let body = std::str::from_utf8(&raw).unwrap();
+            assert_eq!(body.matches("unfinished reasoning").count(), 1);
+            assert!(body.contains(r#""reasoning_content":"unfinished reasoning""#));
+            assert!(body.contains(r#""finish_reason":"length""#));
+            assert_eq!(
+                body.matches(r#""content":"partial answer""#).count(),
+                usize::from(with_answer)
+            );
+            assert!(!body.contains("<think>"));
+        }
+    }
+}
+
+#[tokio::test]
 async fn chat_rejects_bad_tool_history_and_never_exposes_an_incomplete_call() {
     struct Completion(InferenceTaskResponse);
     impl InferenceEngine for Completion {

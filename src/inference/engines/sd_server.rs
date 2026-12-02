@@ -1,5 +1,6 @@
 use super::download;
 pub(crate) mod edit;
+pub(crate) mod unsloth;
 mod video;
 use crate::config::ModelConfig;
 use crate::inference::process::{
@@ -237,6 +238,8 @@ fn release_assets<'a>(
 
 pub struct SdServerEngine {
     id: String,
+    binary: PathBuf,
+    distribution: Option<&'static str>,
     port: u16,
     client: SafeBlockingClient,
     _process: Arc<Mutex<ProcessGuard>>,
@@ -313,6 +316,7 @@ impl SdServerEngine {
     ) -> Result<std::process::Child, Box<dyn Error>> {
         let mut cmd = Command::new(bin_path);
         crate::embedding::configure_child(&mut cmd, bin_path);
+        crate::embedding::no_window(&mut cmd);
         configure_death_signal(&mut cmd);
 
         cmd.arg("--diffusion-model")
@@ -449,18 +453,35 @@ impl SdServerEngine {
     }
 
     pub fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
-        let bin_path = Self::resolve_binary(false)?;
-        let port = Self::find_free_port()?;
+        if let Some(binary) = unsloth::preferred_binary(model) {
+            match Self::start(model, binary, Some(unsloth::NAME)) {
+                Ok(engine) => return Ok(engine),
+                Err(error) => tracing::warn!(
+                    model = %model.id,
+                    %error,
+                    "Unsloth sd-server failed to start; trying standard sd-server"
+                ),
+            }
+        }
+        Self::start(model, Self::resolve_binary(false)?, None)
+    }
 
+    fn start(
+        model: &ModelConfig,
+        binary: PathBuf,
+        distribution: Option<&'static str>,
+    ) -> Result<Self, Box<dyn Error>> {
+        let port = Self::find_free_port()?;
         tracing::info!(
-            "[SdServerEngine] Launching managed sd-server for '{}' on port {}...",
+            "[SdServerEngine] Launching managed {} for '{}' on port {}...",
+            distribution.unwrap_or("sd-server"),
             model.id,
             port
         );
         let last_stderr_lines = Arc::new(Mutex::new(Vec::new()));
         let diagnostics = Arc::new(Mutex::new(SdDiagnostics::default()));
         let child = Self::spawn_child(
-            &bin_path,
+            &binary,
             model,
             port,
             diagnostics.clone(),
@@ -477,6 +498,8 @@ impl SdServerEngine {
 
         Ok(Self {
             id: model.id.clone(),
+            binary,
+            distribution,
             port,
             client: SafeBlockingClient::new(client),
             _process: guard,
@@ -502,9 +525,8 @@ impl SdServerEngine {
                 self.id,
                 self.port
             );
-            let bin_path = Self::resolve_binary(false)?;
             let child = Self::spawn_child(
-                &bin_path,
+                &self.binary,
                 &self.model,
                 self.port,
                 self.diagnostics.clone(),
@@ -682,6 +704,10 @@ impl SdServerEngine {
 impl InferenceEngine for SdServerEngine {
     fn id(&self) -> &str {
         &self.id
+    }
+
+    fn inventory_name(&self) -> Option<&'static str> {
+        self.distribution
     }
 
     fn supports_cancellation(&self) -> bool {

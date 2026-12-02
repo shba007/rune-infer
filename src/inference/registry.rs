@@ -476,6 +476,9 @@ impl ModelRegistry {
         }
 
         if kind == EngineKind::AudioCpp {
+            if let Some(engine) = crate::inference::engines::audio::unsloth::try_start(model) {
+                return Ok(Arc::new(engine));
+            }
             let engine = crate::inference::engines::audio::AudioEngine::new(model)?;
             tracing::info!(
                 "[ModelRegistry] ✓ Successfully loaded Audio engine (audio.cpp): \"{}\"",

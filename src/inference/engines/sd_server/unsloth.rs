@@ -1,0 +1,93 @@
+use super::super::download;
+use super::super::registry::{cuda_compute_capabilities, preferred_sd};
+use crate::config::ModelConfig;
+use anyhow::{Context, Result, ensure};
+use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
+
+pub(crate) const NAME: &str = "sd-server-unsloth";
+const EXECUTABLE: &str = "sd-server.exe";
+
+pub(crate) fn supported_host() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let Some(pin) = preferred_sd() else {
+            return false;
+        };
+        if download::detect_host_cuda_version().is_none_or(|driver| driver < pin.cuda_toolkit) {
+            return false;
+        }
+        let capabilities = cuda_compute_capabilities();
+        !capabilities.is_empty()
+            && capabilities
+                .iter()
+                .all(|cap| pin.compute_capabilities.contains(cap))
+    })
+}
+
+pub(super) fn preferred_binary(model: &ModelConfig) -> Option<PathBuf> {
+    let pin = preferred_sd()?;
+    if std::env::var_os("SD_SERVER_PATH").is_some() || !pin.verified_models.contains(&model.id) {
+        return None;
+    }
+    let directory = download::engine_bin().ok()?.join(NAME);
+    let binary = download::find_executable_recursive(&directory, EXECUTABLE)?;
+    (supported_host() && verified_binary(&binary) && cuda_ready(&binary)).then_some(binary)
+}
+
+pub(crate) fn verified_binary(binary: &Path) -> bool {
+    let Some(pin) = preferred_sd() else {
+        return false;
+    };
+    crate::engine_inventory::probe_engine_version(binary).is_some_and(|version| {
+        version.trim()
+            == format!(
+                "stable-diffusion.cpp version {}, commit {}",
+                pin.tag, pin.commit
+            )
+    })
+}
+
+pub(crate) fn cuda_ready(binary: &Path) -> bool {
+    crate::engine_inventory::probe_engine_command(binary, &["--list-devices"]).is_some_and(
+        |(stdout, stderr)| {
+            stdout.lines().chain(stderr.lines()).any(|line| {
+                line.split_once('\t').is_some_and(|(name, _)| {
+                    name.trim()
+                        .strip_prefix("CUDA")
+                        .is_some_and(|index| index.parse::<u32>().is_ok())
+                })
+            })
+        },
+    )
+}
+
+pub(crate) fn install(destination: &Path) -> Result<PathBuf> {
+    let pin = preferred_sd().context("Unsloth sd-server requires Windows x64")?;
+    ensure!(
+        supported_host(),
+        "Unsloth sd-server requires a supported NVIDIA GPU and CUDA {}.{} driver",
+        pin.cuda_toolkit.0,
+        pin.cuda_toolkit.1
+    );
+    let archive = pin
+        .package
+        .url
+        .rsplit('/')
+        .next()
+        .context("Missing archive filename")?;
+    std::fs::create_dir_all(destination)?;
+    let client = download::create_download_client().map_err(|error| anyhow::anyhow!("{error}"))?;
+    download::download_and_extract_sized(
+        &client,
+        &pin.package.url,
+        destination,
+        archive,
+        "[SdServerUnsloth]",
+        &pin.package.sha256,
+        Some(pin.package.size_bytes),
+    )
+    .map_err(|error| anyhow::anyhow!("{error}"))?;
+    download::find_executable_recursive(destination, EXECUTABLE)
+        .context("Unsloth archive does not contain sd-server.exe")
+}

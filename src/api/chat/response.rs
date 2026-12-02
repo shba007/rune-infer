@@ -33,40 +33,27 @@ pub fn chat_completion_response(
     created: u64,
     usage: Usage,
 ) -> ChatCompletionResponse {
-    let (reasoning_content, content) = match raw_content {
-        Some(text) if finish_reason == "length" => (None, Some(text)),
-        Some(text) => {
-            if let Some(start) = text.find("<think>") {
-                if let Some(end) = text.find("</think>") {
-                    let think_part = text[start + "<think>".len()..end].trim().to_string();
-                    let rem = format!("{}{}", &text[..start], &text[end + "</think>".len()..])
-                        .trim()
-                        .to_string();
-                    (
-                        if think_part.is_empty() {
-                            None
-                        } else {
-                            Some(think_part.clone())
-                        },
-                        if rem.is_empty() {
-                            if think_part.is_empty() {
-                                None
-                            } else {
-                                Some(think_part)
-                            }
-                        } else {
-                            Some(rem)
-                        },
-                    )
-                } else {
-                    (None, Some(text))
-                }
-            } else {
-                (None, Some(text))
-            }
-        }
-        None => (None, None),
-    };
+    chat_completion_response_with_format(
+        model,
+        raw_content,
+        tool_calls,
+        finish_reason,
+        created,
+        usage,
+        false,
+    )
+}
+
+pub(super) fn chat_completion_response_with_format(
+    model: &str,
+    raw_content: Option<String>,
+    tool_calls: Option<Vec<ToolCall>>,
+    finish_reason: &str,
+    created: u64,
+    usage: Usage,
+    structured: bool,
+) -> ChatCompletionResponse {
+    let (reasoning_content, content) = split_reasoning(raw_content, structured);
 
     ChatCompletionResponse {
         id: format!("chatcmpl-{created}"),
@@ -89,4 +76,26 @@ pub fn chat_completion_response(
         }],
         usage: Some(usage),
     }
+}
+
+pub(super) fn split_reasoning(
+    raw: Option<String>,
+    structured: bool,
+) -> (Option<String>, Option<String>) {
+    let Some(raw) = raw else { return (None, None) };
+    if structured || !raw.contains("<think>") {
+        return (None, Some(raw));
+    }
+    let mut remaining = raw.as_str();
+    let mut reasoning = String::new();
+    let mut content = String::new();
+    while let Some((answer, tagged)) = remaining.split_once("<think>") {
+        content.push_str(answer);
+        let (thought, tail) = tagged.split_once("</think>").unwrap_or((tagged, ""));
+        reasoning.push_str(thought);
+        remaining = tail;
+    }
+    content.push_str(remaining);
+    let nonempty = |value: &str| (!value.trim().is_empty()).then(|| value.trim().to_owned());
+    (nonempty(&reasoning), nonempty(&content))
 }

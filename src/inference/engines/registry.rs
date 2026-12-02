@@ -26,8 +26,95 @@ struct Registry {
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
     llama_windows_x64: Option<PreferredLlama>,
+    whisper_windows_x64: Option<PreferredWhisper>,
+    sd_windows_x64: Option<PreferredSd>,
+    audio_windows_x64: Option<PreferredAudio>,
     #[serde(default)]
     release_dates: ReleaseDates,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PreferredWhisper {
+    pub(crate) tag: String,
+    pub(crate) version: String,
+    pub(crate) llama_tag: String,
+    pub(crate) package: File,
+}
+
+pub(crate) fn preferred_whisper() -> Option<&'static PreferredWhisper> {
+    static PIN: std::sync::LazyLock<Option<PreferredWhisper>> = std::sync::LazyLock::new(|| {
+        if !cfg!(all(windows, target_arch = "x86_64")) {
+            return None;
+        }
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .whisper_windows_x64
+    });
+    PIN.as_ref()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PreferredSd {
+    pub(crate) tag: String,
+    pub(crate) commit: String,
+    pub(crate) published_at: String,
+    pub(crate) cuda_toolkit: (u32, u32),
+    pub(crate) compute_capabilities: Vec<String>,
+    pub(crate) verified_models: Vec<String>,
+    pub(crate) package: File,
+}
+
+pub(crate) fn preferred_sd() -> Option<&'static PreferredSd> {
+    static PIN: std::sync::LazyLock<Option<PreferredSd>> = std::sync::LazyLock::new(|| {
+        if !cfg!(all(windows, target_arch = "x86_64")) {
+            return None;
+        }
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .sd_windows_x64
+    });
+    PIN.as_ref()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PreferredAudio {
+    pub(crate) tag: String,
+    pub(crate) version: String,
+    pub(crate) commit: String,
+    pub(crate) published_at: String,
+    pub(crate) cuda_toolkit: (u32, u32),
+    pub(crate) compute_capabilities: Vec<String>,
+    pub(crate) speech_models: BTreeMap<String, AudioSpeechProfile>,
+    pub(crate) package: File,
+    pub(crate) cuda_runtime: File,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct AudioSpeechProfile {
+    pub(crate) family: String,
+    #[serde(default)]
+    pub(crate) verified_cpu: bool,
+    pub(crate) cli_args: Vec<String>,
+    pub(crate) server_options: serde_json::Map<String, serde_json::Value>,
+}
+
+pub(crate) fn preferred_audio() -> Option<&'static PreferredAudio> {
+    static PIN: std::sync::LazyLock<Option<PreferredAudio>> = std::sync::LazyLock::new(|| {
+        if !cfg!(all(windows, target_arch = "x86_64")) {
+            return None;
+        }
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .audio_windows_x64
+    });
+    PIN.as_ref()
 }
 
 type ReleaseDates = BTreeMap<String, BTreeMap<String, String>>;
@@ -274,22 +361,7 @@ fn prefer_local_llama(body: &[u8]) -> Result<Option<serde_json::Value>, Box<dyn 
     }
     let cuda = super::download::detect_host_cuda_version();
     let capabilities = if cuda.is_some() && preferred.cuda.is_some() {
-        crate::embedding::system_command("nvidia-smi")
-            .ok()
-            .and_then(|mut command| {
-                command
-                    .args(["--query-gpu=compute_cap", "--format=csv,noheader"])
-                    .output()
-                    .ok()
-            })
-            .filter(|output| output.status.success())
-            .map(|output| {
-                String::from_utf8_lossy(&output.stdout)
-                    .lines()
-                    .map(|line| line.trim().to_owned())
-                    .collect()
-            })
-            .unwrap_or_default()
+        cuda_compute_capabilities()
     } else {
         Vec::new()
     };
@@ -301,6 +373,25 @@ fn prefer_local_llama(body: &[u8]) -> Result<Option<serde_json::Value>, Box<dyn 
         .extensions
         .add_publication_date(super::llama_server::install::UNSLOTH_NAME, &mut release);
     Ok(Some(release))
+}
+
+pub(super) fn cuda_compute_capabilities() -> Vec<String> {
+    crate::embedding::system_command("nvidia-smi")
+        .ok()
+        .and_then(|mut command| {
+            crate::embedding::no_window(&mut command)
+                .args(["--query-gpu=compute_cap", "--format=csv,noheader"])
+                .output()
+                .ok()
+        })
+        .filter(|output| output.status.success())
+        .map(|output| {
+            String::from_utf8_lossy(&output.stdout)
+                .lines()
+                .map(|line| line.trim().to_owned())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn preferred_llama_package<'a>(
