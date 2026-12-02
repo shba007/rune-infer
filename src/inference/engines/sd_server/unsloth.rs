@@ -25,14 +25,31 @@ pub(crate) fn supported_host() -> bool {
     })
 }
 
-pub(super) fn preferred_binary(model: &ModelConfig) -> Option<PathBuf> {
+pub(super) fn preferred_binary(model: &ModelConfig) -> Option<Result<PathBuf>> {
     let pin = preferred_sd()?;
-    if std::env::var_os("SD_SERVER_PATH").is_some() || !pin.verified_models.contains(&model.id) {
+    if std::env::var_os("SD_SERVER_PATH").is_some() || !pin.preferred_models.contains(&model.id) {
         return None;
     }
-    let directory = download::engine_bin().ok()?.join(NAME);
-    let binary = download::find_executable_recursive(&directory, EXECUTABLE)?;
-    (supported_host() && verified_binary(&binary) && cuda_ready(&binary)).then_some(binary)
+    Some((|| {
+        ensure!(
+            supported_host(),
+            "Unsloth sd-server requires a supported NVIDIA GPU and CUDA driver"
+        );
+        let directory = download::engine_bin()
+            .map_err(anyhow::Error::msg)?
+            .join(NAME);
+        let binary = download::find_executable_recursive(&directory, EXECUTABLE)
+            .with_context(|| download::engine_unavailable(NAME))?;
+        ensure!(
+            verified_binary(&binary),
+            "Unsloth sd-server does not report the pinned release"
+        );
+        ensure!(
+            cuda_ready(&binary),
+            "Unsloth sd-server could not initialize its CUDA backend"
+        );
+        Ok(binary)
+    })())
 }
 
 pub(crate) fn verified_binary(binary: &Path) -> bool {

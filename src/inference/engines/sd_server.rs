@@ -453,16 +453,28 @@ impl SdServerEngine {
     }
 
     pub fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
-        if let Some(binary) = unsloth::preferred_binary(model) {
-            match Self::start(model, binary, Some(unsloth::NAME)) {
+        if let Some(preferred) = unsloth::preferred_binary(model) {
+            match preferred
+                .map_err(|error| -> Box<dyn Error> { error.into() })
+                .and_then(|binary| Self::start(model, binary, Some(unsloth::NAME)))
+            {
                 Ok(engine) => return Ok(engine),
-                Err(error) => tracing::warn!(
-                    model = %model.id,
-                    %error,
-                    "Unsloth sd-server failed to start; trying standard sd-server"
-                ),
+                Err(error) => {
+                    tracing::warn!(
+                        model = %model.id,
+                        %error,
+                        "Unsloth sd-server unavailable; trying standard sd-server"
+                    );
+                    return Self::start_standard(model).map_err(|fallback| {
+                        format!("{}: {error}; standard sd-server: {fallback}", unsloth::NAME).into()
+                    });
+                }
             }
         }
+        Self::start_standard(model)
+    }
+
+    fn start_standard(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
         Self::start(model, Self::resolve_binary(false)?, None)
     }
 
