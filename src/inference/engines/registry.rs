@@ -63,7 +63,8 @@ pub(crate) struct PreferredSd {
     pub(crate) published_at: String,
     pub(crate) cuda_toolkit: (u32, u32),
     pub(crate) compute_capabilities: Vec<String>,
-    pub(crate) verified_models: Vec<String>,
+    #[serde(alias = "verified_models")]
+    pub(crate) preferred_models: Vec<String>,
     pub(crate) package: File,
 }
 
