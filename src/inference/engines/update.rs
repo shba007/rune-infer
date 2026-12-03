@@ -46,6 +46,7 @@ pub(crate) fn install_engine(
         EngineKind::WhisperCpp => "whisper-cpp",
         EngineKind::Needle => "needle",
         EngineKind::Basalt => "basalt",
+        EngineKind::SpeechCpp => super::speech::NAME,
         EngineKind::Encoder => return Err("Encoder is built in and uses synthetic output".into()),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
         EngineKind::Litert => "litert",
@@ -301,6 +302,7 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         EngineKind::WhisperCpp => "whisper-cli",
         EngineKind::Needle => "needle",
         EngineKind::Basalt => "basalt",
+        EngineKind::SpeechCpp => super::speech::EXECUTABLE,
         EngineKind::Encoder => return Err("Encoder is built in".into()),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
         EngineKind::Litert => "libLiteRt.dll",
@@ -408,6 +410,9 @@ fn publish_new_engine(source: &Path, destination: &Path) -> std::io::Result<()> 
 fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
     if kind == EngineKind::Basalt {
         return super::basalt::verify_binary(path).map_err(|error| error.to_string());
+    }
+    if kind == EngineKind::SpeechCpp {
+        return super::speech::verify_binary(path).map_err(|error| error.to_string());
     }
     if kind == EngineKind::Onnx {
         return (super::onnx::runtime::runtime_version(path).as_deref()

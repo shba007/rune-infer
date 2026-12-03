@@ -133,6 +133,7 @@ pub fn install_engine(engine: EngineKind) -> Result<PathBuf, String> {
         EngineKind::WhisperCpp => WhisperCppEngine::ensure_binary_installed(),
         EngineKind::Needle => NeedleEngine::ensure_binary_installed(),
         EngineKind::Basalt => crate::inference::engines::basalt::ensure_binary_installed(),
+        EngineKind::SpeechCpp => crate::inference::engines::speech::ensure_binary_installed(),
         EngineKind::Litert => crate::inference::engines::litert::ensure_runtime_installed(),
         EngineKind::Onnx => crate::inference::engines::onnx::runtime::ensure_runtime_installed(),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),

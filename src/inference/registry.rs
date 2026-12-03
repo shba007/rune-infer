@@ -384,6 +384,9 @@ impl ModelRegistry {
         };
 
         let capabilities_str = model.resolved_capabilities().join(", ");
+        if kind == EngineKind::SpeechCpp {
+            return Err(crate::inference::engines::speech::LIVE_ONLY.into());
+        }
         if kind == EngineKind::Basalt {
             return Ok(Arc::new(
                 crate::inference::engines::basalt::BasaltEngine::new(model)?,

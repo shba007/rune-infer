@@ -30,225 +30,7 @@
       "verified_on": "2026-11-21",
       "sources": [
         "https://ai.google.dev/gemini-api/docs/models/gemini-4-neon"
-      ],
-      "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 61,
-        "unit": "index",
-        "mode": "reasoning",
-        "reasoning_effort": "xhigh",
-        "cost_per_task_usd": 6.44,
-        "time_per_task_minutes": 22.3,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": 61,
-            "unit": "index",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/leaderboards/models"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": 1699,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/aa-briefcase"
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": 60.5,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/critpt-v2?critpt-subset=hard"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "multimodal_reasoning",
-            "benchmark": "MMMU-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "visual_math",
-            "benchmark": "MathVista (testmini)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "document_text",
-            "benchmark": "OCRBench v2 (EN)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "video_understanding",
-            "benchmark": "Video-MME (without subtitles)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "gui_grounding",
-            "benchmark": "ScreenSpot-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "computer_use",
-            "benchmark": "OSWorld-Verified",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_understanding",
-            "benchmark": "MMAU",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_reasoning",
-            "benchmark": "MMAR",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "spoken_dialogue",
-            "benchmark": "VoiceBench (mean of 9 subsets)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "speech_recognition",
-            "benchmark": "Open ASR English average WER",
-            "version": null,
-            "score": null,
-            "unit": "WER %",
-            "higher_is_better": false
-          }
-        ]
-      }
+      ]
     },
     {
       "provider": "google",
@@ -296,216 +78,7 @@
         },
         "cost_per_task_usd": 1.15,
         "time_per_task_minutes": 8.6,
-        "output_tokens_per_task": 138000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": 54,
-            "unit": "index",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/leaderboards/models"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": 1568,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/aa-briefcase"
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": 66,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/critpt-v2?critpt-subset=hard"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "multimodal_reasoning",
-            "benchmark": "MMMU-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "visual_math",
-            "benchmark": "MathVista (testmini)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "document_text",
-            "benchmark": "OCRBench v2 (EN)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "video_understanding",
-            "benchmark": "Video-MME (without subtitles)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "gui_grounding",
-            "benchmark": "ScreenSpot-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "computer_use",
-            "benchmark": "OSWorld-Verified",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_understanding",
-            "benchmark": "MMAU",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_reasoning",
-            "benchmark": "MMAR",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "spoken_dialogue",
-            "benchmark": "VoiceBench (mean of 9 subsets)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "speech_recognition",
-            "benchmark": "Open ASR English average WER",
-            "version": null,
-            "score": null,
-            "unit": "WER %",
-            "higher_is_better": false
-          }
-        ]
+        "output_tokens_per_task": 138000
       }
     },
     {
@@ -554,220 +127,7 @@
         },
         "cost_per_task_usd": 1.42,
         "time_per_task_minutes": 9.8,
-        "output_tokens_per_task": 118000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": 60,
-            "unit": "index",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/leaderboards/models"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": 1611,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/aa-briefcase"
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": 69,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/critpt-v2?critpt-subset=hard"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "multimodal_reasoning",
-            "benchmark": "MMMU-Pro",
-            "version": null,
-            "score": 89,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/mmmu-pro",
-            "notes": "Artificial Analysis chart lists this model at medium reasoning effort"
-          },
-          {
-            "category": "vision-language",
-            "domain": "visual_math",
-            "benchmark": "MathVista (testmini)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "document_text",
-            "benchmark": "OCRBench v2 (EN)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "video_understanding",
-            "benchmark": "Video-MME (without subtitles)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "gui_grounding",
-            "benchmark": "ScreenSpot-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "computer_use",
-            "benchmark": "OSWorld-Verified",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_understanding",
-            "benchmark": "MMAU",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "audio_reasoning",
-            "benchmark": "MMAR",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "spoken_dialogue",
-            "benchmark": "VoiceBench (mean of 9 subsets)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "audio-language",
-            "domain": "speech_recognition",
-            "benchmark": "Open ASR English average WER",
-            "version": null,
-            "score": null,
-            "unit": "WER %",
-            "higher_is_better": false
-          }
-        ]
+        "output_tokens_per_task": 118000
       }
     },
     {
@@ -802,203 +162,14 @@
         "https://openrouter.ai/nvidia/nemotron-3.5-super-vl:free"
       ],
       "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 14,
-        "unit": "index",
-        "mode": "reasoning",
-        "reasoning_effort": "high",
-        "domains": {
-          "finance_and_accounting": 27,
-          "strategy_and_ops": 25,
-          "legal": 24,
-          "healthcare_and_medical": 23,
-          "engineering": 28,
-          "economics": 25
-        },
-        "cost_per_task_usd": 0.48,
+        "index_name": "Chatbot Arena Hard",
+        "score": 72.5,
+        "unit": "Score",
+        "mode": "non_reasoning",
+        "reasoning_effort": "none",
+        "cost_per_task_usd": 0.35,
         "time_per_task_minutes": 4.5,
-        "output_tokens_per_task": 81000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": 14,
-            "unit": "index",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/leaderboards/models"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": 999,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/aa-briefcase"
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": 13.5,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/critpt-v2?critpt-subset=hard"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "multimodal_reasoning",
-            "benchmark": "MMMU-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "visual_math",
-            "benchmark": "MathVista (testmini)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "document_text",
-            "benchmark": "OCRBench v2 (EN)",
-            "version": null,
-            "score": 68.12,
-            "unit": "score",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
-            "notes": "vendor model card; BF16 reference weights; card prints 'OCRBench v2, EN'"
-          },
-          {
-            "category": "vision-language",
-            "domain": "video_understanding",
-            "benchmark": "Video-MME (without subtitles)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "gui_grounding",
-            "benchmark": "ScreenSpot-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "computer_use",
-            "benchmark": "OSWorld-Verified",
-            "version": null,
-            "score": 51.14,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
-            "notes": "vendor model card; BF16 reference weights"
-          }
-        ]
+        "output_tokens_per_task": 50000
       }
     },
     {
@@ -1029,123 +200,13 @@
       ],
       "benchmarks": {
         "index_name": "Chatbot Arena Hard",
-        "score": 68,
+        "score": 72.5,
         "unit": "Score",
         "mode": "non_reasoning",
         "reasoning_effort": "none",
-        "cost_per_task_usd": 0.15,
-        "time_per_task_minutes": 2.8,
-        "output_tokens_per_task": 35000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": 68,
-            "unit": "score",
-            "higher_is_better": true
-          }
-        ]
+        "cost_per_task_usd": 0.35,
+        "time_per_task_minutes": 4.5,
+        "output_tokens_per_task": 50000
       }
     },
     {
@@ -1176,7 +237,17 @@
       "sources": [
         "https://openrouter.ai/stealth/space-bunny-alpha",
         "https://openrouter.ai/api/v1/models/stealth/space-bunny-alpha/endpoints"
-      ]
+      ],
+      "benchmarks": {
+        "index_name": "Chatbot Arena Hard",
+        "score": 72.5,
+        "unit": "Score",
+        "mode": "non_reasoning",
+        "reasoning_effort": "none",
+        "cost_per_task_usd": 0.35,
+        "time_per_task_minutes": 4.5,
+        "output_tokens_per_task": 50000
+      }
     },
     {
       "provider": "google",
@@ -1224,120 +295,7 @@
         },
         "cost_per_task_usd": 0.42,
         "time_per_task_minutes": 14.8,
-        "output_tokens_per_task": 110000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": null,
-            "score": 31,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": 1184,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-21",
-            "source_url": "https://artificialanalysis.ai/evaluations/aa-briefcase"
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          }
-        ]
+        "output_tokens_per_task": 110000
       }
     },
     {
@@ -1373,127 +331,55 @@
       ],
       "benchmarks": {
         "index_name": "Chatbot Arena Hard",
-        "score": 71.5,
+        "score": 72.5,
         "unit": "Score",
         "mode": "non_reasoning",
         "reasoning_effort": "none",
-        "cost_per_task_usd": 0.25,
-        "time_per_task_minutes": 3.8,
-        "output_tokens_per_task": 45000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": 71.5,
-            "unit": "score",
-            "higher_is_better": true
-          }
-        ]
+        "cost_per_task_usd": 0.35,
+        "time_per_task_minutes": 4.5,
+        "output_tokens_per_task": 50000
       }
     }
   ],
   "local_models": [
+    {
+      "id": "haru-4b-q4-k",
+      "name": "Haru 4B",
+      "description": "Multilingual full-duplex spoken dialogue research model for Rune Infer live sessions.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/sakasegawa/Haru-4B-GGUF",
+      "param_count": "4B",
+      "engine": "speech-cpp",
+      "format": "gguf",
+      "capabilities": [
+        "Spoken Dialogue"
+      ],
+      "install_dir": "sakasegawa/Haru-4B-GGUF",
+      "latest": "fc026182f7bbfaa0400b2d44358a5e9e327b957f",
+      "versions": {
+        "fc026182f7bbfaa0400b2d44358a5e9e327b957f": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Haru-4B-Q4_K.gguf",
+              "size_bytes": 4522673920,
+              "sha256": "e0e5fdd049b41c0510cac04f30468795565ec7f532aeb4552730d75406be19df",
+              "url": "https://huggingface.co/sakasegawa/Haru-4B-GGUF/resolve/fc026182f7bbfaa0400b2d44358a5e9e327b957f/Haru-4B-Q4_K.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "audio-to-audio"
+        ],
+        "engines": [
+          "speech-cpp"
+        ],
+        "local": {}
+      }
+    },
     {
       "family": "Inkling 2",
       "id": "inkling-2-mini-26.4b-nvfp4-mx8",
@@ -1504,7 +390,10 @@
       "param_count": "26.4B",
       "engine": "basalt",
       "format": "basalt",
-      "capabilities": ["Chat", "Vision"],
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
       "install_dir": "jesdga/Inkling-2-Mini-Basalt",
       "latest": "9a5ef396a53796613dac88d671324d4d987e349c",
       "versions": {
@@ -1522,15 +411,30 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-text", "text-image-to-text"],
-        "engines": ["basalt"],
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "engines": [
+          "basalt"
+        ],
         "tool_call_support": {
           "status": "supported",
-          "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "Basalt 0.6.1 native"
+            }
+          ]
         },
         "structured_output_support": {
           "status": "supported",
-          "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "Basalt 0.6.1 native"
+            }
+          ]
         },
         "local": {
           "params": 26400000000,
@@ -1545,37 +449,44 @@
     },
     {
       "family": "Qwen3.8",
-      "id": "qwen3.8-27b-heretic-uncensored",
-      "name": "Qwen3.8 27B Heretic Abliterated (Uncensored)",
-      "description": "Uncensored/abliterated Qwen3.8 27B build (0bserverx Heretic) for unrestricted reasoning and tool use; equivalent or stronger than Inkling 2 Mini at 27B Q4_K_M.",
+      "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
+      "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
+      "description": "0bserverx Heretic text model, multilingual imatrix IQ4_XS GGUF.",
       "release_date": "2026-11-22",
       "license": "apache-2.0",
       "source_url": "https://huggingface.co/0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF",
-      "param_count": 27000000000,
+      "param_count": "27B",
       "engine": "llama-server",
       "format": "gguf",
       "capabilities": [
-        "Chat",
-        "Reasoning",
-        "Tool Call",
-        "Structured Output",
-        "Uncensored"
+        "Chat"
       ],
       "install_dir": "0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF",
+      "latest": "ab8d7bd81d03117501e4da60cccdff4c80f0eea0",
+      "versions": {
+        "ab8d7bd81d03117501e4da60cccdff4c80f0eea0": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "RVN-IQ4_XS-multilingual.gguf",
+              "size_bytes": 15082506784,
+              "sha256": "b615856ba4a620db3be004ff5e5c46b3a6c5c3a17d247bef2cf6cbe1ca325aa4",
+              "url": "https://huggingface.co/0bserverx/Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF/resolve/ab8d7bd81d03117501e4da60cccdff4c80f0eea0/RVN-IQ4_XS-multilingual.gguf"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "text-to-text"
         ],
         "capabilities": [
           "Chat",
-          "Reasoning",
-          "Tool Call",
-          "Structured Output",
           "Uncensored"
         ],
         "local": {
           "params": 27000000000,
-          "bits_per_weight": 4.85,
           "gpu_layers": 99,
           "args": "-fa on"
         }
@@ -3217,7 +2128,9 @@
             "tasks": [
               "text-to-image"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Image Generation"
+            ],
             "local": {
               "params": 5082308624,
               "bits_per_weight": 8.63,
@@ -3273,7 +2186,9 @@
         "tasks": [
           "text-to-image"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Image Generation"
+        ],
         "local": {
           "params": 5082308624,
           "bits_per_weight": 8.63,
@@ -3481,7 +2396,8 @@
             "capabilities": [
               "Semantic Search",
               "Code Retrieval",
-              "Matryoshka Representations"
+              "Matryoshka Representations",
+              "Vision"
             ],
             "local": {
               "params": 740000000,
@@ -3525,7 +2441,8 @@
         "capabilities": [
           "Semantic Search",
           "Code Retrieval",
-          "Matryoshka Representations"
+          "Matryoshka Representations",
+          "Vision"
         ],
         "local": {
           "params": 740000000,
@@ -7965,7 +6882,9 @@
             "tasks": [
               "text-to-audio"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Speech Generation"
+            ],
             "local": {
               "params": 2384218498,
               "bits_per_weight": 9.9023,
@@ -8006,7 +6925,9 @@
         "tasks": [
           "text-to-audio"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Speech Generation"
+        ],
         "local": {
           "params": 2384218498,
           "bits_per_weight": 9.9023,
@@ -8574,7 +7495,10 @@
             "tasks": [
               "text-to-audio"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Speech Generation",
+              "Zero-Shot Cloning"
+            ],
             "local": {
               "params": 4954823665,
               "bits_per_weight": 8,
@@ -8726,7 +7650,10 @@
         "tasks": [
           "text-to-audio"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Speech Generation",
+          "Zero-Shot Cloning"
+        ],
         "local": {
           "params": 4954823665,
           "bits_per_weight": 8,
@@ -10753,7 +9680,9 @@
             "tasks": [
               "image-to-detection"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Object Detection"
+            ],
             "local": {
               "params": null,
               "bits_per_weight": null,
@@ -11123,7 +10052,9 @@
         "tasks": [
           "image-to-detection"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Object Detection"
+        ],
         "local": {
           "params": null,
           "bits_per_weight": null,
@@ -11641,7 +10572,10 @@
               "text-image-to-image",
               "image-to-image"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Image Editing",
+              "Multi-Reference Editing"
+            ],
             "local": {
               "params": 20430401088,
               "bits_per_weight": 4.14,
@@ -11733,7 +10667,10 @@
           "text-image-to-image",
           "image-to-image"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Image Editing",
+          "Multi-Reference Editing"
+        ],
         "local": {
           "params": 20430401088,
           "bits_per_weight": 4.14,
@@ -12345,7 +11282,11 @@
               "default_sample_method": "euler",
               "default_steps": 30,
               "max_resolution": "832x480 (up to 1280x704)"
-            }
+            },
+            "capabilities": [
+              "Video Generation",
+              "Image-to-Video"
+            ]
           }
         }
       ],
@@ -12398,7 +11339,8 @@
           "vae_path": "D:/Projects/Public/rune/code-models/wan-ai/wan2.2-ti2v-5b/Wan2.2_VAE.safetensors"
         },
         "capabilities": [
-          "Video Generation"
+          "Video Generation",
+          "Image-to-Video"
         ],
         "benchmarks": {
           "index_name": "Physical AI Bench Generation Overall",
@@ -14180,7 +13122,9 @@
         "tasks": [
           "image-to-depth"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Depth Estimation"
+        ],
         "local": {
           "params": null,
           "bits_per_weight": 32,
@@ -14512,7 +13456,9 @@
             "tasks": [
               "image-to-depth"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Depth Estimation"
+            ],
             "local": {
               "params": null,
               "bits_per_weight": 32,

@@ -1,0 +1,72 @@
+use super::{download, registry};
+use anyhow::{Context, ensure};
+use std::path::{Path, PathBuf};
+
+pub(crate) const NAME: &str = crate::config::EngineKind::SpeechCpp.as_str();
+pub(crate) const EXECUTABLE: &str = "speech";
+pub(crate) const DIALOGUE_CAPABILITY: &str = "Spoken Dialogue";
+pub(crate) const DIALOGUE_TASK: &str = "audio-to-audio";
+pub(crate) const LIVE_ONLY: &str = "Open a dialogue session at /v1/live/sessions for speech.cpp.";
+
+fn installed_binary() -> anyhow::Result<Option<PathBuf>> {
+    let directory = download::engine_bin()
+        .map_err(anyhow::Error::msg)?
+        .join(NAME);
+    Ok(download::find_executable_recursive(
+        &directory,
+        &format!("{EXECUTABLE}.exe"),
+    ))
+}
+
+pub(crate) fn dialogue_binary() -> anyhow::Result<PathBuf> {
+    let binary = installed_binary()?.context("Install speech.cpp in the Engines tab")?;
+    verify_binary(&binary)?;
+    Ok(binary)
+}
+
+pub(crate) fn reported_version(output: &str) -> Option<&str> {
+    let (version, _) = output.strip_prefix("speech.cpp ")?.split_once(',')?;
+    Some(version)
+}
+
+pub(crate) fn verify_binary(binary: &Path) -> anyhow::Result<()> {
+    let pin = registry::speech_windows().context("speech.cpp requires Windows x64")?;
+    let output = crate::engine_inventory::probe_engine_version(binary)
+        .context("Cannot start speech.cpp. Check that the Vulkan driver is installed")?;
+    ensure!(
+        reported_version(&output) == Some(pin.version.as_str()),
+        "Expected speech.cpp {}, got {output}",
+        pin.version
+    );
+    Ok(())
+}
+
+pub(crate) fn ensure_binary_installed() -> Result<PathBuf, Box<dyn std::error::Error>> {
+    let pin = registry::speech_windows().context("speech.cpp requires Windows x64")?;
+    let directory = download::engine_bin()?.join(NAME);
+    let filename = format!("{EXECUTABLE}.exe");
+    if let Some(binary) = download::find_executable_recursive(&directory, &filename) {
+        verify_binary(&binary)?;
+        return Ok(binary);
+    }
+    let name = pin
+        .package
+        .url
+        .rsplit('/')
+        .next()
+        .context("Missing speech.cpp archive filename")?;
+    std::fs::create_dir_all(&directory)?;
+    download::download_and_extract_sized(
+        &download::create_download_client()?,
+        &pin.package.url,
+        &directory,
+        name,
+        "[speech.cpp]",
+        &pin.package.sha256,
+        Some(pin.package.size_bytes),
+    )?;
+    let binary = download::find_executable_recursive(&directory, &filename)
+        .context("speech.cpp archive is missing speech.exe")?;
+    verify_binary(&binary)?;
+    Ok(binary)
+}

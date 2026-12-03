@@ -3898,6 +3898,17 @@
         "sha256": "3853900a3056a147737f09ffe5f440c3ca8047d4b1ae0554d1799b193db6bd7b"
       }
     },
+    "speech_windows_x64": {
+      "version": "0.11.4",
+      "published_at": "2026-12-02",
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/nyosegawa/speech.cpp/releases/download/v0.11.4/speech-0.11.4-windows-x64-vulkan.zip",
+        "size_bytes": 29775497,
+        "sha256": "9c3cfd6322824d9bb53637ebb3dc07dea8ff97aaac29f8db1a33d3bc1a785827"
+      }
+    },
     "basalt_windows_x64": {
       "tag": "v0.6.1",
       "published_at": "2026-12-01",

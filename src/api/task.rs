@@ -453,6 +453,13 @@ impl Requirements {
                     self.operation == "chat" && self.inputs.iter().all(|input| *input == "text")
                 }
                 Encoder => false,
+                SpeechCpp => {
+                    return refuse(
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        "engine_task_unsupported",
+                        crate::inference::engines::speech::LIVE_ONLY.into(),
+                    );
+                }
                 Onnx => {
                     matches!(self.operation, "nlu" | "voice-activity" | "wake-word")
                         || matches!(

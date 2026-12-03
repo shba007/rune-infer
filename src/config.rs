@@ -12,6 +12,7 @@ pub(crate) struct Defaults {
     pub(crate) downloads: DownloadDefaults,
     pub(crate) llama_kv_cache_type: String,
     pub(crate) voice_activity: VoiceActivityDefaults,
+    pub(crate) speech_dialogue: SpeechDialogueDefaults,
     pub(crate) wake_word_threshold: f32,
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
@@ -46,6 +47,18 @@ pub(crate) struct VoiceActivityDefaults {
     pub(crate) min_speech_ms: usize,
     pub(crate) min_silence_ms: usize,
     pub(crate) speech_padding_ms: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SpeechDialogueDefaults {
+    pub session_seconds: u64,
+    pub startup_timeout_seconds: u64,
+    pub idle_timeout_seconds: u64,
+    pub io_timeout_seconds: u64,
+    pub max_pending_frames: usize,
+    pub vram_headroom_mib: u64,
+    pub language: String,
 }
 
 pub(crate) fn defaults() -> &'static Defaults {
@@ -630,6 +643,7 @@ pub fn interpolate_with(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> R
 #[serde(rename_all = "kebab-case")]
 pub enum EngineKind {
     Basalt,
+    SpeechCpp,
     Gnm,
     Onnx,
     Litert,
@@ -646,9 +660,10 @@ pub enum EngineKind {
 }
 
 impl EngineKind {
-    pub fn as_str(self) -> &'static str {
+    pub const fn as_str(self) -> &'static str {
         match self {
             EngineKind::Basalt => "basalt",
+            EngineKind::SpeechCpp => "speech-cpp",
             EngineKind::Gnm => "gnm",
             EngineKind::Onnx => "onnx",
             EngineKind::Litert => "litert",

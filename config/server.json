@@ -12,6 +12,15 @@
     "model_install_root": "D:/Projects/Public/rune/code-models"
   },
   "bundled_defaults": {
+    "speech_dialogue": {
+      "session_seconds": 120,
+      "startup_timeout_seconds": 120,
+      "idle_timeout_seconds": 15,
+      "io_timeout_seconds": 5,
+      "max_pending_frames": 8,
+      "vram_headroom_mib": 512,
+      "language": "en"
+    },
     "llama_kv_cache_type": "q8_0",
     "server": {
       "host": "0.0.0.0",

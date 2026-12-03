@@ -25,6 +25,7 @@ struct Registry {
 }
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
+    speech_windows_x64: Option<SpeechWindows>,
     basalt_windows_x64: Option<BasaltWindows>,
     llama_windows_x64: Option<PreferredLlama>,
     whisper_windows_x64: Option<PreferredWhisper>,
@@ -32,6 +33,28 @@ struct EngineExtensions {
     audio_windows_x64: Option<PreferredAudio>,
     #[serde(default)]
     release_dates: ReleaseDates,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SpeechWindows {
+    pub version: String,
+    pub published_at: String,
+    pub package: File,
+}
+
+pub(crate) fn speech_windows() -> Option<&'static SpeechWindows> {
+    static PIN: std::sync::LazyLock<Option<SpeechWindows>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .speech_windows_x64
+    });
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        PIN.as_ref()
+    } else {
+        None
+    }
 }
 
 #[derive(Deserialize)]

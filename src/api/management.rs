@@ -596,6 +596,9 @@ pub(super) struct EngineRelease {
 }
 
 fn can_check_engine_release(name: &str) -> bool {
+    if name == crate::inference::engines::speech::NAME {
+        return crate::inference::engines::registry::speech_windows().is_some();
+    }
     if name == "basalt" {
         return crate::inference::engines::registry::basalt_windows().is_some();
     }

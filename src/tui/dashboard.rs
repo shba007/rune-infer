@@ -859,7 +859,7 @@ impl App {
                     self.model_registry_status = Some(if self.model_registry_models.is_empty() {
                         "No downloadable models listed".into()
                     } else {
-                        "Select a model and press Enter to install".into()
+                        "Select a model and press i to install".into()
                     });
                     self.model_registry_rx = None;
                 }
@@ -1126,7 +1126,7 @@ impl App {
         }
         if self.tab == Tab::Models && self.model_registry_open {
             match code {
-                KeyCode::Char('i') | KeyCode::Esc => {
+                KeyCode::Esc => {
                     self.model_registry_open = false;
                     return;
                 }
@@ -1143,7 +1143,7 @@ impl App {
                         .min(self.model_registry_models.len().saturating_sub(1));
                     return;
                 }
-                KeyCode::Enter if self.model_install_rx.is_none() => {
+                KeyCode::Char('i') | KeyCode::Enter if self.model_install_rx.is_none() => {
                     self.model_install_requested = true;
                     return;
                 }
@@ -1217,7 +1217,17 @@ impl App {
                 let total = self.filtered_model_indices().len();
                 self.model_selected = (self.model_selected + 1).min(total.saturating_sub(1));
             }
-            KeyCode::Char('u') if self.tab == Tab::Engines => self.update_requested = true,
+            KeyCode::Char(key @ ('i' | 'u')) if self.tab == Tab::Engines => {
+                self.update_requested =
+                    self.engines
+                        .get(self.engine_selected)
+                        .is_some_and(|engine| {
+                            matches!(
+                                (key, engine_action(engine)),
+                                ('i', EngineAction::Install) | ('u', EngineAction::Update)
+                            )
+                        });
+            }
             KeyCode::Char('c') if self.tab == Tab::Engines => {
                 if let Some(cancel) = &self.update_cancel {
                     cancel.store(true, Ordering::Relaxed);
@@ -1589,7 +1599,7 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             ));
         } else if let Some(engine) = app.engines.get(app.engine_selected) {
             match engine_action(engine) {
-                EngineAction::Install => spans.extend(key_hint("u", "install")),
+                EngineAction::Install => spans.extend(key_hint("i", "install")),
                 EngineAction::Update => spans.extend(key_hint("u", "update")),
                 EngineAction::Unavailable(_) => {}
             }
@@ -1598,12 +1608,12 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
     if app.tab == Tab::Models {
         spans.extend(key_hint("↑↓", "select"));
         if app.model_registry_open {
-            spans.extend(key_hint("i/Esc", "configured"));
+            spans.extend(key_hint("Esc", "configured"));
             spans.extend(key_hint("r", "refresh registry"));
             if app.model_install_rx.is_some() {
                 spans.extend(key_hint("c", "cancel"));
             } else {
-                spans.extend(key_hint("Enter", "install"));
+                spans.extend(key_hint("i", "install"));
             }
         } else {
             spans.extend(key_hint("i", "install models"));
@@ -1867,7 +1877,7 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 let action = match engine_action(engine) {
                     EngineAction::Install => {
-                        "Install: press u (compatible package required)".into()
+                        "Install: press i (compatible package required)".into()
                     }
                     EngineAction::Update => "Update: press u".into(),
                     EngineAction::Unavailable(reason) => reason,
@@ -3010,12 +3020,12 @@ fn draw_help(f: &mut Frame) {
         Line::from("  ↑ ↓             select a model in Models"),
         Line::from("  Enter           toggle selected model load/unload"),
         Line::from("  i               browse/install registry models"),
-        Line::from("  Enter / c       install / cancel in registry"),
+        Line::from("  i / c           install / cancel in registry"),
         Line::from("  d               browse model disk usage"),
         Line::from("  e               toggle engines"),
         Line::from("  ↑ ↓             select an engine"),
         Line::from("  r               check engine releases"),
-        Line::from("  u               install or update selected engine"),
+        Line::from("  i / u           install / update selected engine"),
         Line::from("  c               cancel engine operation in Engines"),
         Line::from("  ↑ ↓  PgUp PgDn  scroll the log view"),
         Line::from("  f               follow the newest log line"),
@@ -3211,7 +3221,7 @@ mod tests {
         app.model_registry_selected = 0;
         app.on_key(KeyCode::Down, KeyModifiers::NONE);
         assert_eq!(app.model_registry_selected, 1);
-        app.on_key(KeyCode::Enter, KeyModifiers::NONE);
+        app.on_key(KeyCode::Char('i'), KeyModifiers::NONE);
         assert!(app.model_install_requested);
         app.on_key(KeyCode::Esc, KeyModifiers::NONE);
         assert!(!app.model_registry_open);
@@ -3866,9 +3876,9 @@ mod tests {
         assert!(text.contains("size unknown"));
         assert!(!text.contains('%'));
         app.on_key(KeyCode::Char('e'), KeyModifiers::NONE);
-        app.on_key(KeyCode::Char('i'), KeyModifiers::NONE);
-        assert!(!app.update_requested);
         app.on_key(KeyCode::Char('u'), KeyModifiers::NONE);
+        assert!(!app.update_requested);
+        app.on_key(KeyCode::Char('i'), KeyModifiers::NONE);
         assert!(app.update_requested);
     }
 
@@ -3953,7 +3963,7 @@ mod tests {
         let mut app = app();
         app.on_key(KeyCode::Char('e'), KeyModifiers::NONE);
         app.on_key(KeyCode::Char('u'), KeyModifiers::NONE);
-        assert!(app.update_requested);
+        assert!(!app.update_requested);
     }
 
     #[test]

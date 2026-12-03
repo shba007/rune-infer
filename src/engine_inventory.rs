@@ -4,6 +4,7 @@ use crate::inference::engines::llama_server::install::{
     standard_directory,
 };
 use crate::inference::engines::sd_server::unsloth as sd_unsloth;
+use crate::inference::engines::speech;
 use crate::inference::engines::whisper::unsloth as whisper_unsloth;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -77,6 +78,8 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
             .any(|name| std::env::var_os(name).is_some())
         && install_engine_kind(row.name).is_some()
         && (row.name != "basalt" || crate::inference::engines::basalt::supported_host())
+        && (row.name != speech::NAME
+            || crate::inference::engines::registry::speech_windows().is_some())
         && (row.name != audio_unsloth::NAME || audio_unsloth::supported_host())
         && (row.name != sd_unsloth::NAME || sd_unsloth::supported_host())
         && (row.name != whisper_unsloth::NAME
@@ -147,6 +150,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         ("nemo-speech", "nemo-speech", "nemo-speech", true),
         ("needle", "needle", "needle", false),
         ("basalt", "basalt", "basalt", true),
+        (speech::NAME, speech::NAME, speech::EXECUTABLE, true),
         ("whisper-cpp", "whisper-cpp", "whisper-cli", true),
         (
             whisper_unsloth::NAME,
@@ -229,6 +233,8 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 probe_engine_version(&path).and_then(|version| {
                     if name == "sd-server" {
                         crate::inference::engines::sd_server::reported_version(&version)
+                    } else if name == speech::NAME {
+                        speech::reported_version(&version).map(str::to_owned)
                     } else {
                         Some(version)
                     }
@@ -388,6 +394,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "sherpa-onnx" => EngineKind::SherpaOnnx,
         "needle" => EngineKind::Needle,
         "basalt" => EngineKind::Basalt,
+        speech::NAME => EngineKind::SpeechCpp,
         "whisper-cpp" | whisper_unsloth::NAME => EngineKind::WhisperCpp,
         "litert" => EngineKind::Litert,
         "onnx" => EngineKind::Onnx,
