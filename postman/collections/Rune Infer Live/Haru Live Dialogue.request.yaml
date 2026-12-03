@@ -1,0 +1,25 @@
+$kind: websocket-request
+name: Haru Live Dialogue
+url: '{{live_ws_url}}/v1/live/sessions'
+headers:
+  - key: Authorization
+    value: 'Bearer {{api_key}}'
+description: |
+  Install speech.cpp and Haru 4B in Rune Infer first. Set api_key to the server key.
+  Connect and send the following JSON message.
+
+  ```json
+  {"type":"session.start","event_id":"start","session":{"model":"haru-4b-q4-k","audio":{"format":{"type":"audio/pcm","rate":24000}}}}
+  ```
+
+  After session.started, send session.input_audio.append with an audio field
+  containing base64-encoded mono 24 kHz PCM16LE samples without a WAV header.
+  Pace recorded audio in real time. Audio arrives as session.output_audio.delta.
+  Haru may also emit session.output_transcript.delta.
+
+  ```json
+  {"type":"session.close","event_id":"close"}
+  ```
+
+  Wait for session.closed after sending the close command.
+order: 1000

@@ -1,0 +1,5 @@
+$kind: collection
+description: Rune Infer's authenticated local dialogue WebSocket.
+variables:
+  live_ws_url: ws://127.0.0.1:8981
+  api_key: ''

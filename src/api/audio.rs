@@ -706,9 +706,10 @@ pub async fn speech_to_speech_handler(
     let target_model = match model_id {
         Some(ref m) if !m.is_empty() => m.clone(),
         _ => match state.config().models.iter().find(|m| {
-            m.modality == crate::config::Modality::SpeechToSpeech
-                || m.id.contains("seamless")
-                || m.id.contains("s2st")
+            m.engine_plan() != [crate::config::EngineKind::SpeechCpp]
+                && (m.modality == crate::config::Modality::SpeechToSpeech
+                    || m.id.contains("seamless")
+                    || m.id.contains("s2st"))
         }) {
             Some(m) => m.id.clone(),
             None => "seamless-m4t-v2-large".to_string(),

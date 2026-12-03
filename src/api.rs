@@ -5,6 +5,7 @@ pub mod embeddings;
 pub mod gate;
 pub(crate) mod icons;
 pub mod images;
+mod live;
 mod local_execution;
 pub(crate) mod management;
 pub mod moderation;
@@ -164,6 +165,7 @@ pub fn create_router(state: AppState) -> Router {
             post(audio::audio_diarization_handler),
         )
         .route("/audio/speech", post(audio::audio_speech_handler))
+        .route("/live/sessions", get(live::upgrade))
         .route(
             "/audio/speech-to-speech",
             post(audio::speech_to_speech_handler),

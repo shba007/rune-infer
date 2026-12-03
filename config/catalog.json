@@ -5,18 +5,22 @@
       "id": "inkling-2-mini-26.4b-nvfp4-mx8",
       "name": "Inkling 2 Mini (Basalt)",
       "description": "Inkling 2 Mini native Basalt pack for text and single-image chat on NVIDIA Blackwell",
-      "capabilities": ["Chat", "Vision"],
-      "tasks": ["text-to-text", "text-image-to-text"],
-      "engine": ["basalt"],
-      "tool_call_support": {
-        "status": "supported",
-        "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
-      },
-      "structured_output_support": {
-        "status": "supported",
-        "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
-      },
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "basalt"
+      ],
       "max_context_length": 1048576,
+      "sampling": {
+        "max_tokens": 1024,
+        "reasoning_effort": "none"
+      },
       "local": {
         "path": "D:/Projects/Public/rune/code-models/jesdga/Inkling-2-Mini-Basalt/Inkling-2-Mini-NVFP4-MX8.basalt",
         "params": 26400000000,
@@ -24,9 +28,23 @@
         "gpu_layers": 24,
         "args": "--gpu 0 --kv int8 --spec 0 --vram-reserve-mib 4096 --ram-reserve-mib 2048 --prompt-cache 0 --checkpoint-pool-mib 128"
       },
-      "sampling": {
-        "max_tokens": 1024,
-        "reasoning_effort": "none"
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "basalt",
+            "version": "Basalt 0.6.1 native"
+          }
+        ]
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "basalt",
+            "version": "Basalt 0.6.1 native"
+          }
+        ]
       }
     },
     {
@@ -1281,7 +1299,9 @@
       "name": "MOSS Image SFT",
       "description": "OpenMOSS MOSS-Image-SFT text-to-image model using the local Qwen3.5 encoder, tokenizer and VAE",
       "release_date": "2026-10-16",
-      "capabilities": [],
+      "capabilities": [
+        "Image Generation"
+      ],
       "tasks": [
         "text-to-image"
       ],
@@ -1583,97 +1603,23 @@
       }
     },
     {
-      "id": "qwen-image-2.1-turbo-7b-q8-0",
-      "name": "Qwen-Image-2.1 Turbo 7B",
-      "description": "Fast 8-step distilled text-to-image foundation model by Qwen team",
-      "release_date": "2026-10-09",
-      "capabilities": [
-        "Photorealism",
-        "Fast Generation"
-      ],
-      "tasks": [
-        "text-to-image"
-      ],
-      "engine": [
-        "sd-server"
-      ],
-      "sampling": {
-        "default_cfg_scale": 1,
-        "default_sample_method": "euler",
-        "default_steps": 8
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-Turbo-GGUF/qwen-image-2.1-turbo-Q8_0.gguf",
-        "params": 7000000000,
-        "bits_per_weight": 8,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": "--diffusion-fa"
-      },
-      "extra": {
-        "default_cfg_scale": 1,
-        "default_sample_method": "euler",
-        "default_steps": 8,
-        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/text_encoder/qwen3vl_8b_heretic-Q4_K_M.gguf",
-        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/vae/diffusion_pytorch_model.safetensors"
-      },
-      "benchmarks": {
-        "index_name": "LMSYS Image Arena ELO",
-        "score": 1100,
-        "unit": "ELO",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.22,
-        "output_tokens_per_task": 8,
-        "results": [
-          {
-            "category": "image-generation",
-            "domain": "text_to_image",
-            "benchmark": "AA-Image-T2I",
-            "version": "2.1",
-            "score": 1026,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-22",
-            "source_url": "https://artificialanalysis.ai/image/leaderboard/text-to-image",
-            "notes": "Measured on the hosted Qwen-Image-2.1-Turbo; the catalog build is a Q8_0 GGUF"
-          },
-          {
-            "category": "image-generation",
-            "domain": "image_editing",
-            "benchmark": "AA-Image-Editing",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "Text-to-image only checkpoint; AA's editing row (1062) is for the hosted Qwen-Image-2.1-Turbo, which is not used for editing here"
-          },
-          {
-            "category": "image-generation",
-            "domain": "prompt_adherence",
-            "benchmark": "GenEval",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true,
-            "notes": "No GenEval or DPG-Bench result found for this checkpoint; published numbers belong to the original Qwen-Image"
-          }
-        ]
-      }
-    },
-    {
       "id": "embeddinggemma-2-text-740m-ud-q6-k-xl",
-      "aliases": ["embeddinggemma-2", "embeddinggemma-2-740m-ud-q6-k-xl", "google/embeddinggemma-2"],
       "name": "Google EmbeddingGemma 2",
       "description": "Google DeepMind EmbeddingGemma 2 740M multimodal embedding foundation model with Matryoshka Representation Learning (MRL)",
       "release_date": "2026-10-06",
       "capabilities": [
         "Semantic Search",
         "Code Retrieval",
-        "Matryoshka Representations"
+        "Matryoshka Representations",
+        "Vision"
       ],
       "tasks": [
         "text-to-embedding"
+      ],
+      "aliases": [
+        "embeddinggemma-2",
+        "embeddinggemma-2-740m-ud-q6-k-xl",
+        "google/embeddinggemma-2"
       ],
       "engine": [
         "llama-server"
@@ -2617,7 +2563,10 @@
       "name": "GLiGuard LLM Guardrails 300M",
       "description": "Fastino GLiGuard 300M multi-category safety moderation model",
       "release_date": "2026-05-09",
-      "capabilities": [],
+      "capabilities": [
+        "Moderation",
+        "Guardrails"
+      ],
       "tasks": [
         "text-to-moderation"
       ],
@@ -2671,142 +2620,14 @@
       }
     },
     {
-      "id": "voxcpm2-2.4b-q8-0",
-      "name": "VoxCPM2 (audio.cpp)",
-      "description": "VoxCPM2 native GGUF with live-verified GPU/CPU 48 kHz WAV speech at normal speed using its default voice",
-      "release_date": "2026-04-03",
-      "capabilities": [],
-      "tasks": [
-        "text-to-audio"
-      ],
-      "engine": [
-        "audio-cpp"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/audio-cpp/audio.cpp-gguf/VoxCPM2-GGUF/voxcpm2-q8_0.gguf",
-        "params": 2384218498,
-        "bits_per_weight": 9.9023,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": "--seed 42"
-      },
-      "audio_operations": {
-        "speech_generation": {
-          "status": "supported",
-          "verified_with": [
-            {
-              "engine": "audio-cpp",
-              "version": "audio.cpp 0.9.3 (rune-gguf1); git: 41c1f8f 2026-10-26"
-            }
-          ]
-        }
-      },
-      "benchmarks": {
-        "index_name": "TTS Arena Mean Opinion Score (MOS)",
-        "score": 4.55,
-        "unit": "MOS / 5.0",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.15,
-        "output_tokens_per_task": 750,
-        "results": [
-          {
-            "category": "text-to-speech",
-            "domain": "voice_preference",
-            "benchmark": "AA Controlled Voice Arena",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "Not on the AA controlled-voice arena"
-          },
-          {
-            "category": "text-to-speech",
-            "domain": "intelligibility",
-            "benchmark": "Seed-TTS-eval test-en WER",
-            "version": null,
-            "score": 1.84,
-            "unit": "%",
-            "higher_is_better": false,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-22",
-            "source_url": "https://github.com/OpenBMB/VoxCPM",
-            "notes": "Vendor README, VoxCPM2 2B (test-EN WER, SIM 75.3); the catalog build runs through audio.cpp"
-          }
-        ]
-      }
-    },
-    {
-      "id": "omnivoice-1.5b-q8-0",
-      "name": "OmniVoice",
-      "description": "K2-FSA zero-shot multilingual voice cloning and speech generation engine",
-      "release_date": "2026-03-31",
-      "capabilities": [
-        "Zero-Shot Cloning",
-        "Multilingual"
-      ],
-      "tasks": [
-        "text-to-audio"
-      ],
-      "engine": [
-        "audio-cpp"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/audio-cpp/audio.cpp-gguf/OmniVoice-GGUF/omnivoice-q8_0.gguf",
-        "params": 1500000000,
-        "bits_per_weight": 8,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": ""
-      },
-      "audio_operations": {
-        "speech_generation": {
-          "status": "supported",
-          "verified_with": [
-            {
-              "engine": "audio-cpp",
-              "version": "audio.cpp 0.9.3 (rune-gguf1); git: 41c1f8f 2026-10-26"
-            }
-          ]
-        }
-      },
-      "benchmarks": {
-        "index_name": "TTS Arena Mean Opinion Score (MOS)",
-        "score": 4.3,
-        "unit": "MOS / 5.0",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.18,
-        "output_tokens_per_task": 550,
-        "results": [
-          {
-            "category": "text-to-speech",
-            "domain": "voice_preference",
-            "benchmark": "AA Controlled Voice Arena",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "Not on the AA controlled-voice arena"
-          },
-          {
-            "category": "text-to-speech",
-            "domain": "intelligibility",
-            "benchmark": "Seed-TTS-eval test-en WER",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": false,
-            "notes": "Card and README print no WER or similarity, only real-time factor"
-          }
-        ]
-      }
-    },
-    {
       "id": "fish-audio-s2-pro",
       "name": "Fish Audio S2 Pro",
       "description": "Fish S2 Pro native GGUF with live-verified GPU/CPU WAV speech at normal speed using its default voice",
       "release_date": "2026-03-09",
-      "capabilities": [],
+      "capabilities": [
+        "Speech Generation",
+        "Zero-Shot Cloning"
+      ],
       "tasks": [
         "text-to-audio"
       ],
@@ -2865,191 +2686,6 @@
             "measured_on": "2026-11-22",
             "source_url": "https://github.com/fishaudio/fish-speech",
             "notes": "README table row is labelled 'Fish Audio S2' inside the S2-Pro section; English test set, no SIM printed"
-          }
-        ]
-      }
-    },
-    {
-      "id": "qwen3.5-0.8b-bf16",
-      "name": "Qwen3.5 0.8B",
-      "description": "Qwen3.5 0.8B reasoning model",
-      "release_date": "2026-03-02",
-      "capabilities": [
-        "Reasoning",
-        "Tool Call",
-        "Structured Output",
-        "Code Generation"
-      ],
-      "tasks": [
-        "text-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "sampling": {
-        "temperature": 0.6,
-        "top_p": 0.9,
-        "top_k": 20,
-        "min_p": 0.05,
-        "max_tokens": 8192
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/unsloth/Qwen3.5-0.8B-GGUF/Qwen3.5-0.8B-BF16.gguf",
-        "params": 873000000,
-        "bits_per_weight": 16,
-        "context_length": 32768,
-        "gpu_layers": 99,
-        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
-      },
-      "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 4.5,
-        "unit": "index",
-        "mode": "non_reasoning",
-        "reasoning_effort": "none",
-        "domains": {
-          "finance_and_accounting": 9,
-          "strategy_and_ops": 7,
-          "legal": 6,
-          "healthcare_and_medical": 6,
-          "engineering": 8,
-          "economics": 7
-        },
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.6,
-        "output_tokens_per_task": 10000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": null,
-            "score": 4.5,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "local_eval",
-            "benchmark": "Rune Local Eval v1 (promptfoo)",
-            "version": "1.1",
-            "score": 20,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-promptfoo",
-            "measured_on": "2026-11-27",
-            "notes": "2/10 passed; avg latency 6.6s/req; 8195 total tokens"
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_eval",
-            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
-            "version": "1.0",
-            "score": 66.7,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-rune-kit-mcp",
-            "measured_on": "2026-11-27",
-            "notes": "4/6 passed; avg latency 7.5s/task"
           }
         ]
       }
@@ -3727,77 +3363,13 @@
       }
     },
     {
-      "id": "qwen3-tts-customvoice-1.7b-q8-0",
-      "name": "Qwen3 TTS 12Hz 1.7B CustomVoice",
-      "description": "Zero-shot voice cloning and custom reference speaker voice synthesis",
-      "release_date": "2026-01-22",
-      "capabilities": [
-        "Voice Cloning",
-        "Zero-Shot TTS"
-      ],
-      "tasks": [
-        "text-to-audio"
-      ],
-      "engine": [
-        "audio-cpp"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/audio-cpp/audio.cpp-gguf/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf",
-        "params": 1700000000,
-        "bits_per_weight": 8,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": "--voice-id ryan"
-      },
-      "audio_operations": {
-        "speech_generation": {
-          "status": "supported",
-          "verified_with": [
-            {
-              "engine": "audio-cpp",
-              "version": "audio.cpp 0.9.3 (rune-gguf1); git: 41c1f8f 2026-10-26"
-            }
-          ]
-        }
-      },
-      "benchmarks": {
-        "index_name": "TTS Arena Mean Opinion Score (MOS)",
-        "score": 4.5,
-        "unit": "MOS / 5.0",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.14,
-        "output_tokens_per_task": 700,
-        "results": [
-          {
-            "category": "text-to-speech",
-            "domain": "voice_preference",
-            "benchmark": "AA Controlled Voice Arena",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "AA lists hosted Qwen-Audio TTS models, not this open CustomVoice checkpoint"
-          },
-          {
-            "category": "text-to-speech",
-            "domain": "intelligibility",
-            "benchmark": "Seed-TTS-eval test-en WER",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": false,
-            "notes": "The card's Seed-TTS table covers only the Base models (1.24 en); CustomVoice prints 0.899 en WER on a different multilingual test set, so no score is entered"
-          }
-        ]
-      }
-    },
-    {
       "id": "yolo26x",
       "name": "YOLO26x Object Detection",
       "description": "YOLO26x COCO object detection, reviewed ONNX export with embedded non-maximum suppression (AGPL-3.0).",
       "release_date": "2026-01-14",
-      "capabilities": [],
+      "capabilities": [
+        "Object Detection"
+      ],
       "tasks": [
         "image-to-detection"
       ],
@@ -4020,7 +3592,10 @@
       "name": "Qwen Image Edit 2511",
       "description": "Qwen-Image-Edit 2511 with live-verified instruction edits, one or two reference images and alpha masks preserving protected pixels",
       "release_date": "2025-12-23",
-      "capabilities": [],
+      "capabilities": [
+        "Image Editing",
+        "Multi-Reference Editing"
+      ],
       "tasks": [
         "text-image-to-image",
         "image-to-image"
@@ -4157,7 +3732,8 @@
       "description": "Alibaba Wan2.2 text/image-to-video 5B (Q8_0): 720p-class clips at 24 fps from a high-compression VAE; runs in under 16 GB of VRAM with the UMT5 encoder offloaded",
       "release_date": "2025-07-28",
       "capabilities": [
-        "Video Generation"
+        "Video Generation",
+        "Image-to-Video"
       ],
       "tasks": [
         "text-to-video"
@@ -4455,7 +4031,9 @@
       "name": "Depth Anything V2 Large FP32",
       "description": "Imported by setup wizard (relative depth estimation · depth-anything-v2-large architecture)",
       "release_date": "2024-06-12",
-      "capabilities": [],
+      "capabilities": [
+        "Depth Estimation"
+      ],
       "tasks": [
         "image-to-depth"
       ],
@@ -4615,54 +4193,6 @@
       }
     },
     {
-      "id": "dinov2-giant",
-      "name": "DINOv2 Giant",
-      "description": "Self-supervised vision transformer foundation backbone for dense feature representation, depth, and semantics",
-      "release_date": "2023-04-17",
-      "capabilities": [
-        "Vision Features",
-        "Semantic Search"
-      ],
-      "tasks": [
-        "image-to-embedding"
-      ],
-      "engine": [
-        "encoder"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/facebook/dinov2-giant/dinov2-giant.gguf",
-        "params": 1100000000,
-        "bits_per_weight": 16,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": ""
-      },
-      "benchmarks": {
-        "index_name": "Visual Representation Linear Probe (Top-1 Acc)",
-        "score": 86.5,
-        "unit": "% Top-1",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.08,
-        "output_tokens_per_task": 1536,
-        "results": [
-          {
-            "category": "image-embedding",
-            "domain": "linear_probe",
-            "benchmark": "ImageNet-1k linear probe top-1",
-            "version": null,
-            "score": 86.5,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/facebookresearch/dinov2",
-            "notes": "DINOv2 README, ViT-g/14 without registers, frozen features; k-NN 83.5"
-          }
-        ]
-      }
-    },
-    {
       "id": "rex-omni-3b-ud-iq4-xs",
       "name": "Rex-Omni",
       "description": "3B Multimodal LLM for open-set object detection, visual grounding, and pointing via next-point prediction",
@@ -4715,26 +4245,6 @@
       }
     },
     {
-      "id": "nima-mobilenet-aesthetic",
-      "name": "NIMA MobileNet Aesthetic Rating",
-      "description": "Image aesthetic rating distribution over scores from 1 to 10",
-      "capabilities": ["Vision"],
-      "tasks": ["image-to-classification"],
-      "engine": ["onnx"],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/custom/nima-mobilenet-aesthetic/nima_mobilenet_aesthetic.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "kind": "classification",
-          "input_size": [224, 224],
-          "heads": [["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]],
-          "mean": [0.5, 0.5, 0.5],
-          "std": [0.5, 0.5, 0.5]
-        }
-      }
-    },
-    {
       "id": "aesthetic-score-mlp",
       "name": "CLIP Aesthetics Predictor MLP",
       "description": "Predicts human aesthetic perception and image quality ratings (1 to 10 scale)",
@@ -4764,30 +4274,6 @@
             "notes": "768-input MLP matches the LAION improved-aesthetic-predictor; Q-Align Table 6 lists 'Aesthetic Predictor (2023)' at AVA SRCC 0.721 / PLCC 0.723, but trained on the AVA train split with no version named, so it is not shown to be these weights"
           }
         ]
-      }
-    },
-    {
-      "id": "bisenet-face-parsing",
-      "name": "BiSeNet Face Parsing",
-      "description": "Semantic face parsing across 19 classes",
-      "capabilities": ["Vision"],
-      "tasks": ["image-to-segmentation"],
-      "engine": ["onnx"],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/yakhyo/bisenet-face-parsing/bisenet_face_parsing.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "kind": "semantic-segmentation",
-          "input_size": [512, 512],
-          "labels": [
-            "Background", "Skin", "Left eyebrow", "Right eyebrow", "Left eye", "Right eye",
-            "Eyeglasses", "Left ear", "Right ear", "Earring", "Nose", "Mouth", "Upper lip",
-            "Lower lip", "Neck", "Necklace", "Cloth", "Hair", "Hat"
-          ],
-          "mean": [0.485, 0.456, 0.406],
-          "std": [0.229, 0.224, 0.225]
-        }
       }
     },
     {
@@ -4985,12 +4471,37 @@
       },
       "extra": {
         "onnx_recipe": {
+          "heads": [
+            [
+              "Anger",
+              "Contempt",
+              "Disgust",
+              "Fear",
+              "Happy",
+              "Neutral",
+              "Sad",
+              "Surprise"
+            ]
+          ],
+          "input_size": [
+            224,
+            224
+          ],
           "kind": "classification",
-          "input_size": [224, 224],
-          "heads": [["Anger", "Contempt", "Disgust", "Fear", "Happy", "Neutral", "Sad", "Surprise"]],
-          "trailing_measurements": ["valence", "arousal"],
-          "mean": [0.485, 0.456, 0.406],
-          "std": [0.229, 0.224, 0.225]
+          "mean": [
+            0.485,
+            0.456,
+            0.406
+          ],
+          "std": [
+            0.229,
+            0.224,
+            0.225
+          ],
+          "trailing_measurements": [
+            "valence",
+            "arousal"
+          ]
         }
       }
     },
@@ -5079,12 +4590,12 @@
       },
       "extra": {
         "onnx_recipe": {
+          "arcface_alignment": true,
           "input_size": [
             112,
             112
           ],
           "kind": "embedding",
-          "arcface_alignment": true,
           "mean": [
             0.5,
             0.5,
@@ -5110,99 +4621,6 @@
             "notes": "97.55 IJB-C(1E-4) appears only in the arcface_torch training-results table (Glint360k, r100), not for the released glintr100.onnx"
           }
         ]
-      }
-    },
-    {
-      "id": "w600k-r50-arcface",
-      "name": "WebFace600K ResNet-50 ArcFace",
-      "description": "InsightFace WebFace600K ResNet-50 biometric face recognition model (512-dim embedding)",
-      "release_date": "2021-06-01",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-embedding"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/deepinsight/w600k-r50/w600k_r50.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "input_size": [
-            112,
-            112
-          ],
-          "kind": "embedding",
-          "arcface_alignment": true,
-          "mean": [
-            0.5,
-            0.5,
-            0.5
-          ],
-          "std": [
-            0.5,
-            0.5,
-            0.5
-          ]
-        }
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "face-recognition",
-            "domain": "verification",
-            "benchmark": "IJB-C TAR@FAR=1e-4",
-            "version": null,
-            "score": 97.25,
-            "unit": "TAR %",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/deepinsight/insightface/blob/master/python-package/docs/model_zoo.md",
-            "notes": "InsightFace model zoo prints this for the buffalo_l pack (recognition model ResNet50@WebFace600K) as IJB-C(E4)"
-          }
-        ]
-      }
-    },
-    {
-      "id": "scrfd-10g-bnkps",
-      "name": "SCRFD 10G Face Detector & Keypoints",
-      "description": "UNID fast face detector with five-point landmarks.",
-      "capabilities": [
-        "Vision",
-        "Pose Estimation"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-10g-bnkps/scrfd_10g_bnkps.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "fit": "letterbox",
-          "input_size": [
-            640,
-            640
-          ],
-          "kind": "face-detection",
-          "mean": [
-            0.5,
-            0.5,
-            0.5
-          ],
-          "std": [
-            0.501961,
-            0.501961,
-            0.501961
-          ]
-        }
       }
     },
     {
@@ -5309,104 +4727,6 @@
       }
     },
     {
-      "id": "fairface-redconsole-cnano",
-      "name": "FairFace-RedConsole-CNano",
-      "description": "ConvNeXt-Nano (14.96M) 3-task face attribute classifier for race (7), gender (2), and age (9 brackets) on 224x224 face crops",
-      "release_date": "2026-01-01",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/custom/fairface-redconsole-cnano/fairface_redconsole_cnano.onnx",
-        "params": 14963457
-      },
-      "extra": {
-        "onnx_recipe": {
-          "heads": [
-            [
-              "White",
-              "Black",
-              "Latino Hispanic",
-              "East Asian",
-              "Southeast Asian",
-              "Indian",
-              "Middle Eastern"
-            ],
-            [
-              "Male",
-              "Female"
-            ],
-            [
-              "0-2",
-              "3-9",
-              "10-19",
-              "20-29",
-              "30-39",
-              "40-49",
-              "50-59",
-              "60-69",
-              "70+"
-            ]
-          ],
-          "input_size": [
-            224,
-            224
-          ],
-          "kind": "classification",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        }
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "face-attribute",
-            "domain": "race_classification",
-            "benchmark": "FairFace Val Race (7-class)",
-            "version": null,
-            "score": 75.28,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "ConvNeXt-Nano 14.96M (wesjos/fairface-redconsole-cnano-3task-224) on FairFace validation (n=10931)"
-          },
-          {
-            "category": "face-attribute",
-            "domain": "gender_classification",
-            "benchmark": "FairFace Val Gender (2-class)",
-            "version": null,
-            "score": 95.56,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "ConvNeXt-Nano 14.96M (wesjos/fairface-redconsole-cnano-3task-224) on FairFace validation (n=10931)"
-          },
-          {
-            "category": "face-attribute",
-            "domain": "age_estimation",
-            "benchmark": "FairFace Val Age (9-bracket)",
-            "version": null,
-            "score": 60.8,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "ConvNeXt-Nano 14.96M (wesjos/fairface-redconsole-cnano-3task-224) on FairFace validation (n=10931)"
-          }
-        ]
-      }
-    },
-    {
       "id": "holo4-27b-q4-k-m",
       "name": "Holo4 27B",
       "description": "Computer-use vision model; integration and hardware compatibility require validation.",
@@ -5478,6 +4798,27 @@
             "notes": "6/6 passed; avg latency 241.6s/task"
           }
         ]
+      }
+    },
+    {
+      "id": "haru-4b-q4-k",
+      "name": "Haru 4B",
+      "description": "Multilingual full-duplex spoken dialogue research model. Native speech.cpp testing is available after installation.",
+      "capabilities": [
+        "Spoken Dialogue"
+      ],
+      "tasks": [
+        "audio-to-audio"
+      ],
+      "engine": [
+        "speech-cpp"
+      ],
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\sakasegawa\\Haru-4B-GGUF\\Haru-4B-Q4_K.gguf",
+        "params": null,
+        "bits_per_weight": null,
+        "gpu_layers": 0,
+        "args": ""
       }
     }
   ]

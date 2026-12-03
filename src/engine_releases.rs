@@ -71,6 +71,19 @@ pub(crate) fn apply_release(
 pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, String> {
     use crate::inference::engines::download;
     crate::inference::engines::release_cache::begin_check();
+    if name == crate::inference::engines::speech::NAME {
+        let pin = crate::inference::engines::registry::speech_windows()
+            .ok_or("speech.cpp requires Windows x64")?;
+        return Ok(AvailableRelease {
+            tag: pin.version.clone(),
+            build_tag: None,
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some(pin.published_at.clone()),
+            detail: "Pinned speech.cpp package · Windows x64 Vulkan".into(),
+            whisper_gpu: None,
+        });
+    }
     if name == "basalt" {
         let pin = crate::inference::engines::registry::basalt_windows()
             .ok_or("Basalt pilot requires Windows x64")?;
@@ -528,6 +541,18 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
     }
     if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
         return unavailable("Unsloth llama.cpp packages currently support Windows x64 only");
+    }
+    if engine.name == crate::inference::engines::speech::NAME {
+        return if engine.installed {
+            unavailable("speech.cpp uses a pinned build")
+        } else if os == "windows"
+            && arch == "x86_64"
+            && crate::engine_inventory::installation_available(engine)
+        {
+            EngineAction::Install
+        } else {
+            unavailable("speech.cpp requires Windows x64 and a Vulkan driver")
+        };
     }
     if engine.name == "basalt" {
         return if engine.installed {

@@ -516,6 +516,7 @@ fn supports_model(model: &LocalModel) -> bool {
         "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
     ) && model.format == "gguf"
         || (model.engine == "basalt" && model.format == "basalt")
+        || (model.engine == crate::inference::engines::speech::NAME && model.format == "gguf")
         || (matches!(model.engine.as_str(), "onnx" | "sherpa-onnx")
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
@@ -782,6 +783,7 @@ fn capabilities_are(capabilities: &[String], primary: &str) -> bool {
 }
 
 fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
+    use crate::inference::engines::speech;
     let mesh = is_gnm_model(model);
     let dense_face = is_dense_face_model(model);
     let vision = model.capabilities == ["Chat", "Vision"]
@@ -815,6 +817,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     let diarization = model.capabilities == ["Audio"];
     let embedding = model.capabilities == ["Embedding"];
     let reranking = model.capabilities == ["Reranking"];
+    let dialogue =
+        model.engine == speech::NAME && model.capabilities == [speech::DIALOGUE_CAPABILITY];
     ensure!(
         mesh || dense_face
             || matting
@@ -828,6 +832,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
             || diarization
             || embedding
             || reranking
+            || dialogue
             || model.capabilities == ["Chat"]
             || model.capabilities == ["Decision"],
         "Unsupported model capabilities"
@@ -899,6 +904,15 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                             && catalog.tasks == ["text-to-text", "text-image-to-text"])
                 }),
             "Basalt requires a single .basalt pack with a reviewed chat profile"
+        );
+    } else if dialogue {
+        ensure!(
+            matches!(version.files.as_slice(), [file] if file.id == "model" && file.filename.ends_with(".gguf"))
+                && model
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.tasks == [speech::DIALOGUE_TASK]),
+            "Spoken dialogue requires one GGUF with a reviewed profile"
         );
     } else if reranking {
         ensure!(
@@ -1552,6 +1566,9 @@ fn install_with(
                         || defaults.tasks
                             == ["text-to-image", "text-image-to-image", "image-to-image"]
                 }
+                [a] if a == crate::inference::engines::speech::DIALOGUE_CAPABILITY => {
+                    defaults.tasks == [crate::inference::engines::speech::DIALOGUE_TASK]
+                }
                 [a] if a == "Video Generation" => defaults.tasks == ["text-to-video"],
                 [a] if a == "Decision" => {
                     defaults.tasks == ["text-to-decision"]
@@ -1896,6 +1913,64 @@ pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn qwen_heretic_v2_entry_is_installable() {
+        let (root, _, bytes) = fixture();
+        let mut model = bundled_listing()
+            .unwrap()
+            .into_iter()
+            .find(|model| model.id == "qwen3.8-heretic-uncensored-27b-iq4-xs")
+            .expect("The quantized model must be listed");
+        assert_eq!(model.unsupported, None);
+        let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
+        file.size_bytes = bytes.len() as u64;
+        file.sha256 = hex::encode(Sha256::digest(bytes));
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
+            std::fs::write(path, bytes)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(installed.ends_with("RVN-IQ4_XS-multilingual.gguf"));
+        let document: crate::schema::CatalogFile =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        let entry = crate::config::ModelConfig::try_from(document.models[0].clone()).unwrap();
+        assert_eq!(
+            entry.engine_plan(),
+            [crate::config::EngineKind::LlamaServer]
+        );
+        assert_eq!(entry.tasks, ["text-to-text"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn haru_v2_install_registers_the_native_dialogue_profile() {
+        let (root, _, bytes) = fixture();
+        let mut model = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|model| model.id == "haru-4b-q4-k")
+            .expect("Haru must be installable");
+        let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
+        file.size_bytes = bytes.len() as u64;
+        file.sha256 = hex::encode(Sha256::digest(bytes));
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
+            std::fs::write(path, bytes)?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(installed.ends_with("sakasegawa/Haru-4B-GGUF/Haru-4B-Q4_K.gguf"));
+        let document: crate::schema::CatalogFile =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        let entry = crate::config::ModelConfig::try_from(document.models[0].clone()).unwrap();
+        assert_eq!(entry.engine_plan(), [crate::config::EngineKind::SpeechCpp]);
+        assert_eq!(entry.tasks, ["audio-to-audio"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn basalt_v2_pack_installs_with_an_explicit_catalog_context() {
