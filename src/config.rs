@@ -629,6 +629,7 @@ pub fn interpolate_with(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> R
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum EngineKind {
+    Basalt,
     Gnm,
     Onnx,
     Litert,
@@ -647,6 +648,7 @@ pub enum EngineKind {
 impl EngineKind {
     pub fn as_str(self) -> &'static str {
         match self {
+            EngineKind::Basalt => "basalt",
             EngineKind::Gnm => "gnm",
             EngineKind::Onnx => "onnx",
             EngineKind::Litert => "litert",
@@ -1039,7 +1041,7 @@ impl ModelConfig {
                     && self.engine_plan().contains(&check.engine)
                     && matches!(
                         check.engine,
-                        EngineKind::LlamaServer | EngineKind::LlamaServerPrism
+                        EngineKind::LlamaServer | EngineKind::LlamaServerPrism | EngineKind::Basalt
                     ),
                 "Model '{}': invalid tool call engine verification",
                 self.id
@@ -1459,7 +1461,7 @@ impl ModelConfig {
                     && self.engine_plan().contains(&check.engine)
                     && matches!(
                         check.engine,
-                        EngineKind::LlamaServer | EngineKind::LlamaServerPrism
+                        EngineKind::LlamaServer | EngineKind::LlamaServerPrism | EngineKind::Basalt
                     ),
                 "Model '{}': invalid structured output engine verification",
                 self.id

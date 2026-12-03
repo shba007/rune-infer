@@ -1495,6 +1495,55 @@
   ],
   "local_models": [
     {
+      "family": "Inkling 2",
+      "id": "inkling-2-mini-26.4b-nvfp4-mx8",
+      "name": "Inkling 2 Mini (Basalt)",
+      "description": "Inkling 2 Mini native Basalt pack for text and single-image chat on NVIDIA Blackwell",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/jesdga/Inkling-2-Mini-Basalt",
+      "param_count": "26.4B",
+      "engine": "basalt",
+      "format": "basalt",
+      "capabilities": ["Chat", "Vision"],
+      "install_dir": "jesdga/Inkling-2-Mini-Basalt",
+      "latest": "9a5ef396a53796613dac88d671324d4d987e349c",
+      "versions": {
+        "9a5ef396a53796613dac88d671324d4d987e349c": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Inkling-2-Mini-NVFP4-MX8.basalt",
+              "size_bytes": 19606374189,
+              "sha256": "28ec70723feaa037942a02f55b9d5e898276f3e62a3b1fa083745f932a041b99",
+              "url": "https://huggingface.co/jesdga/Inkling-2-Mini-Basalt/resolve/9a5ef396a53796613dac88d671324d4d987e349c/Inkling-2-Mini-NVFP4-MX8.basalt"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["text-to-text", "text-image-to-text"],
+        "engines": ["basalt"],
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+        },
+        "structured_output_support": {
+          "status": "supported",
+          "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+        },
+        "local": {
+          "params": 26400000000,
+          "gpu_layers": 24,
+          "args": "--gpu 0 --kv int8 --spec 0 --vram-reserve-mib 4096 --ram-reserve-mib 2048 --prompt-cache 0 --checkpoint-pool-mib 128"
+        },
+        "sampling": {
+          "max_tokens": 1024,
+          "reasoning_effort": "none"
+        }
+      }
+    },
+    {
       "family": "Qwen3.8",
       "id": "qwen3.8-27b-heretic-uncensored",
       "name": "Qwen3.8 27B Heretic Abliterated (Uncensored)",

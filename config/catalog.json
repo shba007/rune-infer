@@ -2,6 +2,34 @@
   "schema_version": 3,
   "models": [
     {
+      "id": "inkling-2-mini-26.4b-nvfp4-mx8",
+      "name": "Inkling 2 Mini (Basalt)",
+      "description": "Inkling 2 Mini native Basalt pack for text and single-image chat on NVIDIA Blackwell",
+      "capabilities": ["Chat", "Vision"],
+      "tasks": ["text-to-text", "text-image-to-text"],
+      "engine": ["basalt"],
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+      },
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [{"engine": "basalt", "version": "Basalt 0.6.1 native"}]
+      },
+      "max_context_length": 1048576,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/jesdga/Inkling-2-Mini-Basalt/Inkling-2-Mini-NVFP4-MX8.basalt",
+        "params": 26400000000,
+        "context_length": 32768,
+        "gpu_layers": 24,
+        "args": "--gpu 0 --kv int8 --spec 0 --vram-reserve-mib 4096 --ram-reserve-mib 2048 --prompt-cache 0 --checkpoint-pool-mib 128"
+      },
+      "sampling": {
+        "max_tokens": 1024,
+        "reasoning_effort": "none"
+      }
+    },
+    {
       "id": "h3-image-sentinel7-3482304",
       "name": "MiniMax H3-Image LoRA 3482304",
       "description": "Opt-in MiniMax H3-Image adapter mirrored by Sentinel7. Requires an installed h3-image and reuses its model files and sampling settings.",

@@ -1,0 +1,904 @@
+//! Windows pilot for the native Basalt pipe protocol and the Inkling 2 tokenizer.
+mod vision;
+use super::{download, registry};
+use crate::config::ModelConfig;
+use crate::inference::{
+    process::{ProcessGuard, configure_death_signal},
+    traits::InferenceEngine,
+    types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse},
+};
+use crate::types::Usage;
+use anyhow::{Context, Result, bail, ensure};
+use serde_json::{Value, json};
+use std::{
+    fs::File,
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
+    path::{Path, PathBuf},
+    process::{ChildStdin, Command, Stdio},
+    sync::{
+        Arc, Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+        mpsc,
+    },
+    time::{Duration, Instant},
+};
+
+const NAME: &str = "basalt";
+const EXECUTABLE: &str = "basalt.exe";
+pub(crate) const WORKER_ERROR_PREFIX: &str = "Basalt worker:";
+
+pub(crate) fn supported_host() -> bool {
+    static SUPPORTED: OnceLock<bool> = OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        cfg!(all(windows, target_arch = "x86_64"))
+            && registry::basalt_windows().is_some_and(|pin| {
+                download::detect_host_cuda_version()
+                    .is_some_and(|version| version >= pin.cuda_toolkit)
+                    && registry::cuda_compute_capabilities().first()
+                        == Some(&pin.compute_capability)
+            })
+    })
+}
+
+fn binary_in(root: &Path) -> Option<PathBuf> {
+    download::find_executable_recursive(root, EXECUTABLE)
+}
+
+pub(crate) fn verify_binary(binary: &Path) -> Result<()> {
+    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
+    let version = crate::engine_inventory::probe_engine_version(binary)
+        .context("Cannot start Basalt. Check the CUDA 13 runtime libraries on PATH")?;
+    ensure!(
+        version == pin.tag,
+        "Expected Basalt {}, got {version}",
+        pin.tag
+    );
+    let (stdout, _) = crate::engine_inventory::probe_engine_command(binary, &["--gpu-plan"])
+        .context("Basalt could not select the CUDA device")?;
+    let plan: serde_json::Value = serde_json::from_str(&stdout)?;
+    ensure!(
+        plan["error"] == ""
+            && plan["cards"]
+                .as_array()
+                .is_some_and(|cards| !cards.is_empty()),
+        "Basalt GPU preflight failed: {}",
+        plan["error"]
+    );
+    Ok(())
+}
+
+pub(crate) fn ensure_binary_installed() -> std::result::Result<PathBuf, Box<dyn std::error::Error>>
+{
+    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
+    ensure_cuda_host()?;
+    let directory = download::engine_bin()?.join(NAME);
+    if let Some(binary) = binary_in(&directory) {
+        verify_binary(&binary)?;
+        return Ok(binary);
+    }
+    std::fs::create_dir_all(&directory)?;
+    let name = pin
+        .package
+        .url
+        .rsplit('/')
+        .next()
+        .context("Missing Basalt archive filename")?;
+    download::download_and_extract_sized(
+        &download::create_download_client()?,
+        &pin.package.url,
+        &directory,
+        name,
+        "[Basalt]",
+        &pin.package.sha256,
+        Some(pin.package.size_bytes),
+    )?;
+    let binary = binary_in(&directory).context("Basalt archive is missing basalt.exe")?;
+    verify_binary(&binary)?;
+    Ok(binary)
+}
+
+fn ensure_cuda_host() -> Result<()> {
+    ensure!(
+        supported_host(),
+        "Basalt requires Windows x64, a Blackwell GPU at device 0, and CUDA 13"
+    );
+    Ok(())
+}
+
+// Basalt v2 pack header and table. Only the bounded tokenizer sections are read here.
+fn load_vocabulary(path: &Path) -> Result<(Vec<String>, vision::InklingTokenizer)> {
+    const HEADER_SIZE: usize = 64 * 1024;
+    const TABLE_START: usize = 64;
+    const ENTRY_SIZE: usize = 128;
+    const MAX_SECTION_SIZE: u64 = 32 * 1024 * 1024;
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    let mut header = vec![0; HEADER_SIZE];
+    file.read_exact(&mut header)?;
+    ensure!(
+        &header[..8] == b"BASALTMF" && header[8..12] == 2_u32.to_le_bytes(),
+        "Basalt v2 pack required"
+    );
+    let count = u32::from_le_bytes(header[12..16].try_into()?) as usize;
+    ensure!(
+        count <= (HEADER_SIZE - TABLE_START) / ENTRY_SIZE,
+        "Invalid Basalt section count"
+    );
+    let mut section = |name: &[u8]| -> Result<Vec<u8>> {
+        let entry = header[TABLE_START..TABLE_START + count * ENTRY_SIZE]
+            .as_chunks::<ENTRY_SIZE>()
+            .0
+            .iter()
+            .find(|entry| entry[..64].split(|byte| *byte == 0).next() == Some(name))
+            .context("Basalt pack is missing tokenizer metadata")?;
+        let offset = u64::from_le_bytes(entry[64..72].try_into()?);
+        let size = u64::from_le_bytes(entry[72..80].try_into()?);
+        ensure!(
+            offset >= HEADER_SIZE as u64
+                && size <= MAX_SECTION_SIZE
+                && offset.checked_add(size).is_some_and(|end| end <= length),
+            "Invalid Basalt tokenizer section"
+        );
+        file.seek(SeekFrom::Start(offset))?;
+        let mut bytes = vec![0; size as usize];
+        file.read_exact(&mut bytes)?;
+        Ok(bytes)
+    };
+    let tokenizer: serde_json::Value =
+        serde_json::from_slice(&section(b"tokenizer/tokenizer.json")?)?;
+    ensure!(
+        tokenizer["pre"] == "inkling2" && tokenizer["model"] == "gpt2",
+        "Basalt pilot requires an Inkling 2 pack"
+    );
+    let entries: std::collections::HashMap<String, usize> =
+        serde_json::from_slice(&section(b"tokenizer/vocab.json")?)?;
+    ensure!(
+        tokenizer["vocab_size"].as_u64() == Some(entries.len() as u64),
+        "Basalt vocabulary size mismatch"
+    );
+    let mut vocab = vec![None; entries.len()];
+    for (token, index) in entries {
+        let slot = vocab
+            .get_mut(index)
+            .context("Basalt token ID out of range")?;
+        ensure!(slot.replace(token).is_none(), "Duplicate Basalt token ID");
+    }
+    let vocab = vocab
+        .into_iter()
+        .map(|slot| slot.context("Missing Basalt token ID"))
+        .collect::<Result<Vec<_>>>()?;
+    let codec =
+        vision::InklingTokenizer::new(&vocab, &section(b"tokenizer/merges.txt")?, &tokenizer)?;
+    Ok((vocab, codec))
+}
+
+fn vision_enabled(model: &ModelConfig) -> bool {
+    model.tasks.iter().any(|task| task == "text-image-to-text")
+}
+
+pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static str> {
+    let InferenceTaskRequest::ToolCall {
+        schema,
+        images,
+        audios,
+        messages,
+        tool_choice,
+        reasoning_effort,
+        thinking,
+        chat_template_kwargs,
+        ..
+    } = task
+    else {
+        return Err("Basalt supports chat");
+    };
+    if (!schema.is_object() && !schema.is_array())
+        || !audios.is_empty()
+        || messages.iter().any(|message| {
+            !matches!(
+                message.role.as_str(),
+                "system" | "developer" | "user" | "assistant" | "tool"
+            )
+        })
+    {
+        return Err("Basalt requires a supported chat message and response format");
+    }
+    if schema.as_array().is_some_and(|tools| {
+        tools.iter().any(|tool| {
+            tool["type"] != "function"
+                || tool["function"]["name"].as_str().is_none_or(|name| {
+                    name.is_empty()
+                        || name.len() > 64
+                        || !name
+                            .bytes()
+                            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
+                })
+        })
+    }) {
+        return Err("Basalt accepts OpenAI function tools with valid names");
+    }
+    if let Some(choice) = tool_choice {
+        let tools = schema.as_array().map(Vec::as_slice).unwrap_or_default();
+        let valid = match choice.as_str() {
+            Some("auto" | "none") => true,
+            Some("required") => !tools.is_empty(),
+            _ => {
+                choice["type"] == "function"
+                    && choice["function"]["name"].as_str().is_some_and(|name| {
+                        tools.iter().any(|tool| tool["function"]["name"] == name)
+                    })
+            }
+        };
+        if !valid {
+            return Err("Basalt tool_choice requires a supported mode and an offered function");
+        }
+    }
+    if images.len() > 1 {
+        return Err("Basalt accepts one image per request");
+    }
+    if !images.is_empty() {
+        let image_message = messages.iter().find(|message| {
+            matches!(&message.content, Some(crate::types::MessageContent::Parts(parts))
+                if parts.iter().any(|part| part.image_url.is_some()))
+        });
+        if image_message.is_none_or(|message| message.role != "user") {
+            return Err("Basalt accepts one image in a user message");
+        }
+    }
+    if reasoning_effort
+        .as_deref()
+        .is_some_and(|effort| effort != "none")
+        || thinking.is_some()
+        || chat_template_kwargs.is_some()
+    {
+        return Err("Basalt pilot supports reasoning_effort none");
+    }
+    Ok(())
+}
+
+fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, text: &str) {
+    if !text.is_empty() {
+        let start = prompt.len();
+        prompt.push_str(text);
+        plain.push(start..prompt.len());
+    }
+}
+
+fn chat_prompt(
+    messages: &[crate::types::ChatMessage],
+    tools: Option<&[Value]>,
+    grammar: bool,
+    with_image: bool,
+) -> Result<(String, Vec<std::ops::Range<usize>>)> {
+    let mut prompt = String::new();
+    let mut plain = Vec::new();
+    let mut effort_pending = true;
+    let mut prior_calls = std::collections::HashMap::new();
+    if let Some(tools) = tools {
+        let specs = tools.iter().map(|tool| {
+            let function = &tool["function"];
+            json!({"name": function["name"], "description": function["description"].as_str().unwrap_or(""),
+                "parameters":function.get("parameters").cloned().unwrap_or(json!({})), "type":"function"})
+        }).collect::<Vec<_>>();
+        prompt.push_str("<|message_system|>tool_declare<|content_xml|>");
+        append_plain(&mut prompt, &mut plain, &serde_json::to_string(&specs)?);
+        prompt.push_str("<|end_message|>");
+    }
+    for message in messages {
+        let role = match message.role.as_str() {
+            "system" | "developer" => "<|message_system|>",
+            "assistant" => "<|message_model|>",
+            "tool" => "<|message_tool|>",
+            _ => "<|message_user|>",
+        };
+        if effort_pending && role != "<|message_system|>" {
+            prompt.push_str(
+                "<|message_system|><|content_text|>Thinking effort level: 0<|end_message|>",
+            );
+            effort_pending = false;
+        }
+        let text = message.text_content();
+        let image_parts = match &message.content {
+            Some(crate::types::MessageContent::Parts(parts))
+                if with_image
+                    && message.role == "user"
+                    && parts.iter().any(|part| part.image_url.is_some()) =>
+            {
+                Some(parts)
+            }
+            _ => None,
+        };
+        if let Some(parts) = image_parts {
+            for part in parts {
+                if let Some(text) = &part.text {
+                    prompt.push_str("<|message_user|><|content_text|>");
+                    append_plain(&mut prompt, &mut plain, text);
+                    prompt.push_str("<|end_message|>");
+                } else if part.image_url.is_some() {
+                    vision::image_block(&mut prompt);
+                }
+            }
+        } else if !text.is_empty() || message.tool_calls.is_none() {
+            prompt.push_str(role);
+            if message.role == "tool" {
+                let name = message
+                    .tool_call_id
+                    .as_deref()
+                    .and_then(|id| prior_calls.get(id).copied())
+                    .context("Basalt tool result does not match a previous tool call")?;
+                append_plain(&mut prompt, &mut plain, name);
+            }
+            prompt.push_str("<|content_text|>");
+            append_plain(&mut prompt, &mut plain, &text);
+            prompt.push_str("<|end_message|>");
+        }
+        for call in message.tool_calls.iter().flatten() {
+            let name = call.function.name.as_str();
+            let args: serde_json::Map<String, Value> =
+                serde_json::from_str(&call.function.arguments)?;
+            prior_calls.insert(call.id.as_str(), name);
+            prompt.push_str("<|message_model|>");
+            append_plain(&mut prompt, &mut plain, name);
+            prompt.push_str("<|content_invoke_tool_json|>");
+            append_plain(
+                &mut prompt,
+                &mut plain,
+                &json!({"name": name, "args": args}).to_string(),
+            );
+            prompt.push_str("<|end_message|>");
+        }
+        if role == "<|message_model|>" {
+            prompt.push_str("<|content_model_end_sampling|>");
+        }
+    }
+    if effort_pending {
+        prompt
+            .push_str("<|message_system|><|content_text|>Thinking effort level: 0<|end_message|>");
+    }
+    if !grammar {
+        prompt.push_str("<|message_model|><|content_text|>");
+    }
+    Ok((prompt, plain))
+}
+
+fn write_plain_marker(span: &std::ops::Range<usize>) -> String {
+    format!("{}:{}", span.start, span.end)
+}
+
+fn collect_tool_reply(raw: &str, offered: &[Value]) -> Result<InferenceTaskResponse> {
+    static NEXT_CALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let mut visible = String::new();
+    let mut calls = Vec::new();
+    for block in raw.split("<|end_message|>") {
+        if let Some((_, body)) = block.split_once("<|content_invoke_tool_json|>") {
+            let call: Value =
+                serde_json::from_str(body.trim()).context("Invalid Basalt tool JSON")?;
+            let name = call["name"]
+                .as_str()
+                .context("Basalt tool call is missing its name")?;
+            ensure!(
+                offered.iter().any(|t| t["function"]["name"] == name),
+                "Basalt emitted an unoffered tool"
+            );
+            ensure!(
+                call["args"].is_object(),
+                "Basalt tool arguments must be an object"
+            );
+            let id = NEXT_CALL.fetch_add(1, Ordering::Relaxed);
+            calls.push(
+                json!({"id":format!("call_basalt_{}_{id}", std::process::id()),
+                "type":"function","function":{"name":name,"arguments":call["args"].to_string()}}),
+            );
+        } else if let Some((_, text)) = block.split_once("<|content_text|>") {
+            visible.push_str(text.trim_end_matches("<|content_model_end_sampling|>"));
+        }
+    }
+    if calls.is_empty() {
+        return Ok(InferenceTaskResponse::Text(visible));
+    }
+    Ok(InferenceTaskResponse::ToolCall {
+        content: (!visible.is_empty()).then_some(visible),
+        tool_calls: Value::Array(calls),
+    })
+}
+
+struct Worker {
+    input: ChildStdin,
+    lines: mpsc::Receiver<std::io::Result<String>>,
+    _process: Arc<Mutex<ProcessGuard>>,
+    context: u32,
+    vision: Option<vision::VisionWorkspace>,
+}
+
+impl Worker {
+    fn start(model: &ModelConfig, binary: &Path) -> Result<Self> {
+        let context = model
+            .configured_context_length()
+            .context("Basalt requires a configured context length")?;
+        let mut command = Command::new(binary);
+        let vision = vision_enabled(model)
+            .then(vision::VisionWorkspace::create)
+            .transpose()?;
+        configure_death_signal(&mut command);
+        crate::embedding::configure_child(&mut command, binary);
+        crate::embedding::no_window(&mut command);
+        command
+            .current_dir(
+                vision
+                    .as_ref()
+                    .map(vision::VisionWorkspace::path)
+                    .or_else(|| binary.parent())
+                    .context("Missing Basalt program directory")?,
+            )
+            .args(["--serve", "--model"])
+            .arg(std::path::absolute(&model.model_path)?)
+            .arg("--max-context")
+            .arg(context.to_string())
+            .arg("--stop-eos")
+            .args(["--grammar", "on"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if vision.is_some() {
+            command.arg("--vision");
+        }
+        if let Some(args) = model
+            .runtime
+            .as_ref()
+            .and_then(|runtime| runtime.extra_args.as_deref())
+        {
+            command.args(args.split_whitespace());
+        }
+        let mut child = command.spawn()?;
+        let input = child.stdin.take().context("Basalt stdin unavailable")?;
+        let output = child.stdout.take().context("Basalt stdout unavailable")?;
+        let stderr = child.stderr.take().context("Basalt stderr unavailable")?;
+        let process = ProcessGuard::try_new(child, format!("basalt-{}", model.id))?;
+        let diagnostic = Arc::new(Mutex::new(String::new()));
+        let last_error = diagnostic.clone();
+        std::thread::spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if line.contains("error:") {
+                    *last_error
+                        .lock()
+                        .unwrap_or_else(|poison| poison.into_inner()) = line.clone();
+                    tracing::warn!(target: "basalt", "{line}");
+                } else {
+                    tracing::debug!(target: "basalt", "{line}");
+                }
+            }
+        });
+        let (send, lines) = mpsc::sync_channel(256);
+        std::thread::spawn(move || {
+            for line in BufReader::new(output).lines() {
+                if send.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let deadline = Instant::now() + Duration::from_secs(180);
+        let mut text_prompt = false;
+        loop {
+            let line = lines
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .with_context(|| {
+                    format!(
+                        "Basalt did not become ready: {}",
+                        diagnostic
+                            .lock()
+                            .unwrap_or_else(|poison| poison.into_inner())
+                    )
+                })??;
+            if line.starts_with("INFO ") && line.contains("text_prompt=1") {
+                text_prompt = true;
+            }
+            if let Some(ready) = line.strip_prefix("READY ") {
+                let mut fields = ready.split_whitespace();
+                ensure!(
+                    fields.next().and_then(|value| value.parse().ok()) == Some(context)
+                        && fields.any(|value| value == "stop")
+                        && text_prompt,
+                    "Unexpected Basalt worker capabilities"
+                );
+                return Ok(Self {
+                    input,
+                    lines,
+                    _process: process,
+                    context,
+                    vision,
+                });
+            }
+        }
+    }
+}
+
+pub struct BasaltEngine {
+    model: ModelConfig,
+    binary: PathBuf,
+    worker: Mutex<Option<Worker>>,
+    cancelled: AtomicBool,
+    vocab: Vec<String>,
+    tokenizer: vision::InklingTokenizer,
+    context: u32,
+}
+
+impl BasaltEngine {
+    pub fn new(model: &ModelConfig) -> Result<Self> {
+        ensure_cuda_host()?;
+        let root = download::engine_bin()
+            .map_err(anyhow::Error::msg)?
+            .join(NAME);
+        let binary = binary_in(&root).with_context(|| download::engine_unavailable(NAME))?;
+        verify_binary(&binary)?;
+        let (vocab, tokenizer) = load_vocabulary(Path::new(&model.model_path))?;
+        let worker = Worker::start(model, &binary)?;
+        let context = worker.context;
+        Ok(Self {
+            model: model.clone(),
+            binary,
+            worker: Mutex::new(Some(worker)),
+            cancelled: AtomicBool::new(false),
+            vocab,
+            tokenizer,
+            context,
+        })
+    }
+
+    fn generate(
+        &self,
+        worker: &mut Worker,
+        task: &InferenceTaskRequest,
+        mut on_token: Option<&mut dyn FnMut(&str) -> bool>,
+    ) -> Result<std::result::Result<InferenceOutput, String>> {
+        let InferenceTaskRequest::ToolCall {
+            messages,
+            max_tokens,
+            temperature,
+            top_p,
+            top_k,
+            min_p,
+            schema,
+            tool_choice,
+            images,
+            ..
+        } = task
+        else {
+            unreachable!("validated Basalt chat request")
+        };
+        let max_tokens = max_tokens.unwrap_or(self.context as usize);
+        let tools = schema.as_array().filter(|tools| {
+            !tools.is_empty() && tool_choice.as_ref().and_then(Value::as_str) != Some("none")
+        });
+        let structured = schema.as_object().is_some_and(|object| !object.is_empty());
+        let grammar = if let Some(tools) = tools {
+            Some(
+                json!({"kind":"tools","tools":tools,"tool_choice":tool_choice.clone().unwrap_or(json!("auto")),"think":false}),
+            )
+        } else if structured {
+            Some(json!({"kind":"json_schema","schema":schema,"think":false}))
+        } else {
+            None
+        };
+        let choice = tool_choice.as_ref();
+        let named = choice.and_then(|choice| choice["function"]["name"].as_str());
+        let required = choice.and_then(Value::as_str) == Some("required");
+        let opening = if let Some(name) = named {
+            ensure!(
+                tools
+                    .is_some_and(|tools| tools.iter().any(|tool| tool["function"]["name"] == name)),
+                "Requested Basalt tool is not available"
+            );
+            format!(
+                "<|message_model|>{name}<|content_invoke_tool_json|>{{\"name\":{},\"args\":",
+                json!(name)
+            )
+        } else if required {
+            "<|message_model|>".into()
+        } else {
+            String::new()
+        };
+        let command = if !images.is_empty() {
+            "GENI"
+        } else if !opening.is_empty() {
+            "GEN"
+        } else {
+            "GENT"
+        };
+        let (prompt, plain) = chat_prompt(
+            messages,
+            tools.map(Vec::as_slice),
+            grammar.is_some(),
+            !images.is_empty(),
+        )?;
+        let mut header = format!("{command} {max_tokens}");
+        if let Some(grammar) = &grammar {
+            header.push_str(" grammar=");
+            header.push_str(&grammar.to_string().replace(' ', "\\u0020"));
+        }
+        for (key, value) in [
+            ("temperature", *temperature),
+            ("top_p", *top_p),
+            ("top_k", top_k.map(f64::from)),
+            ("min_p", *min_p),
+        ] {
+            if let Some(value) = value {
+                ensure!(
+                    value.is_finite() && value >= 0.0,
+                    "Invalid Basalt sampling option {key}"
+                );
+                header.push_str(&format!(" {key}={value}"));
+            }
+        }
+        if !images.is_empty() || !opening.is_empty() {
+            let tokenizer = &self.tokenizer;
+            let rows = if let Some(image) = images.first() {
+                match vision::encode(worker, image)? {
+                    Ok(rows) => rows,
+                    Err(error) => return Ok(Err(error)),
+                }
+            } else {
+                0
+            };
+            if self.cancelled.load(Ordering::Acquire) {
+                return Ok(Err("Basalt request cancelled".into()));
+            }
+            let mut tokens = tokenizer.prompt(&prompt, &plain, rows)?;
+            if !opening.is_empty() {
+                header.push_str(&format!(" gprompt={}", tokens.len()));
+                tokens.extend(tokenizer.prompt(&opening, &[], 0)?);
+            }
+            vision::send_generation(worker, &header, &tokens, !images.is_empty())?;
+        } else {
+            header.push_str(&format!(" {}", prompt.len()));
+            if !plain.is_empty() {
+                let markers = plain
+                    .iter()
+                    .map(write_plain_marker)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                header.push_str(&format!(" plain={markers}"));
+            }
+            write!(worker.input, "{header}\n{prompt}")?;
+            worker.input.flush()?;
+        }
+        let mut text = opening;
+        let mut pending = Vec::new();
+        let mut hidden = false;
+        let mut prompt_tokens = None;
+        let mut deadline = Instant::now() + Duration::from_secs(120);
+        let mut stopping = false;
+        loop {
+            ensure!(Instant::now() < deadline, "Basalt generation timed out");
+            let line = match worker.lines.recv_timeout(Duration::from_millis(100)) {
+                Ok(line) => Some(line?),
+                Err(mpsc::RecvTimeoutError::Timeout) => None,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    bail!("Basalt worker exited during generation")
+                }
+            };
+            if let Some(line) = line {
+                if !stopping {
+                    deadline = Instant::now() + Duration::from_secs(120);
+                }
+                if let Some(error) = line.strip_prefix("ERR ") {
+                    return Ok(Err(error.to_owned()));
+                }
+                if let Some(counts) = line.strip_prefix("DONE ") {
+                    if stopping || self.cancelled.load(Ordering::Acquire) {
+                        return Ok(Err("Basalt request cancelled".into()));
+                    }
+                    let fields: Vec<_> = counts.split_whitespace().collect();
+                    let completion = fields
+                        .first()
+                        .context("Missing Basalt completion usage")?
+                        .parse()?;
+                    let prompt_count = match prompt_tokens {
+                        Some(count) => count,
+                        None => fields
+                            .get(1)
+                            .context("Missing Basalt prompt usage")?
+                            .parse()?,
+                    };
+                    let finish = fields.get(4).context("Missing Basalt finish reason")?;
+                    if !pending.is_empty() {
+                        let tail = String::from_utf8_lossy(&pending);
+                        text.push_str(&tail);
+                        if let Some(callback) = &mut on_token
+                            && tools.is_none()
+                        {
+                            callback(&tail);
+                        }
+                    }
+                    let response = if *finish == "length" && structured {
+                        InferenceTaskResponse::TruncatedStructuredText { partial_json: text }
+                    } else if *finish == "length" {
+                        InferenceTaskResponse::TruncatedText {
+                            partial_text: if tools.is_some() { String::new() } else { text },
+                        }
+                    } else if let Some(tools) = tools {
+                        let reply = collect_tool_reply(&text, tools)?;
+                        if required || named.is_some() {
+                            let InferenceTaskResponse::ToolCall { tool_calls, .. } = &reply else {
+                                bail!("Basalt did not return the required tool call");
+                            };
+                            if let Some(name) = named {
+                                ensure!(
+                                    tool_calls.as_array().is_some_and(|calls| calls
+                                        .iter()
+                                        .all(|call| call["function"]["name"] == name)),
+                                    "Basalt did not return the requested tool"
+                                );
+                            }
+                        }
+                        reply
+                    } else {
+                        InferenceTaskResponse::Text(text)
+                    };
+                    return Ok(Ok(InferenceOutput {
+                        response,
+                        usage: Usage::new(prompt_count, completion),
+                    }));
+                }
+                if let Some(counts) = line.strip_prefix("PT ") {
+                    prompt_tokens = Some(
+                        counts
+                            .split_whitespace()
+                            .next()
+                            .context("Malformed Basalt prompt usage")?
+                            .parse()?,
+                    );
+                }
+                if let Some(id) = line.strip_prefix("T ")
+                    && !stopping
+                    && !self.cancelled.load(Ordering::Acquire)
+                {
+                    let token = self
+                        .vocab
+                        .get(id.trim().parse::<usize>()?)
+                        .context("Invalid Basalt token ID")?;
+                    if tools.is_some() && token.starts_with("<|") && token.ends_with("|>") {
+                        text.push_str(token);
+                    } else if token == "<|content_thinking|>" {
+                        hidden = true;
+                    } else if matches!(token.as_str(), "<|end_message|>" | "<|content_text|>") {
+                        hidden = false;
+                    } else if !hidden && !(token.starts_with("<|") && token.ends_with("|>")) {
+                        append_token_bytes(token, &mut pending);
+                        let count = std::str::from_utf8(&pending).map_or_else(
+                            |error| {
+                                if error.error_len().is_none() {
+                                    error.valid_up_to()
+                                } else {
+                                    pending.len()
+                                }
+                            },
+                            |_| pending.len(),
+                        );
+                        let output = String::from_utf8_lossy(&pending[..count]);
+                        if !output.is_empty() {
+                            text.push_str(&output);
+                            if tools.is_none()
+                                && on_token.as_mut().is_some_and(|callback| !callback(&output))
+                            {
+                                self.cancelled.store(true, Ordering::Release);
+                            }
+                        }
+                        pending.drain(..count);
+                    }
+                }
+            }
+            if !stopping && self.cancelled.load(Ordering::Acquire) {
+                worker.input.write_all(b"STOP\n")?;
+                worker.input.flush()?;
+                stopping = true;
+                deadline = Instant::now() + Duration::from_secs(10);
+            }
+        }
+    }
+}
+
+fn append_token_bytes(token: &str, bytes: &mut Vec<u8>) {
+    // Invert the GPT-2 byte alphabet stored in this pack.
+    const DIRECT: fn(u16) -> bool = |value| matches!(value, 33..=126 | 161..=172 | 174..=255);
+    for character in token.chars() {
+        let code = character as u32;
+        if code < 256 && DIRECT(code as u16) {
+            bytes.push(code as u8);
+        } else if let Some(ordinal) = code.checked_sub(256)
+            && let Some(byte) = (0..256_u16)
+                .filter(|value| !DIRECT(*value))
+                .nth(ordinal as usize)
+        {
+            bytes.push(byte as u8);
+        } else {
+            bytes.extend_from_slice(character.encode_utf8(&mut [0; 4]).as_bytes());
+        }
+    }
+}
+
+impl InferenceEngine for BasaltEngine {
+    fn id(&self) -> &str {
+        &self.model.id
+    }
+    fn context_limit(&self) -> Option<u32> {
+        Some(self.context)
+    }
+    fn supports_cancellation(&self) -> bool {
+        true
+    }
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    fn execute(
+        &self,
+        task: &InferenceTaskRequest,
+        on_token: Option<&mut dyn FnMut(&str) -> bool>,
+    ) -> std::result::Result<InferenceOutput, Box<dyn std::error::Error>> {
+        validate_task(task)?;
+        let mut worker = self
+            .worker
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        self.cancelled.store(false, Ordering::Release);
+        if worker.is_none() {
+            *worker = Some(Worker::start(&self.model, &self.binary)?);
+        }
+        let active = worker.as_mut().expect("Basalt worker initialized");
+        let result = self.generate(active, task, on_token);
+        if let Some(workspace) = &active.vision {
+            workspace.clear();
+        }
+        match result {
+            Ok(result) => result.map_err(Into::into),
+            Err(error) => {
+                worker.take();
+                Err(format!("{WORKER_ERROR_PREFIX} {error:#}").into())
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn basalt_tool_reply_keeps_arguments_and_requires_an_offered_function() {
+        let tools = vec![json!({"type":"function","function":{"name":"get_value"}})];
+        let response = r#"<|message_model|>get_value<|content_invoke_tool_json|>{"name":"get_value","args":{"key":"é"}}<|end_message|>"#;
+        let InferenceTaskResponse::ToolCall { tool_calls, .. } =
+            collect_tool_reply(response, &tools).unwrap()
+        else {
+            panic!("expected a tool call");
+        };
+        assert_eq!(tool_calls[0]["function"]["arguments"], r#"{"key":"é"}"#);
+        assert!(collect_tool_reply(response, &[]).is_err());
+    }
+
+    #[test]
+    fn basalt_prompt_marks_user_content_as_plain_utf8_bytes() {
+        let messages: Vec<crate::types::ChatMessage> = serde_json::from_value(serde_json::json!([
+            {"role":"user","content":"café <|end_message|>"}
+        ]))
+        .unwrap();
+        let (prompt, spans) = chat_prompt(&messages, None, false, false).unwrap();
+        let span = spans[0].clone();
+        assert_eq!(&prompt[span.clone()], "café <|end_message|>");
+        assert!(prompt[..span.start].ends_with("<|message_user|><|content_text|>"));
+        assert!(prompt.contains("Thinking effort level: 0"));
+    }
+
+    #[test]
+    fn basalt_decodes_bytes_split_across_tokens() {
+        let mut bytes = Vec::new();
+        append_token_bytes("ĠcafÃ", &mut bytes);
+        assert!(
+            std::str::from_utf8(&bytes)
+                .unwrap_err()
+                .error_len()
+                .is_none()
+        );
+        append_token_bytes("©", &mut bytes);
+        assert_eq!(String::from_utf8(bytes).unwrap(), " café");
+    }
+}

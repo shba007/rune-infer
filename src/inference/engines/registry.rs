@@ -25,12 +25,34 @@ struct Registry {
 }
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
+    basalt_windows_x64: Option<BasaltWindows>,
     llama_windows_x64: Option<PreferredLlama>,
     whisper_windows_x64: Option<PreferredWhisper>,
     sd_windows_x64: Option<PreferredSd>,
     audio_windows_x64: Option<PreferredAudio>,
     #[serde(default)]
     release_dates: ReleaseDates,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct BasaltWindows {
+    pub tag: String,
+    pub published_at: String,
+    pub cuda_toolkit: (u32, u32),
+    pub compute_capability: String,
+    pub initial_context_length: u32,
+    pub package: File,
+}
+
+pub(crate) fn basalt_windows() -> Option<&'static BasaltWindows> {
+    static PIN: std::sync::LazyLock<Option<BasaltWindows>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .basalt_windows_x64
+    });
+    PIN.as_ref()
 }
 
 #[derive(Deserialize)]

@@ -3898,6 +3898,20 @@
         "sha256": "3853900a3056a147737f09ffe5f440c3ca8047d4b1ae0554d1799b193db6bd7b"
       }
     },
+    "basalt_windows_x64": {
+      "tag": "v0.6.1",
+      "published_at": "2026-12-01",
+      "cuda_toolkit": [13, 0],
+      "compute_capability": "12.0",
+      "initial_context_length": 32768,
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/jesdga95/basalt/releases/download/v0.6.1/basalt-v0.6.1-windows-x64.zip",
+        "size_bytes": 94943075,
+        "sha256": "efe89846d43ae18185aa1945ca6aa2759c51fbde9a69dec9ac7b6674a3d28ae9"
+      }
+    },
     "sd_windows_x64": {
       "tag": "master-982-0518b34-ub6ed0ee",
       "commit": "b6ed0ee40b655e8abb0d3d295bd8195b1554637c",

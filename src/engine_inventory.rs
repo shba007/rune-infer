@@ -76,6 +76,7 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
             .iter()
             .any(|name| std::env::var_os(name).is_some())
         && install_engine_kind(row.name).is_some()
+        && (row.name != "basalt" || crate::inference::engines::basalt::supported_host())
         && (row.name != audio_unsloth::NAME || audio_unsloth::supported_host())
         && (row.name != sd_unsloth::NAME || sd_unsloth::supported_host())
         && (row.name != whisper_unsloth::NAME
@@ -145,6 +146,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         ("crispasr", "crispasr", "crispasr", true),
         ("nemo-speech", "nemo-speech", "nemo-speech", true),
         ("needle", "needle", "needle", false),
+        ("basalt", "basalt", "basalt", true),
         ("whisper-cpp", "whisper-cpp", "whisper-cli", true),
         (
             whisper_unsloth::NAME,
@@ -385,6 +387,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "nemo-speech" => EngineKind::NemoSpeech,
         "sherpa-onnx" => EngineKind::SherpaOnnx,
         "needle" => EngineKind::Needle,
+        "basalt" => EngineKind::Basalt,
         "whisper-cpp" | whisper_unsloth::NAME => EngineKind::WhisperCpp,
         "litert" => EngineKind::Litert,
         "onnx" => EngineKind::Onnx,
