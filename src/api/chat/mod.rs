@@ -29,6 +29,7 @@ fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode
         || error.starts_with(STREAM_ERROR_PREFIX)
         || error.starts_with(UPSTREAM_HTTP_ERROR_PREFIX)
         || error.starts_with(crate::inference::engines::needle::NEEDLE_ERROR_PREFIX)
+        || error.starts_with(crate::inference::engines::basalt::WORKER_ERROR_PREFIX)
     {
         StatusCode::BAD_GATEWAY
     } else if error.contains("context") || error.contains("tokens") || error.contains("limit") {
@@ -356,6 +357,16 @@ pub async fn chat_completions_handler(
                 .into_response();
         }
     };
+
+    if model_config.engine_plan() == [crate::config::EngineKind::Basalt]
+        && let Err(message) = crate::inference::engines::basalt::validate_task(&prepared.task)
+    {
+        return structured::error(
+            StatusCode::BAD_REQUEST,
+            "basalt_option_unsupported",
+            message.into(),
+        );
+    }
 
     if is_background && !was_resident {
         return (

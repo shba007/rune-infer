@@ -515,6 +515,7 @@ fn supports_model(model: &LocalModel) -> bool {
         model.engine.as_str(),
         "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
     ) && model.format == "gguf"
+        || (model.engine == "basalt" && model.format == "basalt")
         || (matches!(model.engine.as_str(), "onnx" | "sherpa-onnx")
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
@@ -585,6 +586,7 @@ fn validate_model(model: &LocalModel) -> Result<()> {
             ensure!(
                 !file.filename.is_empty()
                     && (file.filename.ends_with(".gguf")
+                        || (model.engine == "basalt" && file.filename.ends_with(".basalt"))
                         || file.filename.ends_with(".safetensors")
                         || file.filename.ends_with(".json")
                         || file.filename.ends_with(".onnx")
@@ -888,6 +890,16 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                 }),
             "Dense face model requires its verified UV asset next to the ONNX file"
         );
+    } else if model.engine == "basalt" {
+        ensure!(
+            matches!(version.files.as_slice(), [file] if file.id == "model" && file.filename.ends_with(".basalt"))
+                && model.catalog.as_ref().is_some_and(|catalog| {
+                    (model.capabilities == ["Chat"] && catalog.tasks == ["text-to-text"])
+                        || (model.capabilities == ["Chat", "Vision"]
+                            && catalog.tasks == ["text-to-text", "text-image-to-text"])
+                }),
+            "Basalt requires a single .basalt pack with a reviewed chat profile"
+        );
     } else if reranking {
         ensure!(
             model.engine == "llama-server" && version.files.len() == 1,
@@ -982,6 +994,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                     _ if matting || nlu || vad || wake_word || dense_face =>
                         file.filename.ends_with(".onnx"),
                     "model" if mesh => file.filename.ends_with(".npz"),
+                    "model" if model.engine == "basalt" => file.filename.ends_with(".basalt"),
                     _ => file.filename.ends_with(".gguf"),
                 })
                 && file
@@ -995,7 +1008,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     ensure!(
         roles.contains(&"model".to_string())
             && (!nlu || roles.contains(&"tokenizer".to_string()))
-            && (!vision || roles.contains(&"projector".to_string()))
+            && (!vision || model.engine == "basalt" || roles.contains(&"projector".to_string()))
             && (!image
                 || (roles.contains(&"vae".to_string())
                     && (roles.contains(&"text_encoder".to_string())
@@ -1508,11 +1521,21 @@ fn install_with(
     };
     let mut entry = serde_json::json!({"id": model.id, "name": model.name, "description": model.description,
         "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": local_path}});
+    if model.engine == "basalt" {
+        entry["local"]["context_length"] = serde_json::json!(
+            crate::inference::engines::registry::basalt_windows()
+                .context("Basalt pilot profile is unavailable")?
+                .initial_context_length
+        );
+    }
     if let Some(release_date) = &model.release_date {
         entry["release_date"] = serde_json::json!(release_date);
     }
     if let Some(defaults) = &model.catalog {
-        let allowed = if is_dense_face_model(model) {
+        let allowed = if model.engine == "basalt" {
+            // validate_bundle checks the profile. Basalt vision loads the projector from the pack.
+            true
+        } else if is_dense_face_model(model) {
             defaults.tasks == ["image-to-detection"]
                 && defaults.capabilities.as_deref() == Some(model.capabilities.as_slice())
         } else if capabilities_are(&model.capabilities, "Transcription") {
@@ -1873,6 +1896,38 @@ pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn basalt_v2_pack_installs_with_an_explicit_catalog_context() {
+        let (root, _, bytes) = fixture();
+        let mut model = parse_listing(crate::registry_document::MODELS.as_bytes())
+            .unwrap()
+            .into_iter()
+            .find(|model| model.id == "inkling-2-mini-26.4b-nvfp4-mx8")
+            .expect("Basalt pilot must be installable");
+        assert_eq!(model.unsupported, None);
+        let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
+        file.size_bytes = bytes.len() as u64;
+        file.sha256 = hex::encode(Sha256::digest(bytes));
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
+            std::fs::write(path, bytes)?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(installed.extension().unwrap(), "basalt");
+        let document: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        assert_eq!(document["models"][0]["engine"][0], "basalt");
+        assert_eq!(
+            document["models"][0]["local"]["context_length"],
+            crate::inference::engines::registry::basalt_windows()
+                .unwrap()
+                .initial_context_length
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn interrupted_install_reuses_staged_partial_before_registering() {

@@ -596,6 +596,9 @@ pub(super) struct EngineRelease {
 }
 
 fn can_check_engine_release(name: &str) -> bool {
+    if name == "basalt" {
+        return crate::inference::engines::registry::basalt_windows().is_some();
+    }
     if name == crate::inference::engines::audio::unsloth::NAME {
         return crate::inference::engines::registry::preferred_audio().is_some();
     }

@@ -71,6 +71,19 @@ pub(crate) fn apply_release(
 pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, String> {
     use crate::inference::engines::download;
     crate::inference::engines::release_cache::begin_check();
+    if name == "basalt" {
+        let pin = crate::inference::engines::registry::basalt_windows()
+            .ok_or("Basalt pilot requires Windows x64")?;
+        return Ok(AvailableRelease {
+            tag: pin.tag.clone(),
+            build_tag: None,
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some(pin.published_at.clone()),
+            detail: "Pinned Basalt package · NVIDIA Blackwell and CUDA 13".into(),
+            whisper_gpu: None,
+        });
+    }
     if name == crate::inference::engines::audio::unsloth::NAME {
         let pin = crate::inference::engines::registry::preferred_audio()
             .ok_or("Unsloth audio.cpp requires Windows x64")?;
@@ -515,6 +528,18 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
     }
     if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
         return unavailable("Unsloth llama.cpp packages currently support Windows x64 only");
+    }
+    if engine.name == "basalt" {
+        return if engine.installed {
+            unavailable("Basalt pilot uses a pinned build")
+        } else if os == "windows"
+            && arch == "x86_64"
+            && crate::engine_inventory::installation_available(engine)
+        {
+            EngineAction::Install
+        } else {
+            unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13")
+        };
     }
     if matches!(
         engine.name,

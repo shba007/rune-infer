@@ -384,6 +384,11 @@ impl ModelRegistry {
         };
 
         let capabilities_str = model.resolved_capabilities().join(", ");
+        if kind == EngineKind::Basalt {
+            return Ok(Arc::new(
+                crate::inference::engines::basalt::BasaltEngine::new(model)?,
+            ));
+        }
         if kind == EngineKind::Onnx {
             return Ok(Arc::new(crate::inference::engines::onnx::OnnxEngine::new(
                 model,

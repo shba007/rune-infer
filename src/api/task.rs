@@ -442,6 +442,13 @@ impl Requirements {
                     self.operation,
                     "transcription" | "translation" | "speech" | "speech-to-speech"
                 ),
+                Basalt => {
+                    self.operation == "chat"
+                        && self
+                            .inputs
+                            .iter()
+                            .all(|input| matches!(*input, "text" | "image"))
+                }
                 Needle => {
                     self.operation == "chat" && self.inputs.iter().all(|input| *input == "text")
                 }

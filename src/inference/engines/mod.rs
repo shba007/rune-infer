@@ -1,4 +1,5 @@
 pub mod audio;
+pub mod basalt;
 pub mod crispasr;
 pub mod download;
 pub mod encoder;
