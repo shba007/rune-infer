@@ -9,7 +9,7 @@ description: |-
   Weights are AGPL-3.0 licensed; export SHA-256:
   565c3c7f1611027b509d6df2b81a8abbb2d3f3b004f84c17607545394458bfec
   Source: https://huggingface.co/unileon-robotics/YOLO26-ONNX/tree/e046fc5125ee6b579f1801f0b6df68a60b949c42
-url: '{{base_url}}/v1/images/detections'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -20,6 +20,7 @@ body:
   type: json
   content: |-
     {
+      "type": "detect_objects",
       "model": "yolo26x-obb",
       "image": "https://ultralytics.com/images/boats.jpg",
       "confidence_threshold": 0.25,

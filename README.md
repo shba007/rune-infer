@@ -350,6 +350,7 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | Route | Method | Description |
 |---|---|---|
 | `/health` | `GET` | Health status (`{"status":"ok"}`). Returns 503 if runtime is unready or out of memory. Unauthenticated. |
+| `/v1/capabilities` | `GET` | Discover execution constraints and operation schemas for text embeddings, reranking, and image captions. |
 | `/v1/models` | `GET` | List configured models with capability flags and MTP draft headers (`x-mtp-available`). |
 | `/v1/models/{model}` | `GET` | Retrieve metadata and capabilities for a specific model ID. |
 | `/v1/chat/completions` | `POST` | OpenAI-compatible chat completion. Supports SSE streaming (`stream: true`), multimodal inputs, tools, and JSON schema. |
@@ -359,15 +360,43 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/moderations` | `POST` | Content safety moderation checks. |
 | `/v1/nlu/intents` | `POST` | Zero-shot intent and entity classification. |
 | `/v1/ocr` | `POST` | Document and image optical character recognition. |
-| `/v1/inference?engine=<id>` | `POST` | Raw task execution directly against an engine backend. |
-| `/v1/audio/transcriptions` | `POST` | Audio transcription (Whisper, CrispASR, NeMo-Speech). |
+| `/v1/inference` | `POST` | Typed specialist inference, including image analysis, restoration, video, meshes, intents, and speech-to-speech. |
+| `/v1/inference?engine=<id>` | `POST` | Raw task execution against an engine backend using the legacy request and response format. |
+| `/v1/audio/transcriptions` | `POST` | Audio transcription (Whisper, CrispASR, NeMo-Speech), including speaker labels with `response_format=diarized_json`. |
+| `/v1/audio/diarizations` | `POST` | Deprecated compatibility route for diarization. |
 | `/v1/audio/translations` | `POST` | Audio translation. |
 | `/v1/audio/speech` | `POST` | Text-to-speech synthesis (Audio8 / audio-cpp). |
 | `/v1/audio/speech-to-speech` | `POST` | Speech-to-speech translation pipeline. |
 | `/v1/images/generations` | `POST` | Text-to-image generation (`sd-server`). |
-| `/v1/images/edits`<br>`/v1/images/variations` | `POST` | Image editing and variation generation. |
-| `/v1/images/captions`<br>`/v1/images/detections` | `POST` | Image captioning and object detection. |
+| `/v1/images/edits` | `POST` | Image editing and prompt-guided variations. |
+| `/v1/images/detections` | `POST` | Object detection. |
 | `/v1/images/upscales`<br>`/v1/images/restorations` | `POST` | Super-resolution upscaling and restoration. |
+
+`GET /v1/capabilities` returns `operations.endpoints`. Each entry has a method,
+path, request and response JSON Schemas, and eligible configured `model_ids`.
+When an eligible model exists, `request_example` supplies a body for the route.
+Eligibility describes the configuration. Inference checks model installation and
+resource availability when the client sends the request.
+
+For captions, send a caption prompt and an `image_url` part in a user message
+to `POST /v1/chat/completions`, then read `choices[0].message.content`. Express
+the caption length in the prompt, such as “Describe this image in one sentence.”
+
+For speaker-labelled transcription, upload `file` to `/v1/audio/transcriptions`
+with `response_format=diarized_json` and use the ASR model ID in `model`. Use
+`diarization_model` to select a separate speaker model, or let Infer choose a
+configured one. The response includes a transcript and speaker segments with
+start and end times. For image variations, send the source image and a prompt
+requesting a subtle variation to `/v1/images/edits`. The legacy diarization route
+publishes its replacement in `GET /v1/capabilities` under `operations.deprecations`.
+
+For specialist inference, use the request fields from the dedicated route and
+add `type`. For example, send `{"type":"image_classification","model":"<model-id>","image":"<image-url-or-data-uri>"}`
+to `POST /v1/inference`. For speech-to-speech uploads, set `type=speech_to_speech`
+in the query and send the existing multipart form. Read the result in the
+dedicated route's format, including raw WAV, OBJ, and GLB when applicable.
+`GET /v1/capabilities` lists the supported task names under `operations.specialist_inference`.
+The typed requests and dedicated routes share validation, model selection, and provenance.
 
 ### Multimodal & Media Ingestion
 

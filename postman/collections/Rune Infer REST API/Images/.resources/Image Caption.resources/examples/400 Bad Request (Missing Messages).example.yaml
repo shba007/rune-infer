@@ -1,7 +1,7 @@
 $kind: http-example
-name: 400 Bad Request (Missing Image)
+name: 400 Bad Request (Missing Messages)
 request:
-  url: '{{base_url}}/v1/images/captions'
+  url: '{{base_url}}/v1/chat/completions'
   method: POST
   headers:
     - key: Content-Type
@@ -12,8 +12,7 @@ request:
     type: json
     content: |-
       {
-        "model": "ornith-1.5-9b",
-        "image": ""
+        "model": "qwen3.5-4b-q4-k-m"
       }
 response:
   statusCode: 400
@@ -25,10 +24,10 @@ response:
     content: |-
       {
         "error": {
-          "message": "'image' is a required string field containing a URL or base64 data URI.",
+          "message": "'messages' field must be an array of message objects.",
           "type": "invalid_request_error",
-          "param": "image",
-          "code": "missing_required_image"
+          "param": "messages",
+          "code": "invalid_type"
         }
       }
 order: 3370

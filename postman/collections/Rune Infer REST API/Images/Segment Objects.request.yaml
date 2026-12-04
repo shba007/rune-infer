@@ -7,7 +7,7 @@ description: |-
   Export source: https://huggingface.co/unileon-robotics/YOLO26-ONNX/tree/e046fc5125ee6b579f1801f0b6df68a60b949c42
   SHA-256: c815dd6377a436a3c453c435a8da6b88c5136135148304750aa9d8c2300eb25d
   Requests exceeding 64 million total mask pixels are rejected.
-url: '{{base_url}}/v1/images/detections'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -18,6 +18,7 @@ body:
   type: json
   content: |-
     {
+      "type": "detect_objects",
       "model": "yolo26x-seg",
       "image": "https://ultralytics.com/images/bus.jpg",
       "confidence_threshold": 0.25,

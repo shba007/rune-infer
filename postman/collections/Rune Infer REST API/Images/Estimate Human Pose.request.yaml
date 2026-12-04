@@ -5,7 +5,7 @@ description: |-
   YOLO26x pose model. Each pose point's x and y coordinates are normalized
   against the source image width and height; confidence is between 0 and 1.
   The response also contains normalized boxes and image-space pixel boxes.
-url: '{{base_url}}/v1/images/detections'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -16,6 +16,7 @@ body:
   type: json
   content: |-
     {
+      "type": "detect_objects",
       "model": "yolo26x-pose",
       "image": "https://ultralytics.com/images/bus.jpg",
       "confidence_threshold": 0.25,

@@ -322,14 +322,8 @@ pub async fn chat_completions_handler(
                 proxy_resp = structured::validate_remote(validator, proxy_resp).await;
             }
         }
+        super::provenance::attach_model_headers(&mut proxy_resp, &model_config);
         let hdrs = proxy_resp.headers_mut();
-        if let Ok(val) = axum::http::HeaderValue::from_str(&model_config.id) {
-            hdrs.insert("x-model-served", val);
-        }
-        hdrs.insert(
-            "x-model-locality",
-            axum::http::HeaderValue::from_static("cloud"),
-        );
         hdrs.insert(
             "x-model-resident",
             axum::http::HeaderValue::from_static("false"),
@@ -496,6 +490,7 @@ pub async fn chat_completions_handler(
         .unwrap_or(None);
 
     let attach_attribution_headers = |mut resp: Response| -> Response {
+        super::provenance::attach_model_headers(&mut resp, &model_config);
         let hdrs = resp.headers_mut();
         if local_only {
             hdrs.insert(
@@ -503,13 +498,6 @@ pub async fn chat_completions_handler(
                 axum::http::HeaderValue::from_static("1"),
             );
         }
-        if let Ok(val) = axum::http::HeaderValue::from_str(&model_config.id) {
-            hdrs.insert("x-model-served", val);
-        }
-        hdrs.insert(
-            "x-model-locality",
-            axum::http::HeaderValue::from_static("local"),
-        );
         hdrs.insert(
             "x-model-resident",
             axum::http::HeaderValue::from_static(if was_resident { "true" } else { "false" }),

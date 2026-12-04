@@ -343,11 +343,11 @@ Rules:
 
 OpenAI canonical: chat completions (stream + non-stream, vision, video, tools,
 `response_format` JSON/schema), embeddings, moderations, images
-(generations/edits/variations), audio (transcriptions/translations/speech),
+(generations/edits), audio (transcriptions/translations/speech),
 models, health. (Note: `/v1/responses` and Anthropic Messages at `/v1/messages`
 and `/anthropic/v1/messages` are implemented but currently disabled in schema 2
 routing pending full protocol alignment). Rune-specific: `/v1/videos/generations` (text-to-video via `sd-server`'s async `vid_gen`; returns a base64 webm/webp/avi, task `text-to-video`, modality `VideoGeneration`), `/v1/inference`,
-`/v1/nlu/intents`, `/v1/ocr`, `/v1/images/{captions,classifications,detections,embeddings,
+`/v1/nlu/intents`, `/v1/ocr`, `/v1/images/{classifications,detections,embeddings,
 recognize,segmentations,upscales,restorations,style-transfers}`, `/v1/audio/speech-to-speech`.
 
 Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in

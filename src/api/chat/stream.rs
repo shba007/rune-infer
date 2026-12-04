@@ -516,13 +516,7 @@ pub fn handle_chat_stream(
         )
         .into_response();
 
-    if let Ok(val) = axum::http::HeaderValue::from_str(&model_config.id) {
-        resp.headers_mut().insert("x-model-served", val);
-    }
-    resp.headers_mut().insert(
-        "x-model-locality",
-        axum::http::HeaderValue::from_static(model_config.locality()),
-    );
+    crate::api::provenance::attach_model_headers(&mut resp, &model_config);
     resp.headers_mut().insert(
         "x-model-resident",
         axum::http::HeaderValue::from_static("true"),

@@ -131,18 +131,14 @@ pub async fn image_generation_handler(
     }
 }
 
-fn image_error(parameter: &str, message: impl Into<String>, variation: bool) -> Response {
+fn image_error(parameter: &str, message: impl Into<String>) -> Response {
     (
         StatusCode::BAD_REQUEST,
         Json(ErrorResponse {
             error: ApiError::new(message)
                 .with_type("invalid_request_error")
                 .with_param(parameter)
-                .with_code(if variation {
-                    "invalid_image_variation"
-                } else {
-                    "invalid_image_edit"
-                }),
+                .with_code("invalid_image_edit"),
         }),
     )
         .into_response()
@@ -152,17 +148,12 @@ fn image_error(parameter: &str, message: impl Into<String>, variation: bool) -> 
 fn edit_number<T: std::str::FromStr>(
     value: Option<String>,
     key: &str,
-    variation: bool,
 ) -> Result<Option<T>, Response> {
     value
         .map(|text| {
-            text.trim().parse().map_err(|_| {
-                image_error(
-                    key,
-                    format!("'{key}' has an invalid numeric value"),
-                    variation,
-                )
-            })
+            text.trim()
+                .parse()
+                .map_err(|_| image_error(key, format!("'{key}' has an invalid numeric value")))
         })
         .transpose()
 }
@@ -170,7 +161,6 @@ fn edit_number<T: std::str::FromStr>(
 #[allow(clippy::result_large_err)]
 async fn parse_image_request(
     mut multipart: Multipart,
-    variation: bool,
 ) -> Result<(String, InferenceTaskRequest), Response> {
     let mut fields = std::collections::HashMap::new();
     let mut images = Vec::new();
@@ -178,7 +168,7 @@ async fn parse_image_request(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|error| image_error("body", error.to_string(), variation))?
+        .map_err(|error| image_error("body", error.to_string()))?
     {
         let name = field.name().unwrap_or("").to_string();
         match name.as_str() {
@@ -186,50 +176,35 @@ async fn parse_image_request(
                 field
                     .bytes()
                     .await
-                    .map_err(|error| image_error("image", error.to_string(), variation))?
+                    .map_err(|error| image_error("image", error.to_string()))?
                     .to_vec(),
             ),
             "mask" => {
-                if variation {
-                    return Err(image_error(
-                        "mask",
-                        "Use image edits for masked changes",
-                        true,
-                    ));
-                }
                 if mask.is_some() {
-                    return Err(image_error("mask", "Duplicate mask upload", false));
+                    return Err(image_error("mask", "Duplicate mask upload"));
                 }
                 mask = Some(
                     field
                         .bytes()
                         .await
-                        .map_err(|error| image_error("mask", error.to_string(), false))?
+                        .map_err(|error| image_error("mask", error.to_string()))?
                         .to_vec(),
                 );
             }
             "model" | "prompt" | "size" | "n" | "response_format" | "steps" | "cfg_scale"
             | "seed" => {
-                if variation && name == "prompt" {
-                    return Err(image_error(
-                        "prompt",
-                        "Image variations use the source image; use image edits for a custom prompt",
-                        true,
-                    ));
-                }
                 let value = field
                     .text()
                     .await
-                    .map_err(|error| image_error(&name, error.to_string(), variation))?;
+                    .map_err(|error| image_error(&name, error.to_string()))?;
                 if fields.insert(name.clone(), value).is_some() {
-                    return Err(image_error(&name, "Duplicate image parameter", variation));
+                    return Err(image_error(&name, "Duplicate image parameter"));
                 }
             }
             _ => {
                 return Err(image_error(
                     &name,
                     format!("Unsupported image parameter '{name}'"),
-                    variation,
                 ));
             }
         }
@@ -237,45 +212,30 @@ async fn parse_image_request(
     let model = fields
         .remove("model")
         .filter(|value| !value.trim().is_empty())
-        .ok_or_else(|| image_error("model", "Select an exact model ID", variation))?;
-    if variation && images.len() != 1 {
-        return Err(image_error(
-            "image",
-            "Image variations require exactly one source image",
-            true,
-        ));
-    }
+        .ok_or_else(|| image_error("model", "Select an exact model ID"))?;
     let size = fields
         .remove("size")
         .map(|size| {
             super::parse_generation_dimensions(&size)
                 .map(|(w, h)| format!("{w}x{h}"))
                 .ok_or_else(|| {
-                    image_error(
-                        "size",
-                        "Size must be WIDTHxHEIGHT from 64 to 4096 pixels",
-                        variation,
-                    )
+                    image_error("size", "Size must be WIDTHxHEIGHT from 64 to 4096 pixels")
                 })
         })
         .transpose()?;
     let task = InferenceTaskRequest::ImageEdit {
-        prompt: if variation {
-            "Create a subtle variation of this image. Preserve the same main subject, its defining colors and materials, and the original visual style. Make small changes to composition and fine details while keeping the subject recognizable.".into()
-        } else {
-            fields.remove("prompt").unwrap_or_default()
-        },
+        prompt: fields.remove("prompt").unwrap_or_default(),
         images,
         mask,
         size,
         response_format: fields.remove("response_format"),
-        n: edit_number(fields.remove("n"), "n", variation)?,
-        steps: edit_number(fields.remove("steps"), "steps", variation)?,
-        cfg_scale: edit_number(fields.remove("cfg_scale"), "cfg_scale", variation)?,
-        seed: edit_number(fields.remove("seed"), "seed", variation)?,
+        n: edit_number(fields.remove("n"), "n")?,
+        steps: edit_number(fields.remove("steps"), "steps")?,
+        cfg_scale: edit_number(fields.remove("cfg_scale"), "cfg_scale")?,
+        seed: edit_number(fields.remove("seed"), "seed")?,
     };
     crate::inference::engines::sd_server::edit::validate_task(&task)
-        .map_err(|message| image_error("image", message, variation))?;
+        .map_err(|message| image_error("image", message))?;
     Ok((model.trim().to_string(), task))
 }
 
@@ -285,16 +245,7 @@ pub async fn image_edit_handler(
     headers: axum::http::HeaderMap,
     multipart: Multipart,
 ) -> Response {
-    execute_image_request(state, headers, multipart, false).await
-}
-
-async fn execute_image_request(
-    state: Arc<AppState>,
-    headers: axum::http::HeaderMap,
-    multipart: Multipart,
-    variation: bool,
-) -> Response {
-    let (model_id, task) = match parse_image_request(multipart, variation).await {
+    let (model_id, task) = match parse_image_request(multipart).await {
         Ok(parsed) => parsed,
         Err(response) => return response,
     };
@@ -320,13 +271,4 @@ async fn execute_image_request(
             _ => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         },
     )
-}
-
-#[axum::debug_handler]
-pub async fn image_variation_handler(
-    State(state): State<Arc<AppState>>,
-    headers: axum::http::HeaderMap,
-    multipart: Multipart,
-) -> Response {
-    execute_image_request(state, headers, multipart, true).await
 }

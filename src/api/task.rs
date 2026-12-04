@@ -59,6 +59,18 @@ impl Requirements {
         result
     }
 
+    pub(super) fn embedding() -> Self {
+        Self::new(&["text"], "embedding", "embedding")
+    }
+
+    pub(super) fn reranking() -> Self {
+        Self::new(&["text"], "ranking", "reranking")
+    }
+
+    pub(super) fn caption() -> Self {
+        Self::new(&["image"], "text", "caption")
+    }
+
     fn messages(&mut self, messages: &[crate::types::ChatMessage]) {
         for message in messages {
             let (text, media) = message.split_text_and_media();
@@ -147,12 +159,12 @@ impl Requirements {
             AudioDiarization { .. } => Self::new(&["audio"], "diarization", "diarization"),
             VoiceActivity { .. } => Self::new(&["audio"], "vad", "voice-activity"),
             WakeWord { .. } => Self::new(&["audio"], "wakeword", "wake-word"),
-            Embedding { .. } => Self::new(&["text"], "embedding", "embedding"),
-            Rerank { .. } => Self::new(&["text"], "ranking", "reranking"),
+            Embedding { .. } => Self::embedding(),
+            Rerank { .. } => Self::reranking(),
             Moderation { .. } => Self::new(&["text"], "moderation", "moderation"),
             NluIntent { .. } => Self::new(&["text"], "intent", "nlu"),
             DocumentOcr { .. } => Self::new(&["image"], "text", "ocr"),
-            ImageCaption { .. } => Self::new(&["image"], "text", "caption"),
+            ImageCaption { .. } => Self::caption(),
             DetectObjects {
                 prompt, categories, ..
             } => {
@@ -258,6 +270,24 @@ impl Requirements {
         &self,
         model: &ModelConfig,
         engine: Option<EngineKind>,
+    ) -> Result<(), Response> {
+        self.validate_with_projector(model, engine, true)
+    }
+
+    pub(super) fn supports_configured_model(&self, model: &ModelConfig) -> bool {
+        model.is_local()
+            && model.engine_plan().first().is_some_and(|engine| {
+                self.validate_with_projector(model, Some(*engine), false)
+                    .is_ok()
+            })
+    }
+
+    #[allow(clippy::result_large_err)]
+    fn validate_with_projector(
+        &self,
+        model: &ModelConfig,
+        engine: Option<EngineKind>,
+        verify_projector_on_disk: bool,
     ) -> Result<(), Response> {
         let refuse = |status, code, message| {
             Err((
@@ -528,16 +558,17 @@ impl Requirements {
                     );
                 }
             }
-            if matches!(engine, LlamaServer | LlamaServerPrism)
+            let needs_projector = matches!(engine, LlamaServer | LlamaServerPrism)
                 && (self.output == "audio"
                     || self
                         .inputs
                         .iter()
-                        .any(|input| matches!(*input, "image" | "audio" | "video")))
-                && !model
-                    .mmproj_path
-                    .as_deref()
-                    .is_some_and(|path| std::path::Path::new(path).is_file())
+                        .any(|input| matches!(*input, "image" | "audio" | "video")));
+            if needs_projector
+                && !model.mmproj_path.as_deref().is_some_and(|path| {
+                    !path.is_empty()
+                        && (!verify_projector_on_disk || std::path::Path::new(path).is_file())
+                })
             {
                 return refuse(
                     StatusCode::BAD_REQUEST,
@@ -545,13 +576,7 @@ impl Requirements {
                     format!("Model '{}' requires a usable projector", model.id),
                 );
             }
-            if matches!(engine, LlamaServer | LlamaServerPrism)
-                && (self.output == "audio"
-                    || self
-                        .inputs
-                        .iter()
-                        .any(|input| matches!(*input, "image" | "audio" | "video")))
-            {
+            if needs_projector && verify_projector_on_disk {
                 let projector = model
                     .mmproj_path
                     .as_deref()

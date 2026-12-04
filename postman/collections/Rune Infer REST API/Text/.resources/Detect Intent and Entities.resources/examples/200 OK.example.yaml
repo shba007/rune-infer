@@ -1,7 +1,7 @@
 $kind: http-example
 name: 200 OK
 request:
-  url: '{{base_url}}/v1/nlu/intents'
+  url: '{{base_url}}/v1/inference'
   method: POST
   headers:
     - key: Content-Type
@@ -12,6 +12,7 @@ request:
     type: json
     content: |-
       {
+        "type": "nlu_intent",
         "model": "gliner-bi-encoder-v2.5",
         "text": "Book a business flight to New York for Dr. Jane tomorrow at 9 AM"
       }

@@ -1,7 +1,7 @@
 $kind: http-example
 name: 200 OK (Zero-Shot Candidate Classification)
 request:
-  url: '{{base_url}}/v1/nlu/intents'
+  url: '{{base_url}}/v1/inference'
   method: POST
   headers:
     - key: Content-Type
@@ -12,6 +12,7 @@ request:
     type: json
     content: |-
       {
+        "type": "nlu_intent",
         "model": "mmbert32k-intent-classifier-merged",
         "text": "Can you reschedule my appointment to next Monday at 2pm?",
         "candidate_intents": [

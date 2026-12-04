@@ -16,6 +16,8 @@ description: |
   containing base64-encoded mono 24 kHz PCM16LE samples without a WAV header.
   Pace recorded audio in real time. Audio arrives as session.output_audio.delta.
   Haru may also emit session.output_transcript.delta.
+  Read session.provenance on session.started or session.closed for the resolved
+  Rune model ID, execution location, and provider.
 
   ```json
   {"type":"session.close","event_id":"close"}

@@ -956,16 +956,25 @@ impl InferenceEngine for LlamaServerEngine {
                     }],
                     "max_tokens": max_tokens,
                     "temperature": 0.2,
+                    "reasoning_effort": "none",
+                    "chat_template_kwargs": { "thinking": false },
                     "stream": false
                 });
 
-                let resp = self.client.post(&endpoint).json(&body).send()?;
+                let resp = self
+                    .client
+                    .post(&endpoint)
+                    .json(&body)
+                    .send()?
+                    .error_for_status()?;
                 let result: serde_json::Value = resp.json()?;
                 let caption = result["choices"][0]["message"]["content"]
                     .as_str()
-                    .unwrap_or("")
-                    .trim()
+                    .map(str::trim)
+                    .filter(|text| !text.is_empty())
+                    .ok_or("llama-server returned no caption text")?
                     .to_string();
+                let usage = upstream_usage(&result).unwrap_or_default();
                 let created = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap_or_default()
@@ -981,9 +990,9 @@ impl InferenceEngine for LlamaServerEngine {
                         created,
                         model: self.id.clone(),
                         caption,
-                        usage: Usage::new(85, 12),
+                        usage: usage.clone(),
                     }),
-                    usage: Usage::new(85, 12),
+                    usage,
                 })
             }
             InferenceTaskRequest::DetectObjects {
