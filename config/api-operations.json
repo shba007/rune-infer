@@ -1,0 +1,135 @@
+{
+  "schema_dialect": "https://json-schema.org/draft/2020-12/schema",
+  "specialist_inference": {
+    "version": 1,
+    "method": "POST",
+    "path": "/v1/inference",
+    "legacy_selector": "engine",
+    "json_tasks": {
+      "detect_objects": { "equivalent_route": "/v1/images/detections", "result": "Detection labels, scores and boxes" },
+      "image_segmentation": { "equivalent_route": "/v1/images/segmentations", "result": "Segmentation mask and classes" },
+      "image_classification": { "equivalent_route": "/v1/images/classifications", "result": "Classification heads or measurements" },
+      "portrait_matting": { "equivalent_route": "/v1/images/portrait-mattings", "result": "Alpha matte and image dimensions" },
+      "image_embedding": { "equivalent_route": "/v1/images/embeddings", "result": "Numeric vectors and region metadata" },
+      "recognize_objects": { "equivalent_route": "/v1/images/recognize", "result": "Recognition matches and similarity scores" },
+      "image_grounding": { "equivalent_route": "/v1/images/grounding", "result": "Point, bounding box and confidence" },
+      "image_upscale": { "equivalent_route": "/v1/images/upscales", "result": "Upscaled image and dimensions" },
+      "image_restoration": { "equivalent_route": "/v1/images/restorations", "result": "Restored image" },
+      "image_style_transfer": { "equivalent_route": "/v1/images/style-transfers", "result": "Image with transferred style" },
+      "video_generation": { "equivalent_route": "/v1/videos/generations", "result": "Encoded video and playback metadata" },
+      "mesh_generation": { "equivalent_route": "/v1/meshes/generations", "result": "OBJ or GLB bytes" },
+      "nlu_intent": { "equivalent_route": "/v1/nlu/intents", "result": "Intent scores and extracted entities" }
+    },
+    "multipart_tasks": {
+      "speech_to_speech": { "query_selector": "type", "equivalent_route": "/v1/audio/speech-to-speech", "result": "WAV audio" }
+    }
+  },
+  "route_deprecations": {
+    "/v1/audio/diarizations": {
+      "since_unix_seconds": 1796342400,
+      "replacement": {
+        "method": "POST",
+        "path": "/v1/audio/transcriptions",
+        "request_hint": "Set response_format=diarized_json. Set model to the ASR model and diarization_model to the speaker diarizer.",
+        "response_field": "segments"
+      }
+    }
+  },
+  "usage_schema": {
+    "type": "object",
+    "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+    "properties": {
+      "prompt_tokens": { "type": "integer", "minimum": 0 },
+      "completion_tokens": { "type": "integer", "minimum": 0 },
+      "total_tokens": { "type": "integer", "minimum": 0 },
+      "prompt_tokens_details": {
+        "type": "object",
+        "properties": {
+          "cached_tokens": { "type": "integer", "minimum": 0 },
+          "audio_tokens": { "type": "integer", "minimum": 0 },
+          "image_tokens": { "type": "integer", "minimum": 0 }
+        }
+      }
+    }
+  },
+  "endpoints": [
+    {
+      "id": "embeddings",
+      "method": "POST",
+      "path": "/v1/embeddings",
+      "request_schema": {
+        "type": "object",
+        "required": ["input"],
+        "properties": {
+          "model": { "type": ["string", "null"], "description": "Pass an eligible model ID to avoid implicit selection." },
+          "input": {
+            "oneOf": [
+              { "type": "string", "pattern": "\\S" },
+              { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" } }
+            ]
+          },
+          "dimensions": { "type": ["integer", "null"], "minimum": 0 },
+          "encoding_format": { "type": ["string", "null"], "description": "The route returns numeric vectors." }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["object", "data", "model", "usage"],
+        "properties": {
+          "object": { "type": "string" },
+          "model": { "type": "string" },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["object", "index", "embedding"],
+              "properties": {
+                "object": { "type": "string" },
+                "index": { "type": "integer", "minimum": 0 },
+                "embedding": { "type": "array", "items": { "type": "number" } }
+              }
+            }
+          }
+        }
+      },
+      "example_input": { "input": ["Garden benches", "Indoor lighting"] }
+    },
+    {
+      "id": "rerank",
+      "method": "POST",
+      "path": "/v1/rerank",
+      "request_schema": {
+        "type": "object",
+        "required": ["model", "query", "documents"],
+        "additionalProperties": false,
+        "properties": {
+          "model": { "type": "string", "pattern": "\\S" },
+          "query": { "type": "string", "pattern": "\\S" },
+          "documents": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "\\S" } },
+          "top_n": { "type": ["integer", "null"], "minimum": 1 }
+        }
+      },
+      "response_schema": {
+        "type": "object",
+        "required": ["object", "results", "model", "usage"],
+        "properties": {
+          "object": { "type": "string" },
+          "model": { "type": "string" },
+          "results": {
+            "type": "array",
+            "description": "Results sorted by descending relevance.",
+            "items": {
+              "type": "object",
+              "required": ["index", "relevance_score"],
+              "properties": {
+                "index": { "type": "integer", "minimum": 0, "description": "Zero-based index into the submitted documents." },
+                "relevance_score": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          }
+        }
+      },
+      "example_input": { "query": "outdoor seating", "documents": ["A garden bench", "An indoor lamp"], "top_n": 1 }
+    }
+  ]
+}

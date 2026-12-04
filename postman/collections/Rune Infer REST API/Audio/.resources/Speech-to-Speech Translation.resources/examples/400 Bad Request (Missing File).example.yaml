@@ -1,7 +1,7 @@
 $kind: http-example
 name: 400 Bad Request (Missing File)
 request:
-  url: '{{base_url}}/v1/audio/speech-to-speech'
+  url: '{{base_url}}/v1/inference?type=speech_to_speech'
   method: POST
   headers:
     - key: Authorization

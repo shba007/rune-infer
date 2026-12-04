@@ -6,7 +6,7 @@ description: |-
   **Coordinate format conventions:**
   - `box`: Normalized bounding box `[0.0, 1.0]`. **`x` and `y` represent the CENTRE of the box**, not the top-left corner (`{ x: center_x, y: center_y, width: w, height: h }` in YOLO format).
   - `bbox_pixels`: Absolute bounding box in image pixel coordinates using corners: `{ x_min, y_min, x_max, y_max }`.
-url: '{{base_url}}/v1/images/detections'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -17,6 +17,7 @@ body:
   type: json
   content: |-
     {
+      "type": "detect_objects",
       "model": "{{detection_model}}",
       "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
       "prompt": "pink mug, person with sunglasses, car",

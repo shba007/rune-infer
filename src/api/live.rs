@@ -1,4 +1,4 @@
-use super::{AppState, ModelExecutionGate, local_execution};
+use super::{AppState, ModelExecutionGate, local_execution, provenance::ModelProvenance};
 use crate::config::{EngineKind, ModelConfig, SpeechDialogueDefaults, defaults};
 use crate::inference::{budget, engines::speech};
 use anyhow::{Context, Result, bail, ensure};
@@ -298,7 +298,15 @@ async fn run(
             .await;
         }
     };
-    let result = drive(socket, &mut child, session, start_id, limits).await;
+    let result = drive(
+        socket,
+        &mut child,
+        session,
+        ModelProvenance::from(model),
+        start_id,
+        limits,
+    )
+    .await;
     let _ = child.kill().await;
     drop(reservation);
     match result {
@@ -355,6 +363,7 @@ async fn drive(
     socket: &mut WebSocket,
     child: &mut Child,
     session: SessionConfig,
+    provenance: ModelProvenance<'_>,
     start_id: Option<String>,
     limits: &SpeechDialogueDefaults,
 ) -> Result<Option<Value>> {
@@ -383,9 +392,11 @@ async fn drive(
         start["persona"] = json!(instructions);
     }
     worker_send(&mut input, start, limits).await?;
-    let config = json!({"id":id,"model":session.model,"status":"active",
-        "instructions":session.instructions,"audio":{"format":{"type":"audio/pcm","rate":SAMPLE_RATE}},
-        "expires_at":std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_secs() + limits.session_seconds});
+    let expires_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs()
+        + limits.session_seconds;
+    let config = active_session(&id, session, provenance, expires_at);
     emit(socket, json!({"type":"session.started","event_id":event_id(),"client_event_id":start_id,"session":config}), limits).await?;
     let expires = Instant::now() + Duration::from_secs(limits.session_seconds);
     let mut idle = Instant::now() + Duration::from_secs(limits.idle_timeout_seconds);
@@ -453,6 +464,19 @@ async fn drive(
     }
 }
 
+fn active_session(
+    id: &str,
+    session: SessionConfig,
+    provenance: ModelProvenance<'_>,
+    expires_at: u64,
+) -> Value {
+    json!({
+        "id": id, "model": session.model, "status": "active", "provenance": provenance,
+        "instructions": session.instructions, "audio": {"format": {"type": "audio/pcm", "rate": SAMPLE_RATE}},
+        "expires_at": expires_at
+    })
+}
+
 fn closed_event(
     mut session: Value,
     reason: &str,
@@ -462,4 +486,33 @@ fn closed_event(
     session["status"] = json!("closed");
     json!({"type":"session.closed","event_id":event_id(),"client_event_id":client_event_id,
         "reason":reason,"session":session,"usage":{"seconds":frames as f64 * FRAME_SAMPLES as f64 / SAMPLE_RATE as f64}})
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn live_session_attributes_the_resolved_model_through_close() {
+        let entry: crate::schema::ModelEntry = serde_json::from_value(json!({
+            "id": "fixture", "name": "Fixture", "local": {"path": "fixture.gguf"},
+            "engine": ["speech-cpp"], "tasks": ["audio-to-audio"]
+        }))
+        .unwrap();
+        let model = ModelConfig::try_from(entry).unwrap();
+        let request = SessionConfig {
+            model: "voice-role".into(),
+            audio: None,
+            instructions: None,
+        };
+        let open = active_session("live_test", request, ModelProvenance::from(&model), 42);
+        assert_eq!(open["model"], "voice-role");
+        assert_eq!(
+            open["provenance"],
+            json!({"model":"fixture","execution":"local","provider":"local"})
+        );
+        let closed = closed_event(open.clone(), "close_requested", None, 2);
+        assert_eq!(closed["session"]["provenance"], open["provenance"]);
+        assert_eq!(closed["session"]["status"], "closed");
+    }
 }

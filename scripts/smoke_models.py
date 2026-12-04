@@ -30,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 IMAGE = ROOT / "static/artifacts/images/test.png"
 AUDIO = ROOT / "static/artifacts/audios/sample-1-original-bengali-converted.wav"
+DIARIZATION_AUDIO = ROOT / "tests/fixtures/audio/speech-test.wav"
 
 
 def tiny_png(size=64):
@@ -90,8 +91,8 @@ def probes(model):
     png = image_bytes()
     prompt = "Say hello in one short sentence."
     table = {
-        "text-to-intent": ("/v1/nlu/intents", {
-            "model": mid, "text": "How do neural networks learn from labeled data?"},
+        "text-to-intent": ("/v1/inference", {
+            "type": "nlu_intent", "model": mid, "text": "How do neural networks learn from labeled data?"},
             lambda r: bool(r.get("intent", {}).get("name"))),
         "text-to-text": ("/v1/chat/completions", {
             "model": mid, "max_tokens": 32, "stream": False,
@@ -116,8 +117,8 @@ def probes(model):
         "text-image-to-image": ("/v1/images/edits", multipart(
             {"model": mid, "prompt": "Make the picture black and white", "size": "512x512"},
             {"image[]": ("input.png", png, "image/png")}), lambda r: bool(r["data"])),
-        "text-to-video": ("/v1/videos/generations", {
-            "model": mid, "prompt": "A red fox running through snow", "size": "512x320",
+        "text-to-video": ("/v1/inference", {
+            "type": "video_generation", "model": mid, "prompt": "A red fox running through snow", "size": "512x320",
             "frames": 9, "fps": 8, "steps": 4}, lambda r: True),
         "text-to-audio": ("/v1/audio/speech", {
             "model": mid, "input": "Rune Infer smoke test.", "response_format": "wav",
@@ -127,19 +128,22 @@ def probes(model):
         "audio-to-text": ("/v1/audio/transcriptions", multipart(
             {"model": mid, "response_format": "json"}, {"file": ("sample.wav", audio_bytes(), "audio/wav")}),
             lambda r: "text" in r),
-        "audio-to-diarization": ("/v1/audio/diarizations", multipart(
-            {"model": mid}, {"file": ("sample.wav", audio_bytes(), "audio/wav")}), lambda r: True),
-        "image-to-detection": ("/v1/images/detections", {
-            "model": mid, "image": data_uri(), "confidence_threshold": 0.05, "features": ["boxes"]},
+        "audio-to-diarization": ("/v1/audio/transcriptions", multipart(
+            {"diarization_model": mid, "response_format": "diarized_json"},
+            {"file": ("speech-test.wav", DIARIZATION_AUDIO.read_bytes(), "audio/wav")}),
+            lambda r: r.get("task") == "transcribe" and bool(r.get("segments"))),
+        "image-to-detection": ("/v1/inference", {
+            "type": "detect_objects", "model": mid, "image": data_uri(), "confidence_threshold": 0.05, "features": ["boxes"]},
             lambda r: True),
-        "text-image-to-detection": ("/v1/images/grounding", {
-            "model": mid, "image": data_uri(), "query": "a button"}, lambda r: True),
-        "image-to-segmentation": ("/v1/images/segmentations", {"model": mid, "image": data_uri()}, lambda r: True),
-        "image-to-classification": ("/v1/images/classifications", {
-            "model": mid, "image": data_uri(), "top_k": 3}, lambda r: bool(r["heads"] or r.get("measurements"))),
-        "image-to-embedding": ("/v1/images/embeddings", {
-            "model": mid, "image": data_uri(), "encoding_format": "float"}, lambda r: bool(r["data"])),
-        "image-to-matting": ("/v1/images/portrait-mattings", {"model": mid, "image": data_uri()},
+        "text-image-to-detection": ("/v1/inference", {
+            "type": "image_grounding", "model": mid, "image": data_uri(), "query": "a button"}, lambda r: True),
+        "image-to-segmentation": ("/v1/inference", {"type": "image_segmentation", "model": mid, "image": data_uri()}, lambda r: True),
+        "image-to-classification": ("/v1/inference", {
+            "type": "image_classification", "model": mid, "image": data_uri(), "top_k": 3},
+            lambda r: bool(r["heads"] or r.get("measurements"))),
+        "image-to-embedding": ("/v1/inference", {
+            "type": "image_embedding", "model": mid, "image": data_uri(), "encoding_format": "float"}, lambda r: bool(r["data"])),
+        "image-to-matting": ("/v1/inference", {"type": "portrait_matting", "model": mid, "image": data_uri()},
                              lambda r: "alpha_matte" in r),
         "image-to-depth": (f"/v1/inference?engine={mid}", {
             "type": "image_depth", "image_bytes": list(png), "preview": False}, lambda r: True),
@@ -150,7 +154,7 @@ def probes(model):
 # Tasks that are variants of a primary probe, or that have no public endpoint.
 SKIP_TASKS = {
     "image-to-image": "covered by text-image-to-image",
-    "audio-to-audio": "no public endpoint (only /v1/audio/speech-to-speech)",
+    "audio-to-audio": "live dialogue and speech translation need task-specific audio fixtures",
     "text-audio-to-text": "audio chat input not probed",
     "text-video-to-text": "video chat input not probed",
 }

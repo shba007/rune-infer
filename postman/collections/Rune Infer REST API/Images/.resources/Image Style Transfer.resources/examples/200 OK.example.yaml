@@ -1,7 +1,7 @@
 $kind: http-example
 name: 200 OK
 request:
-  url: '{{base_url}}/v1/images/style-transfers'
+  url: '{{base_url}}/v1/inference'
   method: POST
   headers:
     - key: Content-Type
@@ -12,6 +12,7 @@ request:
     type: json
     content: |-
       {
+        "type": "image_style_transfer",
         "model": "neural-style-v2",
         "content_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
         "style_image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",

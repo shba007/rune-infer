@@ -6,6 +6,748 @@ use base64::Engine;
 use tower::ServiceExt;
 
 #[tokio::test]
+#[ignore = "loads two configured local GPU models; set RUNE_SWAP_CHAT_MODEL and RUNE_SWAP_EMBEDDING_MODEL"]
+async fn measure_gpu_model_switches() {
+    let chat = std::env::var("RUNE_SWAP_CHAT_MODEL").expect("set a configured chat model ID");
+    let embed =
+        std::env::var("RUNE_SWAP_EMBEDDING_MODEL").expect("set a configured embedding model ID");
+    assert_ne!(chat, embed);
+    let server: crate::schema::ServerFile =
+        serde_json::from_str(include_str!("../../config/server.json")).unwrap();
+    let configured: crate::schema::CatalogFile =
+        serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
+    let models = configured
+        .models
+        .into_iter()
+        .filter(|model| model.id == chat || model.id == embed)
+        .map(crate::config::ModelConfig::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(
+        models.len(),
+        2,
+        "both benchmark models must be in the catalog"
+    );
+    assert!(models.iter().all(crate::config::ModelConfig::is_local));
+    let mut catalog = ModelRegistry {
+        server: server.server,
+        models,
+        ..Default::default()
+    };
+    catalog.server.api_key = None;
+    for slots in [1, 2] {
+        let mut config = catalog.clone();
+        config.server.max_loaded_models = slots;
+        let inference = Arc::new(crate::inference::AppState::new(&config));
+        let app = create_router(AppState::new(
+            inference.clone(),
+            Arc::new(ProxyService::new(&config)),
+            config,
+        ));
+        let mut switched_ms = Vec::new();
+        let mut swaps = 0;
+        for step in 0..6 {
+            let (uri, model, body) = if step % 2 == 0 {
+                (
+                    "/v1/chat/completions",
+                    &chat,
+                    serde_json::json!({
+                        "model": chat, "messages": [{"role":"user", "content":"Reply with just the word ready."}],
+                        "max_tokens": 8, "temperature": 0, "enable_thinking": false
+                    }),
+                )
+            } else {
+                (
+                    "/v1/embeddings",
+                    &embed,
+                    serde_json::json!({"model": embed, "input":"A short search query."}),
+                )
+            };
+            let started = std::time::Instant::now();
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(uri)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let reported = response.headers().clone();
+            let body = to_bytes(response.into_body(), 2_000_000).await.unwrap();
+            let elapsed = started.elapsed().as_millis();
+            assert_eq!(
+                status,
+                StatusCode::OK,
+                "{model}: {}",
+                String::from_utf8_lossy(&body)
+            );
+            assert_eq!(reported["x-model-served"], model.as_str());
+            let resident = reported["x-model-resident"] == "true";
+            println!(
+                "slots={slots} step={} model={model} request_ms={elapsed} resident={resident} load_ms={} gpu_used_bytes={:?}",
+                step + 1,
+                reported
+                    .get("x-model-load-duration-ms")
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("-"),
+                crate::inference::budget::detect_used_gpu_vram()
+            );
+            if step >= 2 {
+                switched_ms.push(elapsed);
+                swaps += usize::from(!resident);
+            }
+        }
+        switched_ms.sort_unstable();
+        let median = (switched_ms[1] + switched_ms[2]) / 2;
+        println!(
+            "slots={slots} median_alternating_ms={median} reloads={swaps}/{}",
+            switched_ms.len()
+        );
+        assert_eq!(swaps, if slots == 1 { switched_ms.len() } else { 0 });
+        for model in inference.loaded_models() {
+            assert!(inference.unload_model(&model).unwrap());
+        }
+    }
+}
+
+#[tokio::test]
+async fn operation_discovery_examples_match_the_live_routes() {
+    use crate::config::EngineKind;
+    use crate::types::{EmbeddingObject, EmbeddingResponse, RerankResponse, RerankResult, Usage};
+    use serde_json::{Value, json};
+
+    struct DiscoveryFixture(String);
+    impl InferenceEngine for DiscoveryFixture {
+        fn id(&self) -> &str {
+            &self.0
+        }
+
+        fn execute(
+            &self,
+            task: &InferenceTaskRequest,
+            _: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            let usage = Usage::new(4, 1);
+            let model = self.0.clone();
+            let response = match task {
+                InferenceTaskRequest::Embedding { input, .. } => {
+                    InferenceTaskResponse::Embedding(EmbeddingResponse {
+                        object: "list".into(),
+                        data: input
+                            .iter()
+                            .enumerate()
+                            .map(|(index, _)| EmbeddingObject {
+                                object: "embedding".into(),
+                                index,
+                                embedding: vec![0.25, 0.75],
+                            })
+                            .collect(),
+                        model,
+                        usage: usage.clone(),
+                    })
+                }
+                InferenceTaskRequest::Rerank { .. } => {
+                    InferenceTaskResponse::Rerank(RerankResponse {
+                        object: "list".into(),
+                        model,
+                        results: vec![RerankResult {
+                            index: 0,
+                            relevance_score: 0.9,
+                        }],
+                        usage: usage.clone(),
+                    })
+                }
+                _ => panic!("unexpected discovery task"),
+            };
+            Ok(InferenceOutput { response, usage })
+        }
+    }
+
+    let cases = [
+        (
+            "embeddings",
+            "embedding-fixture",
+            "text-to-embedding",
+            "input",
+        ),
+        ("rerank", "rank-fixture", "text-to-ranking", "query"),
+    ];
+    let (_, state) = app(None);
+    let mut catalog = state.config().clone();
+    let template = catalog.models.remove(0);
+    for (_, id, task, _) in cases {
+        let mut model = template.clone();
+        model.id = id.into();
+        model.tasks = vec![task.into()];
+        model.engine.as_mut().unwrap().supported = vec![EngineKind::LlamaServer];
+        catalog.models.push(model);
+    }
+    let mut cloud = catalog.models[0].clone();
+    cloud.id = "cloud-embedding".into();
+    cloud.provider = crate::config::ProviderType::OpenAi;
+    catalog.models.push(cloud);
+    state.reload_catalog(catalog.clone());
+    {
+        let mut registry = state.inference.registry.lock().unwrap();
+        for (_, id, _, _) in cases {
+            let engine: Arc<dyn InferenceEngine> = Arc::new(DiscoveryFixture(id.into()));
+            registry
+                .engine_leases
+                .push((EngineKind::LlamaServer, Arc::downgrade(&engine)));
+            registry.engines.insert(id.into(), engine);
+        }
+    }
+
+    let router = create_router((*state).clone());
+    let discover = || async {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/v1/capabilities")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        serde_json::from_slice::<Value>(&to_bytes(response.into_body(), 32768).await.unwrap())
+            .unwrap()
+    };
+    let capability = discover().await;
+    assert_eq!(capability["operations"]["version"], 1);
+    let endpoints = capability["operations"]["endpoints"].as_array().unwrap();
+    assert_eq!(endpoints.len(), cases.len());
+    for (operation, id, _, required) in cases {
+        let endpoint = endpoints
+            .iter()
+            .find(|item| item["id"] == operation)
+            .unwrap();
+        assert_eq!(endpoint["model_ids"], json!([id]));
+        let validate_request = jsonschema::validator_for(&endpoint["request_schema"]).unwrap();
+        let example = &endpoint["request_example"];
+        assert!(validate_request.is_valid(example), "{operation}");
+        let mut invalid = example.clone();
+        invalid.as_object_mut().unwrap().remove(required);
+        assert!(!validate_request.is_valid(&invalid), "{operation}");
+
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method(endpoint["method"].as_str().unwrap())
+                    .uri(endpoint["path"].as_str().unwrap())
+                    .header("content-type", "application/json")
+                    .body(Body::from(example.to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let status = response.status();
+        assert_eq!(response.headers()["x-model-served"], id);
+        assert_eq!(response.headers()["x-model-execution"], "local");
+        assert_eq!(response.headers()["x-model-provider"], "local");
+        let body = to_bytes(response.into_body(), 8192).await.unwrap();
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{operation}: {}",
+            String::from_utf8_lossy(&body)
+        );
+        let result: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(result["model"], id);
+        jsonschema::validator_for(&endpoint["response_schema"])
+            .unwrap()
+            .validate(&result)
+            .unwrap();
+    }
+
+    catalog.models.retain(|model| model.id != "rank-fixture");
+    state.reload_catalog(catalog);
+    let current = discover().await;
+    let rerank = current["operations"]["endpoints"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == "rerank")
+        .unwrap();
+    assert_eq!(rerank["model_ids"], json!([]));
+    assert!(rerank.get("request_example").is_none());
+}
+
+#[tokio::test]
+async fn diarization_attributes_the_primary_model_and_transcription_stage() {
+    struct AudioFixture;
+    impl InferenceEngine for AudioFixture {
+        fn id(&self) -> &str {
+            "audio-fixture"
+        }
+
+        fn execute(
+            &self,
+            task: &InferenceTaskRequest,
+            _: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            use serde_json::json;
+            let response = match task {
+                InferenceTaskRequest::AudioDiarization { .. } => {
+                    InferenceTaskResponse::Diarization(serde_json::from_value(json!({
+                        "duration": 1.0, "speakers": ["speaker-1"],
+                        "segments": [{"id":0,"speaker":"speaker-1","start":0.1,"end":0.9,"duration":0.8}],
+                        "speaker_activity": {}
+                    }))?)
+                }
+                InferenceTaskRequest::AudioTranscription { .. } => {
+                    InferenceTaskResponse::Transcription(serde_json::from_value(
+                        json!({"text":"Hello", "segments":[{"text":"Hello","start":0.2,"end":0.8}]}),
+                    )?)
+                }
+                _ => panic!("unexpected audio fixture task"),
+            };
+            Ok(InferenceOutput {
+                response,
+                usage: Default::default(),
+            })
+        }
+    }
+
+    let (router, state) = app(Some(Arc::new(AudioFixture)));
+    let mut config = state.config().clone();
+    config.models[0].tasks.push("audio-to-diarization".into());
+    let mut asr = config.models[0].clone();
+    asr.id = "transcriber".into();
+    asr.aliases = vec!["asr-alias".into()];
+    asr.tasks = vec!["audio-to-text".into()];
+    config.models.push(asr);
+    state.reload_catalog(config);
+    state
+        .inference
+        .registry
+        .lock()
+        .unwrap()
+        .engines
+        .insert("transcriber".into(), Arc::new(AudioFixture));
+    let body = concat!(
+        "--audio\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n",
+        "--audio\r\nContent-Disposition: form-data; name=\"asr_model\"\r\n\r\nasr-alias\r\n",
+        "--audio\r\nContent-Disposition: form-data; name=\"file\"; filename=\"input.wav\"\r\n\r\naudio\r\n--audio--\r\n"
+    );
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/v1/audio/diarizations")
+                .header(header::CONTENT_TYPE, "multipart/form-data; boundary=audio")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-model-served"], "fixture");
+    assert_eq!(response.headers()["x-model-execution"], "local");
+    assert_eq!(response.headers()["x-model-asr-served"], "transcriber");
+    assert_eq!(response.headers()["x-model-asr-execution"], "local");
+    assert_eq!(
+        response.headers()[header::LINK],
+        "</v1/audio/transcriptions>; rel=\"successor-version\""
+    );
+    let body = to_bytes(response.into_body(), 4096).await.unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(result["text"], "Hello");
+    assert_eq!(result["segments"][0]["id"], 0);
+
+    let canonical = multipart_fixture(
+        &[
+            ("model", "asr-alias"),
+            ("diarization_model", "fixture"),
+            ("response_format", "diarized_json"),
+        ],
+        "file",
+        "input.wav",
+        b"audio",
+    );
+    let response = router
+        .oneshot(canonical("/v1/audio/transcriptions"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["x-model-served"], "transcriber");
+    assert_eq!(response.headers()["x-model-diarization-served"], "fixture");
+    assert_eq!(response.headers()["x-model-diarization-execution"], "local");
+    assert!(!response.headers().contains_key("deprecation"));
+    let body = to_bytes(response.into_body(), 4096).await.unwrap();
+    let result: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        result,
+        serde_json::json!({
+            "task":"transcribe", "duration":1.0, "text":"Hello",
+            "segments":[{"id":"0", "type":"transcript.text.segment", "speaker":"speaker-1", "start":0.1, "end":0.9, "text":"Hello"}]
+        })
+    );
+}
+
+fn multipart_fixture(
+    fields: &[(&str, &str)],
+    key: &str,
+    filename: &str,
+    bytes: &[u8],
+) -> impl FnOnce(&str) -> axum::http::Request<Body> + use<> {
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend_from_slice(
+            format!(
+                "--fixture\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n"
+            )
+            .as_bytes(),
+        );
+    }
+    body.extend_from_slice(format!("--fixture\r\nContent-Disposition: form-data; name=\"{key}\"; filename=\"{filename}\"\r\n\r\n").as_bytes());
+    body.extend_from_slice(bytes);
+    body.extend_from_slice(b"\r\n--fixture--\r\n");
+    move |uri| {
+        Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(
+                header::CONTENT_TYPE,
+                "multipart/form-data; boundary=fixture",
+            )
+            .body(Body::from(body))
+            .unwrap()
+    }
+}
+
+const VARIATION_PROMPT: &str = "Create a subtle variation of this image. Preserve the same main subject, its defining colors and materials, and the original visual style. Make small changes to composition and fine details while keeping the subject recognizable.";
+
+#[tokio::test]
+async fn retired_image_routes_return_not_found_and_are_absent_from_discovery() {
+    let (router, _) = app(None);
+    let response = router
+        .clone()
+        .oneshot(
+            Request::get("/v1/capabilities")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = to_bytes(response.into_body(), 65_536).await.unwrap();
+    let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let operations = &payload["operations"];
+    for path in ["/v1/images/captions", "/v1/images/variations"] {
+        let response = router
+            .clone()
+            .oneshot(Request::post(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert!(operations["deprecations"].get(path).is_none(), "{path}");
+        assert!(
+            operations["endpoints"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|entry| entry["path"] != path),
+            "{path}"
+        );
+    }
+}
+
+fn live_media_router(
+    ids: &[&str],
+    cpu_model: Option<&str>,
+) -> (Router, Arc<crate::inference::AppState>) {
+    let catalog: crate::schema::CatalogFile =
+        serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
+    let mut models = catalog
+        .models
+        .into_iter()
+        .filter(|model| ids.contains(&model.id.as_str()))
+        .map(crate::config::ModelConfig::try_from)
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert_eq!(models.len(), ids.len());
+    if let Some(id) = cpu_model {
+        models
+            .iter_mut()
+            .find(|model| model.id == id)
+            .unwrap()
+            .runtime
+            .as_mut()
+            .unwrap()
+            .gpu_layers = 0;
+    }
+    let config = ModelRegistry {
+        models,
+        ..Default::default()
+    };
+    let inference = Arc::new(crate::inference::AppState::new(&config));
+    let router = create_router(AppState::new(
+        inference.clone(),
+        Arc::new(ProxyService::new(&config)),
+        config,
+    ));
+    (router, inference)
+}
+
+#[tokio::test]
+#[ignore = "requires installed local ASR and a standard audio.cpp diarization engine"]
+async fn live_consolidated_diarized_transcription() {
+    let asr = "whisper-large-v3";
+    let diarizer = "nemotron-3-diarization-100m-q8-0";
+    let (router, inference) = live_media_router(&[asr, diarizer], Some(diarizer));
+    let audio = multipart_fixture(
+        &[
+            ("model", asr),
+            ("diarization_model", diarizer),
+            ("response_format", "diarized_json"),
+            ("language", "en"),
+        ],
+        "file",
+        "speech-test.wav",
+        include_bytes!("../../tests/fixtures/audio/speech-test.wav"),
+    );
+    let response = router
+        .oneshot(audio("/v1/audio/transcriptions"))
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = to_bytes(response.into_body(), 1_048_576).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    assert_eq!(headers["x-model-diarization-served"], diarizer);
+    let result: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let segments = result["segments"].as_array().unwrap();
+    assert!(
+        segments.iter().any(|segment| segment["speaker"].is_string()
+            && segment["text"]
+                .as_str()
+                .is_some_and(|text| !text.trim().is_empty())),
+        "{result}"
+    );
+    println!(
+        "Diarized transcription returned {} speaker segments",
+        segments.len()
+    );
+    for id in inference.loaded_models() {
+        assert!(inference.unload_model(&id).unwrap());
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires an installed Qwen Image Edit model and sd.cpp engine"]
+async fn live_consolidated_image_variation() {
+    let image_model = "qwen-image-edit-2511-20.4b-q3-k-l";
+    let (router, inference) = live_media_router(&[image_model], None);
+    let image = multipart_fixture(
+        &[
+            ("model", image_model),
+            ("prompt", VARIATION_PROMPT),
+            ("size", "256x256"),
+            ("steps", "4"),
+            ("seed", "42"),
+        ],
+        "image",
+        "input.png",
+        include_bytes!("../../tests/fixtures/studio/off-center.png"),
+    );
+    let response = router.oneshot(image("/v1/images/edits")).await.unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 4_194_304).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let result: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(result["data"][0]["b64_json"].as_str().unwrap())
+        .unwrap();
+    assert!(image::load_from_memory(&bytes).is_ok());
+    println!(
+        "Image edits returned a valid generated image ({} bytes)",
+        bytes.len()
+    );
+    assert!(inference.unload_model(image_model).unwrap());
+}
+
+#[tokio::test]
+async fn specialist_inference_preserves_route_validation_and_legacy_selector() {
+    use serde_json::{Value, json};
+    let (router, _) = app(None);
+    let catalog = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/v1/capabilities")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let published: Value =
+        serde_json::from_slice(&to_bytes(catalog.into_body(), 65_536).await.unwrap()).unwrap();
+    let tasks = published["operations"]["specialist_inference"]["json_tasks"]
+        .as_object()
+        .unwrap();
+    let image = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD
+            .encode(include_bytes!("../../tests/fixtures/studio/off-center.png"))
+    );
+    for (task, description) in tasks {
+        let mut body = match task.as_str() {
+            "video_generation" => json!({"model":"unknown", "prompt":"A red rectangle"}),
+            "mesh_generation" => json!({"model":"unknown", "parameters":{}}),
+            "nlu_intent" => json!({"model":"unknown", "text":"Test the inference route"}),
+            "image_style_transfer" => {
+                json!({"model":"unknown", "content_image":image, "style_image":image})
+            }
+            "image_grounding" => json!({"model":"unknown", "image":image, "query":"red rectangle"}),
+            "recognize_objects" => json!({"model":"unknown", "image":image, "targets":[]}),
+            _ => json!({"model":"unknown", "image":image}),
+        };
+        let original = specialist_test_response(
+            &router,
+            description["equivalent_route"].as_str().unwrap(),
+            &body,
+        )
+        .await;
+        body["type"] = json!(task);
+        let typed = specialist_test_response(&router, "/v1/inference", &body).await;
+        assert_eq!(typed, original, "{task}");
+    }
+
+    let raw = json!({"type":"image_depth","image_bytes":[1],"preview":false});
+    let (status, body) = specialist_test_response(&router, "/v1/inference", &raw).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(String::from_utf8_lossy(&body).contains("Missing required query parameter: 'engine'"));
+}
+
+async fn specialist_test_response(
+    router: &Router,
+    path: &str,
+    body: &serde_json::Value,
+) -> (StatusCode, Vec<u8>) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    (
+        response.status(),
+        to_bytes(response.into_body(), 1_048_576)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+}
+
+#[tokio::test]
+async fn specialist_speech_to_speech_preserves_wav_and_provenance() {
+    struct Audio;
+    impl InferenceEngine for Audio {
+        fn id(&self) -> &str {
+            "fixture"
+        }
+        fn execute(
+            &self,
+            task: &InferenceTaskRequest,
+            _: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            assert!(
+                matches!(task, InferenceTaskRequest::SpeechToSpeech { target_language, .. } if target_language == "eng")
+            );
+            Ok(InferenceOutput {
+                response: InferenceTaskResponse::Audio(
+                    include_bytes!("../../tests/fixtures/audio/speech-test.wav").to_vec(),
+                ),
+                usage: Default::default(),
+            })
+        }
+    }
+    let (router, _) = app(Some(Arc::new(Audio)));
+    let fixture = include_bytes!("../../tests/fixtures/audio/speech-test.wav");
+    let request = multipart_fixture(
+        &[("model", "fixture"), ("target_language", "eng")],
+        "file",
+        "speech.wav",
+        fixture,
+    );
+    let response = router
+        .oneshot(request("/v1/inference?type=speech_to_speech"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "audio/wav");
+    assert_eq!(response.headers()["x-model-served"], "fixture");
+    assert_eq!(response.headers()["x-model-execution"], "local");
+    assert_eq!(
+        to_bytes(response.into_body(), 1_048_576)
+            .await
+            .unwrap()
+            .as_ref(),
+        fixture
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires configured local ONNX image models and runtime"]
+async fn live_specialist_vision_preserves_results() {
+    use serde_json::{Value, json};
+    crate::embedding::initialize(&std::env::current_dir().unwrap()).unwrap();
+    let (router, inference) = live_media_router(&["yolo26x", "enet-b2-emotion"], None);
+    let image = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD
+            .encode(include_bytes!("../../tests/fixtures/studio/off-center.png"))
+    );
+    for (model, task, route, field) in [
+        ("yolo26x", "detect_objects", "/v1/images/detections", "data"),
+        (
+            "enet-b2-emotion",
+            "image_classification",
+            "/v1/images/classifications",
+            "heads",
+        ),
+    ] {
+        let mut body = json!({"model":model,"image":image});
+        let (status, old_result) = specialist_test_response(&router, route, &body).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&old_result)
+        );
+        body["type"] = json!(task);
+        let (status, new_result) = specialist_test_response(&router, "/v1/inference", &body).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&new_result)
+        );
+        let old: Value = serde_json::from_slice(&old_result).unwrap();
+        let new: Value = serde_json::from_slice(&new_result).unwrap();
+        assert_eq!(new["model"], model);
+        assert!(new[field].is_array(), "{new}");
+        assert_eq!(old[field], new[field]);
+        assert!(inference.unload_model(model).unwrap());
+    }
+}
+
+#[tokio::test]
 async fn trellis_image_mesh_route_returns_binary_glb() {
     struct MeshFixture;
     impl InferenceEngine for MeshFixture {
@@ -52,20 +794,28 @@ async fn trellis_image_mesh_route_returns_binary_glb() {
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(image)
     );
-    for (image, status) in [
-        (valid.as_str(), StatusCode::OK),
-        ("file.png", StatusCode::BAD_REQUEST),
+    for (path, image, status) in [
+        ("/v1/meshes/generations", valid.as_str(), StatusCode::OK),
+        ("/v1/inference", valid.as_str(), StatusCode::OK),
+        (
+            "/v1/meshes/generations",
+            "file.png",
+            StatusCode::BAD_REQUEST,
+        ),
+        ("/v1/inference", "file.png", StatusCode::BAD_REQUEST),
     ] {
+        let mut body = serde_json::json!({"model":"fixture","image":image});
+        if path == "/v1/inference" {
+            body["type"] = "mesh_generation".into();
+        }
         let response = router
             .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/v1/meshes/generations")
+                    .uri(path)
                     .header("content-type", "application/json")
-                    .body(Body::from(
-                        serde_json::json!({"model":"fixture","image":image}).to_string(),
-                    ))
+                    .body(Body::from(body.to_string()))
                     .unwrap(),
             )
             .await
@@ -73,6 +823,8 @@ async fn trellis_image_mesh_route_returns_binary_glb() {
         assert_eq!(response.status(), status);
         if status == StatusCode::OK {
             assert_eq!(response.headers()["content-type"], "model/gltf-binary");
+            assert_eq!(response.headers()["x-model-served"], "fixture");
+            assert_eq!(response.headers()["x-model-execution"], "local");
             assert!(
                 to_bytes(response.into_body(), 128)
                     .await
@@ -172,11 +924,15 @@ async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
     let capabilities: serde_json::Value =
-        serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
-    assert_eq!(capabilities["local_execution"]["version"], 1);
+        serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
     assert_eq!(
-        capabilities["local_execution"]["endpoints"],
-        serde_json::json!([{"method":"POST","path":"/v1/chat/completions"}])
+        capabilities["local_execution"],
+        serde_json::json!({
+            "version": 1,
+            "request_header": "x-rune-local-only",
+            "request_value": "1",
+            "endpoints": [{"method":"POST","path":"/v1/chat/completions"}]
+        })
     );
     for (uri, id, value, duplicate, code) in [
         (
@@ -542,6 +1298,74 @@ fn task_subsets_require_one_matching_claim_and_implemented_engine() {
     }
     std::fs::remove_file(projector).unwrap();
     std::fs::remove_dir(root).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "requires the configured Qwen3.5 4B weights, projector and llama.cpp; runs GPU inference"]
+async fn live_chat_image_caption() {
+    use serde_json::{Value, json};
+    let id = "qwen3.5-4b-q4-k-m";
+    let catalog: crate::schema::CatalogFile =
+        serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
+    let model = crate::config::ModelConfig::try_from(
+        catalog
+            .models
+            .into_iter()
+            .find(|model| model.id == id)
+            .unwrap(),
+    )
+    .unwrap();
+    let config = ModelRegistry {
+        models: vec![model],
+        ..Default::default()
+    };
+    let inference = Arc::new(crate::inference::AppState::new(&config));
+    let router = create_router(AppState::new(
+        inference.clone(),
+        Arc::new(ProxyService::new(&config)),
+        config,
+    ));
+    let image = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD
+            .encode(include_bytes!("../../tests/fixtures/studio/off-center.png"))
+    );
+    let body = json!({"model":id,"messages":[{"role":"user","content":[
+        {"type":"text","text":"Provide a concise, single-sentence caption for this image."},
+        {"type":"image_url","image_url":{"url":image}}
+    ]}],"max_tokens":256,"temperature":0.2,"reasoning_effort":"none"});
+    let response = router
+        .oneshot(
+            Request::post("/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = to_bytes(response.into_body(), 1_048_576).await.unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
+    assert_eq!(headers["x-model-served"], id);
+    let payload: Value = serde_json::from_slice(&bytes).unwrap();
+    let caption = payload
+        .pointer("/choices/0/message/content")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    let normalized = caption.to_ascii_lowercase();
+    assert!(
+        normalized.contains("red")
+            && (normalized.contains("rectangle") || normalized.contains("square")),
+        "{payload}"
+    );
+    println!("{caption}");
+    assert!(inference.unload_model(id).unwrap());
 }
 
 #[tokio::test]
@@ -1202,10 +2026,6 @@ fn json_routes() -> Vec<(&'static str, serde_json::Value)> {
             serde_json::json!({"model":"fixture","prompt":"red rectangle"}),
         ),
         (
-            "/v1/images/captions",
-            serde_json::json!({"model":"fixture","image":image}),
-        ),
-        (
             "/v1/images/detections",
             serde_json::json!({"model":"fixture","image":image}),
         ),
@@ -1281,6 +2101,7 @@ async fn verify_route(uri: &str, content_type: &str, body: Vec<u8>) {
     assert_eq!(response.headers()["x-model-served"], "fixture", "{uri}");
     assert_eq!(response.headers()["x-model-locality"], "local", "{uri}");
     assert_eq!(response.headers()["x-model-resident"], "true", "{uri}");
+    assert!(response.headers().get("x-model-execution").is_none());
     state
         .concurrency
         .active_foreground
@@ -1311,7 +2132,6 @@ json_route_contract!(embeddings_contract, "/v1/embeddings");
 json_route_contract!(ocr_contract, "/v1/ocr");
 json_route_contract!(grounding_contract, "/v1/images/grounding");
 json_route_contract!(image_generation_contract, "/v1/images/generations");
-json_route_contract!(caption_contract, "/v1/images/captions");
 json_route_contract!(detection_contract, "/v1/images/detections");
 json_route_contract!(image_embedding_contract, "/v1/images/embeddings");
 json_route_contract!(recognition_contract, "/v1/images/recognize");
@@ -1323,12 +2143,7 @@ json_route_contract!(speech_contract, "/v1/audio/speech");
 json_route_contract!(inference_contract, "/v1/inference?engine=fixture");
 
 async fn multipart_contract(uri: &str, field: &str) {
-    let prompt = if uri == "/v1/images/variations" {
-        ""
-    } else {
-        "--fixture-boundary\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nred rectangle\r\n"
-    };
-    let mut body = format!("--fixture-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n{prompt}--fixture-boundary\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"fixture.png\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
+    let mut body = format!("--fixture-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nred rectangle\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"fixture.png\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
     body.extend_from_slice(include_bytes!("../../tests/fixtures/studio/off-center.png"));
     body.extend_from_slice(b"\r\n--fixture-boundary--\r\n");
     verify_route(uri, "multipart/form-data; boundary=fixture-boundary", body).await;
@@ -1350,7 +2165,6 @@ multipart_route_contract!(
     "file"
 );
 multipart_route_contract!(image_edit_contract, "/v1/images/edits", "image");
-multipart_route_contract!(image_variation_contract, "/v1/images/variations", "image");
 
 #[tokio::test]
 async fn audio_operations_discovery_and_both_routes_fail_closed_before_loading() {
@@ -1725,6 +2539,94 @@ async fn completed_background_stream_does_not_wait_for_a_future_foreground() {
 }
 
 struct StructuredEngine(&'static str, bool);
+
+#[tokio::test]
+async fn chat_provenance_distinguishes_local_and_upstream_for_json_and_sse() {
+    use serde_json::{Value, json};
+
+    let upstream = Router::new().route(
+        "/chat/completions",
+        post(|Json(body): Json<Value>| async move {
+            assert_eq!(body["model"], "fixture-upstream-target");
+            if body["stream"] == true {
+                (
+                    [(header::CONTENT_TYPE, "text/event-stream")],
+                    "data: {\"model\":\"provider-version\",\"choices\":[]}\n\ndata: [DONE]\n\n",
+                )
+                    .into_response()
+            } else {
+                Json(json!({"id":"upstream", "model":"provider-version", "choices":[]}))
+                    .into_response()
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    let server = tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+    let (router, state) = app(Some(Arc::new(StructuredEngine("local response", false))));
+    let mut config = state.config().clone();
+    config.models[0].aliases.push("local-alias".into());
+    let mut remote = config.models[0].clone();
+    remote.id = "remote-fixture".into();
+    remote.aliases = vec!["remote-alias".into()];
+    remote.provider = crate::config::ProviderType::Custom;
+    remote.engine = None;
+    remote.base_url = Some(url);
+    remote.upstream_model = Some("fixture-upstream-target".into());
+    config.models.push(remote);
+    state.reload_catalog(config);
+    for stream in [false, true] {
+        for (requested, served, execution, provider, locality) in [
+            ("local-alias", "fixture", "local", "local", "local"),
+            (
+                "remote-alias",
+                "remote-fixture",
+                "upstream",
+                "custom",
+                "cloud",
+            ),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri("/v1/chat/completions")
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(
+                    json!({
+                        "model": requested, "stream": stream,
+                        "messages": [{"role":"user", "content":"Say hello"}]
+                    })
+                    .to_string(),
+                ))
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(response.headers()["x-model-served"], served);
+            assert_eq!(response.headers()["x-model-locality"], locality);
+            assert_eq!(response.headers()["x-model-execution"], execution);
+            assert_eq!(response.headers()["x-model-provider"], provider);
+            assert_eq!(
+                response
+                    .headers()
+                    .get("x-model-upstream-id")
+                    .map(|v| v.to_str().unwrap()),
+                (execution == "upstream").then_some("fixture-upstream-target")
+            );
+            let body = to_bytes(response.into_body(), 16_384).await.unwrap();
+            if stream {
+                assert!(String::from_utf8_lossy(&body).contains("[DONE]"));
+            } else {
+                let payload: Value = serde_json::from_slice(&body).unwrap();
+                let expected_model = if execution == "upstream" {
+                    "provider-version"
+                } else {
+                    served
+                };
+                assert_eq!(payload["model"], expected_model);
+            }
+        }
+    }
+    server.abort();
+}
 
 #[tokio::test]
 async fn chat_keeps_truncated_reasoning_out_of_assistant_content() {

@@ -1,7 +1,7 @@
 $kind: http-example
 name: 400 Bad Request
 request:
-  url: '{{base_url}}/v1/images/detections'
+  url: '{{base_url}}/v1/inference'
   method: POST
   headers:
     - key: Content-Type
@@ -12,6 +12,7 @@ request:
     type: json
     content: |-
       {
+        "type": "detect_objects",
         "model": "yolo-11x-detection"
       }
 response:

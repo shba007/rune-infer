@@ -8,7 +8,7 @@ description: |-
   Official checkpoint SHA-256: aa51833f1aa5dc73b378d7ba99f914ef9fa82e434cb23d7b1705dd24bd33b621
   Local ONNX export SHA-256: 3740e49cd9150fac97a6b6fdb610b66e6d522b816c37c3fbb1a7642fe51efef0
   Export: Ultralytics 8.4.198, PyTorch 2.15.0 CPU, ONNX 1.20.1, opset 17, 640x640, simplify=false.
-url: '{{base_url}}/v1/images/segmentations'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -19,6 +19,7 @@ body:
   type: json
   content: |-
     {
+      "type": "image_segmentation",
       "model": "yolo26x-sem-ade20k",
       "image": "https://ultralytics.com/images/bus.jpg"
     }

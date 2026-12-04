@@ -244,14 +244,8 @@ impl ModelExecutionGate {
     }
 
     pub fn attach_headers(&self, state: &Arc<AppState>, mut resp: Response) -> Response {
+        super::provenance::attach_model_headers(&mut resp, &self.model_config);
         let hdrs = resp.headers_mut();
-        if let Ok(val) = HeaderValue::from_str(&self.model_config.id) {
-            hdrs.insert("x-model-served", val);
-        }
-        hdrs.insert(
-            "x-model-locality",
-            HeaderValue::from_static(self.model_config.locality()),
-        );
         hdrs.insert(
             "x-model-resident",
             HeaderValue::from_static(if self.was_resident { "true" } else { "false" }),

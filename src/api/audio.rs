@@ -9,6 +9,7 @@ use crate::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
 use crate::types::{ApiError, AudioSpeechRequest, ErrorResponse};
 
 const MAX_AUDIO_UPLOAD_BYTES: usize = 25 * 1024 * 1024;
+const DIARIZED_JSON: &str = "diarized_json";
 
 fn audio_text_response(text: String, format: Option<&str>) -> Response {
     let content_type = match format {
@@ -127,6 +128,9 @@ pub async fn audio_transcriptions_handler(
     let mut temperature: Option<f32> = None;
     let mut response_format: Option<String> = None;
     let mut diarize = false;
+    let mut diarization_model: Option<String> = None;
+    let mut speaker_threshold: Option<f32> = None;
+    let mut max_speakers: Option<usize> = None;
 
     while let Ok(Some(mut field)) = multipart.next_field().await {
         let name = field.name().unwrap_or("").to_string();
@@ -169,6 +173,21 @@ pub async fn audio_transcriptions_handler(
                 if let Ok(text) = field.text().await {
                     let val = text.trim().to_lowercase();
                     diarize = val == "true" || val == "1" || val == "yes";
+                }
+            }
+            "diarization_model" => {
+                if let Ok(text) = field.text().await {
+                    diarization_model = Some(text.trim().to_string()).filter(|id| !id.is_empty());
+                }
+            }
+            "speaker_threshold" | "threshold" => {
+                if let Ok(text) = field.text().await {
+                    speaker_threshold = text.trim().parse().ok();
+                }
+            }
+            "max_speakers" => {
+                if let Ok(text) = field.text().await {
+                    max_speakers = text.trim().parse().ok();
                 }
             }
             _ => {}
@@ -232,7 +251,8 @@ pub async fn audio_transcriptions_handler(
         Err(resp) => return resp,
     };
 
-    let diar_audio_bytes = if diarize {
+    let diarized_json = response_format.as_deref() == Some(DIARIZED_JSON);
+    let diar_audio_bytes = if diarize || diarized_json {
         Some(file_bytes.clone())
     } else {
         None
@@ -245,7 +265,11 @@ pub async fn audio_transcriptions_handler(
         prompt,
         language,
         temperature,
-        response_format: response_format.clone(),
+        response_format: if diarized_json {
+            Some("verbose_json".into())
+        } else {
+            response_format.clone()
+        },
     };
 
     let engine = match gate.load_task_engine(&state, &task).await {
@@ -258,15 +282,46 @@ pub async fn audio_transcriptions_handler(
         Err(resp) => return resp,
     };
 
-    if diarize {
+    if diarized_json && !matches!(output.response, InferenceTaskResponse::Transcription(_)) {
+        return diarized_response_error("The ASR engine did not return a structured transcript.");
+    }
+
+    if diarize || diarized_json {
         if let InferenceTaskResponse::Transcription(ref mut trans) = output.response {
-            let diar_model_id = state
-                .config()
-                .models
-                .iter()
-                .find(|m| m.modality == crate::config::Modality::SpeechAnalysis)
-                .map(|m| m.id.clone())
-                .unwrap_or_else(|| "nemotron-3-diarization-100m-q8-0".to_string());
+            let diar_model_id = if diarized_json {
+                diarization_model
+            } else {
+                None
+            }
+            .or_else(|| {
+                state
+                    .config()
+                    .models
+                    .iter()
+                    .find(|model| {
+                        if diarized_json {
+                            model.is_local()
+                                && model
+                                    .tasks
+                                    .iter()
+                                    .any(|task| task == "audio-to-diarization")
+                        } else {
+                            model.modality == crate::config::Modality::SpeechAnalysis
+                        }
+                    })
+                    .map(|model| model.id.clone())
+            });
+            let diar_model_id = match diar_model_id {
+                Some(id) => id,
+                None if diarized_json => {
+                    return super::local_execution::error(
+                        StatusCode::BAD_REQUEST,
+                        "diarization_model_missing",
+                        "Select a configured speaker diarization model with diarization_model.",
+                    );
+                }
+                None => "nemotron-3-diarization-100m-q8-0".to_string(),
+            };
 
             let auxiliary_gate =
                 match crate::api::ModelExecutionGate::enter(&state, &headers, &diar_model_id) {
@@ -277,8 +332,12 @@ pub async fn audio_transcriptions_handler(
             let diar_task = InferenceTaskRequest::AudioDiarization {
                 audio_bytes: diar_audio_bytes.unwrap_or_default(),
                 filename: diar_filename.clone(),
-                speaker_threshold: None,
-                max_speakers: None,
+                speaker_threshold: if diarized_json {
+                    speaker_threshold
+                } else {
+                    None
+                },
+                max_speakers: if diarized_json { max_speakers } else { None },
             };
 
             let diar_engine = match auxiliary_gate.load_task_engine(&state, &diar_task).await {
@@ -292,6 +351,23 @@ pub async fn audio_transcriptions_handler(
                 Ok(output) => output,
                 Err(resp) => return resp,
             };
+            if diarized_json {
+                let InferenceTaskResponse::Diarization(mut diarization) = diar_output.response
+                else {
+                    return diarized_response_error(
+                        "The diarization engine did not return speaker segments.",
+                    );
+                };
+                attach_transcription_to_diarization(&mut diarization, trans);
+                let mut response = diarized_transcription_response(diarization);
+                if response.status().is_success() {
+                    super::provenance::insert_diarization_headers(
+                        response.headers_mut(),
+                        &auxiliary_gate.model_config,
+                    );
+                }
+                return gate.attach_headers(&state, response);
+            }
             {
                 if let InferenceTaskResponse::Diarization(diar) = diar_output.response {
                     trans.speakers = Some(diar.speakers.clone());
@@ -762,6 +838,54 @@ pub async fn speech_to_speech_handler(
     )
 }
 
+fn diarized_response_error(message: &str) -> Response {
+    (
+        StatusCode::BAD_GATEWAY,
+        Json(ErrorResponse {
+            error: ApiError::new(message)
+                .with_type("server_error")
+                .with_code("diarized_transcription_unavailable"),
+        }),
+    )
+        .into_response()
+}
+
+fn diarized_transcription_response(
+    diarization: crate::types::AudioDiarizationResponse,
+) -> Response {
+    let text = diarization.text.unwrap_or_default();
+    if !text.trim().is_empty()
+        && diarization.segments.iter().all(|segment| {
+            segment
+                .text
+                .as_deref()
+                .is_none_or(|text| text.trim().is_empty())
+        })
+    {
+        return diarized_response_error(
+            "The transcript could not be aligned to speaker segments. Choose an ASR model that returns speech timestamps.",
+        );
+    }
+    let segments: Vec<_> = diarization
+        .segments
+        .into_iter()
+        .map(|segment| {
+            serde_json::json!({
+                "id": segment.id.to_string(),
+                "type": "transcript.text.segment",
+                "speaker": segment.speaker,
+                "start": segment.start,
+                "end": segment.end,
+                "text": segment.text.unwrap_or_default(),
+            })
+        })
+        .collect();
+    Json(serde_json::json!({
+        "task": "transcribe", "duration": diarization.duration, "text": text, "segments": segments,
+    }))
+    .into_response()
+}
+
 fn attach_transcription_to_diarization(
     diar: &mut crate::types::AudioDiarizationResponse,
     asr_resp: &crate::types::AudioTranscriptionResponse,
@@ -1058,6 +1182,7 @@ pub async fn audio_diarization_handler(
         &state,
         match exec_res {
             Ok(mut output) => {
+                let mut asr_headers = axum::http::HeaderMap::new();
                 if let InferenceTaskResponse::Diarization(ref mut diarization) = output.response {
                     let target_asr_model = asr_model.unwrap_or_else(|| {
                         let cfg = state.config();
@@ -1112,13 +1237,17 @@ pub async fn audio_diarization_handler(
                         if let InferenceTaskResponse::Transcription(asr_resp) = asr_output.response
                         {
                             attach_transcription_to_diarization(diarization, &asr_resp);
+                            super::provenance::insert_asr_headers(
+                                &mut asr_headers,
+                                &auxiliary_gate.model_config,
+                            );
                         }
                     }
                 }
 
                 match output.response {
                     InferenceTaskResponse::Diarization(diarization) => {
-                        Json(diarization).into_response()
+                        (asr_headers, Json(diarization)).into_response()
                     }
                     InferenceTaskResponse::Error(e) => (
                         StatusCode::INTERNAL_SERVER_ERROR,

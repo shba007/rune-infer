@@ -1,7 +1,7 @@
 $kind: http-example
 name: 200 OK (Element Grounding)
 request:
-  url: '{{base_url}}/v1/images/grounding'
+  url: '{{base_url}}/v1/inference'
   method: POST
   headers:
     - key: Content-Type
@@ -12,6 +12,7 @@ request:
     type: json
     content: |-
       {
+        "type": "image_grounding",
         "model": "grounding-dino-base",
         "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
         "query": "Save button"

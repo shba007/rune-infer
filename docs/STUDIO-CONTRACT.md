@@ -17,11 +17,25 @@ response retains HTTP 200 and sends an `error` event with code `yielded`.
 Clients must inspect SSE events. `x-no-swap` checks residency and does not grant
 locality authorization.
 
-Model execution routes expose `x-model-served`, `x-model-locality` and
-`x-model-resident`, with loading/eviction metadata where applicable. Composite
-audio responses attribute the primary model only. Image variations currently
-echo the input without running a model and have no model attribution. Tests
-inject engines; they do not prove all modalities work with real models.
+Successful model responses across JSON, binary media, and SSE expose these headers.
+
+| Header | Value |
+| --- | --- |
+| `x-model-served` | Canonical Rune Infer model ID after resolving a name or alias. |
+| `x-model-execution` | `local` for inference on the serving Infer host or `upstream` for a proxied request. The upstream adapter does not establish the physical location of that server. |
+| `x-model-provider` | The configured provider, such as `local`, `openai`, or `custom`. |
+| `x-model-upstream-id` | The configured model sent to an upstream provider, when available. Providers can report a more specific model or version in their response. |
+| `x-model-asr-served`, `x-model-asr-execution` | The transcription stage of a diarization response when Infer receives a transcript from that stage. |
+| `x-model-diarization-served`, `x-model-diarization-execution` | The speaker diarizer used by `/v1/audio/transcriptions` with `response_format=diarized_json`. |
+
+`x-model-locality` retains its `local` and `cloud` values for existing clients.
+`x-model-resident` and loading/eviction metadata still apply to scheduling.
+For SSE, the headers describe the selected stream source. Check the events for
+completion or an inference error.
+Use `session.provenance` on the `session.started` and `session.closed` WebSocket
+events to attribute live audio and transcript deltas. It includes the canonical
+model, execution, and provider. The session's `model` field retains the requested value.
+The provenance tests use fixture engines and a mock upstream.
 
 ## Audio, decisions and grounding
 

@@ -20,15 +20,13 @@ pub(super) fn error(status: StatusCode, code: &str, message: &str) -> Response {
         .into_response()
 }
 
-pub(super) async fn capabilities() -> Json<serde_json::Value> {
-    Json(serde_json::json!({
-        "local_execution": {
-            "version": 1,
-            "request_header": HEADER,
-            "request_value": "1",
-            "endpoints": [{"method": "POST", "path": "/v1/chat/completions"}]
-        }
-    }))
+pub(super) fn contract() -> serde_json::Value {
+    serde_json::json!({
+        "version": 1,
+        "request_header": HEADER,
+        "request_value": "1",
+        "endpoints": [{"method": "POST", "path": "/v1/chat/completions"}]
+    })
 }
 
 pub(super) async fn enforce(request: Request, next: Next) -> Response {

@@ -6,7 +6,7 @@ description: |-
   This example requests bounding boxes only. Normalized box coordinates use
   the center, width, and height; bbox_pixels uses the image-space corners.
   execution_provider reports CPU or CUDA registration with CPU operator fallback.
-url: '{{base_url}}/v1/images/detections'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -17,6 +17,7 @@ body:
   type: json
   content: |-
     {
+      "type": "detect_objects",
       "model": "yolo26x",
       "image": "https://ultralytics.com/images/bus.jpg",
       "confidence_threshold": 0.25,

@@ -8,7 +8,7 @@ description: |-
   - `box_normalized`: Bounding box scaled to `[0.0, 1.0]` float range: `[ymin, xmin, ymax, xmax]`.
   - `point`: Click coordinates normalized to `[0, 1000]` integer scale: `[x, y]`.
   - `point_pixels`: Click coordinates in actual image pixel space: `[px_x, px_y]`.
-url: '{{base_url}}/v1/images/grounding'
+url: '{{base_url}}/v1/inference'
 method: POST
 headers:
   - key: Content-Type
@@ -19,6 +19,7 @@ body:
   type: json
   content: |-
     {
+      "type": "image_grounding",
       "model": "{{grounding_model}}",
       "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
       "query": "Save button"
