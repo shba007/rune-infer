@@ -70,17 +70,22 @@ pub(crate) fn apply_release(
 
 pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, String> {
     use crate::inference::engines::download;
+    use crate::inference::engines::{registry, speech, trellis};
     crate::inference::engines::release_cache::begin_check();
-    if name == crate::inference::engines::speech::NAME {
-        let pin = crate::inference::engines::registry::speech_windows()
-            .ok_or("speech.cpp requires Windows x64")?;
+    if matches!(name, speech::NAME | trellis::NAME) {
+        let pin = if name == speech::NAME {
+            registry::speech_windows()
+        } else {
+            registry::trellis_windows()
+        }
+        .ok_or("This engine requires Windows x64")?;
         return Ok(AvailableRelease {
             tag: pin.version.clone(),
             build_tag: None,
             registry_versions: None,
             registry_revisions: None,
             published_at: Some(pin.published_at.clone()),
-            detail: "Pinned speech.cpp package · Windows x64 Vulkan".into(),
+            detail: format!("Pinned {name} package · Windows x64 Vulkan"),
             whisper_gpu: None,
         });
     }
@@ -93,7 +98,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
             registry_versions: None,
             registry_revisions: None,
             published_at: Some(pin.published_at.clone()),
-            detail: "Pinned Basalt package · NVIDIA Blackwell and CUDA 13".into(),
+            detail: "Verified registry release · NVIDIA Blackwell and CUDA 13".into(),
             whisper_gpu: None,
         });
     }
@@ -139,7 +144,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
             registry_revisions: None,
             published_at: None,
             detail: format!(
-                "Reviewed Whisper {} · requires Unsloth llama.cpp {}",
+                "Reviewed Whisper {} · requires llama-cpp-unsloth {}",
                 pin.version, pin.llama_tag
             ),
             whisper_gpu: None,
@@ -430,6 +435,8 @@ pub(crate) fn perform_update(
             expected_registry_release,
             tx.clone(),
         )
+    } else if engine.name == crate::inference::engines::basalt::NAME {
+        crate::inference::engines::update::update_basalt(state, cancel, engine.latest, tx)
     } else if engine.name == "needle" {
         crate::inference::engines::update::update_needle(state, cancel, engine.latest, tx.clone())
     } else if engine.name == "sd-server" {
@@ -510,10 +517,12 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
                 "External ONNX Runtime: remove ONNX_RUNTIME_LIBRARY_PATH to use the managed installation",
             );
         }
-        if !engine.installed || engine.version == "ONNX Runtime 1.31.1 CPU" {
+        if !engine.installed
+            || engine.version == crate::inference::engines::onnx::runtime::version_label(false)
+        {
             return EngineAction::Install;
         }
-        return if engine.version == "ONNX Runtime 1.31.1 CPU + CUDA" {
+        return if engine.version == crate::inference::engines::onnx::runtime::version_label(true) {
             unavailable("Pinned ONNX CPU and CUDA components are installed")
         } else {
             unavailable("Existing ONNX Runtime is unverified; preserve it before reinstalling")
@@ -531,40 +540,38 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
         if !engine.installed {
             return EngineAction::Install;
         }
-        return if engine.version == "LiteRT 2.3.0 CPU" {
+        return if engine.version == crate::inference::engines::litert::version_label(false) {
             EngineAction::Install
-        } else if engine.version == "LiteRT 2.3.0 GPU + CPU" {
+        } else if engine.version == crate::inference::engines::litert::version_label(true) {
             unavailable("Pinned CPU and GPU runtime components are installed")
         } else {
             unavailable("Existing LiteRT DLL is unverified; preserve it before reinstalling")
         };
     }
     if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
-        return unavailable("Unsloth llama.cpp packages currently support Windows x64 only");
+        return unavailable("llama-cpp-unsloth packages currently support Windows x64 only");
     }
-    if engine.name == crate::inference::engines::speech::NAME {
+    if matches!(
+        engine.name,
+        crate::inference::engines::speech::NAME | crate::inference::engines::trellis::NAME
+    ) {
         return if engine.installed {
-            unavailable("speech.cpp uses a pinned build")
+            unavailable("This engine uses a pinned build")
         } else if os == "windows"
             && arch == "x86_64"
             && crate::engine_inventory::installation_available(engine)
         {
             EngineAction::Install
         } else {
-            unavailable("speech.cpp requires Windows x64 and a Vulkan driver")
+            unavailable("This engine requires Windows x64 and a Vulkan driver")
         };
     }
-    if engine.name == "basalt" {
-        return if engine.installed {
-            unavailable("Basalt pilot uses a pinned build")
-        } else if os == "windows"
-            && arch == "x86_64"
-            && crate::engine_inventory::installation_available(engine)
-        {
-            EngineAction::Install
-        } else {
-            unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13")
-        };
+    if engine.name == crate::inference::engines::basalt::NAME
+        && (os != "windows"
+            || arch != "x86_64"
+            || !crate::inference::engines::basalt::supported_host())
+    {
+        return unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13");
     }
     if matches!(
         engine.name,
@@ -591,7 +598,7 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
         {
             EngineAction::Install
         } else {
-            unavailable("Requires the matching Unsloth llama.cpp build on Windows x64")
+            unavailable("Requires the matching llama-cpp-unsloth build on Windows x64")
         };
     }
     if engine.installed && !engine.managed {
@@ -600,8 +607,15 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
     if engine.installed {
         let supported = match engine.name {
             "audio-cpp" => os == "windows" && arch == "x86_64",
-            "llama-server" | UNSLOTH_NAME | "llama-server-prism" | "sd-server" | "nemo-speech"
-            | "whisper-cpp" | "crispasr" | "needle" => os == "windows" && arch == "x86_64",
+            "llama-server"
+            | UNSLOTH_NAME
+            | "llama-server-prism"
+            | "sd-server"
+            | "nemo-speech"
+            | "whisper-cpp"
+            | "crispasr"
+            | "needle"
+            | crate::inference::engines::basalt::NAME => os == "windows" && arch == "x86_64",
             _ => return unavailable("Automatic update is not implemented for this engine"),
         };
         if !supported {
@@ -667,6 +681,10 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
     {
         return unavailable("Installed engine version is not in the registry; update refused");
     }
+    if engine.name == crate::inference::engines::basalt::NAME && release_status(engine) == "Unknown"
+    {
+        return unavailable("Cannot verify installed Basalt version; update refused");
+    }
     match release_status(engine) {
         "Up to date" => unavailable("Already up to date; no download needed"),
         "Ahead" => unavailable("Installed version is newer; no downgrade will be performed"),
@@ -682,18 +700,18 @@ pub(crate) fn release_status(engine: &EngineRow) -> &'static str {
         return "Not installed";
     }
     if engine.name == "onnx" {
-        return if engine.version == "ONNX Runtime 1.31.1 CPU + CUDA" {
+        return if engine.version == crate::inference::engines::onnx::runtime::version_label(true) {
             "Ready · CUDA + CPU"
-        } else if engine.version == "ONNX Runtime 1.31.1 CPU" {
+        } else if engine.version == crate::inference::engines::onnx::runtime::version_label(false) {
             "Ready · CPU"
         } else {
             "Unverified runtime"
         };
     }
     if engine.name == "litert" {
-        return if engine.version == "LiteRT 2.3.0 GPU + CPU" {
+        return if engine.version == crate::inference::engines::litert::version_label(true) {
             "Ready · GPU + CPU"
-        } else if engine.version == "LiteRT 2.3.0 CPU" {
+        } else if engine.version == crate::inference::engines::litert::version_label(false) {
             "Ready · CPU"
         } else {
             "Unverified runtime"

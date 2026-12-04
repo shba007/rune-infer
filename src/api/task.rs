@@ -112,6 +112,7 @@ impl Requirements {
         use InferenceTaskRequest::*;
         let mut requirements = match task {
             MeshGeneration { .. } => Self::new(&["parameters"], "mesh", "mesh-generation"),
+            ImageMeshGeneration { .. } => Self::new(&["image"], "mesh", "image-mesh-generation"),
             ImageDepth { .. } => Self::new(&["image"], "depth", "depth"),
             ImageSegmentation { .. } => Self::new(&["image"], "segmentation", "segmentation"),
             ImageClassification { .. } => Self::new(&["image"], "classification", "classification"),
@@ -285,6 +286,15 @@ impl Requirements {
                 "Mesh generation requires a local GNM model".into(),
             );
         }
+        if self.operation == "image-mesh-generation"
+            && (!model.is_local() || !model.engine_plan().contains(&EngineKind::TrellisCpp))
+        {
+            return refuse(
+                StatusCode::BAD_REQUEST,
+                "model_operation_unsupported",
+                "Image-to-mesh requires a local TRELLIS.2 model".into(),
+            );
+        }
         if let Some(result) = self.face_alignment {
             let error = result.err().or_else(|| {
                 (engine != Some(EngineKind::Onnx)
@@ -422,6 +432,7 @@ impl Requirements {
             use EngineKind::*;
             let implemented = match engine {
                 Gnm => self.operation == "mesh-generation",
+                TrellisCpp => self.operation == "image-mesh-generation",
                 LlamaServer if matches!(self.operation, "reranking" | "detection") => true,
                 LlamaServer | LlamaServerPrism => matches!(
                     self.operation,

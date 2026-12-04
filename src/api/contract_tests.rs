@@ -6,6 +6,84 @@ use base64::Engine;
 use tower::ServiceExt;
 
 #[tokio::test]
+async fn trellis_image_mesh_route_returns_binary_glb() {
+    struct MeshFixture;
+    impl InferenceEngine for MeshFixture {
+        fn id(&self) -> &str {
+            "fixture"
+        }
+        fn execute(
+            &self,
+            task: &InferenceTaskRequest,
+            _: Option<&mut dyn FnMut(&str) -> bool>,
+        ) -> Result<InferenceOutput, Box<dyn std::error::Error>> {
+            assert!(
+                matches!(task, InferenceTaskRequest::ImageMeshGeneration { image_bytes }
+                if image_bytes.starts_with(b"\x89PNG"))
+            );
+            Ok(InferenceOutput {
+                response: InferenceTaskResponse::MeshGlb {
+                    glb:
+                        b"glTF\x02\0\0\0\x30\0\0\0\x1c\0\0\0JSON{\"asset\":{\"version\":\"2.0\"}} "
+                            .to_vec(),
+                },
+                usage: Default::default(),
+            })
+        }
+    }
+    let (_, state) = app(None);
+    let mut config = state.config().clone();
+    config.models[0].tasks = vec!["image-to-mesh".into()];
+    config.models[0].engine.as_mut().unwrap().supported =
+        vec![crate::config::EngineKind::TrellisCpp];
+    state.reload_catalog(config);
+    let engine: Arc<dyn InferenceEngine> = Arc::new(MeshFixture);
+    {
+        let mut registry = state.inference.registry.lock().unwrap();
+        registry.engines.insert("fixture".into(), engine.clone());
+        registry.engine_leases.push((
+            crate::config::EngineKind::TrellisCpp,
+            Arc::downgrade(&engine),
+        ));
+    }
+    let router = create_router((*state).clone());
+    let image = include_bytes!("../../tests/fixtures/studio/off-center.png");
+    let valid = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(image)
+    );
+    for (image, status) in [
+        (valid.as_str(), StatusCode::OK),
+        ("file.png", StatusCode::BAD_REQUEST),
+    ] {
+        let response = router
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/v1/meshes/generations")
+                    .header("content-type", "application/json")
+                    .body(Body::from(
+                        serde_json::json!({"model":"fixture","image":image}).to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), status);
+        if status == StatusCode::OK {
+            assert_eq!(response.headers()["content-type"], "model/gltf-binary");
+            assert!(
+                to_bytes(response.into_body(), 128)
+                    .await
+                    .unwrap()
+                    .starts_with(b"glTF")
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn tunnel_api_denies_access_when_a_config_reload_clears_the_key() {
     let (_, state) = app(None);
     let mut state = (*state).clone();

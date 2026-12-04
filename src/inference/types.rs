@@ -15,6 +15,9 @@ pub enum InferenceTaskRequest {
         #[serde(default)]
         parameters: crate::types::MeshGenerationParameters,
     },
+    ImageMeshGeneration {
+        image_bytes: Vec<u8>,
+    },
     PortraitMatting {
         model: Option<String>,
         image_bytes: Vec<u8>,
@@ -245,6 +248,9 @@ pub enum InferenceTaskRequest {
 #[serde(untagged)]
 pub enum InferenceTaskResponse {
     Mesh(crate::types::MeshGenerationResponse),
+    MeshGlb {
+        glb: Vec<u8>,
+    },
     PortraitMatting(crate::types::PortraitMattingResponse),
     Segmentation(crate::types::ImageSegmentationResponse),
     Classification(crate::types::ImageClassificationResponse),

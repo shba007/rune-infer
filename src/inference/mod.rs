@@ -131,18 +131,22 @@ impl AppState {
                 return Err("Model is no longer resident".into());
             }
 
-            if registry.config.find(id).is_some_and(|model| {
-                model
+            if let Some(model) = registry.config.find(id) {
+                if engines::speech::requires_live_session(model) {
+                    return Err(engines::speech::LIVE_ONLY.into());
+                }
+                if model
                     .engine_plan()
                     .iter()
                     .any(|kind| registry.updating_engines.contains(kind))
-            }) {
-                drop(
-                    self.load_slot_condvar
-                        .wait(registry)
-                        .unwrap_or_else(|p| p.into_inner()),
-                );
-                continue;
+                {
+                    drop(
+                        self.load_slot_condvar
+                            .wait(registry)
+                            .unwrap_or_else(|p| p.into_inner()),
+                    );
+                    continue;
+                }
             }
 
             if let Some(barrier) = registry.get_loading(id) {

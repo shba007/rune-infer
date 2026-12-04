@@ -217,7 +217,13 @@ impl LlamaServerEngine {
 
         tracing::info!(
             "[LlamaServerEngine] Launching managed {} ({:?}) for '{}' on port {}...",
-            inventory_name.unwrap_or("llama-server"),
+            crate::engine_inventory::display_name(inventory_name.unwrap_or(
+                if flavor == RuntimeFlavor::Prism {
+                    "llama-server-prism"
+                } else {
+                    "llama-server"
+                }
+            )),
             flavor,
             id,
             port

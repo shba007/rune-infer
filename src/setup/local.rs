@@ -119,15 +119,13 @@ pub fn validate_local_files(model: &LocalCandidate) -> Result<(), String> {
 pub(super) fn fit_local_entry(entry: &mut ModelEntry, server: &ServerConfig) -> anyhow::Result<()> {
     let config = ModelConfig::try_from(entry.clone())?;
     if config.uses_llama_context() {
-        let (tokens, cpu) = crate::inference::budget::setup_context(&config, server)?;
+        let setup = crate::inference::budget::setup_context(&config, server)?;
         let runtime = entry
             .local
             .as_mut()
             .ok_or_else(|| anyhow::anyhow!("Missing local model settings"))?;
-        runtime.context_length = i64::from(tokens);
-        if cpu {
-            runtime.gpu_layers = 0;
-        }
+        runtime.context_length = i64::from(setup.tokens);
+        runtime.gpu_layers = setup.gpu_layers;
     }
     Ok(())
 }

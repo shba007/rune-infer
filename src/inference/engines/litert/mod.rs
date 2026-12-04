@@ -21,7 +21,18 @@ use std::{
 pub const WIDTH: u32 = 686;
 pub const HEIGHT: u32 = 518;
 pub const PIXELS: usize = WIDTH as usize * HEIGHT as usize;
-const RUNTIME_SHA: &str = "6fe42cfa518879dd7bae4500244cf371d949bf0c8559cb60be207d81112da16d";
+pub(crate) fn version() -> &'static str {
+    &super::registry::bundled_litert().version
+}
+
+pub(crate) fn directory_name() -> String {
+    format!("litert-{}", version())
+}
+
+pub(crate) fn version_label(gpu: bool) -> String {
+    let components = if gpu { "GPU + CPU" } else { "CPU" };
+    format!("LiteRT {} {components}", version())
+}
 pub(crate) struct ModelProfile {
     pub sha256: &'static str,
     pub architecture: &'static str,
@@ -104,13 +115,14 @@ pub fn runtime_path() -> anyhow::Result<PathBuf> {
     );
     anyhow::ensure!(
         path.is_file(),
-        "LiteRT runtime is missing; install it from Engines (e, then u), or configure LITERT_LIBRARY_PATH with the reviewed Windows x64 2.3.0 libLiteRt.dll"
+        "LiteRT {} runtime is missing; install it from Engines or set LITERT_LIBRARY_PATH to the reviewed libLiteRt.dll",
+        version()
     );
     Ok(std::fs::canonicalize(path)?)
 }
 
 fn managed_runtime_path() -> Result<PathBuf, String> {
-    let directory = super::download::engine_bin()?.join("litert");
+    let directory = super::download::engine_bin()?.join(directory_name());
     let direct = directory.join("libLiteRt.dll");
     Ok(if direct.is_file() {
         direct
@@ -120,11 +132,13 @@ fn managed_runtime_path() -> Result<PathBuf, String> {
 }
 
 pub(crate) fn validate_runtime(path: &Path) -> Result<(), Box<dyn Error>> {
-    if super::download::file_sha256(path)? != RUNTIME_SHA {
-        return Err(
-            "LiteRT requires the pinned official Windows x64 2.3.0 runtime; checksum mismatch"
-                .into(),
-        );
+    if super::download::file_sha256(path)? != super::registry::bundled_litert().files["cpu"].sha256
+    {
+        return Err(format!(
+            "LiteRT requires the reviewed Windows x64 {} runtime; checksum mismatch",
+            version()
+        )
+        .into());
     }
     Ok(())
 }
@@ -168,18 +182,11 @@ pub(crate) fn ensure_runtime_installed() -> Result<PathBuf, Box<dyn Error>> {
 }
 
 pub(crate) fn runtime_version(path: &Path) -> Option<String> {
-    super::download::file_sha256(path)
-        .ok()
-        .filter(|hash| hash == RUNTIME_SHA)
-        .map(|_| {
-            if gpu_runtime::bundle_path()
-                .is_ok_and(|path| gpu_runtime::validate_bundle(&path).is_ok())
-            {
-                "LiteRT 2.3.0 GPU + CPU".into()
-            } else {
-                "LiteRT 2.3.0 CPU".into()
-            }
-        })
+    validate_runtime(path).ok()?;
+    let gpu = path
+        .parent()
+        .is_some_and(|parent| gpu_runtime::validate_bundle(&parent.join("gpu")).is_ok());
+    Some(version_label(gpu))
 }
 
 pub(crate) fn helper_path() -> Result<PathBuf, Box<dyn Error>> {

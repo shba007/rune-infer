@@ -151,7 +151,6 @@ impl ModelRegistry {
             .find(id)
             .ok_or_else(|| format!("Model '{}' not found in models.json", id))?
             .clone();
-
         self.last_evicted = None;
         let max_loaded = self.config.server.max_loaded_models;
         if max_loaded > 0 && self.engines.len() >= max_loaded {
@@ -386,6 +385,11 @@ impl ModelRegistry {
         let capabilities_str = model.resolved_capabilities().join(", ");
         if kind == EngineKind::SpeechCpp {
             return Err(crate::inference::engines::speech::LIVE_ONLY.into());
+        }
+        if kind == EngineKind::TrellisCpp {
+            return Ok(Arc::new(
+                crate::inference::engines::trellis::TrellisEngine::new(model, server)?,
+            ));
         }
         if kind == EngineKind::Basalt {
             return Ok(Arc::new(

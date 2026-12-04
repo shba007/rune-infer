@@ -87,298 +87,6 @@
       }
     },
     {
-      "id": "inkling-2-mini-26.4b-iq4-nl",
-      "name": "Inkling 2 Mini",
-      "description": "Thinking Machines Lab’s looped mixture-of-experts model for text and image inputs",
-      "release_date": "2026-11-20",
-      "capabilities": [
-        "Chat",
-        "Vision",
-        "Reasoning",
-        "Tool Call"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "sampling": {
-        "temperature": 0.7,
-        "top_p": 0.95,
-        "top_k": 40,
-        "min_p": 0.05,
-        "max_tokens": 16384
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ggml-org/Inkling-2-Mini-GGUF/Inkling-2-Mini-IQ4_NL.gguf",
-        "params": 26400000000,
-        "bits_per_weight": 5.34,
-        "context_length": 65536,
-        "gpu_layers": 25,
-        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -ot blk\\.18\\.ffn_(gate|gate_up|down).*=CPU,blk\\.19\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.20\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.21\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.22\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.23\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU,blk\\.24\\.ffn_(up|down|gate_up|gate)_(ch|)exps=CPU"
-      },
-      "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-models/ggml-org/Inkling-2-Mini-GGUF/mmproj-Inkling-2-Mini-Q8_0.gguf"
-      },
-      "tool_call_support": {
-        "status": "supported",
-        "verified_with": [
-          {
-            "engine": "llama-server",
-            "version": "llama-server b12631 (Vulkan, e300919cc)"
-          },
-          {
-            "engine": "llama-server",
-            "version": "Unsloth llama.cpp b12651-mix-c7059d6 (CUDA, d426a3774)"
-          }
-        ]
-      },
-      "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 20,
-        "unit": "index",
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": "5.0.1",
-            "score": 20,
-            "unit": "index",
-            "higher_is_better": true,
-            "measured_by": "independent",
-            "measured_on": "2026-11-22",
-            "source_url": "https://artificialanalysis.ai/leaderboards/models",
-            "notes": "Measured on the hosted Inkling 2 Mini; the catalog build is an IQ4_NL GGUF"
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "vision-language",
-            "domain": "multimodal_reasoning",
-            "benchmark": "MMMU-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "vision-language",
-            "domain": "visual_math",
-            "benchmark": "MathVista (testmini)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "vision-language",
-            "domain": "document_text",
-            "benchmark": "OCRBench v2 (EN)",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "vision-language",
-            "domain": "video_understanding",
-            "benchmark": "Video-MME (without subtitles)",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "vision-language",
-            "domain": "gui_grounding",
-            "benchmark": "ScreenSpot-Pro",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "vision-language",
-            "domain": "computer_use",
-            "benchmark": "OSWorld-Verified",
-            "version": null,
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true,
-            "notes": "No vision-language benchmark has been gathered for Inkling 2 Mini yet"
-          },
-          {
-            "category": "language-model",
-            "domain": "local_eval",
-            "benchmark": "Rune Local Eval v1 (promptfoo)",
-            "version": "1.1",
-            "score": 50,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-promptfoo",
-            "measured_on": "2026-11-27",
-            "notes": "5/10 passed; avg latency 22.3s/req; 4229 total tokens"
-          },
-          {
-            "category": "vision-language",
-            "domain": "vision_eval",
-            "benchmark": "Rune Vision Eval v1 (promptfoo)",
-            "version": "1.0",
-            "score": 100,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-promptfoo",
-            "measured_on": "2026-11-27",
-            "notes": "2/2 passed; avg latency 17.2s/req; 898 total tokens"
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_eval",
-            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
-            "version": "1.0",
-            "score": 100,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-rune-kit-mcp",
-            "measured_on": "2026-11-27",
-            "notes": "6/6 passed; avg latency 64s/task"
-          }
-        ]
-      }
-    },
-    {
-      "id": "inkling-2-mini-uncensored-26.4b-ad-iq4-xs",
-      "name": "Inkling 2 Mini Uncensored AD-IQ4_XS",
-      "description": "AtomicChat’s pre-merged Inkling 2 Mini fine-tune for text and image input.",
-      "capabilities": [
-        "Chat",
-        "Vision"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/Inkling-2-Mini-Uncensored-AD-IQ4_XS.gguf",
-        "params": 26400000000,
-        "bits_per_weight": 4.57,
-        "context_length": 65536,
-        "gpu_layers": 99,
-        "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
-      },
-      "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-models/AtomicChat/Inkling-2-Mini-Uncensored-GGUF/mmproj-Inkling-2-Mini-Uncensored-F16.gguf"
-      }
-    },
-    {
       "id": "gemini-4-neon",
       "name": "Gemini 4 Neon",
       "description": "Google Gemini 4 Neon multimodal reasoning model",
@@ -4819,6 +4527,30 @@
         "bits_per_weight": null,
         "gpu_layers": 0,
         "args": ""
+      }
+    },
+    {
+      "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
+      "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
+      "description": "0bserverx Heretic text model, multilingual imatrix IQ4_XS GGUF.",
+      "release_date": "2026-11-22",
+      "capabilities": [
+        "Chat",
+        "Uncensored"
+      ],
+      "tasks": [
+        "text-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\0bserverx\\Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF\\RVN-IQ4_XS-multilingual.gguf",
+        "params": 27000000000,
+        "bits_per_weight": null,
+        "context_length": 16384,
+        "gpu_layers": 37,
+        "args": "-fa on"
       }
     }
   ]

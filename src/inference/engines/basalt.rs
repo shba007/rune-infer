@@ -23,7 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const NAME: &str = "basalt";
+pub(crate) const NAME: &str = "basalt";
 const EXECUTABLE: &str = "basalt.exe";
 pub(crate) const WORKER_ERROR_PREFIX: &str = "Basalt worker:";
 
@@ -40,7 +40,7 @@ pub(crate) fn supported_host() -> bool {
     })
 }
 
-fn binary_in(root: &Path) -> Option<PathBuf> {
+pub(crate) fn binary_in(root: &Path) -> Option<PathBuf> {
     download::find_executable_recursive(root, EXECUTABLE)
 }
 
@@ -69,14 +69,22 @@ pub(crate) fn verify_binary(binary: &Path) -> Result<()> {
 
 pub(crate) fn ensure_binary_installed() -> std::result::Result<PathBuf, Box<dyn std::error::Error>>
 {
-    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
     ensure_cuda_host()?;
     let directory = download::engine_bin()?.join(NAME);
     if let Some(binary) = binary_in(&directory) {
         verify_binary(&binary)?;
         return Ok(binary);
     }
-    std::fs::create_dir_all(&directory)?;
+    let binary = install_package(&directory)?;
+    verify_binary(&binary)?;
+    Ok(binary)
+}
+
+pub(crate) fn install_package(
+    directory: &Path,
+) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
+    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
+    std::fs::create_dir_all(directory)?;
     let name = pin
         .package
         .url
@@ -86,15 +94,13 @@ pub(crate) fn ensure_binary_installed() -> std::result::Result<PathBuf, Box<dyn 
     download::download_and_extract_sized(
         &download::create_download_client()?,
         &pin.package.url,
-        &directory,
+        directory,
         name,
         "[Basalt]",
         &pin.package.sha256,
         Some(pin.package.size_bytes),
     )?;
-    let binary = binary_in(&directory).context("Basalt archive is missing basalt.exe")?;
-    verify_binary(&binary)?;
-    Ok(binary)
+    Ok(binary_in(directory).context("Basalt archive is missing basalt.exe")?)
 }
 
 fn ensure_cuda_host() -> Result<()> {

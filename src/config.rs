@@ -13,6 +13,7 @@ pub(crate) struct Defaults {
     pub(crate) llama_kv_cache_type: String,
     pub(crate) voice_activity: VoiceActivityDefaults,
     pub(crate) speech_dialogue: SpeechDialogueDefaults,
+    pub(crate) trellis: TrellisDefaults,
     pub(crate) wake_word_threshold: f32,
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
@@ -59,6 +60,16 @@ pub(crate) struct SpeechDialogueDefaults {
     pub max_pending_frames: usize,
     pub vram_headroom_mib: u64,
     pub language: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct TrellisDefaults {
+    pub resolution: u32,
+    pub timeout_seconds: u64,
+    pub min_free_vram_bytes: u64,
+    pub max_image_dimension: u32,
+    pub max_input_image_bytes: usize,
+    pub max_glb_bytes: u64,
 }
 
 pub(crate) fn defaults() -> &'static Defaults {
@@ -644,11 +655,15 @@ pub fn interpolate_with(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> R
 pub enum EngineKind {
     Basalt,
     SpeechCpp,
+    TrellisCpp,
     Gnm,
     Onnx,
     Litert,
+    #[serde(alias = "llama-cpp")]
     LlamaServer,
+    #[serde(alias = "llama-cpp-prism")]
     LlamaServerPrism,
+    #[serde(alias = "sd-cpp")]
     SdServer,
     AudioCpp,
     NemoSpeech,
@@ -664,6 +679,7 @@ impl EngineKind {
         match self {
             EngineKind::Basalt => "basalt",
             EngineKind::SpeechCpp => "speech-cpp",
+            EngineKind::TrellisCpp => "trellis-cpp",
             EngineKind::Gnm => "gnm",
             EngineKind::Onnx => "onnx",
             EngineKind::Litert => "litert",
@@ -683,7 +699,7 @@ impl EngineKind {
 
 impl std::fmt::Display for EngineKind {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
+        f.write_str(crate::engine_inventory::display_name(self.as_str()))
     }
 }
 
@@ -1641,7 +1657,7 @@ mod tests {
         );
         let no_pref = try_model(
             r#"{"id":"m","name":"n","modality":"Text","local":{"path":"m"},
-                "engine":{"supported":["llama-server-prism","llama-server"]}}"#,
+                "engine":{"supported":["llama-cpp-prism","llama-server"]}}"#,
         )
         .unwrap();
         assert_eq!(

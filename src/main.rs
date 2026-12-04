@@ -456,6 +456,10 @@ async fn run(
         config_path: ws.catalog_path.clone(),
         root: ws.root.clone(),
         server_path: ws.server_path.clone(),
+        server: rune_infer::config::ServerConfig {
+            api_key: None,
+            ..config.server.clone()
+        },
         model_registry_path: args.model_registry.clone(),
         models: config
             .models

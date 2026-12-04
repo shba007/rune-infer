@@ -13,8 +13,8 @@ per request by the `model` id.
 local or cloud — goes through this one endpoint. It is intended as the
 foundation of a larger Rune ecosystem.
 
-`Goal.md` holds the current goals and non-goals for that ecosystem and for
-Infer; read it before proposing work. It states intent, not status. In short:
+Read the goals, non-goals, and roadmap in `system-design.excalidraw` before
+proposing work. The code is the source of truth for implementation status.
 Infer is the only component that runs a model or an engine, including specialist
 operations (OCR, detection, generation, speech), which are never wrapped as Kit
 tools. Infer is to publish a schema per operation, and to decide where a named
