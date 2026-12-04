@@ -26,7 +26,7 @@ Rune Infer is a high-performance, single-binary AI model gateway that unifies lo
 
 ## Goal
 
-Full statement: [`Goal.md`](Goal.md). It describes direction; the rest of this README describes what works today.
+See the [system design](system-design.excalidraw) for the request flow, project goals, and feature checklist.
 
 **Current goal.** Infer is the only part of Rune, a local, Jarvis-like AI harness, that runs a model or an engine, including specialist operations such as OCR, detection, generation and speech. It is to publish a schema for each operation and to decide where a named model runs: on this device, then on the user's PC, then in the cloud. Rune Studio always talks to an embedded Infer, so Infer is also to run on weak devices as a forwarder.
 

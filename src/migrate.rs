@@ -665,8 +665,7 @@ mod tests {
                 .contains("parakeet-tdt-0.6b-v3: engine: nemo-speech (inferred from the model id")
         );
         assert!(
-            joined
-                .contains("vision-llm: engine: llama-server (inferred from modality/architecture)")
+            joined.contains("vision-llm: engine: llama-cpp (inferred from modality/architecture)")
         );
         assert!(joined.contains("edit: vision=true dropped"));
         assert!(joined.contains("edit: unknown key 'whatever' dropped"));

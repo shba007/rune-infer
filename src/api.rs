@@ -237,7 +237,6 @@ pub fn create_router(state: AppState) -> Router {
     Router::new()
         .nest("/v1", v1_routes)
         .route("/health", get(health_handler))
-        .route("/livez", get(livez_handler))
         .layer(axum::middleware::from_fn(local_execution::enforce))
         .layer(axum::middleware::from_fn(
             crate::telemetry::payload::middleware,
@@ -299,11 +298,6 @@ struct HealthProbeQuery {
 }
 
 #[axum::debug_handler]
-async fn livez_handler() -> Response {
-    Json(LivezResponse::new()).into_response()
-}
-
-#[axum::debug_handler]
 async fn health_handler(
     State(state): State<Arc<AppState>>,
     Query(query): Query<HealthProbeQuery>,
@@ -317,7 +311,7 @@ async fn health_handler(
         .trim()
         .to_ascii_lowercase();
     if matches!(mode.as_str(), "live" | "livez" | "liveness") {
-        return livez_handler().await;
+        return Json(LivezResponse::new()).into_response();
     }
 
     use std::sync::{TryLockError, atomic::Ordering};
@@ -388,6 +382,7 @@ fn model_config_to_info(
 
     let mut info = ModelInfo::new(&m.id);
     info.tasks = m.tasks.clone();
+    info.live_speech_to_speech = live::supports_model(m).then_some(true);
     if m.id == "birefnet-matting"
         && engine == Some(crate::config::EngineKind::Onnx)
         && m.tasks.iter().any(|task| task == "image-to-matting")
@@ -633,14 +628,54 @@ struct InferenceQuery {
 async fn mesh_generation_handler(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
-    Json(request): Json<crate::types::MeshGenerationRequest>,
+    Json(request): Json<MeshRequest>,
 ) -> Response {
-    let gate = match ModelExecutionGate::enter(&state, &headers, &request.model) {
+    use base64::Engine as _;
+    let (model, task) = match request {
+        MeshRequest::Parameters(request) => (
+            request.model,
+            InferenceTaskRequest::MeshGeneration {
+                parameters: request.parameters,
+            },
+        ),
+        MeshRequest::Image(request) => {
+            let invalid = || {
+                local_execution::error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_image",
+                    "Provide a PNG, JPEG, or WebP image as a base64 data URL within the image size limit.",
+                )
+            };
+            let Some((header, data)) = request.image.split_once(',') else {
+                return invalid();
+            };
+            let max_encoded = crate::config::defaults()
+                .trellis
+                .max_input_image_bytes
+                .div_ceil(3)
+                * 4;
+            if !matches!(
+                header,
+                "data:image/png;base64" | "data:image/jpeg;base64" | "data:image/webp;base64"
+            ) || data.len() > max_encoded
+            {
+                return invalid();
+            }
+            let Ok(image_bytes) = base64::engine::general_purpose::STANDARD.decode(data) else {
+                return invalid();
+            };
+            if crate::inference::engines::trellis::validate_image(&image_bytes).is_err() {
+                return invalid();
+            }
+            (
+                request.model,
+                InferenceTaskRequest::ImageMeshGeneration { image_bytes },
+            )
+        }
+    };
+    let gate = match ModelExecutionGate::enter(&state, &headers, &model) {
         Ok(gate) => gate,
         Err(response) => return response,
-    };
-    let task = InferenceTaskRequest::MeshGeneration {
-        parameters: request.parameters,
     };
     let engine = match gate.load_task_engine(&state, &task).await {
         Ok(engine) => engine,
@@ -654,9 +689,30 @@ async fn mesh_generation_handler(
             &state,
             ([(axum::http::header::CONTENT_TYPE, "model/obj")], mesh.obj).into_response(),
         ),
+        Ok(InferenceOutput {
+            response: InferenceTaskResponse::MeshGlb { glb },
+            ..
+        }) => gate.attach_headers(
+            &state,
+            ([(header::CONTENT_TYPE, "model/gltf-binary")], glb).into_response(),
+        ),
         Ok(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         Err(response) => response,
     }
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum MeshRequest {
+    Image(ImageMeshRequest),
+    Parameters(crate::types::MeshGenerationRequest),
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ImageMeshRequest {
+    model: String,
+    image: String,
 }
 
 #[axum::debug_handler]

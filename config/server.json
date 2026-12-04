@@ -6,12 +6,20 @@
     "api_key": null,
     "max_loaded_models": 1,
     "idle_unload_seconds": 180,
-    "vram_budget_ratio": 0.85,
+    "vram_budget_ratio": 0.98,
     "ram_budget_ratio": 0.50,
     "model_storage_roots": ["D:/Projects/Public/rune/code-models"],
     "model_install_root": "D:/Projects/Public/rune/code-models"
   },
   "bundled_defaults": {
+    "trellis": {
+      "resolution": 512,
+      "timeout_seconds": 900,
+      "min_free_vram_bytes": 10737418240,
+      "max_image_dimension": 2048,
+      "max_input_image_bytes": 16777216,
+      "max_glb_bytes": 67108864
+    },
     "speech_dialogue": {
       "session_seconds": 120,
       "startup_timeout_seconds": 120,
@@ -28,7 +36,7 @@
       "api_key": null,
       "max_loaded_models": 1,
       "idle_unload_seconds": 300,
-      "vram_budget_ratio": 0.90,
+      "vram_budget_ratio": 0.98,
       "ram_budget_ratio": 0.20,
       "engine_backend": null
     },

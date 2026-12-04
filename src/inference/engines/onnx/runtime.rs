@@ -103,12 +103,23 @@ pub(super) fn managed_gpu_directory(runtime: &Path) -> Result<Option<PathBuf>, B
 
 pub(crate) fn runtime_version(runtime: &Path) -> Option<String> {
     verify_runtime(runtime, true).ok()?;
-    let version = &super::super::registry::bundled_onnx().version;
     match managed_gpu_directory(runtime) {
-        Ok(Some(_)) => Some(format!("ONNX Runtime {version} CPU + CUDA")),
-        Ok(None) => Some(format!("ONNX Runtime {version} CPU")),
+        Ok(gpu) => Some(version_label(gpu.is_some())),
         Err(_) => None,
     }
+}
+
+pub(crate) fn version() -> &'static str {
+    &super::super::registry::bundled_onnx().version
+}
+
+pub(crate) fn directory_name() -> String {
+    format!("onnxruntime-{}", version())
+}
+
+pub(crate) fn version_label(cuda: bool) -> String {
+    let components = if cuda { "CPU + CUDA" } else { "CPU" };
+    format!("ONNX Runtime {} {components}", version())
 }
 
 fn unpack(
@@ -194,7 +205,7 @@ fn install_at(
 ) -> Result<PathBuf, Box<dyn Error>> {
     std::fs::create_dir_all(&bin)?;
     let bin = std::fs::canonicalize(bin)?;
-    let root = bin.join("onnxruntime");
+    let root = bin.join(directory_name());
     if root.exists() {
         checked_directory(&root)?;
     }
@@ -312,7 +323,7 @@ mod tests {
         std::fs::create_dir(&destination).unwrap();
         let path = install_at(destination, |stage, name, expected| {
             let filename = match name {
-                "ort" => "onnxruntime-win-x64-gpu_cuda12-1.31.1.zip",
+                "ort" => "ort.zip",
                 "cudnn" => "cudnn-9.27.0.42.zip",
                 "cublas" => "cublas.zip",
                 "cudart" => "cudart.zip",
@@ -330,7 +341,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             runtime_version(&path).as_deref(),
-            Some("ONNX Runtime 1.31.1 CPU + CUDA")
+            Some(version_label(true).as_str())
         );
         assert!(
             path.parent()

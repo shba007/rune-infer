@@ -8,6 +8,10 @@ pub(crate) const DIALOGUE_CAPABILITY: &str = "Spoken Dialogue";
 pub(crate) const DIALOGUE_TASK: &str = "audio-to-audio";
 pub(crate) const LIVE_ONLY: &str = "Open a dialogue session at /v1/live/sessions for speech.cpp.";
 
+pub(crate) fn requires_live_session(model: &crate::config::ModelConfig) -> bool {
+    model.is_local() && model.engine_plan() == [crate::config::EngineKind::SpeechCpp]
+}
+
 fn installed_binary() -> anyhow::Result<Option<PathBuf>> {
     let directory = download::engine_bin()
         .map_err(anyhow::Error::msg)?

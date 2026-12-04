@@ -343,6 +343,109 @@
   ],
   "local_models": [
     {
+      "id": "trellis-2-4b-q4",
+      "name": "TRELLIS.2 4B (Q4)",
+      "description": "Single-image generation of a textured GLB with the native trellis.cpp Vulkan engine.",
+      "license": "other",
+      "source_url": "https://huggingface.co/ilintar/trellis2-gguf",
+      "param_count": "4B",
+      "engine": "trellis-cpp",
+      "format": "gguf",
+      "capabilities": [
+        "Mesh Generation"
+      ],
+      "install_dir": "ilintar/trellis2-gguf-q4",
+      "latest": "a57397bd3d351599d9729fc144b3f87c3f87d65b",
+      "versions": {
+        "a57397bd3d351599d9729fc144b3f87c3f87d65b": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "ss_flow.gguf",
+              "size_bytes": 730496672,
+              "sha256": "a43c6393ee4a763a03e382de750d4f62752bacf969940442fd856230e62b88c2",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/ss_flow.gguf"
+            },
+            {
+              "id": "birefnet",
+              "filename": "birefnet.gguf",
+              "size_bytes": 882749024,
+              "sha256": "10c5dd4dcac904cf81c9a16180eb66f167dd52ab55867f54a44567b0b2babbc1",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/birefnet.gguf"
+            },
+            {
+              "id": "dinov3",
+              "filename": "dinov3.gguf",
+              "size_bytes": 172662976,
+              "sha256": "6473cf96fd275bf84f5cc0556975a2abaa10b641e4a07101dcad561df1917ef2",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/dinov3.gguf"
+            },
+            {
+              "id": "shape_dec",
+              "filename": "shape_dec.gguf",
+              "size_bytes": 845423552,
+              "sha256": "79a52ddfed3454f724683940c11cfbfcf76c427ab3b7fdeb4c3cfc6d26647de4",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/shape_dec.gguf"
+            },
+            {
+              "id": "shape_flow_1024",
+              "filename": "shape_flow_1024.gguf",
+              "size_bytes": 730520576,
+              "sha256": "54e49e3408b9f77bdc85c3f5a400a58a1d9fc091e111986eda7caeaea621b305",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/shape_flow_1024.gguf"
+            },
+            {
+              "id": "shape_flow_512",
+              "filename": "shape_flow_512.gguf",
+              "size_bytes": 730520576,
+              "sha256": "de7b87a92280035258c94314258e3b8314de39e5f001eac1ada0b4087785fb63",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/shape_flow_512.gguf"
+            },
+            {
+              "id": "ss_dec",
+              "filename": "ss_dec.gguf",
+              "size_bytes": 147379392,
+              "sha256": "2790b5eecb261cc877d9bf175ce2bd6dd48cd65be8c042c5f5bc023dfca01cf7",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/ss_dec.gguf"
+            },
+            {
+              "id": "tex_dec",
+              "filename": "tex_dec.gguf",
+              "size_bytes": 845414272,
+              "sha256": "20b208e402db907c6800dd4ad486a0d6e927e4511a6ff87fb51049794988927b",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/tex_dec.gguf"
+            },
+            {
+              "id": "tex_flow_1024",
+              "filename": "tex_flow_1024.gguf",
+              "size_bytes": 730548224,
+              "sha256": "028d3be82075f8a4d8b4bd08985e1215ac3783ed332dbf7e8fd6535fcdd3d5a8",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/tex_flow_1024.gguf"
+            },
+            {
+              "id": "tex_flow_512",
+              "filename": "tex_flow_512.gguf",
+              "size_bytes": 730548224,
+              "sha256": "fff7bca6418ad607b8b9ff24034ff63f591d0a9b72f308960bffd6f5cd17390b",
+              "url": "https://huggingface.co/ilintar/trellis2-gguf/resolve/a57397bd3d351599d9729fc144b3f87c3f87d65b/q4/tex_flow_512.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "image-to-mesh"
+        ],
+        "engines": [
+          "trellis-cpp"
+        ],
+        "local": {
+          "params": 4000000000
+        }
+      }
+    },
+    {
       "id": "haru-4b-q4-k",
       "name": "Haru 4B",
       "description": "Multilingual full-duplex spoken dialogue research model for Rune Infer live sessions.",
@@ -444,6 +547,67 @@
         "sampling": {
           "max_tokens": 1024,
           "reasoning_effort": "none"
+        }
+      }
+    },
+    {
+      "family": "Qwen4",
+      "id": "qwen4-35b-a3b-ud-iq2-xs",
+      "name": "Qwen4 35B A3B (UD-IQ2_XS)",
+      "description": "Unsloth's dynamic GGUF for text and image input. The second shard holds the Engram table and is read from disk on demand.",
+      "release_date": "2026-12-04",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+      "param_count": "35B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "unsloth/Qwen4-35B-A3B-GGUF",
+      "latest": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "versions": {
+        "85a51187d937d87d799be9a10fa30732ee31432c": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+              "size_bytes": 12954108000,
+              "sha256": "cce1a248ac223b741c02c8acb73d50686ce45b9fd2f6ee803a97900217272569",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+              "size_bytes": 11520258240,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-BF16.gguf",
+              "size_bytes": 902822144,
+              "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision"
+        ],
+        "local": {
+          "params": 35000000000,
+          "gpu_layers": 99,
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
         }
       }
     },

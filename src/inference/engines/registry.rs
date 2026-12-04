@@ -25,7 +25,8 @@ struct Registry {
 }
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
-    speech_windows_x64: Option<SpeechWindows>,
+    speech_windows_x64: Option<PinnedWindows>,
+    trellis_windows_x64: Option<PinnedWindows>,
     basalt_windows_x64: Option<BasaltWindows>,
     llama_windows_x64: Option<PreferredLlama>,
     whisper_windows_x64: Option<PreferredWhisper>,
@@ -37,18 +38,32 @@ struct EngineExtensions {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct SpeechWindows {
+pub(crate) struct PinnedWindows {
     pub version: String,
     pub published_at: String,
     pub package: File,
 }
 
-pub(crate) fn speech_windows() -> Option<&'static SpeechWindows> {
-    static PIN: std::sync::LazyLock<Option<SpeechWindows>> = std::sync::LazyLock::new(|| {
+pub(crate) fn speech_windows() -> Option<&'static PinnedWindows> {
+    static PIN: std::sync::LazyLock<Option<PinnedWindows>> = std::sync::LazyLock::new(|| {
         serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
             .expect("invalid bundled engine registry")
             .extensions
             .speech_windows_x64
+    });
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        PIN.as_ref()
+    } else {
+        None
+    }
+}
+
+pub(crate) fn trellis_windows() -> Option<&'static PinnedWindows> {
+    static PIN: std::sync::LazyLock<Option<PinnedWindows>> = std::sync::LazyLock::new(|| {
+        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions
+            .trellis_windows_x64
     });
     if cfg!(all(windows, target_arch = "x86_64")) {
         PIN.as_ref()
@@ -357,7 +372,7 @@ pub(crate) fn llama_distribution_release(
 ) -> Result<serde_json::Value, Box<dyn Error>> {
     match name {
         super::llama_server::install::UNSLOTH_NAME => unsloth_release(client)?
-            .ok_or_else(|| "No compatible pinned Unsloth llama.cpp package is available".into()),
+            .ok_or_else(|| "No compatible pinned llama-cpp-unsloth package is available".into()),
         "llama-server" => llama_release(client),
         "llama-server-prism" => prism_release(client),
         _ => Err("Unsupported llama.cpp distribution".into()),
@@ -563,7 +578,11 @@ fn fetch_document(client: &reqwest::blocking::Client) -> Result<Vec<u8>, Box<dyn
 pub(crate) fn litert_files(
     client: &reqwest::blocking::Client,
 ) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
-    parse_litert(&fetch_document(client)?)
+    if LOCAL_REGISTRY.get().is_some() || std::env::var_os(ENGINE_REGISTRY_ENV).is_some() {
+        parse_litert(&fetch_document(client)?)
+    } else {
+        Ok(bundled_litert().files.clone())
+    }
 }
 
 pub(crate) fn nemo_release(
@@ -1058,6 +1077,29 @@ pub(crate) fn compare_nemo_revision(
 }
 
 fn parse_litert(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
+    let candidate = read_litert(body)?;
+    let reviewed = bundled_litert();
+    if candidate.version != reviewed.version
+        || candidate.files.iter().any(|(id, file)| {
+            reviewed.files.get(id).is_none_or(|trusted| {
+                file.sha256 != trusted.sha256 || file.size_bytes != trusted.size_bytes
+            })
+        })
+    {
+        return Err("Invalid or unreviewed LiteRT component".into());
+    }
+    Ok(candidate.files)
+}
+
+pub(crate) fn bundled_litert() -> &'static RuntimeRelease {
+    static RELEASE: std::sync::LazyLock<RuntimeRelease> = std::sync::LazyLock::new(|| {
+        read_litert(crate::registry_document::ENGINES.as_bytes())
+            .expect("invalid bundled LiteRT release metadata")
+    });
+    &RELEASE
+}
+
+fn read_litert(body: &[u8]) -> Result<RuntimeRelease, Box<dyn Error>> {
     let registry: Registry = serde_json::from_slice(body)?;
     if !crate::registry_document::supports_version(registry.schema_version) {
         return Err("Unsupported engine registry schema".into());
@@ -1072,7 +1114,11 @@ fn parse_litert(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
     if engines.next().is_some()
         || engine.kind != "managed"
         || engine.name.trim().is_empty()
-        || engine.latest != "2.3.0"
+        || engine.latest.is_empty()
+        || !engine
+            .latest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
     {
         return Err("Unsupported LiteRT registry entry".into());
     }
@@ -1103,19 +1149,9 @@ fn parse_litert(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
     }
     let mut files = BTreeMap::new();
     for file in &artifact.files {
-        let (hash, format) = match file.id.as_str() {
-            "cpu" => (
-                "6fe42cfa518879dd7bae4500244cf371d949bf0c8559cb60be207d81112da16d",
-                "dll",
-            ),
-            "gpu" => (
-                "ade56eff38715f3e7b3ada0cfb736db4cccb6bed4668a891a37ebcf4eee38548",
-                "dll",
-            ),
-            "dxc" => (
-                "9ad895a6b039e3a8f8c22a1009f866800b840a74b50db9218d13319e215ea8a4",
-                "zip",
-            ),
+        let format = match file.id.as_str() {
+            "cpu" | "gpu" => "dll",
+            "dxc" => "zip",
             _ => return Err("Unknown LiteRT component".into()),
         };
         let url = reqwest::Url::parse(&file.url)?;
@@ -1124,7 +1160,8 @@ fn parse_litert(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
             || url.password().is_some()
             || url.fragment().is_some()
             || url.query().is_some()
-            || file.sha256 != hash
+            || file.sha256.len() != 64
+            || !file.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
             || file.size_bytes == 0
             || file.format != format
             || files.insert(file.id.clone(), file.clone()).is_some()
@@ -1132,22 +1169,29 @@ fn parse_litert(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
             return Err("Invalid or unreviewed LiteRT component".into());
         }
     }
-    Ok(files)
+    Ok(RuntimeRelease {
+        version: engine.latest.clone(),
+        files,
+    })
 }
 
 pub(crate) fn onnx_files(
     client: &reqwest::blocking::Client,
 ) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
-    parse_onnx(&fetch_document(client)?)
+    if LOCAL_REGISTRY.get().is_some() || std::env::var_os(ENGINE_REGISTRY_ENV).is_some() {
+        parse_onnx(&fetch_document(client)?)
+    } else {
+        Ok(bundled_onnx().files.clone())
+    }
 }
 
-pub(crate) struct OnnxRelease {
+pub(crate) struct RuntimeRelease {
     pub(crate) version: String,
     pub(crate) files: BTreeMap<String, File>,
 }
 
-pub(crate) fn bundled_onnx() -> &'static OnnxRelease {
-    static RELEASE: std::sync::LazyLock<OnnxRelease> = std::sync::LazyLock::new(|| {
+pub(crate) fn bundled_onnx() -> &'static RuntimeRelease {
+    static RELEASE: std::sync::LazyLock<RuntimeRelease> = std::sync::LazyLock::new(|| {
         read_onnx(crate::registry_document::ENGINES.as_bytes())
             .expect("invalid bundled ONNX Runtime release")
     });
@@ -1170,7 +1214,7 @@ fn parse_onnx(body: &[u8]) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
     Ok(candidate.files)
 }
 
-fn read_onnx(body: &[u8]) -> Result<OnnxRelease, Box<dyn Error>> {
+fn read_onnx(body: &[u8]) -> Result<RuntimeRelease, Box<dyn Error>> {
     let registry: Registry = serde_json::from_slice(body)?;
     if !crate::registry_document::supports_version(registry.schema_version) {
         return Err("Unsupported engine registry schema".into());
@@ -1231,7 +1275,7 @@ fn read_onnx(body: &[u8]) -> Result<OnnxRelease, Box<dyn Error>> {
             return Err("Invalid or unreviewed ONNX component".into());
         }
     }
-    Ok(OnnxRelease {
+    Ok(RuntimeRelease {
         version: engine.latest.clone(),
         files,
     })
@@ -1516,10 +1560,11 @@ mod tests {
             assert_eq!(selected["assets"][0]["browser_download_url"], package.url);
         }
         let release = preferred_llama_release(&preferred, gpu).unwrap();
-        assert_eq!(release["rune_build_tag"], "b12776");
+        assert_eq!(release["rune_build_tag"], "b12966");
         assert!(release["rune_registry_versions"]["12603"].is_null());
         assert_eq!(release["rune_registry_versions"]["12651"], 4);
         assert_eq!(release["rune_registry_versions"]["12776"], 5);
+        assert_eq!(release["rune_registry_versions"]["12966"], 6);
         assert_eq!(
             release["rune_preselected_asset"],
             release["assets"][0]["name"]
@@ -1560,11 +1605,13 @@ mod tests {
     #[test]
     fn sd_registry_contains_verified_bundles_and_ordered_commits() {
         let release = parse_sd(SEED).unwrap();
-        assert_eq!(release["tag_name"], "master-1141-e637c7b");
+        let latest = "master-1187-5fdf590";
+        assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["c6dfa9d"], 1);
         assert_eq!(release["rune_registry_revisions"]["3be2378"], 2);
         assert_eq!(release["rune_registry_revisions"]["532d2c1"], 3);
         assert_eq!(release["rune_registry_revisions"]["e637c7b"], 4);
+        assert_eq!(release["rune_registry_revisions"]["5fdf590"], 5);
         #[cfg(feature = "tui")]
         {
             let revisions =
@@ -1573,16 +1620,16 @@ mod tests {
                 compare_sd_registry(
                     &revisions,
                     "commit c6dfa9def12fd0cb36ac7149ba30a75792bedbf0",
-                    "master-1141-e637c7b"
+                    latest
                 ),
                 Some(std::cmp::Ordering::Less)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit e637c7b", "master-1141-e637c7b"),
+                compare_sd_registry(&revisions, "commit 5fdf590", latest),
                 Some(std::cmp::Ordering::Equal)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit ffffffff", "master-1141-e637c7b"),
+                compare_sd_registry(&revisions, "commit ffffffff", latest),
                 None
             );
         }
@@ -1594,7 +1641,7 @@ mod tests {
             .iter_mut()
             .find(|entry| entry["id"] == "sd-server")
             .unwrap();
-        engine["versions"]["master-1141-e637c7b"]["artifacts"][2]["files"]
+        engine["versions"][latest]["artifacts"][2]["files"]
             .as_array_mut()
             .unwrap()
             .pop();
@@ -1621,9 +1668,11 @@ mod tests {
     #[test]
     fn audio_registry_requires_complete_verified_bundles() {
         let release = parse_audio(SEED).unwrap();
-        assert_eq!(release["tag_name"], "v0.9.6");
+        let latest = "v0.9.7";
+        assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.9.3"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.9.6"], 2);
+        assert_eq!(release["rune_registry_revisions"]["0.9.7"], 3);
         assert_eq!(release["assets"].as_array().unwrap().len(), 8);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1632,7 +1681,7 @@ mod tests {
             .iter_mut()
             .find(|entry| entry["id"] == "audio-cpp")
             .unwrap();
-        engine["versions"]["v0.9.6"]["artifacts"][4]["files"]
+        engine["versions"][latest]["artifacts"][4]["files"]
             .as_array_mut()
             .unwrap()
             .pop();
@@ -1656,8 +1705,10 @@ mod tests {
     #[test]
     fn nemo_registry_contains_verified_cross_platform_packages() {
         let release = parse_nemo(SEED).unwrap();
-        assert_eq!(release["tag_name"], "v0.3.0");
+        let latest = "v0.3.1";
+        assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.3.0"], 1);
+        assert_eq!(release["rune_registry_revisions"]["0.3.1"], 2);
         assert!(release["assets"].as_array().unwrap().len() >= 10);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1666,14 +1717,14 @@ mod tests {
             .iter_mut()
             .find(|engine| engine["id"] == "nemo-speech")
             .unwrap();
-        engine["versions"]["v0.3.0"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"][latest]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_nemo(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
     #[test]
     fn litert_registry_pins_all_runtime_components() {
         let files = parse_litert(SEED).unwrap();
         assert_eq!(files.len(), 3);
-        assert_eq!(files["cpu"].size_bytes, 12173824);
+        assert_eq!(files["cpu"].size_bytes, 10182656);
         let mut value: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = value["engines"]
             .as_array_mut()
@@ -1681,7 +1732,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "litert")
             .unwrap();
-        engine["versions"]["2.3.0"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["2.4.1"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_litert(&serde_json::to_vec(&value).unwrap()).is_err());
         let engine = value["engines"]
             .as_array_mut()
@@ -1696,7 +1747,7 @@ mod tests {
     fn onnx_registry_pins_all_runtime_components() {
         let files = parse_onnx(SEED).unwrap();
         assert_eq!(files.len(), 4);
-        assert_eq!(files["ort"].size_bytes, 392924457);
+        assert_eq!(files["ort"].size_bytes, 290645686);
         let current = crate::registry_document::ENGINES.as_bytes();
         let v2_files = parse_onnx(current).unwrap();
         assert_eq!(v2_files.len(), files.len());
@@ -1709,7 +1760,7 @@ mod tests {
             publication_date
                 .as_ref()
                 .and_then(serde_json::Value::as_str),
-            Some("2026-11-27")
+            Some("2026-12-03")
         );
         assert_eq!(parse_llama(SEED).unwrap(), v2_release);
         let mut value: serde_json::Value = serde_json::from_slice(SEED).unwrap();
@@ -1719,21 +1770,21 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "onnx")
             .unwrap();
-        engine["versions"]["1.31.1"]["artifacts"][0]["files"][1]["sha256"] = "bad".into();
+        engine["versions"]["1.32.0"]["artifacts"][0]["files"][1]["sha256"] = "bad".into();
         assert!(parse_onnx(&serde_json::to_vec(&value).unwrap()).is_err());
     }
     #[test]
     fn seed_is_valid_and_pinned() {
         let r = parse_llama(SEED).unwrap();
-        assert_eq!(r["tag_name"], "b12806");
+        assert_eq!(r["tag_name"], "b12973");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 12806, 12806),
+            compare_llama_build(&order, 12973, 12973),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 12603, 12806),
+            compare_llama_build(&order, 12806, 12973),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1758,7 +1809,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b12806"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["b12973"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         v["schema_version"] = 9.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
@@ -1783,7 +1834,7 @@ mod tests {
             .find(|e| e["id"] == "llama-server")
             .unwrap();
         engine["versions"]["b9"] = version;
-        engine["versions"]["b9"]["release_number"] = 5.into();
+        engine["versions"]["b9"]["release_number"] = 6.into();
         engine["latest"] = "b9".into();
         assert_eq!(
             parse_llama(&serde_json::to_vec(&v).unwrap()).unwrap()["tag_name"],
@@ -1825,7 +1876,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b9"]["release_number"] = 5.into();
+        engine["versions"]["b9"]["release_number"] = 6.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         let engine = v["engines"]
             .as_array_mut()

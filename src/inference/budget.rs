@@ -1,5 +1,4 @@
 use crate::config::{ModelConfig, ServerConfig};
-use anyhow::Context;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VramBudgetPlan {
@@ -53,6 +52,35 @@ pub fn model_weights_bytes(path: &str) -> std::io::Result<u64> {
         sum += std::fs::metadata(dir.join(format!("{stem}-{index:05}-of-{total:05}.gguf")))?.len();
     }
     Ok(sum)
+}
+
+fn resident_weights_bytes(model: &ModelConfig) -> std::io::Result<u64> {
+    let total = model_weights_bytes(&model.model_path)?;
+    let args = model
+        .runtime
+        .as_ref()
+        .and_then(|runtime| runtime.extra_args.as_deref())
+        .unwrap_or_default();
+    let option = super::engines::llama_server::cli_option;
+    if option(args, "--load-mode", "-lm") != Some("mmap")
+        || option(args, "--lazy-mode", "-lzm") != Some("on")
+        || option(args, "--override-tensor", "-ot") != Some("per_layer_token_embd=CPU")
+    {
+        return Ok(total);
+    }
+    let path = std::path::Path::new(&model.model_path);
+    let Some((stem, 1, 2)) = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(split_gguf_name)
+    else {
+        return Ok(total);
+    };
+    let engram = path.with_file_name(format!("{stem}-00002-of-00002.gguf"));
+    if crate::detect::read_gguf(&engram).is_ok_and(|header| header.engram_only) {
+        return Ok(total.saturating_sub(std::fs::metadata(engram)?.len()));
+    }
+    Ok(total)
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -388,13 +416,41 @@ pub fn estimate_bytes_per_token(model: &ModelConfig) -> u64 {
 
 pub fn calculate_budget(model: &ModelConfig, _server: &ServerConfig) -> VramBudgetPlan {
     let total = detect_total_gpu_vram();
-    calculate_budget_for_load(model, total)
+    budget_for_load(model, total, None)
 }
 
 pub(crate) fn calculate_budget_for_load(model: &ModelConfig, total: Option<u64>) -> VramBudgetPlan {
+    let blocks = model
+        .uses_llama_context()
+        .then(|| gguf_header(model))
+        .flatten()
+        .and_then(|header| header.block_count);
+    budget_for_load(model, total, blocks)
+}
+
+fn gguf_header(model: &ModelConfig) -> Option<crate::detect::GgufInfo> {
+    crate::detect::read_gguf(std::path::Path::new(&model.model_path)).ok()
+}
+
+fn gpu_weight_bytes(weights: u64, gpu_layers: u32, blocks: u32, full_offload: bool) -> u64 {
+    if gpu_layers == 0 {
+        0
+    } else if full_offload {
+        weights
+    } else {
+        let share = f64::from(gpu_layers.min(blocks)) / f64::from(blocks);
+        (weights as f64 * (0.05 + 0.95 * share)) as u64
+    }
+}
+
+fn gpu_cache_bytes(bytes: u64, gpu_layers: u32, blocks: u32) -> u64 {
+    bytes.saturating_mul(u64::from(gpu_layers.min(blocks))) / u64::from(blocks)
+}
+
+fn budget_for_load(model: &ModelConfig, total: Option<u64>, blocks: Option<u32>) -> VramBudgetPlan {
     let total_vram = total.unwrap_or(24 * 1024 * 1024 * 1024);
 
-    let total_model_bytes = model_weights_bytes(&model.model_path).unwrap_or_else(|_| {
+    let total_model_bytes = resident_weights_bytes(model).unwrap_or_else(|_| {
         if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
             ((params as f64 * bpw) / 8.0) as u64
         } else {
@@ -403,16 +459,12 @@ pub(crate) fn calculate_budget_for_load(model: &ModelConfig, total: Option<u64>)
     });
 
     let gpu_layers = model.runtime.as_ref().map(|r| r.gpu_layers).unwrap_or(99);
-    let total_layers = estimate_total_layers(model);
-    let model_vram_on_gpu = if gpu_layers == 0 {
-        0
-    } else if gpu_layers >= total_layers || gpu_layers >= 90 {
-        total_model_bytes
-    } else {
-        let offload_ratio = (gpu_layers as f64 / total_layers as f64).clamp(0.0, 1.0);
-        ((total_model_bytes as f64) * (0.05 + 0.95 * offload_ratio)).min(total_model_bytes as f64)
-            as u64
-    };
+    let total_layers = blocks.unwrap_or_else(|| estimate_total_layers(model));
+    let full_offload = blocks.map_or(gpu_layers >= total_layers || gpu_layers >= 90, |blocks| {
+        gpu_layers > blocks
+    });
+    let model_vram_on_gpu =
+        gpu_weight_bytes(total_model_bytes, gpu_layers, total_layers, full_offload);
 
     let projector_vram = if let Some(ref mmproj) = model.mmproj_path {
         std::fs::metadata(mmproj).map(|m| m.len()).unwrap_or(0)
@@ -430,7 +482,8 @@ pub(crate) fn calculate_budget_for_load(model: &ModelConfig, total: Option<u64>)
     let context_vram = if gpu_layers == 0 || kv_cache_on_cpu(model) {
         0
     } else {
-        u64::from(n_ctx) * estimate_bytes_per_token(model)
+        let bytes = u64::from(n_ctx) * estimate_bytes_per_token(model);
+        blocks.map_or(bytes, |blocks| gpu_cache_bytes(bytes, gpu_layers, blocks))
     };
 
     VramBudgetPlan {
@@ -453,15 +506,21 @@ fn kv_cache_on_cpu(model: &ModelConfig) -> bool {
 }
 
 /// Select the runtime context once, before persisting the local catalog entry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ContextSetup {
+    pub tokens: u32,
+    pub gpu_layers: u32,
+}
+
 pub(crate) fn setup_context(
     model: &ModelConfig,
     server: &ServerConfig,
-) -> anyhow::Result<(u32, bool)> {
-    let native = crate::detect::read_gguf(std::path::Path::new(&model.model_path))
-        .ok()
-        .and_then(|header| header.context_length);
+) -> anyhow::Result<ContextSetup> {
+    let header = gguf_header(model);
+    let native = header.as_ref().and_then(|header| header.context_length);
+    let blocks = header.and_then(|header| header.block_count);
     let total_vram = detect_total_gpu_vram();
-    let plan = calculate_budget_for_load(model, total_vram);
+    let plan = budget_for_load(model, total_vram, blocks);
     let args = model
         .runtime
         .as_ref()
@@ -484,35 +543,116 @@ pub(crate) fn setup_context(
         0
     };
     let overhead = plan.projector_vram_bytes + plan.mtp_vram_bytes + scratch + draft;
-    let bytes_per_token = estimate_bytes_per_token(model);
+    let vram = total_vram
+        .filter(|_| gpu_enabled && native.is_some())
+        .zip(detect_used_gpu_vram())
+        .map_or(0, |(total, used)| {
+            ((total as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64).saturating_sub(used)
+        });
+    let ram =
+        detect_available_system_ram().map(|available| available.min(calculate_ram_budget(server)));
+    let requested = model
+        .runtime
+        .as_ref()
+        .map_or(99, |runtime| runtime.gpu_layers);
+    let memory = SetupMemory {
+        vram,
+        ram: ram.unwrap_or(0),
+        weights: plan.model_vram_total_bytes,
+        scratch,
+        overhead,
+        bytes_per_token: estimate_bytes_per_token(model),
+        native,
+        cache_on_cpu: kv_cache_on_cpu(model),
+    };
 
-    if let Some(maximum) = native
-        && gpu_enabled
-        && !kv_cache_on_cpu(model)
-        && let Some((total, used)) = total_vram.zip(detect_used_gpu_vram())
-    {
-        let budget = (total as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64;
-        let remaining = budget
-            .saturating_sub(used)
-            .saturating_sub(plan.model_vram_on_gpu_bytes + overhead);
-        let tokens = fit_context(remaining, bytes_per_token, Some(maximum));
-        if tokens > 0 {
-            return Ok((tokens, false));
+    if let Some(setup) = memory.choose(requested, blocks, plan.model_vram_on_gpu_bytes) {
+        return Ok(setup);
+    }
+    anyhow::ensure!(
+        ram.is_some(),
+        "Cannot measure available RAM for model context setup"
+    );
+    anyhow::bail!(
+        "Insufficient available GPU or system memory within the configured budgets to set a context window for '{}'",
+        model.id
+    )
+}
+
+struct SetupMemory {
+    vram: u64,
+    ram: u64,
+    weights: u64,
+    scratch: u64,
+    overhead: u64,
+    bytes_per_token: u64,
+    native: Option<u32>,
+    cache_on_cpu: bool,
+}
+
+impl SetupMemory {
+    fn choose(
+        &self,
+        requested: u32,
+        blocks: Option<u32>,
+        requested_weights: u64,
+    ) -> Option<ContextSetup> {
+        if self.vram > 0 && requested > 0 {
+            let requested_context = self.with_gpu(requested, blocks, requested_weights);
+            if requested_context.tokens > 0 {
+                return Some(requested_context);
+            }
+            if let Some(blocks) = blocks {
+                let gpu = (1..=requested.min(blocks))
+                    .map(|layers| {
+                        let weights = gpu_weight_bytes(self.weights, layers, blocks, false);
+                        self.with_gpu(layers, Some(blocks), weights)
+                    })
+                    .max_by_key(|setup| (setup.tokens, setup.gpu_layers));
+                if let Some(fit) = gpu.filter(|setup| setup.tokens > 0) {
+                    return Some(fit);
+                }
+            }
         }
+        let remaining = self.ram.saturating_sub(self.weights + self.overhead);
+        let tokens = fit_context(remaining, self.bytes_per_token, self.native);
+        (tokens > 0).then_some(ContextSetup {
+            tokens,
+            gpu_layers: 0,
+        })
     }
 
-    let available = detect_available_system_ram()
-        .context("Cannot measure available RAM for model context setup")?;
-    let remaining = available
-        .min(calculate_ram_budget(server))
-        .saturating_sub(plan.model_vram_total_bytes + overhead);
-    let tokens = fit_context(remaining, bytes_per_token, native);
-    anyhow::ensure!(
-        tokens > 0,
-        "Insufficient available RAM to set a context window for '{}'",
-        model.id
-    );
-    Ok((tokens, true))
+    fn with_gpu(&self, gpu_layers: u32, blocks: Option<u32>, gpu_weights: u64) -> ContextSetup {
+        let vram_needed = gpu_weights + self.overhead;
+        let gpu_kv = if self.cache_on_cpu {
+            0
+        } else {
+            blocks.map_or(self.bytes_per_token, |blocks| {
+                gpu_cache_bytes(self.bytes_per_token, gpu_layers, blocks)
+            })
+        };
+        let cpu_kv = self.bytes_per_token - gpu_kv;
+        let cpu_weights = self.weights - gpu_weights;
+        let ram_needed = if cpu_weights > 0 || cpu_kv > 0 {
+            cpu_weights + self.scratch
+        } else {
+            0
+        };
+        let tokens = if self.vram < vram_needed || self.ram < ram_needed {
+            0
+        } else {
+            let gpu_tokens = (self.vram - vram_needed)
+                .checked_div(gpu_kv)
+                .unwrap_or(u64::MAX);
+            let cpu_tokens = (self.ram - ram_needed)
+                .checked_div(cpu_kv)
+                .unwrap_or(u64::MAX);
+            gpu_tokens
+                .min(cpu_tokens)
+                .min(u64::from(self.native.unwrap_or(u32::MAX))) as u32
+        };
+        ContextSetup { tokens, gpu_layers }
+    }
 }
 
 fn fit_context(remaining: u64, bytes_per_token: u64, maximum: Option<u32>) -> u32 {
@@ -539,11 +679,15 @@ pub fn evaluate_machine_sweet_spot(
 ) -> MachineSweetSpotVerdict {
     let total_vram = detect_total_gpu_vram();
     let total_ram = detect_total_system_ram().unwrap_or(16 * 1024 * 1024 * 1024);
-    let ram_budget_ratio = server.map_or(0.20, |s| s.ram_budget_ratio);
+    let default = ServerConfig::default();
+    let server = server.unwrap_or(&default);
+    let ram_budget_ratio = server.ram_budget_ratio.clamp(0.01, 1.0);
     let ram_budget = (total_ram as f64 * ram_budget_ratio) as u64;
+    let ram_percent = ram_budget_ratio * 100.0;
 
-    let is_cpu_mode = server.and_then(|s| s.engine_backend.as_deref()) == Some("cpu")
-        || std::env::var("RUNE_FORCE_CPU").is_ok()
+    let is_cpu_mode = server.engine_backend.as_deref() == Some("cpu")
+        || std::env::var("RUNE_FORCE_CPU")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
         || std::env::var("RUNE_ENGINE_BACKEND").is_ok_and(|b| b.eq_ignore_ascii_case("cpu"))
         || total_vram.is_none();
 
@@ -561,13 +705,13 @@ pub fn evaluate_machine_sweet_spot(
         let is_sweet_spot = current_quant.to_ascii_uppercase().contains("Q4") && fits_ram;
         let reason = if !fits_ram {
             format!(
-                "Exceeds 20% system RAM limit ({:.1} GiB needed > {:.1} GiB budget). Choose smaller variant or tighter quant.",
+                "Exceeds {ram_percent:.0}% system RAM limit ({:.1} GiB needed > {:.1} GiB budget).",
                 total_estimated as f64 / 1_073_741_824.0,
                 ram_budget as f64 / 1_073_741_824.0
             )
         } else if is_sweet_spot {
             format!(
-                "★ CPU Sweet Spot: Fits within 20% RAM limit ({:.1} GiB / {:.1} GiB budget) with high-efficiency integer vector decoding.",
+                "★ CPU Sweet Spot: Fits within {ram_percent:.0}% RAM limit ({:.1} GiB / {:.1} GiB budget) with high-efficiency integer vector decoding.",
                 total_estimated as f64 / 1_073_741_824.0,
                 ram_budget as f64 / 1_073_741_824.0
             )
@@ -588,7 +732,7 @@ pub fn evaluate_machine_sweet_spot(
         }
     } else {
         let vram = total_vram.unwrap_or(0);
-        let usable_vram = (vram as f64 * 0.88) as u64;
+        let usable_vram = (vram as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64;
         let fits_vram = total_estimated <= usable_vram;
         let vram_gib = vram as f64 / 1_073_741_824.0;
 
@@ -604,10 +748,9 @@ pub fn evaluate_machine_sweet_spot(
                 rec.to_string(),
                 false,
                 format!(
-                    "Exceeds GPU VRAM ({:.1} GiB needed > {:.1} GiB usable). Requires {} or smaller variant to prevent OOM/CPU spillover.",
+                    "Exceeds the all-GPU budget ({:.1} GiB needed > {:.1} GiB budget).",
                     total_estimated as f64 / 1_073_741_824.0,
                     usable_vram as f64 / 1_073_741_824.0,
-                    rec
                 ),
             )
         } else {
@@ -693,6 +836,67 @@ mod tests {
             1024
         );
         assert_eq!(fit_context(0, bytes_per_token, Some(32768)), 0);
+    }
+
+    #[test]
+    fn lazy_disk_engram_counts_for_storage_only() {
+        use crate::detect::testing::Gguf;
+
+        let root = std::env::temp_dir().join(crate::setup::generate_api_key());
+        std::fs::create_dir(&root).unwrap();
+        let first = root.join("model-00001-of-00002.gguf");
+        let second = root.join("model-00002-of-00002.gguf");
+        let weights = Gguf::llm("qwen4exp", "fixture").bytes();
+        let engram = Gguf::new("qwen4exp")
+            .tensor("per_layer_token_embd.weight")
+            .bytes();
+        std::fs::write(&first, &weights).unwrap();
+        std::fs::write(&second, &engram).unwrap();
+        let entry = serde_json::from_value::<crate::schema::ModelEntry>(serde_json::json!({
+            "id": "engram-fixture",
+            "name": "Engram fixture",
+            "engine": ["llama-server"],
+            "tasks": ["text-to-text"],
+            "local": {
+                "path": first,
+                "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU"
+            }
+        }))
+        .unwrap();
+        let model = ModelConfig::try_from(entry).unwrap();
+        let total = (weights.len() + engram.len()) as u64;
+        assert_eq!(model_weights_bytes(&model.model_path).unwrap(), total);
+        assert_eq!(
+            resident_weights_bytes(&model).unwrap(),
+            weights.len() as u64
+        );
+        std::fs::write(&second, &weights).unwrap();
+        assert_eq!(
+            resident_weights_bytes(&model).unwrap(),
+            2 * weights.len() as u64
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn setup_splits_weights_when_neither_memory_budget_can_hold_them() {
+        let gib = 1024 * 1024 * 1024;
+        let mut memory = SetupMemory {
+            vram: 10 * gib,
+            ram: 6 * gib + 2 * gib / 5,
+            weights: 14 * gib,
+            scratch: gib / 2,
+            overhead: gib / 2,
+            bytes_per_token: 34 * 1024,
+            native: Some(32768),
+            cache_on_cpu: false,
+        };
+        let setup = memory.choose(99, Some(64), memory.weights).unwrap();
+        assert!((1..64).contains(&setup.gpu_layers));
+        assert_eq!(setup.tokens, 32768);
+        assert!(memory.choose(0, Some(64), 0).is_none());
+        memory.ram = 3 * gib;
+        assert!(memory.choose(99, Some(64), memory.weights).is_none());
     }
 
     #[test]

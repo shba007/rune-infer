@@ -20,7 +20,7 @@ services:
     depends_on:
       - rustfs
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/livez"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/health?probe=live"]
       interval: 15s
       timeout: 5s
       retries: 3

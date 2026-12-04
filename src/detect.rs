@@ -14,6 +14,7 @@ pub struct GgufInfo {
     pub finetune: Option<String>,
     pub general_type: Option<String>,
     pub context_length: Option<u32>,
+    pub block_count: Option<u32>,
     pub embedding_length: Option<u32>,
     pub projection_dim: Option<u32>,
     pub has_vision_encoder: Option<bool>,
@@ -24,6 +25,7 @@ pub struct GgufInfo {
     pub has_pooling: bool,
     pub audiocpp_family: Option<String>,
     pub tensor_count: u64,
+    pub engram_only: bool,
     pub tensor_types: BTreeSet<u32>,
     pub has_token_embd: bool,
     pub has_first_block: bool,
@@ -109,6 +111,7 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
         ..Default::default()
     };
     let mut context_lengths = HashMap::new();
+    let mut block_counts = HashMap::new();
     for _ in 0..kv_count {
         let key = rd_string(r)?;
         let ty = rd_u32(r)?;
@@ -120,6 +123,9 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
             ("audiocpp.model_spec.family", 8) => info.audiocpp_family = Some(rd_string(r)?),
             (k, 4) if k.ends_with(".context_length") => {
                 context_lengths.insert(key, rd_u32(r)?);
+            }
+            (k, 4) if k.ends_with(".block_count") => {
+                block_counts.insert(key, rd_u32(r)?);
             }
             (k, 4)
                 if k.ends_with(".embedding_length")
@@ -152,8 +158,14 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
         .get(&format!("{}.context_length", info.architecture))
         .copied()
         .filter(|&tokens| tokens > 0);
+    info.block_count = block_counts
+        .get(&format!("{}.block_count", info.architecture))
+        .copied()
+        .filter(|&blocks| blocks > 0);
+    info.engram_only = tensor_count == 1;
     for _ in 0..tensor_count.min(500_000) {
         let name = rd_string(r)?;
+        info.engram_only &= name == "per_layer_token_embd.weight";
         let dims = rd_u32(r)?;
         anyhow::ensure!(dims <= 8, "implausible tensor rank");
         skip_bytes(r, u64::from(dims) * 8)?;
@@ -711,7 +723,7 @@ fn litert_candidate(path: &Path) -> Result<LocalCandidate> {
         extra: Map::new(),
         needs: Vec::new(),
         notes: vec![
-            "Reviewed FP32 TFLite export; LiteRT 2.3.0 Windows x64 CPU only. Relative depth, not meters. Task support is saved only after the live setup check passes.".into(),
+            "Reviewed FP32 TFLite export; LiteRT Windows x64 CPU only. Relative depth, not meters. Task support is saved only after the live setup check passes.".into(),
             format!("Source: {}", profile.source),
         ],
         class: Class::Other,

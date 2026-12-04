@@ -215,7 +215,7 @@ impl OnnxEngine {
         let runtime = match std::env::var_os("ONNX_RUNTIME_LIBRARY_PATH") {
             Some(path) => PathBuf::from(path),
             None => super::download::engine_bin()?
-                .join("onnxruntime")
+                .join(runtime::directory_name())
                 .join(runtime::manifest().runtime_library.0),
         };
         if crate::embedding::root().is_some() && !runtime.is_absolute() {

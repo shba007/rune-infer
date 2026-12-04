@@ -1,12 +1,12 @@
 use super::{AppState, ModelExecutionGate, local_execution};
-use crate::config::{EngineKind, SpeechDialogueDefaults, defaults};
+use crate::config::{EngineKind, ModelConfig, SpeechDialogueDefaults, defaults};
 use crate::inference::{budget, engines::speech};
 use anyhow::{Context, Result, bail, ensure};
 use axum::extract::{
     State,
     ws::{Message, WebSocket, WebSocketUpgrade},
 };
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde::Deserialize;
@@ -21,6 +21,11 @@ const FRAME_SAMPLES: u64 = 3_200;
 const SAMPLE_BYTES: usize = size_of::<i16>();
 const FRAME_BYTES: usize = FRAME_SAMPLES as usize * SAMPLE_BYTES;
 const WORKER_PROTOCOL: u64 = 4;
+
+pub(super) fn supports_model(model: &ModelConfig) -> bool {
+    speech::requires_live_session(model)
+        && model.tasks.iter().any(|task| task == speech::DIALOGUE_TASK)
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,11 +72,27 @@ pub(super) async fn upgrade(
     headers: HeaderMap,
     ws: WebSocketUpgrade,
 ) -> Response {
-    if state.config().server.effective_api_key().is_none() {
+    if state.config().server.effective_api_key().is_none()
+        && headers.get(header::ORIGIN).is_some_and(|origin| {
+            let authority = origin
+                .to_str()
+                .ok()
+                .and_then(|value| value.parse::<axum::http::Uri>().ok());
+            !authority
+                .as_ref()
+                .and_then(|uri| uri.authority())
+                .is_some_and(|authority| {
+                    headers
+                        .get(header::HOST)
+                        .and_then(|host| host.to_str().ok())
+                        .is_some_and(|host| authority.as_str().eq_ignore_ascii_case(host))
+                })
+        })
+    {
         return local_execution::error(
-            StatusCode::UNAUTHORIZED,
-            "api_key_required",
-            "Configure a Rune Infer API key to use live dialogue.",
+            StatusCode::FORBIDDEN,
+            "origin_not_allowed",
+            "Live dialogue WebSockets require the same origin for browser requests.",
         );
     }
     let limits = &defaults().speech_dialogue;
@@ -180,10 +201,7 @@ async fn run(
         .await;
     };
     let model = &gate.model_config;
-    if !model.is_local()
-        || model.engine_plan() != [EngineKind::SpeechCpp]
-        || !model.tasks.iter().any(|task| task == speech::DIALOGUE_TASK)
-    {
+    if !supports_model(model) {
         return reject(
             socket,
             "invalid_request_error",
@@ -383,15 +401,19 @@ async fn drive(
                     let decoded = STANDARD.decode(&audio);
                     if let Ok(bytes) = decoded
                         && !bytes.is_empty() && bytes.len() % SAMPLE_BYTES == 0
-                        && (submitted.saturating_sub(acknowledged) + bytes.len()) <= limits.max_pending_frames * FRAME_BYTES
                     {
-                        worker_send(&mut input, json!({"type":"chunk","id":id,"seq":sequence,"pcm":audio}), limits).await?;
-                        sequence += 1;
-                        submitted += bytes.len();
-                        idle = Instant::now() + Duration::from_secs(limits.idle_timeout_seconds);
+                        if submitted.saturating_sub(acknowledged) + bytes.len() > limits.max_pending_frames * FRAME_BYTES {
+                            reject(socket, "invalid_request_error", "audio_backpressure",
+                                "The live audio queue is full. Send audio at the playback rate.", limits).await?;
+                        } else {
+                            worker_send(&mut input, json!({"type":"chunk","id":id,"seq":sequence,"pcm":audio}), limits).await?;
+                            sequence += 1;
+                            submitted += bytes.len();
+                            idle = Instant::now() + Duration::from_secs(limits.idle_timeout_seconds);
+                        }
                     } else {
                         reject(socket, "invalid_request_error", "invalid_audio_chunk",
-                            "Send nonempty base64 PCM16 and stay within the pending audio limit.", limits).await?;
+                            "Send nonempty base64 PCM16 audio.", limits).await?;
                     }
                 }
                 Ok(Some(ClientEvent::Close { event_id })) => {

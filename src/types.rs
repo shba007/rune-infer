@@ -600,6 +600,8 @@ pub struct ModelInfo {
     pub capabilities: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tasks: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_speech_to_speech: Option<bool>,
     #[serde(default)]
     pub audio_operations: crate::audio_operations::AudioOperations,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -673,6 +675,7 @@ impl ModelInfo {
             mtp_heads: None,
             capabilities: None,
             tasks: Vec::new(),
+            live_speech_to_speech: None,
             audio_operations: Default::default(),
             locality: None,
             modalities_in: None,

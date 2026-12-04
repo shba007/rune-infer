@@ -5,9 +5,32 @@ use crate::inference::engines::llama_server::install::{
 };
 use crate::inference::engines::sd_server::unsloth as sd_unsloth;
 use crate::inference::engines::speech;
+use crate::inference::engines::trellis;
 use crate::inference::engines::whisper::unsloth as whisper_unsloth;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
+
+const ENGINE_NAMES: [(&str, &str); 5] = [
+    ("llama-server", "llama-cpp"),
+    (UNSLOTH_NAME, "llama-cpp-unsloth"),
+    ("llama-server-prism", "llama-cpp-prism"),
+    ("sd-server", "sd-cpp"),
+    (sd_unsloth::NAME, "sd-cpp-unsloth"),
+];
+
+pub(crate) fn display_name(id: &str) -> &str {
+    ENGINE_NAMES
+        .iter()
+        .find_map(|&(legacy, name)| (legacy == id).then_some(name))
+        .unwrap_or(id)
+}
+
+pub(crate) fn engine_id(name: &str) -> &str {
+    ENGINE_NAMES
+        .iter()
+        .find_map(|&(legacy, display)| (display == name).then_some(legacy))
+        .unwrap_or(name)
+}
 
 pub const ENGINES_DIR_ENV: &str = "RUNE_ENGINES_DIR";
 
@@ -80,6 +103,8 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
         && (row.name != "basalt" || crate::inference::engines::basalt::supported_host())
         && (row.name != speech::NAME
             || crate::inference::engines::registry::speech_windows().is_some())
+        && (row.name != trellis::NAME
+            || crate::inference::engines::registry::trellis_windows().is_some())
         && (row.name != audio_unsloth::NAME || audio_unsloth::supported_host())
         && (row.name != sd_unsloth::NAME || sd_unsloth::supported_host())
         && (row.name != whisper_unsloth::NAME
@@ -128,6 +153,8 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
     let bin = bin_dir(root);
     let upstream = bin.join(UPSTREAM_DIRECTORY);
     let legacy_unsloth = is_legacy_unsloth(&upstream);
+    let litert_directory = crate::inference::engines::litert::directory_name();
+    let onnx_directory = crate::inference::engines::onnx::runtime::directory_name();
     let definitions = [
         (
             "llama-server",
@@ -151,6 +178,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         ("needle", "needle", "needle", false),
         ("basalt", "basalt", "basalt", true),
         (speech::NAME, speech::NAME, speech::EXECUTABLE, true),
+        (trellis::NAME, trellis::NAME, trellis::EXECUTABLE, false),
         ("whisper-cpp", "whisper-cpp", "whisper-cli", true),
         (
             whisper_unsloth::NAME,
@@ -158,8 +186,8 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
             "whisper-server",
             false,
         ),
-        ("litert", "litert", "libLiteRt", false),
-        ("onnx", "onnxruntime", "onnxruntime", false),
+        ("litert", litert_directory.as_str(), "libLiteRt", false),
+        ("onnx", onnx_directory.as_str(), "onnxruntime", false),
     ];
     let mut rows: Vec<EngineRow> = definitions
         .into_iter()
@@ -216,6 +244,8 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 crate::inference::engines::litert::runtime_version(&path)
             } else if name == "needle" && installed && managed {
                 crate::inference::engines::needle::installed_revision(&path)
+            } else if name == trellis::NAME && installed && managed {
+                trellis::installed_version(&path)
             } else if name == audio_unsloth::NAME && installed {
                 crate::inference::engines::registry::preferred_audio()
                     .filter(|_| audio_unsloth::verified_binary(&path))
@@ -259,9 +289,9 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 installed,
                 version,
                 latest: if name == "onnx" {
-                    "1.31.1 · pinned".into()
+                    format!("{} · pinned", crate::inference::engines::onnx::runtime::version())
                 } else if name == "litert" {
-                    "2.3.0 · pinned".into()
+                    format!("{} · pinned", crate::inference::engines::litert::version())
                 } else if let Some(pin) = sd_pin {
                     pin.tag.clone()
                 } else if name == sd_unsloth::NAME {
@@ -395,6 +425,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "needle" => EngineKind::Needle,
         "basalt" => EngineKind::Basalt,
         speech::NAME => EngineKind::SpeechCpp,
+        trellis::NAME => EngineKind::TrellisCpp,
         "whisper-cpp" | whisper_unsloth::NAME => EngineKind::WhisperCpp,
         "litert" => EngineKind::Litert,
         "onnx" => EngineKind::Onnx,

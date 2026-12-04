@@ -188,6 +188,7 @@ pub(super) struct EngineInventory {
 #[derive(Serialize)]
 struct EngineEntry {
     name: &'static str,
+    display_name: &'static str,
     installed: bool,
     managed: bool,
     version: String,
@@ -211,6 +212,7 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
                 installation_available: crate::engine_inventory::installation_available(&row),
                 update_available: can_update_engine(&row),
                 name: row.name,
+                display_name: crate::engine_inventory::display_name(row.name),
                 installed: row.installed,
                 managed: row.managed,
                 version: row.version,
@@ -254,6 +256,7 @@ pub(crate) struct EngineInstallation {
 
 fn cancel_engine(state: &AppState, name: &str, operation: &str) -> Reply<Json<EngineInstallation>> {
     store(state)?;
+    let name = crate::engine_inventory::engine_id(name);
     let mut current = state.engine_installation.lock().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -294,6 +297,7 @@ pub(super) async fn engine_installation(
     Path(name): Path<String>,
 ) -> Reply<Json<EngineInstallation>> {
     store(&state)?;
+    let name = crate::engine_inventory::engine_id(&name);
     let current = state.engine_installation.lock().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -313,6 +317,7 @@ pub(super) async fn start_engine_installation(
     Path(name): Path<String>,
 ) -> Reply<(StatusCode, Json<EngineInstallation>)> {
     store(&state)?;
+    let name = crate::engine_inventory::engine_id(&name).to_owned();
     crate::engine_inventory::install_engine_kind(&name)
         .ok_or((StatusCode::BAD_REQUEST, "Engine installation unavailable"))?;
     let root = crate::engine_inventory::managed_root().map_err(|_| {
@@ -440,7 +445,10 @@ fn can_update_engine(row: &crate::engine_inventory::EngineRow) -> bool {
                 | "sd-server"
                 | "needle"
                 | "whisper-cpp"
+                | crate::inference::engines::basalt::NAME
         )
+        && (row.name != crate::inference::engines::basalt::NAME
+            || crate::inference::engines::basalt::supported_host())
 }
 
 pub(super) async fn engine_update(
@@ -448,6 +456,7 @@ pub(super) async fn engine_update(
     Path(name): Path<String>,
 ) -> Reply<Json<EngineInstallation>> {
     store(&state)?;
+    let name = crate::engine_inventory::engine_id(&name);
     let current = state.engine_installation.lock().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -467,6 +476,7 @@ pub(super) async fn start_engine_update(
     Path(name): Path<String>,
 ) -> Reply<(StatusCode, Json<EngineInstallation>)> {
     store(&state)?;
+    let name = crate::engine_inventory::engine_id(&name).to_owned();
     let root = crate::engine_inventory::managed_root().map_err(|_| {
         (
             StatusCode::INTERNAL_SERVER_ERROR,
@@ -599,6 +609,9 @@ fn can_check_engine_release(name: &str) -> bool {
     if name == crate::inference::engines::speech::NAME {
         return crate::inference::engines::registry::speech_windows().is_some();
     }
+    if name == crate::inference::engines::trellis::NAME {
+        return crate::inference::engines::registry::trellis_windows().is_some();
+    }
     if name == "basalt" {
         return crate::inference::engines::registry::basalt_windows().is_some();
     }
@@ -630,6 +643,7 @@ pub(super) async fn check_engine_release(
     Path(name): Path<String>,
 ) -> Reply<Json<EngineRelease>> {
     store(&state)?;
+    let name = crate::engine_inventory::engine_id(&name).to_owned();
     if !can_check_engine_release(&name) {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -1094,7 +1108,12 @@ pub(super) struct Residency {
 }
 
 fn residency_error(message: &str) -> (StatusCode, &'static str) {
-    if message.contains("exact local model") {
+    if message == crate::inference::engines::speech::LIVE_ONLY {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            crate::inference::engines::speech::LIVE_ONLY,
+        )
+    } else if message.contains("exact local model") {
         (StatusCode::UNPROCESSABLE_ENTITY, "Select a local model")
     } else if message.contains("still loading") || message.contains("in use") {
         (StatusCode::CONFLICT, "Model is busy; retry shortly")
@@ -1421,11 +1440,22 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_slice(&to_bytes(inventory.into_body(), 65536).await.unwrap()).unwrap();
         let engines = body["engines"].as_array().unwrap();
-        for name in ["llama-server", UNSLOTH_NAME] {
-            assert_eq!(
-                engines.iter().filter(|entry| entry["name"] == name).count(),
-                1
-            );
+        for (id, name) in [
+            ("llama-server", "llama-cpp"),
+            (UNSLOTH_NAME, "llama-cpp-unsloth"),
+            ("llama-server-prism", "llama-cpp-prism"),
+            ("sd-server", "sd-cpp"),
+            (
+                crate::inference::engines::sd_server::unsloth::NAME,
+                "sd-cpp-unsloth",
+            ),
+        ] {
+            let entries = engines
+                .iter()
+                .filter(|entry| entry["name"] == id)
+                .collect::<Vec<_>>();
+            assert_eq!(entries.len(), 1);
+            assert_eq!(entries[0]["display_name"], name);
         }
         let release_request = |authorized: bool, name: &str| {
             let builder = Request::builder()
@@ -1495,7 +1525,7 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         *jobs.lock().unwrap() = Some(EngineInstallation {
-            name: "needle".into(),
+            name: "llama-server".into(),
             operation: "install",
             status: "running",
             message: "Installing engine".into(),
@@ -1504,7 +1534,7 @@ mod tests {
         assert_eq!(
             router
                 .clone()
-                .oneshot(installation_request("GET", true, "needle"))
+                .oneshot(installation_request("GET", true, "llama-server"))
                 .await
                 .unwrap()
                 .status(),
@@ -1530,7 +1560,7 @@ mod tests {
         );
         let cancelled = router
             .clone()
-            .oneshot(installation_request("DELETE", true, "needle"))
+            .oneshot(installation_request("DELETE", true, "llama-cpp"))
             .await
             .unwrap();
         assert_eq!(cancelled.status(), StatusCode::OK);
@@ -1969,6 +1999,12 @@ mod tests {
     async fn loading_requires_auth_and_an_exact_local_model() {
         let mut config = crate::config::ModelRegistry::new();
         config.server.api_key = Some("test-key".into());
+        let dialogue: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+            "id":"dialogue-fixture", "name":"Dialogue", "engine":["speech-cpp"],
+            "tasks":["audio-to-audio"], "local":{"path":"unused.gguf"}
+        }))
+        .unwrap();
+        config.models.push(dialogue.try_into().unwrap());
         let mut state = AppState::new(
             Arc::new(crate::inference::AppState::new(&config)),
             Arc::new(crate::proxy::ProxyService::new(&config)),
@@ -2007,5 +2043,15 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
+        let request = Request::builder()
+            .method("POST")
+            .uri("/v1/management/models/dialogue-fixture/load")
+            .header("authorization", "Bearer test-key")
+            .body(Body::empty())
+            .unwrap();
+        let response = router.oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("/v1/live/sessions"));
     }
 }

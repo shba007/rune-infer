@@ -69,9 +69,9 @@ ENV RUNE_HOME=/app \
 
 EXPOSE 8080
 
-# Health check probe against dedicated /livez endpoint
+# Probe liveness without waiting for inference readiness.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -f http://127.0.0.1:8080/livez || exit 1
+    CMD curl -f 'http://127.0.0.1:8080/health?probe=live' || exit 1
 
 # Launch rune-infer in headless daemon mode
 ENTRYPOINT ["/app/rune-infer"]

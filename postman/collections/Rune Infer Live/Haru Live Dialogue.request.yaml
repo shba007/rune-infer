@@ -5,7 +5,7 @@ headers:
   - key: Authorization
     value: 'Bearer {{api_key}}'
 description: |
-  Install speech.cpp and Haru 4B in Rune Infer first. Set api_key to the server key.
+  Install speech.cpp and Haru 4B in Rune Infer first. Set api_key if the server requires one.
   Connect and send the following JSON message.
 
   ```json

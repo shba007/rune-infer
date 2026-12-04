@@ -31,6 +31,8 @@ pub(crate) fn install_engine(
     let kind = crate::engine_inventory::install_engine_kind(name)
         .ok_or("Engine installation unavailable")?;
     let bin = crate::engine_inventory::bin_dir(&crate::engine_inventory::managed_root()?);
+    let litert_directory = super::litert::directory_name();
+    let onnx_directory = super::onnx::runtime::directory_name();
     let directory = match kind {
         EngineKind::LlamaServer if name == UNSLOTH_NAME => UNSLOTH_DIRECTORY,
         EngineKind::LlamaServer => standard_directory(&bin),
@@ -47,10 +49,11 @@ pub(crate) fn install_engine(
         EngineKind::Needle => "needle",
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::NAME,
+        EngineKind::TrellisCpp => super::trellis::NAME,
         EngineKind::Encoder => return Err("Encoder is built in and uses synthetic output".into()),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
-        EngineKind::Litert => "litert",
-        EngineKind::Onnx => "onnxruntime",
+        EngineKind::Litert => &litert_directory,
+        EngineKind::Onnx => &onnx_directory,
     };
     if !cfg!(any(
         windows,
@@ -76,7 +79,7 @@ pub(crate) fn install_engine(
         std::thread::sleep(Duration::from_millis(300));
     };
     if kind == EngineKind::Litert && std::env::var_os("LITERT_LIBRARY_PATH").is_none() {
-        let current = bin.join("litert/libLiteRt.dll");
+        let current = bin.join(directory).join("libLiteRt.dll");
         if super::litert::validate_runtime(&current).is_ok() {
             emit("Installing pinned LiteRT WebGPU and DXC sidecars".into());
             download::with_install_bin(bin.clone(), || crate::setup::install_engine(kind))
@@ -85,9 +88,9 @@ pub(crate) fn install_engine(
         }
     }
     if kind == EngineKind::Onnx && std::env::var_os("ONNX_RUNTIME_LIBRARY_PATH").is_none() {
-        let current = bin.join("onnxruntime/onnxruntime.dll");
+        let current = bin.join(directory).join("onnxruntime.dll");
         if super::onnx::runtime::runtime_version(&current).as_deref()
-            == Some("ONNX Runtime 1.31.1 CPU")
+            == Some(super::onnx::runtime::version_label(false).as_str())
         {
             emit("Installing pinned ONNX CUDA dependencies".into());
             download::with_install_bin(bin.clone(), || crate::setup::install_engine(kind))
@@ -183,9 +186,9 @@ fn stage_engine_install(
         emit(
             match kind {
                 EngineKind::Needle => "Checking approved Needle distribution and SHA-256",
-                EngineKind::Litert => "Checking pinned LiteRT 2.3.0 CPU + GPU runtime and SHA-256",
+                EngineKind::Litert => "Checking the pinned LiteRT CPU + GPU runtime and SHA-256",
                 EngineKind::Onnx => {
-                    "Checking pinned ONNX Runtime 1.31.1 and NVIDIA CUDA 12 dependencies"
+                    "Checking the pinned ONNX Runtime and NVIDIA CUDA 12 dependencies"
                 }
                 _ => "Checking release · stable preferred",
             }
@@ -303,6 +306,7 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         EngineKind::Needle => "needle",
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::EXECUTABLE,
+        EngineKind::TrellisCpp => super::trellis::EXECUTABLE,
         EngineKind::Encoder => return Err("Encoder is built in".into()),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
         EngineKind::Litert => "libLiteRt.dll",
@@ -414,9 +418,12 @@ fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
     if kind == EngineKind::SpeechCpp {
         return super::speech::verify_binary(path).map_err(|error| error.to_string());
     }
+    if kind == EngineKind::TrellisCpp {
+        return super::trellis::verify_binary(path).map_err(|error| error.to_string());
+    }
     if kind == EngineKind::Onnx {
         return (super::onnx::runtime::runtime_version(path).as_deref()
-            == Some("ONNX Runtime 1.31.1 CPU + CUDA"))
+            == Some(super::onnx::runtime::version_label(true).as_str()))
         .then_some(())
         .ok_or_else(|| "ONNX Runtime bundle is incomplete or unverified".into());
     }
@@ -723,6 +730,58 @@ fn stage_engine_update(
         }
     }
     result
+}
+
+pub(crate) fn update_basalt(
+    state: Arc<AppState>,
+    stop: Arc<AtomicBool>,
+    expected_tag: String,
+    events: std::sync::mpsc::Sender<UpdateEvent>,
+) -> UpdateResult<String> {
+    use super::basalt;
+
+    if !basalt::supported_host() {
+        return Err("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13".into());
+    }
+    let release = super::registry::basalt_windows().ok_or("Basalt release unavailable")?;
+    if expected_tag != release.tag {
+        return Err("The selected Basalt release changed; check versions again".into());
+    }
+    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    let _reservation = loop {
+        if stop.load(Ordering::Relaxed) {
+            return Err("Update cancelled".into());
+        }
+        if let Some(guard) = state.try_reserve_engine_update(EngineKind::Basalt) {
+            break guard;
+        }
+        std::thread::sleep(Duration::from_millis(300));
+    };
+    let bin = download::engine_bin()?;
+    let current = bin.join(basalt::NAME);
+    for directory in [&bin, &current] {
+        let meta = std::fs::symlink_metadata(directory).map_err(|e| e.to_string())?;
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            return Err("Managed engine location is not a regular directory".into());
+        }
+    }
+    ensure_no_links(&current)?;
+    let binary = basalt::binary_in(&current).ok_or("Managed Basalt executable not found")?;
+    let installed = crate::engine_inventory::probe_engine_version(&binary)
+        .and_then(|version| semantic_version(&version))
+        .ok_or("Cannot verify installed Basalt version")?;
+    let selected = semantic_version(&release.tag).ok_or("Invalid registry Basalt version")?;
+    if installed >= selected {
+        return Ok("Installed registry release is current or newer; no download needed".into());
+    }
+    stage_engine_update(
+        bin,
+        basalt::NAME,
+        &stop,
+        &events,
+        |stage| basalt::install_package(&stage).map_err(|error| error.to_string()),
+        |binary| basalt::verify_binary(binary).map_err(|error| error.to_string()),
+    )
 }
 
 pub(crate) fn update_nemo(
@@ -2155,9 +2214,10 @@ mod tests {
         let root = root();
         let bin = root.join("bin");
         let (tx, _) = std::sync::mpsc::channel();
+        let directory = super::super::litert::directory_name();
         let result = stage_engine_install(
             bin.clone(),
-            "litert",
+            &directory,
             EngineKind::Litert,
             &AtomicBool::new(false),
             &tx,
@@ -2170,10 +2230,10 @@ mod tests {
         )
         .unwrap();
         assert!(result.contains("Installed litert"));
-        let dll = bin.join("litert/libLiteRt.dll");
+        let dll = bin.join(directory).join("libLiteRt.dll");
         assert_eq!(
             super::super::litert::runtime_version(&dll).as_deref(),
-            Some("LiteRT 2.3.0 GPU + CPU")
+            Some(super::super::litert::version_label(true).as_str())
         );
         let reused = download::with_install_bin(bin.clone(), || {
             crate::setup::install_engine(EngineKind::Litert)
@@ -2450,11 +2510,13 @@ mod tests {
             "nemo-speech",
             "sd-server",
             "needle",
+            super::super::basalt::NAME,
         ] {
             let executable = match directory {
                 "nemo-speech" => "nemo-speech.exe",
                 "sd-server" => "sd-server.exe",
                 "needle" => "needle.exe",
+                super::super::basalt::NAME => "basalt.exe",
                 _ => "llama-server.exe",
             };
             let root = root();

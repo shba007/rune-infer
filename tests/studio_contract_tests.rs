@@ -95,7 +95,7 @@ async fn test_inf8_health_and_liveness_probes() {
 
     let req = Request::builder()
         .method("GET")
-        .uri("/livez")
+        .uri("/health?probe=live")
         .body(Body::empty())
         .unwrap();
     let resp = app.clone().oneshot(req).await.unwrap();
@@ -104,14 +104,16 @@ async fn test_inf8_health_and_liveness_probes() {
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["status"], "alive");
 
-    let req = Request::builder()
-        .uri("/readyz")
-        .body(Body::empty())
-        .unwrap();
-    assert_eq!(
-        app.clone().oneshot(req).await.unwrap().status(),
-        StatusCode::NOT_FOUND
-    );
+    for retired_route in ["/livez", "/readyz"] {
+        let req = Request::builder()
+            .uri(retired_route)
+            .body(Body::empty())
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(req).await.unwrap().status(),
+            StatusCode::NOT_FOUND
+        );
+    }
 
     let req = Request::builder()
         .method("GET")

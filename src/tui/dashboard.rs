@@ -42,6 +42,13 @@ pub struct ModelRow {
     pub benchmarks: Option<crate::schema::BenchmarkMetrics>,
 }
 
+impl ModelRow {
+    fn requires_live_session(&self) -> bool {
+        self.provider.is_none()
+            && self.engine.as_deref() == Some(crate::inference::engines::speech::NAME)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum SizeCategory {
     Tiny,
@@ -363,6 +370,7 @@ pub struct DashboardInfo {
     pub config_path: PathBuf,
     pub root: PathBuf,
     pub server_path: PathBuf,
+    pub server: crate::config::ServerConfig,
     pub model_registry_path: Option<PathBuf>,
     pub models: Vec<ModelRow>,
 }
@@ -564,13 +572,18 @@ impl App {
         self.models.get_mut(i)
     }
 
-    fn selected_model_action(&self) -> Option<ModelAction> {
-        if self.model_action_rx.is_some() {
-            return None;
-        }
+    fn selected_model(&self) -> Option<&ModelState> {
         let indices = self.filtered_model_indices();
         let idx = *indices.get(self.model_selected)?;
-        match &self.models.get(idx)?.status {
+        self.models.get(idx)
+    }
+
+    fn selected_model_action(&self) -> Option<ModelAction> {
+        let model = self.selected_model()?;
+        if self.model_action_rx.is_some() || model.row.requires_live_session() {
+            return None;
+        }
+        match &model.status {
             Status::Loaded { .. } => Some(ModelAction::Unload),
             Status::Loading(_) => None,
             Status::Idle | Status::Failed(_) => Some(ModelAction::Load),
@@ -970,7 +983,7 @@ impl App {
     fn process_model_action(&mut self, state: Option<&Arc<crate::inference::AppState>>) {
         if let Some(action) = self.model_action.take() {
             if self.model_action_rx.is_none() {
-                match (self.models.get(self.model_selected), state) {
+                match (self.selected_model(), state) {
                     (Some(model), Some(state)) if model.row.provider.is_none() => {
                         let id = model.row.id.clone();
                         self.model_action_status = Some(format!(
@@ -1620,6 +1633,12 @@ fn draw_footer(f: &mut Frame, area: Rect, app: &App) {
             match app.selected_model_action() {
                 Some(ModelAction::Load) => spans.extend(key_hint("Enter", "load")),
                 Some(ModelAction::Unload) => spans.extend(key_hint("Enter", "unload")),
+                None if app
+                    .selected_model()
+                    .is_some_and(|model| model.row.requires_live_session()) =>
+                {
+                    spans.push(Span::styled(" live session ", Style::new().fg(ACCENT)))
+                }
                 None => spans.push(Span::styled(" model busy ", Style::new().fg(DIM))),
             }
         }
@@ -1808,12 +1827,7 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
             };
             Row::new(vec![
                 marker.to_string(),
-                match engine.name {
-                    "llama-server" => "Standard llama.cpp",
-                    UNSLOTH_NAME => "Unsloth llama.cpp",
-                    name => name,
-                }
-                .to_string(),
+                crate::engine_inventory::display_name(engine.name).to_owned(),
                 engine.displayed_installed_version(),
                 engine.displayed_available_version(),
                 engine_status_label(engine),
@@ -1850,7 +1864,10 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
         .get(app.engine_selected)
         .map(|engine| {
             let engine_id = engine.name;
-            let model_engine_id = engine.model_engine_id().unwrap_or("none");
+            let model_engine_id = engine
+                .model_engine_id()
+                .map(crate::engine_inventory::display_name)
+                .unwrap_or("none");
             let model_detail = if matches!(engine_id, "llama-server" | UNSLOTH_NAME) {
                 String::new()
             } else {
@@ -1885,8 +1902,9 @@ fn draw_engines(f: &mut Frame, area: Rect, app: &App) {
                 format!("{action}\n{status}\n")
             };
             format!(
-                "{}Engine ID: {engine_id} · Model engine ID: {model_engine_id}\nPath: {} · {}{model_detail}",
+                "{}Engine ID: {} · Model engine ID: {model_engine_id}\nPath: {} · {}{model_detail}",
                 status_line,
+                crate::engine_inventory::display_name(engine_id),
                 engine.path.display(),
                 if !engine.installed {
                     "not installed"
@@ -1949,7 +1967,11 @@ fn draw_engine_overview(f: &mut Frame, area: Rect, app: &App) {
         let latest = engine
             .map(EngineRow::displayed_available_version)
             .unwrap_or_else(|| "Unknown".into());
-        Row::new([name.to_owned(), version, latest])
+        Row::new([
+            crate::engine_inventory::display_name(name).to_owned(),
+            version,
+            latest,
+        ])
     });
     let table = Table::new(
         rows,
@@ -1983,6 +2005,12 @@ fn draw_dashboard(f: &mut Frame, area: Rect, app: &App) {
     draw_recent_logs(f, bottom, app);
 }
 
+fn displayed_load_detail(detail: &str) -> String {
+    let engine = detail.split(" · ").next().unwrap_or(detail);
+    let label = crate::engine_inventory::display_name(engine);
+    format!("{label}{}", &detail[engine.len()..])
+}
+
 fn render_model_row<'a>(app: &App, idx: usize) -> Row<'a> {
     let m = &app.models[idx];
     let (icon, color, extra) = match &m.status {
@@ -2001,7 +2029,7 @@ fn render_model_row<'a>(app: &App, idx: usize) -> Row<'a> {
                 if detail.is_empty() {
                     String::new()
                 } else {
-                    format!(" · {detail}")
+                    format!(" · {}", displayed_load_detail(detail))
                 }
             ),
         ),
@@ -2020,7 +2048,13 @@ fn render_model_row<'a>(app: &App, idx: usize) -> Row<'a> {
             m.row
                 .provider
                 .clone()
-                .or_else(|| m.row.engine.clone())
+                .or_else(|| {
+                    m.row
+                        .engine
+                        .as_deref()
+                        .map(crate::engine_inventory::display_name)
+                        .map(str::to_owned)
+                })
                 .unwrap_or_else(|| "local".into()),
         )
         .style(Style::new().fg(DIM)),
@@ -2350,6 +2384,7 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
         .map(|(list_idx, model_idx)| {
             let m = &app.models[model_idx];
             let (icon, color, status_text) = match &m.status {
+                _ if m.row.requires_live_session() => ("·", ACCENT, "LIVE"),
                 Status::Idle => ("·", DIM, "IDLE"),
                 Status::Loading(_) => (spinner(app.tick), ACCENT, "LOADING"),
                 Status::Loaded { .. } => ("●", OK, "LOADED"),
@@ -2456,11 +2491,12 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
                 };
                 let vision_dot = if has_cap("vision") { "●" } else { "○" };
                 let tools_dot = if has_cap("tool") { "●" } else { "○" };
-                let audio_dot = if has_cap("audio") || has_cap("speech") {
-                    "●"
-                } else {
-                    "○"
-                };
+                let audio_dot =
+                    if m.row.requires_live_session() || has_cap("audio") || has_cap("speech") {
+                        "●"
+                    } else {
+                        "○"
+                    };
                 let image_dot = if has_cap("image") { "●" } else { "○" };
                 let cap_str = format!(
                     "C:{chat_dot} V:{vision_dot} T:{tools_dot} A:{audio_dot} I:{image_dot}"
@@ -2477,7 +2513,13 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
                         m.row
                             .provider
                             .clone()
-                            .or_else(|| m.row.engine.clone())
+                            .or_else(|| {
+                                m.row
+                                    .engine
+                                    .as_deref()
+                                    .map(crate::engine_inventory::display_name)
+                                    .map(str::to_owned)
+                            })
                             .unwrap_or_else(|| "local".into()),
                     )
                     .style(Style::new().fg(DIM)),
@@ -2525,8 +2567,9 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
     let detail = selected
         .map(|model| {
             let status = match &model.status {
+                _ if model.row.requires_live_session() => "Live dialogue".into(),
                 Status::Failed(error) => format!("Failed: {error}"),
-                Status::Loaded { detail, .. } => format!("Loaded: {detail}"),
+                Status::Loaded { detail, .. } => format!("Loaded: {}", displayed_load_detail(detail)),
                 _ => String::new(),
             };
             let (size_cat, inferred_params) =
@@ -2581,9 +2624,13 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 "No benchmark metrics recorded".into()
             };
-            let action_status = app.model_action_status.as_deref().unwrap_or(
-                "[s: Sort | b: View | g: Filter Task | z: Filter AA Size | Enter: Load/Unload | i: Registry]"
-            );
+            let action_status = if model.row.requires_live_session() {
+                "Start a call with scripts/voice-call.mjs or connect to /v1/live/sessions."
+            } else {
+                app.model_action_status.as_deref().unwrap_or(
+                    "[s: Sort | b: View | g: Filter Task | z: Filter AA Size | Enter: Load/Unload | i: Registry]"
+                )
+            };
             if status.is_empty() {
                 format!("{}\n{}\n{}\n{}", model.row.id, meta_line, bench_str, action_status)
             } else {
@@ -2708,7 +2755,11 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
             .and_then(|c| c.local.bits_per_weight)
             .unwrap_or(4.5);
         let verdict = crate::inference::budget::evaluate_machine_sweet_spot(
-            params_val, current_q, bpw, 0, None,
+            params_val,
+            current_q,
+            bpw,
+            0,
+            Some(&app.info.server),
         );
 
         let vram_disp = match crate::inference::budget::detect_total_gpu_vram() {
@@ -2717,10 +2768,12 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
         };
         let total_ram_bytes =
             crate::inference::budget::detect_total_system_ram().unwrap_or(16 * 1024 * 1024 * 1024);
-        let ram_budget_bytes = (total_ram_bytes as f64 * 0.20) as u64;
+        let ram_budget_ratio = app.info.server.ram_budget_ratio.clamp(0.01, 1.0);
+        let ram_budget_bytes = (total_ram_bytes as f64 * ram_budget_ratio) as u64;
         let ram_disp = format!(
-            "{:.1} GiB RAM (20% Limit: {:.1} GiB)",
+            "{:.1} GiB RAM ({:.0}% Limit: {:.1} GiB)",
             total_ram_bytes as f64 / 1_073_741_824.0,
+            ram_budget_ratio * 100.0,
             ram_budget_bytes as f64 / 1_073_741_824.0
         );
 
@@ -2806,7 +2859,7 @@ fn draw_model_registry(f: &mut Frame, area: Rect, app: &App) {
 
         format!(
             "{status}\nEngine: {} · License: {}\n{class_line}{weight_line}{quant_line}{all_quants}{hw_profile}{}",
-            model.engine,
+            crate::engine_inventory::display_name(&model.engine),
             model.license,
             model
                 .unsupported
@@ -3139,6 +3192,7 @@ mod tests {
             config_path: "x".into(),
             root: "fixture-root".into(),
             server_path: "fixture-server.json".into(),
+            server: crate::config::ServerConfig::default(),
             model_registry_path: None,
             models: vec![
                 ModelRow {
@@ -3371,6 +3425,29 @@ mod tests {
     }
 
     #[test]
+    fn live_dialogue_row_guides_callers_without_queuing_a_model_load() {
+        let mut app = app();
+        app.tab = Tab::Models;
+        app.models[0].row.engine = Some(crate::inference::engines::speech::NAME.into());
+        app.models[0].status = Status::Failed("previous manual load".into());
+        app.on_key(KeyCode::Enter, KeyModifiers::NONE);
+        assert!(app.model_action.is_none());
+        let mut terminal = Terminal::new(TestBackend::new(140, 25)).unwrap();
+        terminal.draw(|frame| draw(frame, &mut app)).unwrap();
+        let screen: String = terminal
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(screen.contains("LIVE"));
+        assert!(screen.contains("A:●"));
+        assert!(screen.contains("/v1/live/sessions"));
+        assert!(!screen.contains("previous manual load"));
+    }
+
+    #[test]
     fn model_controls_select_scroll_and_report_results_without_blocking() {
         let mut app = app();
         app.on_key(KeyCode::Char('m'), KeyModifiers::NONE);
@@ -3570,13 +3647,13 @@ mod tests {
         };
         let active = render(&mut terminal, &app);
         assert!(active.contains("audio-cpp"));
-        assert!(!active.contains("llama-server"));
+        assert!(!active.contains("llama-cpp"));
         app.models[0].status = Status::Loaded {
             load_ms: 10,
             detail: format!("{UNSLOTH_NAME} · +1 GiB VRAM"),
         };
         let active = render(&mut terminal, &app);
-        assert!(active.contains(UNSLOTH_NAME));
+        assert!(active.contains("llama-cpp-unsloth"));
         assert!(active.contains("1.1.0"));
         assert!(!active.contains("Not installed"));
         app.models[0].status = Status::Idle;
@@ -4043,7 +4120,10 @@ mod tests {
             managed: true,
             installed: false,
             version: "Not installed".into(),
-            latest: "1.31.1 · pinned".into(),
+            latest: format!(
+                "{} · pinned",
+                crate::inference::engines::onnx::runtime::version()
+            ),
             build_tag: None,
             registry_versions: None,
             registry_revisions: None,
@@ -4060,13 +4140,13 @@ mod tests {
             EngineAction::Unavailable(_)
         ));
         row.installed = true;
-        row.version = "ONNX Runtime 1.31.1 CPU".into();
+        row.version = crate::inference::engines::onnx::runtime::version_label(false);
         assert_eq!(
             engine_action_on(&row, "windows", "x86_64"),
             EngineAction::Install
         );
         assert_eq!(release_status(&row), "Ready · CPU");
-        row.version = "ONNX Runtime 1.31.1 CPU + CUDA".into();
+        row.version = crate::inference::engines::onnx::runtime::version_label(true);
         assert_eq!(release_status(&row), "Ready · CUDA + CPU");
         row.version = "Unknown".into();
         assert!(matches!(
@@ -4088,11 +4168,13 @@ mod tests {
     fn missing_litert_runtime_offers_install_on_windows_x64_and_preserves_external_files() {
         let mut row = EngineRow {
             name: "litert",
-            path: "bin/litert/libLiteRt.dll".into(),
+            path: std::path::Path::new("bin")
+                .join(crate::inference::engines::litert::directory_name())
+                .join("libLiteRt.dll"),
             managed: true,
             installed: false,
             version: "Not installed".into(),
-            latest: "2.3.0 · pinned".into(),
+            latest: format!("{} · pinned", crate::inference::engines::litert::version()),
             build_tag: None,
             registry_versions: None,
             registry_revisions: None,
@@ -4142,7 +4224,7 @@ mod tests {
             text.split_whitespace()
                 .collect::<Vec<_>>()
                 .join(" ")
-                .contains("u install"),
+                .contains("i install"),
             cfg!(all(windows, target_arch = "x86_64"))
         );
         row.installed = true;
@@ -4151,13 +4233,13 @@ mod tests {
             engine_action_on(&row, "windows", "x86_64"),
             EngineAction::Unavailable(_)
         ));
-        row.version = "LiteRT 2.3.0 CPU".into();
+        row.version = crate::inference::engines::litert::version_label(false);
         assert!(matches!(
             engine_action_on(&row, "windows", "x86_64"),
             EngineAction::Install
         ));
         assert_eq!(release_status(&row), "Ready · CPU");
-        row.version = "LiteRT 2.3.0 GPU + CPU".into();
+        row.version = crate::inference::engines::litert::version_label(true);
         assert!(matches!(
             engine_action_on(&row, "windows", "x86_64"),
             EngineAction::Unavailable(_)
@@ -4382,7 +4464,13 @@ mod tests {
                 check_detail: None,
             },
         ];
-        for name in ["llama-server", UNSLOTH_NAME, "llama-server-prism"] {
+        for name in [
+            "llama-server",
+            UNSLOTH_NAME,
+            "llama-server-prism",
+            "sd-server",
+            crate::inference::engines::sd_server::unsloth::NAME,
+        ] {
             app.engines.push(EngineRow {
                 name,
                 ..app.engines[0].clone()
@@ -4401,8 +4489,15 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect();
-        assert!(text.contains("Standard llama.cpp"));
-        assert!(text.contains("Unsloth llama.cpp"));
+        for name in [
+            "llama-cpp",
+            "llama-cpp-unsloth",
+            "llama-cpp-prism",
+            "sd-cpp",
+            "sd-cpp-unsloth",
+        ] {
+            assert!(text.contains(name), "{name}");
+        }
         assert!(text.contains("needle"));
         assert!(text.contains("Not checked"));
         assert!(text.contains("bin/needle/needle"));
@@ -4414,9 +4509,11 @@ mod tests {
         assert!(text.contains(expected_action));
         assert!(!text.contains("u update"));
         for (index, engine_id, model_engine_id) in [
-            (2, "llama-server", "llama-server"),
-            (3, UNSLOTH_NAME, "llama-server"),
-            (4, "llama-server-prism", "llama-server-prism"),
+            (2, "llama-cpp", "llama-cpp"),
+            (3, "llama-cpp-unsloth", "llama-cpp"),
+            (4, "llama-cpp-prism", "llama-cpp-prism"),
+            (5, "sd-cpp", "sd-cpp"),
+            (6, "sd-cpp-unsloth", "sd-cpp"),
         ] {
             app.engine_selected = index;
             terminal.draw(|f| draw(f, &mut app)).unwrap();

@@ -65,7 +65,7 @@ pub(crate) fn install(bin: &Path, destination: &Path) -> Result<PathBuf> {
     let pin = preferred_whisper().context("Unsloth Whisper is unsupported on this platform")?;
     ensure!(
         paired_llama(bin).is_some(),
-        "Install Unsloth llama.cpp {} before installing Unsloth Whisper",
+        "Install llama-cpp-unsloth {} before installing Unsloth Whisper",
         pin.llama_tag
     );
     let archive = pin

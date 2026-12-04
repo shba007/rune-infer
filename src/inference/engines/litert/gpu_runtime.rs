@@ -4,28 +4,33 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const FILES: [(&str, &str); 4] = [
-    ("libLiteRt.dll", super::RUNTIME_SHA),
-    (
-        "libLiteRtWebGpuAccelerator.dll",
-        "ade56eff38715f3e7b3ada0cfb736db4cccb6bed4668a891a37ebcf4eee38548",
-    ),
-    (
-        "dxcompiler.dll",
-        "5888d3e590f5bfd8743484e7f31313996734adec5741506271a5c6368cbe8ba9",
-    ),
-    (
-        "dxil.dll",
-        "0cf5fa4b90f74550166108b3870c883f4a85243976b246b1da3ea90ad5b92015",
-    ),
-];
+fn files() -> [(&'static str, &'static str); 4] {
+    let release = super::super::registry::bundled_litert();
+    [
+        ("libLiteRt.dll", &release.files["cpu"].sha256),
+        (
+            "libLiteRtWebGpuAccelerator.dll",
+            &release.files["gpu"].sha256,
+        ),
+        (
+            "dxcompiler.dll",
+            "5888d3e590f5bfd8743484e7f31313996734adec5741506271a5c6368cbe8ba9",
+        ),
+        (
+            "dxil.dll",
+            "0cf5fa4b90f74550166108b3870c883f4a85243976b246b1da3ea90ad5b92015",
+        ),
+    ]
+}
 
 pub(super) fn bundle_path() -> Result<PathBuf, String> {
-    Ok(download::engine_bin()?.join("litert/gpu-2.3.0"))
+    Ok(download::engine_bin()?
+        .join(super::directory_name())
+        .join("gpu"))
 }
 
 pub(super) fn validate_bundle(directory: &Path) -> Result<(), Box<dyn Error>> {
-    for (name, hash) in FILES {
+    for (name, hash) in files() {
         let path = directory.join(name);
         if download::file_sha256(&path)? != hash {
             return Err(
@@ -56,14 +61,18 @@ pub(super) fn ensure_installed(cpu: &Path) -> Result<PathBuf, Box<dyn Error>> {
     std::fs::create_dir(&stage)?;
     let result = (|| {
         let client = download::create_download_client()?;
-        let files = super::super::registry::litert_files(&client)?;
-        let gpu = files.get("gpu").ok_or("LiteRT GPU component missing")?;
-        let dxc = files.get("dxc").ok_or("LiteRT DXC component missing")?;
+        let components = super::super::registry::litert_files(&client)?;
+        let gpu = components
+            .get("gpu")
+            .ok_or("LiteRT GPU component missing")?;
+        let dxc = components
+            .get("dxc")
+            .ok_or("LiteRT DXC component missing")?;
         std::fs::copy(cpu, stage.join("libLiteRt.dll"))?;
         download::download_verified_sized(
             &client,
             &gpu.url,
-            &stage.join(FILES[1].0),
+            &stage.join("libLiteRtWebGpuAccelerator.dll"),
             "[LiteRT GPU]",
             &gpu.sha256,
             gpu.size_bytes,
@@ -86,7 +95,7 @@ pub(super) fn ensure_installed(cpu: &Path) -> Result<PathBuf, Box<dyn Error>> {
         validate_bundle(&stage)?;
         let publish = stage.join("bundle");
         std::fs::create_dir(&publish)?;
-        for (name, _) in FILES {
+        for (name, _) in files() {
             std::fs::rename(stage.join(name), publish.join(name))?;
         }
         if destination.exists() {
@@ -116,7 +125,7 @@ mod tests {
         ));
         std::fs::create_dir(&root).unwrap();
         assert!(validate_bundle(&root).is_err());
-        for (file, _) in FILES {
+        for (file, _) in files() {
             std::fs::write(root.join(file), b"unverified").unwrap();
         }
         assert!(validate_bundle(&root).is_err());

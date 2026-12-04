@@ -517,6 +517,7 @@ fn supports_model(model: &LocalModel) -> bool {
     ) && model.format == "gguf"
         || (model.engine == "basalt" && model.format == "basalt")
         || (model.engine == crate::inference::engines::speech::NAME && model.format == "gguf")
+        || (model.engine == crate::inference::engines::trellis::NAME && model.format == "gguf")
         || (matches!(model.engine.as_str(), "onnx" | "sherpa-onnx")
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
@@ -783,7 +784,31 @@ fn capabilities_are(capabilities: &[String], primary: &str) -> bool {
 }
 
 fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
-    use crate::inference::engines::speech;
+    use crate::inference::engines::{speech, trellis};
+    if model.engine == trellis::NAME {
+        ensure!(
+            model.format == "gguf"
+                && model.capabilities == ["Mesh Generation"]
+                && model
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.tasks == [trellis::TASK])
+                && version.files.len() == trellis::COMPONENTS.len()
+                && trellis::COMPONENTS.iter().all(|filename| {
+                    let role = if *filename == trellis::MAIN_FILE {
+                        "model"
+                    } else {
+                        filename.strip_suffix(".gguf").unwrap_or_default()
+                    };
+                    version
+                        .files
+                        .iter()
+                        .any(|file| file.filename == *filename && file.id == role)
+                }),
+            "TRELLIS.2 requires the complete reviewed GGUF bundle"
+        );
+        return Ok(());
+    }
     let mesh = is_gnm_model(model);
     let dense_face = is_dense_face_model(model);
     let vision = model.capabilities == ["Chat", "Vision"]
@@ -1109,7 +1134,12 @@ pub fn download_from_folder_for_cli(
     let models = bundled()?;
     let Some(id) = id else {
         for model in &models {
-            println!("{:<44} {:<14} {}", model.id, model.engine, model.name);
+            println!(
+                "{:<44} {:<14} {}",
+                model.id,
+                crate::engine_inventory::display_name(&model.engine),
+                model.name
+            );
         }
         return Ok(());
     };
@@ -1153,7 +1183,11 @@ pub fn download_from_folder_for_cli(
     println!("Installed {} at {}", model.id, path.display());
     if let Some(kind) = crate::engine_inventory::install_engine_kind(&model.engine) {
         let binary = crate::setup::install_engine(kind).map_err(|e| anyhow::anyhow!(e))?;
-        println!("Engine {} ready at {}", model.engine, binary.display());
+        println!(
+            "Engine {} ready at {}",
+            crate::engine_inventory::display_name(&model.engine),
+            binary.display()
+        );
     }
     Ok(())
 }
@@ -1546,8 +1580,11 @@ fn install_with(
         entry["release_date"] = serde_json::json!(release_date);
     }
     if let Some(defaults) = &model.catalog {
-        let allowed = if model.engine == "basalt" {
-            // validate_bundle checks the profile. Basalt vision loads the projector from the pack.
+        let allowed = if matches!(
+            model.engine.as_str(),
+            "basalt" | crate::inference::engines::trellis::NAME
+        ) {
+            // validate_bundle checks the profile for engines with their own bundle format.
             true
         } else if is_dense_face_model(model) {
             defaults.tasks == ["image-to-detection"]
@@ -1788,15 +1825,13 @@ fn install_with(
         .last()
         .filter(|model| model.uses_llama_context())
     {
-        let (tokens, cpu) = crate::inference::budget::setup_context(local, &config.server)?;
+        let setup = crate::inference::budget::setup_context(local, &config.server)?;
         let entry = catalog_value["models"]
             .as_array_mut()
             .and_then(|models| models.last_mut())
             .context("Missing new catalog entry")?;
-        entry["local"]["context_length"] = serde_json::json!(tokens);
-        if cpu {
-            entry["local"]["gpu_layers"] = serde_json::json!(0);
-        }
+        entry["local"]["context_length"] = serde_json::json!(setup.tokens);
+        entry["local"]["gpu_layers"] = serde_json::json!(setup.gpu_layers);
     }
     let catalog_dir = catalog_path
         .parent()
@@ -1913,6 +1948,42 @@ pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
 mod tests {
     use super::*;
     use sha2::{Digest, Sha256};
+
+    #[test]
+    fn trellis_installs_all_components_before_registering() {
+        let (root, _, bytes) = fixture();
+        let mut model = bundled()
+            .unwrap()
+            .into_iter()
+            .find(|model| model.id == "trellis-2-4b-q4")
+            .expect("TRELLIS.2 must be installable");
+        let version = model.versions.get_mut(&model.latest).unwrap();
+        let mut incomplete = version.clone();
+        incomplete.files.pop();
+        assert!(validate_bundle(&model, &incomplete).is_err());
+        let version = model.versions.get_mut(&model.latest).unwrap();
+        for file in &mut version.files {
+            file.size_bytes = bytes.len() as u64;
+            file.sha256 = hex::encode(Sha256::digest(bytes));
+        }
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
+            std::fs::write(path, bytes)?;
+            Ok(())
+        })
+        .unwrap();
+        let directory = installed.parent().unwrap();
+        for filename in crate::inference::engines::trellis::COMPONENTS {
+            assert_eq!(std::fs::read(directory.join(filename)).unwrap(), bytes);
+        }
+        let file: crate::schema::CatalogFile =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        let model = crate::config::ModelConfig::try_from(file.models[0].clone()).unwrap();
+        assert_eq!(model.engine_plan(), [crate::config::EngineKind::TrellisCpp]);
+        assert_eq!(model.tasks, ["image-to-mesh"]);
+        std::fs::remove_dir_all(root).unwrap();
+    }
 
     #[test]
     fn qwen_heretic_v2_entry_is_installable() {
