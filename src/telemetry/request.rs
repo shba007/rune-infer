@@ -11,24 +11,39 @@ use axum::middleware::Next;
 use axum::response::Response;
 use tokio_stream::StreamExt;
 
-type Context = Arc<Mutex<RequestRecord>>;
+pub(crate) type DashboardEvents = tokio::sync::mpsc::Sender<super::UiEvent>;
+type Context = Arc<RequestContext>;
+
+struct RequestContext {
+    record: Mutex<RequestRecord>,
+    dashboard: Option<DashboardEvents>,
+}
+
+impl RequestContext {
+    fn emit(&self, record: &RequestRecord) {
+        if let Some(events) = &self.dashboard {
+            let _ = events.try_send(super::UiEvent::Request(record.clone()));
+        }
+        emit(record);
+    }
+}
 tokio::task_local! { static CURRENT: Context; }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
-fn update(f: impl FnOnce(&mut RequestRecord)) -> u64 {
+fn update(f: impl FnOnce(&RequestContext, &mut RequestRecord)) -> u64 {
     CURRENT
         .try_with(|context| {
-            let mut record = context.lock().unwrap_or_else(|e| e.into_inner());
-            f(&mut record);
+            let mut record = context.record.lock().unwrap_or_else(|e| e.into_inner());
+            f(context, &mut record);
             record.id
         })
         .unwrap_or(0)
 }
 
 pub(crate) fn set_request_model(model: &str) {
-    update(|r| {
+    update(|context, r| {
         r.model = model.to_string();
-        emit(r);
+        context.emit(r);
     });
 }
 
@@ -39,7 +54,7 @@ pub(super) fn completion(
     output: u32,
     generation: u128,
 ) -> u64 {
-    update(|r| {
+    update(|_, r| {
         r.model = model.to_string();
         r.latency_ms = latency as u64;
         r.prompt_tokens = prompt;
@@ -49,7 +64,7 @@ pub(super) fn completion(
 }
 
 pub(super) fn failure(model: &str, status: u16, latency: u128, error: &str) -> u64 {
-    update(|r| {
+    update(|_, r| {
         r.model = model.to_string();
         r.status = status;
         r.latency_ms = latency as u64;
@@ -86,6 +101,34 @@ fn emit(r: &RequestRecord) {
         "Request state changed");
 }
 
+fn observe_usage(context: &RequestContext, value: &serde_json::Value) {
+    if context.dashboard.is_none() {
+        return;
+    }
+    let Some(usage) = value.get("usage") else {
+        return;
+    };
+    let tokens = |name| {
+        usage
+            .get(name)
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|count| u32::try_from(count).ok())
+    };
+    let mut record = context.record.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(count) = tokens("prompt_tokens") {
+        record.prompt_tokens = count;
+    }
+    if let Some(count) = tokens("completion_tokens") {
+        record.completion_tokens = count;
+    }
+    if let Some(ms) = value
+        .pointer("/timings/predicted_ms")
+        .and_then(serde_json::Value::as_u64)
+    {
+        record.generation_ms = ms;
+    }
+}
+
 struct Lifecycle {
     context: Context,
     started: Instant,
@@ -99,7 +142,11 @@ impl Lifecycle {
             return;
         }
         self.finished = true;
-        let mut r = self.context.lock().unwrap_or_else(|e| e.into_inner());
+        let mut r = self
+            .context
+            .record
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
         if r.status < 400 {
             r.status = status;
         }
@@ -120,7 +167,7 @@ impl Lifecycle {
         } else {
             RequestPhase::Succeeded
         };
-        emit(&r);
+        self.context.emit(&r);
     }
 }
 
@@ -134,7 +181,7 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
     if req.method() != axum::http::Method::POST {
         return next.run(req).await;
     }
-    let context = Arc::new(Mutex::new(RequestRecord {
+    let record = RequestRecord {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         phase: RequestPhase::Incoming,
         ts: super::now_ts(),
@@ -145,7 +192,11 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         completion_tokens: 0,
         generation_ms: 0,
         error: None,
-    }));
+    };
+    let context = Arc::new(RequestContext {
+        record: Mutex::new(record),
+        dashboard: req.extensions().get::<DashboardEvents>().cloned(),
+    });
     let mut lifecycle = Lifecycle {
         context: context.clone(),
         started: Instant::now(),
@@ -153,10 +204,10 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         finished: false,
     };
     {
-        let mut r = context.lock().unwrap_or_else(|e| e.into_inner());
-        emit(&r);
+        let mut r = context.record.lock().unwrap_or_else(|e| e.into_inner());
+        context.emit(&r);
         r.phase = RequestPhase::Processing;
-        emit(&r);
+        context.emit(&r);
     }
     let response = CURRENT.scope(context.clone(), next.run(req)).await;
     lifecycle.status = response.status().as_u16();
@@ -165,33 +216,51 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         .get("x-model-served")
         .and_then(|v| v.to_str().ok())
     {
-        let mut record = context.lock().unwrap_or_else(|e| e.into_inner());
+        let mut record = context.record.lock().unwrap_or_else(|e| e.into_inner());
         record.model = model.to_string();
-        emit(&record);
+        context.emit(&record);
     }
     let (parts, body) = response.into_parts();
-    let is_sse = parts
+    let content_type = parts
         .headers
         .get(axum::http::header::CONTENT_TYPE)
         .and_then(|h| h.to_str().ok())
-        .is_some_and(|s| s.starts_with("text/event-stream"));
+        .unwrap_or_default();
+    let is_sse = content_type.starts_with("text/event-stream");
+    let observe_json = context.dashboard.is_some()
+        && parts.status.is_success()
+        && content_type.starts_with("application/json");
     if !is_sse && lifecycle.status >= 400 {
-        context.lock().unwrap_or_else(|e| e.into_inner()).status = lifecycle.status;
+        context
+            .record
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .status = lifecycle.status;
     }
     let stream = async_stream::stream! {
         let mut lifecycle = lifecycle;
         let mut body = body.into_data_stream();
         let mut line = Vec::new();
+        let mut json = observe_json.then(Vec::new);
+        const DASHBOARD_JSON_BYTES: usize = 1_048_576;
         while let Some(chunk) = body.next().await {
             match chunk {
                 Ok(bytes) => {
+                    if let Some(buffer) = json.as_mut() {
+                        if buffer.len().saturating_add(bytes.len()) <= DASHBOARD_JSON_BYTES {
+                            buffer.extend_from_slice(&bytes);
+                        } else {
+                            json = None;
+                        }
+                    }
                     if is_sse {
                         for byte in bytes.iter().copied() {
                             if byte == b'\n' {
                                 if let Some(data) = line.strip_prefix(b"data:") {
                                     if let Ok(value) = serde_json::from_slice::<serde_json::Value>(data) {
+                                        observe_usage(&context, &value);
                                         if value.get("error").is_some() {
-                                            let mut r = context.lock().unwrap_or_else(|e| e.into_inner());
+                                            let mut r = context.record.lock().unwrap_or_else(|e| e.into_inner());
                                             if r.status < 400 { r.status = 500; }
                                             if r.error.is_none() {
                                                 r.error = Some("Stream reported an error".into());
@@ -207,6 +276,11 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
                 }
                 Err(error) => { lifecycle.finish(500); yield Err(error); return; }
             }
+        }
+        if let Some(json) = json
+            && let Ok(value) = serde_json::from_slice(&json)
+        {
+            observe_usage(&context, &value);
         }
         lifecycle.finish(lifecycle.status);
     };

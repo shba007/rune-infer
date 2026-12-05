@@ -191,6 +191,7 @@ pub fn create_router(state: AppState) -> Router {
                     .layer(DefaultBodyLimit::max(1_100_000)),
             )
             .route("/management/roles", get(management::roles))
+            .route("/management/storage", get(management::storage))
             .route(
                 "/management/model-candidates",
                 get(management::model_candidates),

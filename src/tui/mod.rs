@@ -1,8 +1,10 @@
 mod dashboard;
 mod model_storage;
-mod theme;
+pub(crate) mod theme;
 mod wizard;
 
+#[cfg(feature = "master-tui")]
+pub(crate) use dashboard::master_panels::{MasterPanels, ModelSnapshot};
 pub use dashboard::{DashboardInfo, ModelRow, run_dashboard, run_dashboard_with_state};
 pub use wizard::{WizardOutcome, run_wizard};
 
