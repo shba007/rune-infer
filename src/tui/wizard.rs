@@ -196,7 +196,7 @@ impl<'a> Wizard<'a> {
         Wizard {
             ws,
             step: Step::Network,
-            sources: [false; 2],
+            sources: [true, false],
             source_cursor: 0,
             source_error: None,
             tick: 0,
@@ -246,6 +246,7 @@ impl<'a> Wizard<'a> {
             .iter()
             .copied()
             .filter(|(_, step)| match step {
+                Step::Sources => false,
                 Step::Local => self.sources[0],
                 Step::Engine => self.sources[0] && self.engine_needed(),
                 Step::Cloud => self.sources[1],
@@ -450,7 +451,7 @@ impl<'a> Wizard<'a> {
                 if !self.want_key {
                     self.server_key = None;
                 }
-                self.go(Step::Sources);
+                self.go(Step::Local);
             }
             KeyCode::Left | KeyCode::Right | KeyCode::Char(' ') if self.net_focus != 1 => {
                 if self.net_focus == 0 {
@@ -648,7 +649,7 @@ impl<'a> Wizard<'a> {
     fn key_local(&mut self, k: KeyEvent) {
         match self.local_phase {
             LocalPhase::Path => match k.code {
-                KeyCode::Esc => self.go(Step::Sources),
+                KeyCode::Esc => self.go(Step::Network),
                 KeyCode::Enter => {
                     let raw = strip_quotes(self.path_input.value()).to_string();
                     if raw.is_empty() {
@@ -1893,14 +1894,14 @@ mod tests {
 
         assert!(w.step == Step::Network);
         w.on_key(key(KeyCode::Enter));
-        assert!(w.step == Step::Sources);
-        assert!(w.server_key.is_some());
-        render_all_sizes(&w);
-        w.on_key(key(KeyCode::Enter));
-        assert!(w.step == Step::Sources && w.source_error.is_some());
-        w.on_key(key(KeyCode::Char(' ')));
-        w.on_key(key(KeyCode::Enter));
         assert!(w.step == Step::Local);
+        assert!(w.server_key.is_some());
+        assert!(
+            !w.visible_steps()
+                .iter()
+                .any(|(_, step)| matches!(step, Step::Cloud))
+        );
+        render_all_sizes(&w);
         w.on_key(key(KeyCode::Enter));
         assert!(w.step == Step::Local && w.local_error.is_some());
         type_str(&mut w, &model_dir.to_string_lossy());
@@ -2008,7 +2009,8 @@ mod tests {
         let ws = temp_ws();
         let (_tx, rx) = channel();
         let mut w = Wizard::new(&ws, rx);
-        w.on_key(key(KeyCode::Enter));
+        w.step = Step::Sources;
+        w.sources = [false, false];
         w.on_key(key(KeyCode::Down));
         w.on_key(key(KeyCode::Char(' ')));
         w.on_key(key(KeyCode::Enter));

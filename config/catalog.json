@@ -337,6 +337,30 @@
             "score": null,
             "unit": "WER %",
             "higher_is_better": false
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "vision_eval",
+            "benchmark": "Rune Vision Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -601,6 +625,30 @@
             "score": null,
             "unit": "WER %",
             "higher_is_better": false
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "vision_eval",
+            "benchmark": "Rune Vision Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -869,6 +917,30 @@
             "score": null,
             "unit": "WER %",
             "higher_is_better": false
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "vision_eval",
+            "benchmark": "Rune Vision Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -1306,6 +1378,30 @@
             "measured_on": "2026-11-21",
             "source_url": "https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
             "notes": "vendor model card; BF16 reference weights"
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "vision_eval",
+            "benchmark": "Rune Vision Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -1530,6 +1626,22 @@
             "version": null,
             "score": 68,
             "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
             "higher_is_better": true
           }
         ]
@@ -2008,6 +2120,22 @@
             "score": null,
             "unit": "score",
             "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -2186,6 +2314,22 @@
             "version": null,
             "score": 71.5,
             "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "local_eval",
+            "benchmark": "Rune Local Eval v1 (promptfoo)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_eval",
+            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
+            "score": null,
+            "unit": "%",
             "higher_is_better": true
           }
         ]
@@ -4504,6 +4648,150 @@
             "measured_by": "local-rune-kit-mcp",
             "measured_on": "2026-11-27",
             "notes": "6/6 passed; avg latency 241.6s/task"
+          },
+          {
+            "category": "language-model",
+            "domain": "overall",
+            "benchmark": "Artificial Analysis Intelligence Index",
+            "score": null,
+            "unit": "index",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "knowledge_work",
+            "benchmark": "AA-Briefcase",
+            "score": null,
+            "unit": "Elo",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "coding",
+            "benchmark": "FrontierCode-AA",
+            "score": null,
+            "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "terminal_agent",
+            "benchmark": "Terminal-Bench",
+            "score": null,
+            "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "science",
+            "benchmark": "CritPt (Hard Subset)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "knowledge_reliability",
+            "benchmark": "AA-Omniscience",
+            "score": null,
+            "unit": "index",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "expert_reasoning",
+            "benchmark": "HLE-Diamond",
+            "score": null,
+            "unit": "accuracy",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "instruction_following",
+            "benchmark": "IFBench",
+            "score": null,
+            "unit": "accuracy",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "tool_calling",
+            "benchmark": "BFCL",
+            "score": null,
+            "unit": "accuracy",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "long_context",
+            "benchmark": "RULER",
+            "score": null,
+            "unit": "accuracy",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "safety_refusal",
+            "benchmark": "XSTest",
+            "score": null,
+            "unit": "accuracy",
+            "higher_is_better": true
+          },
+          {
+            "category": "language-model",
+            "domain": "chat_preference",
+            "benchmark": "Arena-Hard",
+            "score": null,
+            "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "multimodal_reasoning",
+            "benchmark": "MMMU-Pro",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "visual_math",
+            "benchmark": "MathVista (testmini)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "document_text",
+            "benchmark": "OCRBench v2 (EN)",
+            "score": null,
+            "unit": "score",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "video_understanding",
+            "benchmark": "Video-MME (without subtitles)",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "gui_grounding",
+            "benchmark": "ScreenSpot-Pro",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
+          },
+          {
+            "category": "vision-language",
+            "domain": "computer_use",
+            "benchmark": "OSWorld-Verified",
+            "score": null,
+            "unit": "%",
+            "higher_is_better": true
           }
         ]
       }
@@ -4532,14 +4820,16 @@
     {
       "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
       "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
-      "description": "0bserverx Heretic text model, multilingual imatrix IQ4_XS GGUF.",
+      "description": "0bserverx Heretic multimodal text & vision model, multilingual imatrix IQ4_XS GGUF.",
       "release_date": "2026-11-22",
       "capabilities": [
         "Chat",
+        "Vision",
         "Uncensored"
       ],
       "tasks": [
-        "text-to-text"
+        "text-to-text",
+        "text-image-to-text"
       ],
       "engine": [
         "llama-server"
@@ -4548,9 +4838,40 @@
         "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\0bserverx\\Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF\\RVN-IQ4_XS-multilingual.gguf",
         "params": 27000000000,
         "bits_per_weight": null,
-        "context_length": 16384,
-        "gpu_layers": 37,
-        "args": "-fa on"
+        "context_length": 32768,
+        "gpu_layers": 56,
+        "args": "-fa on --no-mmproj-offload -ub 128"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\0bserverx\\Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF\\mmproj-Qwen3.8-27B-Q8_0.gguf"
+      }
+    },
+    {
+      "id": "qwen4-35b-a3b-ud-iq2-xs",
+      "name": "Qwen4 35B A3B (UD-IQ2_XS)",
+      "description": "Unsloth's dynamic GGUF for text and image input. The second shard holds the Engram table and is read from disk on demand.",
+      "release_date": "2026-12-04",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Qwen4-35B-A3B-GGUF\\Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+        "params": 35000000000,
+        "bits_per_weight": null,
+        "context_length": 65536,
+        "gpu_layers": 99,
+        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Qwen4-35B-A3B-GGUF\\mmproj-BF16.gguf"
       }
     }
   ]

@@ -15,9 +15,15 @@ pub(crate) struct Defaults {
     pub(crate) speech_dialogue: SpeechDialogueDefaults,
     pub(crate) trellis: TrellisDefaults,
     pub(crate) wake_word_threshold: f32,
+    #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,
+    pub(crate) worker_heartbeat_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) worker_lease_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) relay_max_body_bytes: std::num::NonZeroUsize,
 }
 
 #[derive(Deserialize)]
@@ -364,13 +370,36 @@ impl ModelRegistry {
         server_path: P1,
         catalog_path: P2,
     ) -> Result<Self> {
-        Self::from_files_with_env(server_path, catalog_path, &[])
+        Self::from_worker_files(server_path, catalog_path)
     }
 
     pub fn from_files_with_env<P1: AsRef<Path>, P2: AsRef<Path>>(
         server_path: P1,
         catalog_path: P2,
         overrides: &[(String, String)],
+    ) -> Result<Self> {
+        Self::load_files(server_path, catalog_path, overrides, None)
+    }
+
+    pub fn from_worker_files(
+        server_path: impl AsRef<Path>,
+        catalog_path: impl AsRef<Path>,
+    ) -> Result<Self> {
+        Self::load_files(server_path, catalog_path, &[], Some(false))
+    }
+
+    pub fn from_master_files(
+        server_path: impl AsRef<Path>,
+        catalog_path: impl AsRef<Path>,
+    ) -> Result<Self> {
+        Self::load_files(server_path, catalog_path, &[], Some(true))
+    }
+
+    fn load_files(
+        server_path: impl AsRef<Path>,
+        catalog_path: impl AsRef<Path>,
+        overrides: &[(String, String)],
+        remote: Option<bool>,
     ) -> Result<Self> {
         let server_path = server_path.as_ref();
         let catalog_path = catalog_path.as_ref();
@@ -380,6 +409,11 @@ impl ModelRegistry {
         let raw_catalog = std::fs::read_to_string(catalog_path).with_context(|| {
             format!("Failed to read catalog config: {}", catalog_path.display())
         })?;
+        let raw_catalog = if let Some(remote) = remote {
+            profile_catalog(&raw_catalog, remote)?
+        } else {
+            raw_catalog
+        };
 
         let lookup = |name: &str| {
             overrides
@@ -513,6 +547,15 @@ impl ModelRegistry {
         Ok(())
     }
 
+    pub(crate) fn into_worker(mut self) -> Self {
+        self.models.retain(ModelConfig::is_local);
+        self.roles
+            .retain(|_, id| self.models.iter().any(|m| m.id == *id));
+        self.aliases
+            .retain(|_, id| self.models.iter().any(|m| m.id == *id));
+        self
+    }
+
     fn clean_model_slug(s: &str) -> &str {
         let after_slash = s.split_once('/').map(|(_, r)| r).unwrap_or(s);
         after_slash
@@ -603,6 +646,28 @@ impl ModelRegistry {
 
 pub fn interpolate_env_vars(raw: &str) -> Result<String> {
     interpolate_with(raw, &|name| std::env::var(name).ok())
+}
+
+pub(crate) fn profile_catalog(raw: &str, remote: bool) -> Result<String> {
+    let mut catalog: serde_json::Value = serde_json::from_str(raw)?;
+    let models = catalog["models"]
+        .as_array_mut()
+        .context("Catalog models must be an array")?;
+    let is_remote = |model: &serde_json::Value| model.get("remote").is_some_and(|v| !v.is_null());
+    if models.iter().all(|model| is_remote(model) == remote) {
+        return Ok(raw.to_owned());
+    }
+    models.retain(|model| is_remote(model) == remote);
+    let ids: std::collections::HashSet<_> = models
+        .iter()
+        .filter_map(|model| model["id"].as_str().map(str::to_owned))
+        .collect();
+    for field in ["roles", "aliases"] {
+        if let Some(items) = catalog.get_mut(field).and_then(|v| v.as_object_mut()) {
+            items.retain(|_, id| id.as_str().is_some_and(|id| ids.contains(id)));
+        }
+    }
+    Ok(serde_json::to_string_pretty(&catalog)?)
 }
 
 pub fn interpolate_with(raw: &str, lookup: &dyn Fn(&str) -> Option<String>) -> Result<String> {
@@ -1932,12 +1997,15 @@ mod tests {
                 .filter(|m| m.is_local())
                 .all(|m| !m.engine_plan().is_empty())
         );
-        for (legacy, canonical) in [
-            ("qwen3.5-0.8b", "qwen3.5-0.8b-bf16"),
-            ("qwen3.5-4b-q4", "qwen3.5-4b-q4-k-m"),
-        ] {
-            assert_eq!(reg.find(legacy).unwrap().id, canonical);
-            assert_eq!(reg.find(canonical).unwrap().id, canonical);
-        }
+        let installed = "qwen3.5-4b-q4-k-m";
+        assert_eq!(reg.find("qwen3.5-4b-q4").unwrap().id, installed);
+        assert_eq!(reg.find(installed).unwrap().id, installed);
+        let models = crate::model_registry::bundled().unwrap();
+        assert_eq!(
+            crate::model_registry::resolve_installable_model(&models, "qwen3.5-0.8b")
+                .unwrap()
+                .id,
+            "qwen3.5-0.8b-bf16"
+        );
     }
 }

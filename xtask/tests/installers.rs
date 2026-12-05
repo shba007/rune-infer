@@ -31,6 +31,7 @@ fn shell_path(path: &Path) -> String {
 #[derive(Default, Clone, Copy)]
 struct Case {
     windows: bool,
+    master: bool,
     custom: bool,
     bad_checksum: bool,
     conflict: bool,
@@ -43,10 +44,12 @@ fn exercise(case: Case) {
         .tempdir()
         .unwrap();
     let home = temp.path().join("owner's home");
+    let role = if case.master { "master" } else { "worker" };
+    let bin = format!("rune-infer-{role}");
     let name = if case.windows {
-        "rune-infer.exe"
+        format!("{bin}.exe")
     } else {
-        "rune-infer"
+        bin.clone()
     };
     let kit_name = if case.windows {
         "rune-kit.exe"
@@ -64,7 +67,7 @@ fn exercise(case: Case) {
     fs::write(shared.join("tools/plugins/keep"), b"kit-owned plugin").unwrap();
     let visible = home.join("rune");
     fs::create_dir_all(visible.join("tools/plugins")).unwrap();
-    fs::write(visible.join(name), b"retained visible Infer").unwrap();
+    fs::write(visible.join(&name), b"retained visible Infer").unwrap();
     fs::write(visible.join(kit_name), b"retained visible Kit").unwrap();
     fs::write(
         visible.join("tools/plugins/keep"),
@@ -80,18 +83,18 @@ fn exercise(case: Case) {
     fs::create_dir(&stage).unwrap();
     let version = infer_xtask::version(&root()).unwrap().to_string();
     let archive_name = if case.windows {
-        "rune-infer-windows-x64.zip"
+        format!("{bin}-windows-x64.zip")
     } else {
-        "rune-infer-linux-x64.tar.gz"
+        format!("{bin}-linux-x64.tar.gz")
     };
-    let archive = assets.join(archive_name);
+    let archive = assets.join(&archive_name);
     if case.windows {
-        let binary = root().join("target/debug/rune-infer.exe");
+        let binary = root().join("target/debug").join(&name);
         assert!(
             binary.is_file(),
-            "Run cargo build --locked before installer acceptance"
+            "Run cargo build --locked --features master-tui --bins before installer acceptance"
         );
-        fs::copy(binary, stage.join(name)).unwrap();
+        fs::copy(binary, stage.join(&name)).unwrap();
         let mut pack = Command::new("powershell.exe");
         for (key, _) in env::vars_os() {
             if key.to_string_lossy().eq_ignore_ascii_case("PSModulePath") {
@@ -99,7 +102,7 @@ fn exercise(case: Case) {
             }
         }
         let output = pack.args(["-NoProfile", "-Command", "$ErrorActionPreference='Stop'; Compress-Archive -LiteralPath $env:INFER_FIXTURE_BINARY -DestinationPath $env:INFER_FIXTURE_ARCHIVE"])
-            .env("INFER_FIXTURE_BINARY", stage.join(name)).env("INFER_FIXTURE_ARCHIVE", &archive).output().unwrap();
+            .env("INFER_FIXTURE_BINARY", stage.join(&name)).env("INFER_FIXTURE_ARCHIVE", &archive).output().unwrap();
         assert!(
             output.status.success(),
             "{}",
@@ -107,13 +110,13 @@ fn exercise(case: Case) {
         );
     } else {
         let failure = if case.rollback {
-            "case \"$0\" in */.rune/rune-infer) exit 1 ;; esac\n"
+            "case \"$0\" in */.rune/rune-infer-worker) exit 1 ;; esac\n"
         } else {
             ""
         };
         fs::write(
-            stage.join(name),
-            format!("#!/bin/sh\n{failure}printf 'rune-infer {version}\\n'\n"),
+            stage.join(&name),
+            format!("#!/bin/sh\n{failure}printf '{bin} {version}\\n'\n"),
         )
         .unwrap();
         let output = Command::new(bash().unwrap())
@@ -121,9 +124,10 @@ fn exercise(case: Case) {
                 "--noprofile",
                 "--norc",
                 "-c",
-                "tar -C \"$INFER_FIXTURE_STAGE\" -czf \"$INFER_FIXTURE_ARCHIVE\" rune-infer",
+                "tar -C \"$INFER_FIXTURE_STAGE\" -czf \"$INFER_FIXTURE_ARCHIVE\" \"$INFER_FIXTURE_BINARY_NAME\"",
             ])
             .env("INFER_FIXTURE_STAGE", shell_path(&stage))
+            .env("INFER_FIXTURE_BINARY_NAME", &name)
             .env("INFER_FIXTURE_ARCHIVE", shell_path(&archive))
             .output()
             .unwrap();
@@ -149,16 +153,16 @@ fn exercise(case: Case) {
     if case.conflict || case.rollback {
         fs::create_dir_all(&target).unwrap();
     }
-    let previous = b"#!/bin/sh\nprintf 'rune-infer 0.7.0\\n'\n";
+    let previous = b"#!/bin/sh\nprintf 'rune-infer-worker 0.7.0\\n'\n";
     if case.conflict {
-        fs::write(target.join(name), b"unrelated destination data").unwrap();
+        fs::write(target.join(&name), b"unrelated destination data").unwrap();
     }
     if case.rollback {
-        fs::write(target.join(name), previous).unwrap();
+        fs::write(target.join(&name), previous).unwrap();
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(target.join(name), fs::Permissions::from_mode(0o755)).unwrap();
+            fs::set_permissions(target.join(&name), fs::Permissions::from_mode(0o755)).unwrap();
         }
     }
     let old_bin = if case.windows {
@@ -167,7 +171,7 @@ fn exercise(case: Case) {
         home.join(".local/bin")
     };
     fs::create_dir_all(&old_bin).unwrap();
-    fs::write(old_bin.join(name), b"retained old executable").unwrap();
+    fs::write(old_bin.join(&name), b"retained old executable").unwrap();
     let failing = case.bad_checksum || case.conflict || case.rollback;
     for _ in 0..if failing { 1 } else { 2 } {
         let mut command = if case.windows {
@@ -217,6 +221,8 @@ fn exercise(case: Case) {
                 },
             )
             .env("RUNE_NO_MODIFY_PATH", if case.windows { "1" } else { "0" })
+            .env("RUNE_INSTALL_ROLE", role)
+            .env("RUNE_SKIP_DEPENDENCIES", "1")
             .env("SHELL", "/bin/bash");
         if case.custom {
             command.env(
@@ -245,7 +251,7 @@ fn exercise(case: Case) {
             b"kit-owned plugin"
         );
         assert_eq!(
-            fs::read(visible.join(name)).unwrap(),
+            fs::read(visible.join(&name)).unwrap(),
             b"retained visible Infer"
         );
         assert_eq!(
@@ -261,21 +267,27 @@ fn exercise(case: Case) {
             b"KEEP_ORIGINAL=private-fixture\n"
         );
         assert_eq!(
-            fs::read(old_bin.join(name)).unwrap(),
+            fs::read(old_bin.join(&name)).unwrap(),
             b"retained old executable"
         );
     }
     if case.rollback {
-        assert_eq!(fs::read(target.join(name)).unwrap(), previous);
+        assert_eq!(fs::read(target.join(&name)).unwrap(), previous);
     } else if case.conflict {
         assert_eq!(
-            fs::read(target.join(name)).unwrap(),
+            fs::read(target.join(&name)).unwrap(),
             b"unrelated destination data"
         );
     } else if case.bad_checksum {
-        assert!(!target.join(name).exists());
+        assert!(!target.join(&name).exists());
     } else {
-        assert!(target.join(name).is_file());
+        assert!(target.join(&name).is_file());
+        let shortcut = if case.windows {
+            "rune-infer.cmd"
+        } else {
+            "rune-infer"
+        };
+        assert_eq!(target.join(shortcut).is_file(), case.master);
         if !case.windows {
             assert_eq!(
                 fs::read_to_string(home.join(".profile"))
@@ -316,6 +328,10 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
     for case in [
         Case::default(),
         Case {
+            master: true,
+            ..Case::default()
+        },
+        Case {
             custom: true,
             ..Case::default()
         },
@@ -340,6 +356,10 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
 fn windows_bootstrap_preserves_data() {
     for case in [
         Case::default(),
+        Case {
+            master: true,
+            ..Case::default()
+        },
         Case {
             custom: true,
             ..Case::default()

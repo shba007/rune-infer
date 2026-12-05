@@ -14,11 +14,11 @@ mod self_update;
 mod tunnel;
 
 #[derive(Parser, Debug)]
-#[command(name = "rune-infer")]
+#[command(name = "rune-infer-worker")]
 #[command(author = "Rune Infer Team")]
 #[command(before_help = rune_infer::CLI_LOGO)]
 #[command(version = env!("CARGO_PKG_VERSION"))]
-#[command(about = "A standalone model server with OpenAI-compatible API and Cloud AI Gateway")]
+#[command(about = "A standalone worker for local model inference")]
 #[command(after_help = "Data lives in ~/.rune/infer (override with RUNE_HOME). \
 Precedence: --config, RUNE_HOME, local ./config (development checkouts), default home.")]
 struct Args {
@@ -37,10 +37,6 @@ struct Args {
     #[arg(long, global = true, value_name = "PATH")]
     engine_registry: Option<std::path::PathBuf>,
 
-    /// Use a local models.json for dashboard model installation
-    #[arg(long, global = true, value_name = "PATH")]
-    model_registry: Option<std::path::PathBuf>,
-
     #[arg(long, global = true)]
     host: Option<String>,
 
@@ -55,8 +51,7 @@ struct Args {
     #[arg(long, global = true)]
     idle_timeout: Option<u64>,
 
-    /// Run as a plain server without the terminal dashboard (implied when there is no TTY)
-    #[arg(long, global = true)]
+    #[arg(long, global = true, hide = true)]
     headless: bool,
 
     /// Allow binding to a non-localhost address without an API key (INSECURE)
@@ -117,13 +112,13 @@ enum Command {
         #[arg(long)]
         version: Option<String>,
     },
-    /// Start the inference server (dashboard on a TTY; --headless for background use)
+    /// Start the local worker server
     Serve {
         /// Start a temporary Cloudflare Quick Tunnel using cloudflared on PATH (requires an API key, no SSE)
         #[arg(long)]
         tunnel: bool,
     },
-    /// Run the interactive setup wizard (API keys, local models, engines)
+    /// Initialize the native worker configuration
     Setup,
     /// Download a reviewed model from the registry (omit the id to list them)
     Download {
@@ -206,24 +201,6 @@ async fn main() -> Result<()> {
         rune_infer::set_engine_registry(path).context("Cannot resolve the engine registry")?;
     }
 
-    #[cfg(feature = "tui")]
-    let args = {
-        let mut args = args;
-        args.model_registry = args
-            .model_registry
-            .as_ref()
-            .map(|path| -> Result<_> {
-                Ok(if path.is_absolute() {
-                    path.clone()
-                } else {
-                    std::env::current_dir()?.join(path)
-                })
-            })
-            .transpose()
-            .context("Cannot resolve model registry path")?;
-        args
-    };
-
     if let Some(Command::Migrate { dry_run }) = &args.command {
         return rune_infer::migrate::run(&ws.legacy_config_path, *dry_run);
     }
@@ -260,33 +237,41 @@ async fn main() -> Result<()> {
         .await?;
     }
 
-    #[cfg(feature = "tui")]
-    let tui_mode = !args.headless && rune_infer::tui::is_interactive();
-    #[cfg(not(feature = "tui"))]
-    let tui_mode = false;
-
-    let wants_setup = matches!(args.command, Some(Command::Setup));
-    let needs_setup = wants_setup || (!ws.config_exists() && !ws.legacy_config_exists());
-
+    if !ws.config_exists()
+        && ws.legacy_config_exists()
+        && matches!(args.command, Some(Command::Setup))
+    {
+        println!(
+            "Legacy worker configuration preserved. Run rune-infer-worker migrate to upgrade {}.",
+            ws.legacy_config_path.display()
+        );
+        return Ok(());
+    }
     if !ws.config_exists() && ws.legacy_config_exists() {
         anyhow::bail!(
             "Found legacy configuration at {}.\n\
              Schema 3 splits configuration into server.json and catalog.json.\n\
-             Run `rune-infer migrate` to automatically upgrade your configuration.",
+             Run `rune-infer-worker migrate` to automatically upgrade your configuration.",
             ws.legacy_config_path.display()
         );
     }
 
-    if needs_setup && !tui_mode {
-        if wants_setup {
-            anyhow::bail!("`rune-infer setup` needs an interactive terminal.");
-        }
-        anyhow::bail!(
-            "No configuration found at {} and {}.\n\
-             Run `rune-infer setup` in a terminal to create one, or copy an example configuration there.",
-            ws.server_path.display(),
-            ws.catalog_path.display()
+    if matches!(args.command, Some(Command::Setup)) {
+        ws.initialize_config(rune_infer::ServerConfig {
+            host: "127.0.0.1".into(),
+            api_key: std::env::var_os("RUNE_API_KEY")
+                .is_none()
+                .then(rune_infer::setup::generate_api_key),
+            ..Default::default()
+        })?;
+        println!(
+            "Worker configuration is ready at {}",
+            ws.server_path.display()
         );
+        return Ok(());
+    }
+    if !ws.config_exists() {
+        anyhow::bail!("No worker configuration. Run rune-infer-worker setup first.");
     }
 
     std::fs::create_dir_all("logs").context("Failed to create 'logs' directory")?;
@@ -305,22 +290,15 @@ async fn main() -> Result<()> {
         .with_ansi(false)
         .with_target(true);
 
-    let stdout_layer = (!tui_mode).then(|| {
-        fmt::layer()
-            .with_writer(std::io::stdout)
-            .with_ansi(true)
-            .with_filter(filter_fn(|meta| meta.target() != "llama_server"))
-    });
-
-    let (ui_tx, ui_rx) = tokio::sync::mpsc::unbounded_channel();
-    let tunnel_ui = tui_mode.then(|| ui_tx.clone());
-    let ui_layer = tui_mode.then(|| rune_infer::telemetry::EventLayer::new(ui_tx));
+    let stdout_layer = fmt::layer()
+        .with_writer(std::io::stdout)
+        .with_ansi(true)
+        .with_filter(filter_fn(|meta| meta.target() != "llama_server"));
 
     tracing_subscriber::registry()
         .with(env_filter)
         .with(file_layer)
         .with(stdout_layer)
-        .with(ui_layer)
         .init();
 
     tracing::info!("Starting Rune Infer v{}...", env!("CARGO_PKG_VERSION"));
@@ -340,68 +318,15 @@ async fn main() -> Result<()> {
         }
     }
 
-    run(args, ws, needs_setup, tui_mode, tunnel_ui, ui_rx).await
+    run(args, ws).await
 }
 
-#[cfg(feature = "tui")]
-fn finish_terminal(active: bool) {
-    if active {
-        rune_infer::tui::restore_terminal();
-    }
-}
-
-#[cfg(not(feature = "tui"))]
-fn finish_terminal(_active: bool) {}
-
-async fn run(
-    args: Args,
-    ws: Workspace,
-    needs_setup: bool,
-    tui_mode: bool,
-    tunnel_ui: Option<tokio::sync::mpsc::UnboundedSender<rune_infer::telemetry::UiEvent>>,
-    #[cfg_attr(not(feature = "tui"), allow(unused_mut, unused_variables))]
-    mut ui_rx: tokio::sync::mpsc::UnboundedReceiver<rune_infer::telemetry::UiEvent>,
-) -> Result<()> {
-    #[cfg(feature = "tui")]
-    let mut terminal = tui_mode.then(rune_infer::tui::init_terminal);
-
-    #[cfg(feature = "tui")]
-    if needs_setup {
-        if let Some(term) = terminal.as_mut() {
-            let outcome =
-                tokio::task::block_in_place(|| rune_infer::tui::run_wizard(term, &ws, &mut ui_rx));
-            match outcome {
-                Ok(rune_infer::tui::WizardOutcome::Completed) => {
-                    let _ = dotenvy::from_path_override(ws.env_file());
-                }
-                Ok(rune_infer::tui::WizardOutcome::Cancelled) => {
-                    finish_terminal(true);
-                    println!("Setup cancelled. Any downloaded engines are kept.");
-                    return Ok(());
-                }
-                Err(e) => {
-                    finish_terminal(true);
-                    return Err(e);
-                }
-            }
-        }
-    }
-    #[cfg(not(feature = "tui"))]
-    let _ = needs_setup;
-
-    let prepared = prepare(&args, &ws).await;
-    let (config, listener, addr) = match prepared {
-        Ok(p) => p,
-        Err(e) => {
-            finish_terminal(tui_mode);
-            return Err(e);
-        }
-    };
+async fn run(args: Args, ws: Workspace) -> Result<()> {
+    let (config, listener, addr) = prepare(&args, &ws).await?;
 
     let tunnel_requested = matches!(args.command, Some(Command::Serve { tunnel: true }));
     let auth_enabled = config.server.effective_api_key().is_some();
     if tunnel_requested && !auth_enabled {
-        finish_terminal(tui_mode);
         anyhow::bail!(
             "--tunnel requires an API key. Set RUNE_API_KEY or configure server.api_key."
         );
@@ -416,7 +341,6 @@ async fn run(
                 .unwrap_or(false);
 
         if !allow_insecure {
-            finish_terminal(tui_mode);
             anyhow::bail!(
                 "SECURITY ERROR: Server is configured to listen on '{addr}' without an API key.\n\
                  Anyone on your network or internet can access your models and resources.\n\
@@ -435,54 +359,15 @@ async fn run(
         match listener
             .local_addr()
             .context("Cannot resolve the bound tunnel origin")
-            .and_then(|address| tunnel::QuickTunnel::start(address, tunnel_ui))
+            .and_then(|address| tunnel::QuickTunnel::start(address, None))
         {
             Ok(tunnel) => Some(tunnel),
             Err(error) => {
-                finish_terminal(tui_mode);
                 return Err(error);
             }
         }
     } else {
         None
-    };
-
-    #[cfg(feature = "tui")]
-    let dashboard_data = rune_infer::tui::DashboardInfo {
-        version: env!("CARGO_PKG_VERSION"),
-        addr: addr.clone(),
-        auth_enabled,
-        exposed_to_network: exposed,
-        config_path: ws.catalog_path.clone(),
-        root: ws.root.clone(),
-        server_path: ws.server_path.clone(),
-        server: rune_infer::config::ServerConfig {
-            api_key: None,
-            ..config.server.clone()
-        },
-        model_registry_path: args.model_registry.clone(),
-        models: config
-            .models
-            .iter()
-            .map(|m| rune_infer::tui::ModelRow {
-                id: m.id.clone(),
-                name: m.name.clone(),
-                modality: m.modality.as_str().to_string(),
-                provider: (!m.is_local()).then(|| m.provider.as_str().to_string()),
-                engine: m
-                    .is_local()
-                    .then(|| m.engine_plan()[0].as_str().to_string()),
-                locality: if m.is_local() {
-                    "LOCAL".to_string()
-                } else {
-                    "CLOUD".to_string()
-                },
-                capabilities: m.capabilities.clone().unwrap_or_default(),
-                tasks: m.tasks.clone(),
-                total_params: m.total_params,
-                benchmarks: m.benchmarks.clone(),
-            })
-            .collect(),
     };
 
     let inference_state = std::sync::Arc::new(rune_infer::inference::AppState::new(&config));
@@ -498,19 +383,6 @@ async fn run(
         inference_state.clone(),
         tunnel_requested,
     ));
-
-    #[cfg(feature = "tui")]
-    if let Some(term) = terminal.as_mut() {
-        let result = tokio::task::block_in_place(|| {
-            rune_infer::tui::run_dashboard_with_state(term, dashboard_data, ui_rx, inference_state)
-        });
-        finish_terminal(true);
-        drop(tunnel.take());
-        let _ = stop_tx.send(());
-        shutdown(server).await;
-        println!("Rune Infer stopped.");
-        return result;
-    }
 
     let mut server = server;
     tokio::select! {
@@ -564,8 +436,8 @@ async fn prepare(
     args: &Args,
     ws: &Workspace,
 ) -> Result<(ModelRegistry, tokio::net::TcpListener, String)> {
-    let mut config =
-        ModelRegistry::from_files(&ws.server_path, &ws.catalog_path).with_context(|| {
+    let mut config = ModelRegistry::from_worker_files(&ws.server_path, &ws.catalog_path)
+        .with_context(|| {
             format!(
                 "Failed to load config from {} and {}",
                 ws.server_path.display(),
@@ -593,27 +465,28 @@ mod cli_tests {
     use super::*;
     #[test]
     fn tunnel_is_opt_in_and_scoped_to_serve() {
-        let args = Args::try_parse_from(["rune-infer", "serve", "--tunnel"]).unwrap();
+        let args = Args::try_parse_from(["rune-infer-worker", "serve", "--tunnel"]).unwrap();
         assert!(matches!(
             args.command,
             Some(Command::Serve { tunnel: true })
         ));
-        let args = Args::try_parse_from(["rune-infer", "serve"]).unwrap();
+        let args = Args::try_parse_from(["rune-infer-worker", "serve"]).unwrap();
         assert!(matches!(
             args.command,
             Some(Command::Serve { tunnel: false })
         ));
-        assert!(Args::try_parse_from(["rune-infer", "setup", "--tunnel"]).is_err());
+        assert!(Args::try_parse_from(["rune-infer-worker", "setup", "--tunnel"]).is_err());
     }
 
     #[test]
     fn serve_accepts_global_server_options() {
         let args =
-            Args::try_parse_from(["rune-infer", "serve", "--headless", "--port", "8089"]).unwrap();
+            Args::try_parse_from(["rune-infer-worker", "serve", "--headless", "--port", "8089"])
+                .unwrap();
         assert!(matches!(args.command, Some(Command::Serve { .. })));
         assert!(args.headless);
         assert_eq!(args.port, Some(8089));
-        let args = Args::try_parse_from(["rune-infer", "--headless", "serve"]).unwrap();
+        let args = Args::try_parse_from(["rune-infer-worker", "--headless", "serve"]).unwrap();
         assert!(matches!(args.command, Some(Command::Serve { .. })));
         assert!(args.headless);
     }

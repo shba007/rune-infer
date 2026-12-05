@@ -249,10 +249,6 @@ pub async fn anthropic_messages_handler(
         response_format: None,
     };
 
-    if !model_config.is_local() {
-        return state.proxy.execute_chat(&model_config, &chat_req).await;
-    }
-
     let prepared = match prepare_prompt(&chat_req, &model_config) {
         Ok(p) => p,
         Err(err_resp) => return err_resp.into_response(),

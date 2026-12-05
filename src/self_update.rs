@@ -117,7 +117,7 @@ fn executable_version(path: &Path) -> Result<String> {
     let output = String::from_utf8(result.stdout)?;
     let version = output
         .trim()
-        .strip_prefix("rune-infer ")
+        .strip_prefix("rune-infer-worker ")
         .context("Unexpected executable identity")?;
     stable_version(version)?;
     Ok(version.to_owned())
@@ -208,7 +208,7 @@ pub async fn run(check: bool, requested: Option<&str>) -> Result<()> {
         );
     }
     let extension = if cfg!(windows) { "zip" } else { "tar.gz" };
-    let name = format!("rune-infer-{}.{extension}", platform()?);
+    let name = format!("rune-infer-worker-{}.{extension}", platform()?);
     if check {
         let version = if requested != "latest" {
             requested.trim_start_matches('v').to_owned()
@@ -273,7 +273,7 @@ pub async fn run(check: bool, requested: Option<&str>) -> Result<()> {
         let current = stable_version(env!("CARGO_PKG_VERSION"))?;
         if available > current {
             println!(
-                "Update available: {} -> {version}. Run rune-infer self-update to install. Availability is based on release metadata; binaries are not downloaded or executed.",
+                "Update available: {} -> {version}. Run rune-infer-worker self-update to install. Availability is based on release metadata; binaries are not downloaded or executed.",
                 env!("CARGO_PKG_VERSION")
             );
         } else {
@@ -299,9 +299,9 @@ pub async fn run(check: bool, requested: Option<&str>) -> Result<()> {
     rune_infer::inference::engines::download::validate_archive(&archive)
         .map_err(|error| anyhow::anyhow!("Unsafe update archive: {error}"))?;
     let executable = if cfg!(windows) {
-        "rune-infer.exe"
+        "rune-infer-worker.exe"
     } else {
-        "rune-infer"
+        "rune-infer-worker"
     };
     let unpack = rune_infer::inference::process::system_command("tar")
         .arg(if cfg!(windows) { "-xf" } else { "-xzf" })

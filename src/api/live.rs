@@ -22,6 +22,10 @@ const SAMPLE_BYTES: usize = size_of::<i16>();
 const FRAME_BYTES: usize = FRAME_SAMPLES as usize * SAMPLE_BYTES;
 const WORKER_PROTOCOL: u64 = 4;
 
+pub(crate) fn message_limit() -> usize {
+    defaults().speech_dialogue.max_pending_frames * FRAME_BYTES * 2
+}
+
 pub(super) fn supports_model(model: &ModelConfig) -> bool {
     speech::requires_live_session(model)
         && model.tasks.iter().any(|task| task == speech::DIALOGUE_TASK)
@@ -96,7 +100,7 @@ pub(super) async fn upgrade(
         );
     }
     let limits = &defaults().speech_dialogue;
-    let message_limit = limits.max_pending_frames * FRAME_BYTES * 2;
+    let message_limit = message_limit();
     ws.max_message_size(message_limit)
         .max_frame_size(message_limit)
         .max_write_buffer_size(message_limit * 2)

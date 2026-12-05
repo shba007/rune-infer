@@ -29,7 +29,7 @@ impl<'a> From<&'a ModelConfig> for ModelProvenance<'a> {
     }
 }
 
-pub(super) fn attach_model_headers(response: &mut Response, config: &ModelConfig) {
+pub(crate) fn attach_model_headers(response: &mut Response, config: &ModelConfig) {
     let success = response.status().is_success();
     let headers = response.headers_mut();
     let source = ModelProvenance::from(config);

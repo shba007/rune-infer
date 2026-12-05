@@ -134,12 +134,12 @@ fn both_schema_versions_expose_the_same_cloud_models() {
 
 pub(crate) struct CloudRegistry(Vec<ModelMetadata>);
 
-#[cfg(test)]
+#[cfg(all(test, feature = "tui"))]
 thread_local! {
     static TEST_DOCUMENT: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "tui"))]
 pub(crate) fn with_fixture_registry<T>(work: impl FnOnce() -> T) -> T {
     struct Restore(Option<Vec<u8>>);
     impl Drop for Restore {
@@ -157,7 +157,7 @@ pub(crate) fn with_fixture_registry<T>(work: impl FnOnce() -> T) -> T {
 
 impl CloudRegistry {
     pub(crate) fn fetch() -> Result<Self, String> {
-        #[cfg(test)]
+        #[cfg(all(test, feature = "tui"))]
         if let Some(raw) = TEST_DOCUMENT.with(|slot| slot.borrow().clone()) {
             return Self::from_fetch(|| Ok(raw));
         }

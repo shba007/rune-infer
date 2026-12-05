@@ -1,0 +1,868 @@
+use std::collections::{BTreeMap, HashMap};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use anyhow::{Result, ensure};
+use axum::body::{Body, Bytes, to_bytes};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
+use axum::http::{Extensions, HeaderMap, Method, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{any, get, post};
+use axum::{Json, Router};
+use reqwest::Url;
+use serde_json::json;
+use tokio_stream::StreamExt;
+
+use crate::config::{ModelRegistry, defaults};
+use crate::proxy::ProxyService;
+use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, endpoint};
+use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
+
+#[cfg(feature = "master-tui")]
+mod dashboard;
+mod live;
+
+const RELAY_HEADER: &str = "x-rune-master-relay";
+
+struct Worker {
+    url: Url,
+    api_key: String,
+    models: Vec<ModelInfo>,
+    active: Arc<AtomicUsize>,
+    expires: Instant,
+}
+
+struct Master {
+    api_key: String,
+    registration_key: Option<String>,
+    cloud: ModelRegistry,
+    proxy: ProxyService,
+    client: reqwest::Client,
+    workers: Mutex<HashMap<String, Worker>>,
+    next: AtomicUsize,
+}
+
+struct Relay {
+    url: Url,
+    api_key: String,
+    active: Arc<AtomicUsize>,
+}
+
+impl Drop for Relay {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+pub async fn serve(
+    cloud: ModelRegistry,
+    listener: tokio::net::TcpListener,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<()> {
+    let registration_key = std::env::var(REGISTRATION_KEY)
+        .ok()
+        .filter(|key| !key.trim().is_empty());
+    serve_embedded(cloud, registration_key, listener, shutdown).await
+}
+
+pub async fn serve_embedded(
+    cloud: ModelRegistry,
+    registration_key: Option<String>,
+    listener: tokio::net::TcpListener,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<()> {
+    let state = create_master(cloud, registration_key)?;
+    axum::serve(listener, router(state))
+        .with_graceful_shutdown(shutdown)
+        .await?;
+    Ok(())
+}
+
+fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Result<Arc<Master>> {
+    ensure!(
+        cloud.models.iter().all(|model| !model.is_local()),
+        "Master accepts remote models only"
+    );
+    let api_key = cloud
+        .server
+        .effective_api_key()
+        .ok_or_else(|| anyhow::anyhow!("Master requires RUNE_API_KEY or server.api_key"))?;
+    ensure!(
+        registration_key
+            .as_ref()
+            .is_none_or(|key| !key.trim().is_empty() && key != &api_key),
+        "Use separate, non-empty master client and worker registration keys"
+    );
+    Ok(Arc::new(Master {
+        api_key,
+        registration_key,
+        proxy: ProxyService::new(&cloud),
+        cloud,
+        client: reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .no_proxy()
+            .connect_timeout(Duration::from_secs(
+                defaults().registry.connect_timeout_seconds,
+            ))
+            .build()?,
+        workers: Mutex::new(HashMap::new()),
+        next: AtomicUsize::new(0),
+    }))
+}
+
+#[cfg(feature = "master-tui")]
+pub async fn serve_with_dashboard(
+    cloud: ModelRegistry,
+    listener: tokio::net::TcpListener,
+) -> Result<()> {
+    let registration_key = std::env::var(REGISTRATION_KEY)
+        .ok()
+        .filter(|key| !key.trim().is_empty());
+    let state = create_master(cloud, registration_key)?;
+    let address = listener.local_addr()?;
+    let (stop, stopped) = tokio::sync::oneshot::channel();
+    let app = router(state.clone());
+    let mut server = tokio::spawn(async move {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async {
+                let _ = stopped.await;
+            })
+            .await
+    });
+    tokio::select! {
+        result = &mut server => { result??; Ok(()) }
+        result = dashboard::run(state, address) => {
+            let _ = stop.send(());
+            if tokio::time::timeout(Duration::from_secs(10), &mut server).await.is_err() {
+                server.abort();
+            }
+            result
+        }
+    }
+}
+
+fn router(state: Arc<Master>) -> Router {
+    Router::new()
+        .route(
+            "/health",
+            get(|| async { Json(json!({"status":"ok","mode":"master"})) }),
+        )
+        .route(REGISTRATION_PATH, post(register))
+        .route("/v1/workers", get(workers))
+        .route("/v1/models", get(models))
+        .route("/v1/models/{*id}", get(model))
+        .route("/v1/live/sessions", get(live::upgrade))
+        .route("/v1/{*operation}", any(inference))
+        .layer(DefaultBodyLimit::max(defaults().relay_max_body_bytes.get()))
+        .layer(tower_http::cors::CorsLayer::permissive())
+        .with_state(state)
+}
+
+fn api_error(status: StatusCode, code: &str, message: &str) -> Response {
+    (
+        status,
+        Json(ErrorResponse {
+            error: ApiError::new(message).with_code(code),
+        }),
+    )
+        .into_response()
+}
+
+fn has_key(headers: &HeaderMap, expected: &str) -> bool {
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "))
+        .is_some_and(|key| key == expected)
+        || headers.get("x-api-key").and_then(|v| v.to_str().ok()) == Some(expected)
+}
+
+fn unauthorized() -> Response {
+    api_error(
+        StatusCode::UNAUTHORIZED,
+        "invalid_api_key",
+        "An authorized API key is required",
+    )
+}
+
+fn remove_expired(workers: &mut HashMap<String, Worker>) {
+    let now = Instant::now();
+    workers.retain(|_, worker| worker.expires > now);
+}
+
+async fn register(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    if !master
+        .registration_key
+        .as_ref()
+        .is_some_and(|key| has_key(&headers, key))
+    {
+        return unauthorized();
+    }
+    let Ok(Json(registration)) = Json::<Registration>::from_request(request, &()).await else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_registration",
+            "Invalid worker registration",
+        );
+    };
+    let Ok(url) = endpoint(&registration.url) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_worker_url",
+            "Use an absolute worker HTTP(S) origin",
+        );
+    };
+    if registration.api_key.trim().is_empty()
+        || registration
+            .models
+            .iter()
+            .any(|model| model.id.trim().is_empty())
+    {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_registration",
+            "Worker API key and model IDs must be nonempty",
+        );
+    }
+    if registration
+        .models
+        .iter()
+        .any(|model| master.cloud.models.iter().any(|cloud| cloud.id == model.id))
+    {
+        return api_error(
+            StatusCode::CONFLICT,
+            "model_id_collision",
+            "A worker model ID conflicts with a configured cloud model",
+        );
+    }
+    let mut workers = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    remove_expired(&mut workers);
+    let id = url.to_string();
+    let active = workers
+        .get(&id)
+        .map(|worker| worker.active.clone())
+        .unwrap_or_default();
+    workers.insert(
+        id,
+        Worker {
+            url,
+            api_key: registration.api_key,
+            models: registration.models,
+            active,
+            expires: Instant::now() + Duration::from_secs(defaults().worker_lease_seconds.get()),
+        },
+    );
+    StatusCode::NO_CONTENT.into_response()
+}
+
+async fn workers(State(master): State<Arc<Master>>, headers: HeaderMap) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let mut workers = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    remove_expired(&mut workers);
+    let data: Vec<_> = workers
+        .values()
+        .map(|worker| {
+            json!({
+                "url": worker.url.as_str(),
+                "model_ids": worker.models.iter().map(|model| &model.id).collect::<Vec<_>>(),
+                "active_requests": worker.active.load(Ordering::Relaxed)
+            })
+        })
+        .collect();
+    Json(json!({"object":"list","data":data})).into_response()
+}
+
+fn available_models(master: &Master) -> BTreeMap<String, ModelInfo> {
+    let mut workers = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    remove_expired(&mut workers);
+    let mut models = BTreeMap::new();
+    for worker in workers.values() {
+        for model in &worker.models {
+            let mut advertised = model.clone();
+            advertised.locality = Some("worker".into());
+            models.entry(model.id.clone()).or_insert(advertised);
+        }
+    }
+    for cloud in &master.cloud.models {
+        models.entry(cloud.id.clone()).or_insert_with(|| {
+            let mut advertised = ModelInfo::new(&cloud.id);
+            advertised.locality = Some("cloud".into());
+            advertised.owned_by = Some(cloud.provider.as_str().into());
+            advertised.capabilities = cloud.capabilities.clone();
+            advertised.tasks = cloud.tasks.clone();
+            advertised
+        });
+    }
+    models
+}
+
+async fn models(State(master): State<Arc<Master>>, headers: HeaderMap) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    Json(json!({"object":"list","data":available_models(&master).into_values().collect::<Vec<_>>() })).into_response()
+}
+
+async fn model(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    match available_models(&master).remove(&id) {
+        Some(model) => Json(model).into_response(),
+        None => api_error(
+            StatusCode::NOT_FOUND,
+            "model_not_found",
+            "Model is unavailable",
+        ),
+    }
+}
+
+fn select_worker(master: &Master, model: &str) -> Option<Relay> {
+    worker_for(master, model, false)
+}
+
+fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
+    let mut workers = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    remove_expired(&mut workers);
+    let mut eligible: Vec<_> = workers
+        .values()
+        .filter(|worker| {
+            worker
+                .models
+                .iter()
+                .any(|m| m.id == model && (!live || m.live_speech_to_speech == Some(true)))
+        })
+        .collect();
+    let min = eligible
+        .iter()
+        .map(|worker| worker.active.load(Ordering::Relaxed))
+        .min()?;
+    eligible.retain(|worker| worker.active.load(Ordering::Relaxed) <= min);
+    eligible.sort_unstable_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
+    let worker = eligible[master.next.fetch_add(1, Ordering::Relaxed) % eligible.len()];
+    worker.active.fetch_add(1, Ordering::Relaxed);
+    Some(Relay {
+        url: worker.url.clone(),
+        api_key: worker.api_key.clone(),
+        active: worker.active.clone(),
+    })
+}
+
+fn worker_operation(path: &str) -> bool {
+    matches!(
+        path,
+        "chat/completions"
+            | "embeddings"
+            | "rerank"
+            | "moderations"
+            | "inference"
+            | "images/generations"
+            | "images/edits"
+            | "videos/generations"
+            | "images/detections"
+            | "images/segmentations"
+            | "images/classifications"
+            | "images/portrait-mattings"
+            | "images/embeddings"
+            | "images/recognize"
+            | "images/upscales"
+            | "images/restorations"
+            | "images/style-transfers"
+            | "images/grounding"
+            | "audio/transcriptions"
+            | "audio/translations"
+            | "audio/diarizations"
+            | "audio/speech"
+            | "audio/speech-to-speech"
+            | "meshes/generations"
+            | "decisions"
+            | "ocr"
+            | "nlu/intents"
+    )
+}
+
+async fn model_id(headers: &HeaderMap, extensions: &Extensions, body: &Bytes) -> Option<String> {
+    if let Some(content_type) = headers
+        .get(header::CONTENT_TYPE)
+        .filter(|value| value.as_bytes().starts_with(b"multipart/form-data"))
+    {
+        let mut request = Request::builder()
+            .header(header::CONTENT_TYPE, content_type)
+            .body(Body::from(body.clone()))
+            .ok()?;
+        request.extensions_mut().clone_from(extensions);
+        let mut form = Multipart::from_request(request, &()).await.ok()?;
+        while let Some(field) = form.next_field().await.ok()? {
+            if field.name() == Some("model") {
+                let model = field.text().await.ok()?;
+                return (!model.trim().is_empty()).then_some(model);
+            }
+        }
+        None
+    } else {
+        serde_json::from_slice::<serde_json::Value>(body)
+            .ok()?
+            .get("model")?
+            .as_str()
+            .filter(|model| !model.trim().is_empty())
+            .map(str::to_owned)
+    }
+}
+
+async fn inference(
+    State(master): State<Arc<Master>>,
+    Path(operation): Path<String>,
+    request: Request,
+) -> Response {
+    if !has_key(request.headers(), &master.api_key) {
+        return unauthorized();
+    }
+    if request.headers().contains_key(RELAY_HEADER) {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "relay_loop",
+            "A master cannot relay to another master",
+        );
+    }
+    if request.method() != Method::POST || !worker_operation(&operation) {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "unsupported_operation",
+            "Operation is not available on the master",
+        );
+    }
+    if request.headers().contains_key("x-rune-local-only") {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "local_only_unavailable",
+            "A master cannot run models on this device",
+        );
+    }
+    let (parts, body) = request.into_parts();
+    let Ok(body) = to_bytes(body, defaults().relay_max_body_bytes.get()).await else {
+        return api_error(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "invalid_body",
+            "Request body exceeds the relay limit or could not be read",
+        );
+    };
+    let Some(model) = model_id(&parts.headers, &parts.extensions, &body).await else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "model_required",
+            "An exact model ID is required",
+        );
+    };
+    if let Some(worker) = select_worker(&master, &model) {
+        return forward(
+            &master.client,
+            worker,
+            &operation,
+            &parts.uri,
+            &parts.headers,
+            body,
+        )
+        .await;
+    }
+    if operation == "chat/completions" {
+        if let Some(cloud) = master.cloud.models.iter().find(|entry| entry.id == model) {
+            let Ok(request) = serde_json::from_slice::<ChatCompletionRequest>(&body) else {
+                return api_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_request",
+                    "Expected an OpenAI-compatible chat request",
+                );
+            };
+            let validator = match crate::api::chat::structured::validator(&request) {
+                Ok(validator) => validator,
+                Err(message) => {
+                    return api_error(StatusCode::BAD_REQUEST, "invalid_json_schema", &message);
+                }
+            };
+            if validator.is_some() && request.stream {
+                return api_error(
+                    StatusCode::BAD_REQUEST,
+                    "unsupported_response_format",
+                    "Validated structured output requires a non-streaming request",
+                );
+            }
+            let mut response = master.proxy.execute_chat(cloud, &request).await;
+            if let Some(validator) = validator
+                .as_ref()
+                .filter(|_| response.status().is_success())
+            {
+                response = crate::api::chat::structured::validate_remote(validator, response).await;
+            }
+            crate::api::provenance::attach_model_headers(&mut response, cloud);
+            return response;
+        }
+    }
+    api_error(
+        StatusCode::NOT_FOUND,
+        "model_not_found",
+        "No worker or cloud provider can serve this model and operation",
+    )
+}
+
+async fn forward(
+    client: &reqwest::Client,
+    worker: Relay,
+    operation: &str,
+    uri: &Uri,
+    headers: &HeaderMap,
+    body: Bytes,
+) -> Response {
+    let mut url = worker.url.clone();
+    url.set_path(&format!("/v1/{operation}"));
+    url.set_query(uri.query());
+    let mut request = client
+        .post(url)
+        .bearer_auth(&worker.api_key)
+        .header(RELAY_HEADER, "1")
+        .body(body);
+    for (name, value) in headers {
+        if name == header::CONTENT_TYPE
+            || name == header::ACCEPT
+            || name.as_str() == "x-no-swap"
+            || name.as_str().starts_with("x-rune-")
+        {
+            request = request.header(name, value);
+        }
+    }
+    let Ok(upstream) = request.send().await else {
+        return api_error(
+            StatusCode::BAD_GATEWAY,
+            "worker_unavailable",
+            "Could not reach the selected worker",
+        );
+    };
+    let status = upstream.status();
+    let upstream_headers = upstream.headers().clone();
+    let stream = async_stream::stream! {
+        let _lease = worker;
+        let mut source = std::pin::pin!(upstream.bytes_stream());
+        while let Some(result) = source.next().await {
+            yield result;
+        }
+    };
+    let mut response = Response::new(Body::from_stream(stream));
+    *response.status_mut() = status;
+    for (name, value) in &upstream_headers {
+        if name == header::CONTENT_TYPE
+            || name == header::CONTENT_DISPOSITION
+            || name == header::RETRY_AFTER
+            || name == header::CACHE_CONTROL
+            || name.as_str().starts_with("x-model-")
+        {
+            response.headers_mut().append(name, value.clone());
+        }
+    }
+    if response.headers().contains_key("x-model-execution") {
+        response.headers_mut().insert(
+            "x-model-execution",
+            header::HeaderValue::from_static("worker"),
+        );
+    }
+    response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tower::ServiceExt;
+
+    fn fixture() -> Arc<Master> {
+        let cloud = ModelRegistry::default();
+        Arc::new(Master {
+            api_key: "master-key".into(),
+            registration_key: Some("registration-key".into()),
+            proxy: ProxyService::new(&cloud),
+            cloud,
+            client: reqwest::Client::new(),
+            workers: Mutex::new(HashMap::new()),
+            next: AtomicUsize::new(0),
+        })
+    }
+
+    fn registration(url: &str, key: &str) -> Request {
+        Request::post(REGISTRATION_PATH)
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .body(Body::from(
+                serde_json::to_vec(&Registration {
+                    url: url.into(),
+                    api_key: "worker-key".into(),
+                    models: vec![ModelInfo::new("shared-model")],
+                })
+                .unwrap(),
+            ))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn authenticated_registration_routes_to_least_busy_worker_and_expires() {
+        let state = fixture();
+        let router = router(state.clone());
+        let first = "http://127.0.0.1:8001";
+        let second = "http://127.0.0.1:8002";
+        assert_eq!(
+            router
+                .clone()
+                .oneshot(registration(first, "master-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        for origin in [first, second] {
+            assert_eq!(
+                router
+                    .clone()
+                    .oneshot(registration(origin, "registration-key"))
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::NO_CONTENT
+            );
+        }
+        let first_request = select_worker(&state, "shared-model").unwrap();
+        let second_request = select_worker(&state, "shared-model").unwrap();
+        assert_ne!(first_request.url, second_request.url);
+        assert!(select_worker(&state, "unknown").is_none());
+        drop(first_request);
+        assert_eq!(
+            select_worker(&state, "shared-model").unwrap().url.port(),
+            Some(8001)
+        );
+        for worker in state.workers.lock().unwrap().values_mut() {
+            worker.expires = Instant::now();
+        }
+        assert!(select_worker(&state, "shared-model").is_none());
+        assert!(available_models(&state).is_empty());
+    }
+
+    #[tokio::test]
+    async fn master_forwards_stream_and_uses_worker_credentials() {
+        let state = fixture();
+        let app = router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let worker = Router::new().route(
+            "/v1/chat/completions",
+            post(
+                |headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                    assert_eq!(headers[header::AUTHORIZATION], "Bearer worker-key");
+                    assert_eq!(body["model"], "shared-model");
+                    (
+                        [(header::CONTENT_TYPE, "text/event-stream")],
+                        "data: worker response\n\ndata: [DONE]\n\n",
+                    )
+                },
+            ),
+        );
+        let task = tokio::spawn(async { axum::serve(listener, worker).await.unwrap() });
+        assert_eq!(
+            app.clone()
+                .oneshot(registration(&origin, "registration-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        let response = app
+            .oneshot(
+                Request::post("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"model":"shared-model","stream":true}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/event-stream"
+        );
+        assert_eq!(
+            state
+                .workers
+                .lock()
+                .unwrap()
+                .values()
+                .next()
+                .unwrap()
+                .active
+                .load(Ordering::Relaxed),
+            1
+        );
+        assert_eq!(
+            to_bytes(response.into_body(), 1024).await.unwrap(),
+            "data: worker response\n\ndata: [DONE]\n\n"
+        );
+        assert_eq!(
+            state
+                .workers
+                .lock()
+                .unwrap()
+                .values()
+                .next()
+                .unwrap()
+                .active
+                .load(Ordering::Relaxed),
+            0
+        );
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn master_relays_configured_cloud_chat_and_keeps_worker_management_local() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let upstream = Router::new().route(
+            "/chat/completions",
+            post(|Json(body): Json<serde_json::Value>| async move {
+                assert_eq!(body["model"], "upstream-model");
+                Json(json!({"id":"completion","model":"upstream-model","choices":[{"index":0,"message":{"role":"assistant","content":"cloud result"}}]}))
+            }),
+        );
+        let task = tokio::spawn(async { axum::serve(listener, upstream).await.unwrap() });
+        let mut state = Arc::into_inner(fixture()).unwrap();
+        let catalog: crate::schema::ModelEntry = serde_json::from_value(json!({
+            "id": "cloud-model",
+            "name": "Cloud model",
+            "tasks": ["text-to-text"],
+            "remote": {"provider":"custom","base_url":origin,"upstream_model":"upstream-model","api_key":"upstream-key"}
+        })).unwrap();
+        state.cloud.models.push(catalog.try_into().unwrap());
+        state.proxy = ProxyService::new(&state.cloud);
+        let app = router(Arc::new(state));
+        let response = app
+            .clone()
+            .oneshot(
+                Request::post("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"model":"cloud-model","messages":[{"role":"user","content":"Test"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(response.headers()["x-model-execution"], "upstream");
+        assert!(
+            String::from_utf8_lossy(&to_bytes(response.into_body(), 1024).await.unwrap())
+                .contains("cloud result")
+        );
+        let response = app
+            .oneshot(
+                Request::post("/v1/management/model-download")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND);
+        task.abort();
+    }
+
+    #[tokio::test]
+    async fn master_routes_live_session_after_reading_the_first_event() {
+        use axum::extract::ws::{Message, WebSocketUpgrade};
+        use futures_util::SinkExt;
+        use tokio_tungstenite::tungstenite;
+
+        let worker = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", worker.local_addr().unwrap());
+        let worker_router = Router::new().route(
+            "/v1/live/sessions",
+            get(|headers: HeaderMap, upgrade: WebSocketUpgrade| async move {
+                assert_eq!(headers[header::AUTHORIZATION], "Bearer worker-key");
+                upgrade.on_upgrade(|mut socket| async move {
+                    let Some(Ok(Message::Text(start))) = socket.recv().await else {
+                        panic!("No session start")
+                    };
+                    assert!(start.contains("shared-model"));
+                    socket.send(Message::Text("started".into())).await.unwrap();
+                    let Some(Ok(Message::Binary(audio))) = socket.recv().await else {
+                        panic!("No voice frame")
+                    };
+                    socket.send(Message::Binary(audio)).await.unwrap();
+                })
+            }),
+        );
+        let worker_task = tokio::spawn(async { axum::serve(worker, worker_router).await.unwrap() });
+        let state = fixture();
+        let app = router(state.clone());
+        assert_eq!(
+            app.clone()
+                .oneshot(registration(&origin, "registration-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        state
+            .workers
+            .lock()
+            .unwrap()
+            .values_mut()
+            .next()
+            .unwrap()
+            .models[0]
+            .live_speech_to_speech = Some(true);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let master = Relay {
+            url: endpoint(&format!("http://{}", listener.local_addr().unwrap())).unwrap(),
+            api_key: "master-key".into(),
+            active: Arc::new(AtomicUsize::new(1)),
+        };
+        let master_task = tokio::spawn(async { axum::serve(listener, app).await.unwrap() });
+        let mut socket = live::open_worker(&state.client, &master, false)
+            .await
+            .unwrap();
+        socket
+            .send(tungstenite::Message::Text(
+                r#"{"type":"session.start","session":{"model":"shared-model"}}"#.into(),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(
+            socket.next().await.unwrap().unwrap().to_text().unwrap(),
+            "started"
+        );
+        socket
+            .send(tungstenite::Message::Binary(Bytes::from_static(b"audio")))
+            .await
+            .unwrap();
+        assert_eq!(socket.next().await.unwrap().unwrap().into_data(), "audio");
+        worker_task.abort();
+        master_task.abort();
+    }
+}

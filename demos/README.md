@@ -42,7 +42,7 @@ demos/
    scoop install vhs
    ```
 2. **Rust & Release Binary**:
-   The demos run against `target/release/rune-infer.exe` (or `rune-infer` on Linux/macOS) with `config/models.json`.
+   The Windows tapes launch a headless worker using `config/` and route the recorded workload through the master dashboard.
 
 ---
 

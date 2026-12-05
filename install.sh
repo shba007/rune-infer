@@ -7,12 +7,24 @@ if [ -z "${RUNE_INSTALL_DIR:-}" ]; then
   case "${HOME:-}" in /*) ;; *) printf '%s\n' 'error: cannot resolve user home; set RUNE_INSTALL_DIR' >&2; exit 1 ;; esac
 fi
 INSTALL_DIR="${RUNE_INSTALL_DIR:-${HOME}/.rune}"
-BIN="rune-infer"
 
 say()  { printf '%s\n' "$*"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+
+ROLE=${RUNE_INSTALL_ROLE:-${1:-}}
+if [ -z "$ROLE" ]; then
+  if ! { printf '%s' 'Install Rune Infer: [1] both, [2] master only, [3] worker only: ' > /dev/tty && IFS= read -r ROLE < /dev/tty; } 2>/dev/null; then
+    die 'set RUNE_INSTALL_ROLE=both, master, or worker for noninteractive installation'
+  fi
+fi
+case "$ROLE" in
+  both|1) ROLES='master worker' ;;
+  master|2) ROLES=master ;;
+  worker|3) ROLES=worker ;;
+  *) die 'choose both, master, or worker' ;;
+esac
 
 detect_platform() {
   if [ -n "${RUNE_PLATFORM:-}" ]; then printf '%s' "$RUNE_PLATFORM"; return; fi
@@ -36,8 +48,6 @@ case "$PLATFORM" in
   linux-x64|linux-arm64|macos-x64|macos-arm64) ;;
   *) die "no prebuilt binary for '$PLATFORM'. Build from source: cargo install --git https://github.com/$REPO" ;;
 esac
-
-ARCHIVE="$BIN-$PLATFORM.tar.gz"
 
 if [ -n "${RUNE_BASE_URL:-}" ]; then
   BASE="${RUNE_BASE_URL%/}"
@@ -74,56 +84,136 @@ have tar || die "need tar to unpack the download"
 
 TMP=$(mktemp -d 2>/dev/null || mktemp -d -t rune-infer)
 KEEP_TMP=0
-trap 'if [ "$KEEP_TMP" = 0 ]; then rm -rf "$TMP"; else warn "backup retained in $TMP"; fi' EXIT INT TERM
+WRITTEN=''
+COMMITTED=0
+cleanup() {
+  if [ "$COMMITTED" = 0 ]; then
+    for name in $WRITTEN; do
+      if [ -f "$TMP/previous-$name" ]; then
+        cp -p "$TMP/previous-$name" "$INSTALL_DIR/$name" || KEEP_TMP=1
+      else
+        rm -f "$INSTALL_DIR/$name" || KEEP_TMP=1
+      fi
+    done
+  fi
+  if [ "$KEEP_TMP" = 0 ]; then rm -rf "$TMP"; else warn "backup retained in $TMP"; fi
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
 
-say "Installing Rune Infer ($PLATFORM, $VERSION)..."
-fetch "$ARCHIVE" "$TMP/$ARCHIVE"
+as_root() {
+  if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi
+}
 
-if [ "${RUNE_SKIP_VERIFY:-0}" = "1" ]; then
-  warn "skipping checksum verification"
-else
-  fetch "$ARCHIVE.sha256" "$TMP/$ARCHIVE.sha256"
-  expected=$(cut -d' ' -f1 "$TMP/$ARCHIVE.sha256" | tr 'A-F' 'a-f')
-  actual=$(sha256_of "$TMP/$ARCHIVE") || die "no sha256 tool found (install coreutils/openssl, or set RUNE_SKIP_VERIFY=1)"
-  [ "$expected" = "$actual" ] || die "checksum mismatch for $ARCHIVE (expected $expected, got $actual) — aborting"
-  say "Checksum verified."
+worker_dependencies() {
+  [ "${RUNE_SKIP_DEPENDENCIES:-0}" != 1 ] || return 0
+  missing_ffmpeg=0
+  have ffmpeg || missing_ffmpeg=1
+  case "$PLATFORM" in
+    macos-*)
+      [ "$missing_ffmpeg" = 1 ] || return 0
+      have brew || die 'install Homebrew or provide FFmpeg on PATH'
+      brew install ffmpeg
+      ;;
+    linux-*)
+      if have apt-get; then
+        set --
+        [ "$missing_ffmpeg" = 0 ] || set -- "$@" ffmpeg
+        if ! ldconfig -p 2>/dev/null | grep -q 'libgomp.so.1'; then set -- "$@" libgomp1; fi
+        [ "$#" -eq 0 ] || { as_root apt-get update && as_root apt-get install -y "$@"; }
+      elif have pacman; then
+        [ "$missing_ffmpeg" = 0 ] || as_root pacman -S --needed --noconfirm ffmpeg
+      elif have dnf; then
+        [ "$missing_ffmpeg" = 0 ] || as_root dnf install -y ffmpeg-free
+      elif [ "$missing_ffmpeg" = 1 ]; then
+        die 'install FFmpeg using your system package manager and rerun the worker installer'
+      fi
+      ;;
+  esac
+  have ffmpeg || die 'FFmpeg is still unavailable after installing worker dependencies'
+}
+
+prepare_role() {
+  bin="rune-infer-$1"
+  archive="$bin-$PLATFORM.tar.gz"
+  say "Preparing $bin ($PLATFORM, $VERSION)..."
+  fetch "$archive" "$TMP/$archive"
+  if [ "${RUNE_SKIP_VERIFY:-0}" = 1 ]; then
+    warn 'skipping checksum verification'
+  else
+    fetch "$archive.sha256" "$TMP/$archive.sha256"
+    expected=$(cut -d' ' -f1 "$TMP/$archive.sha256" | tr 'A-F' 'a-f')
+    actual=$(sha256_of "$TMP/$archive") || die 'no SHA-256 tool found'
+    [ "$expected" = "$actual" ] || die "checksum mismatch for $archive"
+  fi
+  tar -xzf "$TMP/$archive" -C "$TMP" -- "$bin" || die "could not unpack $archive"
+  [ -f "$TMP/$bin" ] && [ ! -L "$TMP/$bin" ] || die "archive did not contain a regular $bin"
+  chmod 755 "$TMP/$bin"
+  candidate=$("$TMP/$bin" --version) || die "downloaded $bin did not start"
+  case "$candidate" in "$bin "[0-9]*.[0-9]*.[0-9]*) ;; *) die "unexpected executable identity for $bin" ;; esac
+  [ "$VERSION" = latest ] || [ "$candidate" = "$bin ${VERSION#v}" ] || die "$bin does not match requested version"
+  printf '%s\n' "$candidate" > "$TMP/version-$bin"
+  [ ! -L "$INSTALL_DIR/$bin" ] || die "destination is a link: $bin"
+  if [ -e "$INSTALL_DIR/$bin" ]; then
+    prior=$("$INSTALL_DIR/$bin" --version) || die "destination conflict: $bin"
+    case "$prior" in "$bin "[0-9]*.[0-9]*.[0-9]*) ;; *) die "destination conflict: $bin" ;; esac
+    cp -p "$INSTALL_DIR/$bin" "$TMP/previous-$bin"
+  fi
+}
+
+prepare_shortcut() {
+  name=rune-infer
+  [ ! -L "$INSTALL_DIR/$name" ] || die 'the existing rune-infer shortcut is a link'
+  if [ -e "$INSTALL_DIR/$name" ]; then
+    if ! grep -Fqx '# Rune Infer master launcher' "$INSTALL_DIR/$name" 2>/dev/null; then
+      old=$("$INSTALL_DIR/$name" --version) || die 'unrecognized rune-infer executable'
+      case "$old" in 'rune-infer '[0-9]*.[0-9]*.[0-9]*) ;; *) die 'unrecognized rune-infer executable' ;; esac
+      [ ! -e "$INSTALL_DIR/rune-infer.legacy" ] && [ ! -L "$INSTALL_DIR/rune-infer.legacy" ] || die 'rune-infer.legacy already exists'
+      cp -p "$INSTALL_DIR/$name" "$TMP/rune-infer.legacy"
+    fi
+    cp -p "$INSTALL_DIR/$name" "$TMP/previous-$name"
+  fi
+  cat > "$TMP/$name" <<'SH'
+#!/bin/sh
+# Rune Infer master launcher
+exec "$(dirname "$0")/rune-infer-master" "$@"
+SH
+}
+
+install_file() {
+  name=$1
+  staged=$(mktemp "$INSTALL_DIR/.rune-infer-install.XXXXXX") || die 'cannot stage executable'
+  if ! { cp "$TMP/$name" "$staged" && chmod 755 "$staged" && mv -f "$staged" "$INSTALL_DIR/$name"; }; then
+    rm -f "$staged"
+    die "cannot install $name"
+  fi
+  WRITTEN="$name $WRITTEN"
+}
+
+mkdir -p "$INSTALL_DIR"
+for role in $ROLES; do prepare_role "$role"; done
+case " $ROLES " in *' master '*) prepare_shortcut ;; esac
+case " $ROLES " in *' worker '*) worker_dependencies ;; esac
+for role in $ROLES; do
+  bin="rune-infer-$role"
+  install_file "$bin"
+  installed=$("$INSTALL_DIR/$bin" --version) || installed=''
+  [ "$installed" = "$(cat "$TMP/version-$bin")" ] || die "installed $bin failed validation"
+  if [ "$PLATFORM" != "${PLATFORM#macos}" ] && have xattr; then
+    xattr -d com.apple.quarantine "$INSTALL_DIR/$bin" 2>/dev/null || true
+  fi
+  if [ "$role" = worker ] && [ -z "${RUNE_HOME:-}" ]; then
+    (cd "$TMP" && "$INSTALL_DIR/$bin" setup) || die "could not initialize $bin configuration"
+  else
+    "$INSTALL_DIR/$bin" setup || die "could not initialize $bin configuration"
+  fi
+  say "Installed: $INSTALL_DIR/$bin ($installed)"
+done
+if [ -f "$TMP/rune-infer" ]; then
+  if [ -f "$TMP/rune-infer.legacy" ]; then install_file rune-infer.legacy; fi
+  install_file rune-infer
 fi
-
-tar -xzf "$TMP/$ARCHIVE" -C "$TMP" || die "could not unpack $ARCHIVE"
-[ -f "$TMP/$BIN" ] || die "archive did not contain '$BIN'"
-
-chmod 755 "$TMP/$BIN"
-candidate=$("$TMP/$BIN" --version) || die "downloaded executable did not start; installation unchanged"
-case "$candidate" in 'rune-infer '[0-9]*.[0-9]*.[0-9]*) ;; *) die "downloaded executable has an unexpected identity" ;; esac
-[ "$VERSION" = latest ] || [ "$candidate" = "rune-infer ${VERSION#v}" ] || die "downloaded executable does not match requested version"
-mkdir -p "$INSTALL_DIR" || die "cannot create $INSTALL_DIR (set RUNE_INSTALL_DIR)"
-upgrade=0
-[ ! -L "$INSTALL_DIR/$BIN" ] || die "destination is a link; it was not overwritten"
-if [ -e "$INSTALL_DIR/$BIN" ]; then
-  upgrade=1
-  prior=$("$INSTALL_DIR/$BIN" --version) || die "destination conflict: existing executable did not validate"
-  case "$prior" in 'rune-infer '[0-9]*.[0-9]*.[0-9]*) ;; *) die "destination conflict: existing file was not overwritten" ;; esac
-  cp -p "$INSTALL_DIR/$BIN" "$TMP/previous" || die "cannot preserve existing executable"
-fi
-STAGED=$(mktemp "$INSTALL_DIR/.rune-infer-install.XXXXXX") || die "cannot stage executable"
-if ! { cp "$TMP/$BIN" "$STAGED" && chmod 755 "$STAGED" && mv -f "$STAGED" "$INSTALL_DIR/$BIN"; }; then
-  rm -f "$STAGED"
-  die "cannot install executable"
-fi
-installed=$("$INSTALL_DIR/$BIN" --version) || installed=''
-if [ "$installed" != "$candidate" ]; then
-  if [ "$upgrade" = 1 ]; then
-    if ! cp -p "$TMP/previous" "$INSTALL_DIR/$BIN"; then KEEP_TMP=1; die "cannot restore old executable; backup retained"; fi
-  else rm -f "$INSTALL_DIR/$BIN"; fi
-  die "installed executable failed validation; previous installation restored"
-fi
-
-if [ "$PLATFORM" != "${PLATFORM#macos}" ] && have xattr; then
-  xattr -d com.apple.quarantine "$INSTALL_DIR/$BIN" 2>/dev/null || true
-fi
-
-if [ "$upgrade" = 1 ]; then say "Upgraded: $INSTALL_DIR/$BIN"; else say "Installed: $INSTALL_DIR/$BIN"; fi
-say "$installed"
+COMMITTED=1
 
 if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
   case "${HOME:-}" in /*) ;; *) die "cannot resolve home for PATH update; set RUNE_NO_MODIFY_PATH=1" ;; esac
@@ -134,6 +224,5 @@ if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
   fi
 fi
 say ""
-say "Next: run 'rune-infer setup'; configuration lives in ${RUNE_HOME:-${HOME:-<user-home>}/.rune/infer}/config."
-say "Legacy configuration is copied and validated on first launch; originals and old executable locations are retained."
-say "Optional: install FFmpeg for video input."
+case " $ROLES " in *' master '*) say "Start the master TUI with 'rune-infer serve'." ;; esac
+case " $ROLES " in *' worker '*) say "Start the local worker with 'rune-infer-worker serve'." ;; esac

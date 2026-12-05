@@ -19,7 +19,6 @@ concurrency:
 env:
   REPO: ${{ github.repository }}
   VERSION: ${{ github.ref_name }}
-  BIN_NAME: rune-infer
 
 jobs:
   # Optional: mirrors the npm publish matrix if publishing crates
@@ -90,7 +89,9 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: ⚙️ Build Artifact
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin ${{ env.BIN_NAME }}
+        run: |
+          cargo build --release --locked --target ${{ matrix.target }} --no-default-features --features master-tui --bin rune-infer-master
+          cargo build --release --locked --target ${{ matrix.target }} --bin rune-infer-worker
 
       - name: Verify release tag and exact prepared body
         run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
@@ -105,15 +106,17 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           SRC="target/${TARGET}/release"
-          NAME="${BIN_NAME}-${PLATFORM}"
-          if [ "$EXT" = ".exe" ]; then
-            ARCHIVE="${NAME}.zip"
-            pwsh -NoProfile -Command "Compress-Archive -Path '$SRC/${BIN_NAME}.exe' -DestinationPath 'dist/$ARCHIVE'"
-          else
-            ARCHIVE="${NAME}.tar.gz"
-            tar -C "$SRC" -czf "dist/$ARCHIVE" "${BIN_NAME}"
-          fi
-          (cd dist && (sha256sum "$ARCHIVE" 2>/dev/null || shasum -a 256 "$ARCHIVE") > "$ARCHIVE.sha256")
+          for BIN_NAME in rune-infer-master rune-infer-worker; do
+            NAME="${BIN_NAME}-${PLATFORM}"
+            if [ "$EXT" = ".exe" ]; then
+              ARCHIVE="${NAME}.zip"
+              pwsh -NoProfile -Command "Compress-Archive -Path '$SRC/${BIN_NAME}.exe' -DestinationPath 'dist/$ARCHIVE'"
+            else
+              ARCHIVE="${NAME}.tar.gz"
+              tar -C "$SRC" -czf "dist/$ARCHIVE" "${BIN_NAME}"
+            fi
+            (cd dist && (sha256sum "$ARCHIVE" 2>/dev/null || shasum -a 256 "$ARCHIVE") > "$ARCHIVE.sha256")
+          done
           ls -l dist
 
       - name: ⬆️ Upload release assets

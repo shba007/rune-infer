@@ -347,9 +347,9 @@ async fn test_if1_background_preemption_when_foreground_arrives() {
     use rune_infer::inference::types::InferenceTaskRequest;
 
     let (_, state) = create_studio_test_app();
-    state.config.write().unwrap().models[0]
-        .tasks
-        .push("text-to-embedding".into());
+    let mut catalog = state.config().clone();
+    catalog.models[0].tasks.push("text-to-embedding".into());
+    state.reload_catalog(catalog);
     let mut bg_headers = HeaderMap::new();
     bg_headers.insert("x-rune-priority", "background".parse().unwrap());
 

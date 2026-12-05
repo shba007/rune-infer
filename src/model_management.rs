@@ -53,15 +53,25 @@ pub fn managed_candidates(
     gpu: bool,
     disk: Option<u64>,
 ) -> anyhow::Result<Vec<Candidate>> {
-    let ids = crate::model_registry::bundled()?
-        .into_iter()
+    let models = crate::model_registry::bundled()?;
+    let ids = models
+        .iter()
         .filter(|model| {
-            model.engine == "llama-server"
-                && (!computer_use || model.catalog.as_ref().is_some_and(supports_computer_use))
+            !computer_use
+                || (model.engine == "llama-server"
+                    && model.catalog.as_ref().is_some_and(supports_computer_use))
         })
-        .map(|model| model.id)
+        .flat_map(|model| {
+            std::iter::once(model.id.clone()).chain(
+                model
+                    .variants
+                    .iter()
+                    .map(|variant| variant.id.clone())
+                    .filter(|id| !computer_use || id == &model.id),
+            )
+        })
         .collect::<Vec<_>>();
-    candidates(&ids, memory, gpu, disk)
+    Ok(candidates_from_registry(&models, &ids, memory, gpu, disk))
 }
 
 fn supports_computer_use(catalog: &crate::model_registry::CatalogDefaults) -> bool {
@@ -101,10 +111,16 @@ pub fn candidates(
     disk: Option<u64>,
 ) -> anyhow::Result<Vec<Candidate>> {
     let models = crate::model_registry::bundled()?;
-    let ids: std::collections::HashSet<_> = ids
-        .iter()
-        .map(|id| crate::model_registry::canonical_local_model_id(id))
-        .collect();
+    Ok(candidates_from_registry(&models, ids, memory, gpu, disk))
+}
+
+fn candidates_from_registry(
+    models: &[crate::model_registry::LocalModel],
+    ids: &[String],
+    memory: Option<u64>,
+    gpu: bool,
+    disk: Option<u64>,
+) -> Vec<Candidate> {
     let usable =
         memory.map(|bytes| bytes.saturating_sub(if gpu { 2 } else { 4 } * 1024 * 1024 * 1024));
     let basis = memory.map(|bytes| {
@@ -119,20 +135,11 @@ pub fn candidates(
             }
         )
     });
-    let mut all_models = Vec::new();
-    for model in models {
-        for variant in &model.variants {
-            if variant.id != model.id && ids.contains(variant.id.as_str()) {
-                if let Some(resolved) = model.resolve_variant(&variant.id) {
-                    all_models.push(resolved);
-                }
-            }
-        }
-        all_models.push(model);
-    }
-    let mut output: Vec<_> = all_models
-        .into_iter()
-        .filter(|model| ids.contains(model.id.as_str()))
+    let mut seen = std::collections::HashSet::new();
+    let mut output: Vec<_> = ids
+        .iter()
+        .filter(|id| seen.insert(crate::model_registry::canonical_local_model_id(id)))
+        .filter_map(|id| crate::model_registry::resolve_installable_model(models, id))
         .filter_map(|model| {
             let version = model.versions.get(&model.latest)?;
             let bytes = version
@@ -173,10 +180,10 @@ pub fn candidates(
     {
         output[index].2.recommended = true;
     }
-    Ok(output
+    output
         .into_iter()
         .map(|(_, _, candidate)| candidate)
-        .collect())
+        .collect()
 }
 
 pub fn detected_memory() -> (Option<u64>, bool) {
@@ -335,11 +342,6 @@ impl Downloads {
         let models = crate::model_registry::bundled().map_err(|e| e.to_string())?;
         let model = crate::model_registry::resolve_installable_model(&models, &id)
             .ok_or("Model is no longer available")?;
-        if model.engine != "llama-server" {
-            return Err(
-                "This embedded installer currently supports llama-server models only".into(),
-            );
-        }
         if model.latest != revision
             || model
                 .versions
@@ -416,28 +418,30 @@ impl Downloads {
                 if cancel.load(Ordering::Relaxed) {
                     return Err("Installation cancelled".into());
                 }
-                {
-                    let mut status = state.lock().unwrap_or_else(|e| e.into_inner());
-                    status.phase = "engine".into();
-                    status.filename = None;
-                    status.downloaded = 0;
-                    status.total = None;
+                if let Some(kind) = crate::engine_inventory::install_engine_kind(&model.engine) {
+                    {
+                        let mut status = state.lock().unwrap_or_else(|e| e.into_inner());
+                        status.phase = "engine".into();
+                        status.filename = None;
+                        status.downloaded = 0;
+                        status.total = None;
+                    }
+                    crate::inference::engines::download::with_install_bin(
+                        crate::engine_inventory::bin_dir(&root),
+                        || {
+                            crate::inference::engines::download::with_cancellation(
+                                cancel.clone(),
+                                || {
+                                    crate::inference::engines::download::with_progress(
+                                        report(state.clone()),
+                                        || crate::setup::install_engine(kind),
+                                    )
+                                },
+                            )
+                        },
+                    )
+                    .map_err(|e| format!("Engine preparation failed: {e}"))?;
                 }
-                crate::inference::engines::download::with_install_bin(
-                    crate::engine_inventory::bin_dir(&root),
-                    || {
-                        crate::inference::engines::download::with_cancellation(
-                            cancel.clone(),
-                            || {
-                                crate::inference::engines::download::with_progress(
-                                    report(state.clone()),
-                                    crate::setup::install_llama_server,
-                                )
-                            },
-                        )
-                    },
-                )
-                .map_err(|e| format!("Engine preparation failed: {e}"))?;
                 Ok::<(), String>(())
             }))
             .unwrap_or_else(|_| Err("Model installer stopped unexpectedly".into()));
@@ -523,9 +527,12 @@ mod tests {
         let registry = crate::model_registry::bundled().unwrap();
         assert!(!all.is_empty() && !computer.is_empty());
         assert!(all.iter().all(|candidate| {
+            crate::model_registry::resolve_installable_model(&registry, &candidate.id).is_some()
+        }));
+        assert!(all.iter().any(|candidate| {
             registry
                 .iter()
-                .any(|model| model.id == candidate.id && model.engine == "llama-server")
+                .any(|model| model.id == candidate.id && model.engine != "llama-server")
         }));
         assert!(computer.iter().all(|candidate| {
             registry.iter().any(|model| {

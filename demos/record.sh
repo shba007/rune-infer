@@ -59,12 +59,12 @@ fi
 echo "${yellow}Selected demos: $(names_of "${tapes[@]}")${plain}"
 
 if [ "$validate_only" = false ]; then
-  bin_name="rune-infer"
-  [ "${OS:-}" = "Windows_NT" ] && bin_name="rune-infer.exe"
+  bin_name="rune-infer-master"
+  [ "${OS:-}" = "Windows_NT" ] && bin_name="rune-infer-master.exe"
   if [ "$build" = true ] || [ ! -f "target/release/$bin_name" ]; then
     echo
     echo "${cyan}Building release binary (target/release/$bin_name)...${plain}"
-    cargo build --release --bin rune-infer || { code=$?; echo 'Release build failed.' >&2; exit "$code"; }
+    cargo build --locked --release --features master-tui --bins || { code=$?; echo 'Release build failed.' >&2; exit "$code"; }
   fi
 fi
 

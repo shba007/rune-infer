@@ -1,13 +1,13 @@
 # Rune Infer — Project Guide
 
-Rune Infer is a standalone, config-driven **unified AI gateway** written in Rust,
-shipped as both a **terminal app** (live dashboard + setup wizard) and a
-**library** (`rune_infer::server::serve` embeds the HTTP server; the `tui`
-cargo feature is on by default and can be dropped with
-`default-features = false`).
-It puts local models (GGUF, safetensors, cact) and cloud providers (Gemini,
-OpenAI-compatible, Anthropic, OpenRouter) behind one HTTP endpoint, selected
-per request by the `model` id.
+Rune Infer is a standalone, config-driven AI gateway written in Rust.
+The headless `rune-infer-worker` owns local inference and installation.
+`rune-infer-master` routes to cloud providers and authenticated workers and
+owns the dashboard. Its install controls send requests to a selected worker.
+Install native workers on their inference hosts. Docker packages the master.
+`rune-infer serve` and `cargo serve` open the master dashboard.
+Embedding hosts select `rune_infer::master::serve_embedded` or
+`rune_infer::worker::serve_embedded` for each listener.
 
 **Success for 1.0:** every AI call the owner makes in a day — any modality,
 local or cloud — goes through this one endpoint. It is intended as the
@@ -204,8 +204,6 @@ Behaviour notes:
   `model_projector_missing`. (Previously both reached `llama-server` and came
   back as a bare 500.)
 - Draft heads (MTP / `…-assistant` architectures) are never listed as models.
-- `rune-infer setup` skips models whose id already exists, so re-running it does
-  not repair entries written by an older, less accurate wizard.
 
 Known divergences from the idealised design: the trait is synchronous and
 narrow (`execute` with an optional token callback); `Modality` dispatch is
@@ -357,31 +355,21 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 
 ## 6. Terminal UX & install
 
-- Bare `rune-infer` prints the ASCII Rune logo, description and command help without accessing configuration.
-  `rune-infer self-update [--check] [--version VERSION]` verifies release archives
-  and updates only the invoked executable, before home/config resolution. Preserve
-  checksum validation, rollback, explicit installation locations and Kit files.
-  `rune-infer serve` on a TTY opens the dashboard with the server running inside it;
-  `--headless` (or no TTY: Docker, systemd, CI) runs a plain server with console
-  logs. With no config present it first runs the **setup wizard** (also
-  `rune-infer setup` any time): network & API key → required Local/Cloud
-  multiselect → selected local discovery and optional upstream llama-server download →
-  selected cloud providers, keys and manual model IDs → review → save and start.
-  At least one configured model is required; failed cloud key validation requires retry.
-  Configuration is saved at review; downloaded engines remain after cancellation.
-  Per-model engine selection/readiness and cloud model listing remain subsequent cycles.
-- Secure defaults: wizard binds `127.0.0.1`; choosing the network requires an
-  API key; the dashboard shows a red banner when listening beyond localhost
-  without a key.
-- While the TUI is active nothing may write to stdout/stderr: use `tracing`,
-  never `println!`.
-- Releases publish version-less archives per platform
-  (`rune-infer-{linux-x64,linux-arm64,macos-x64,macos-arm64,windows-x64,windows-arm64}.{tar.gz,zip}` +
-  `.sha256`) so `releases/latest/download/<name>` works without API calls.
-  `install.sh` / `install.ps1` detect the platform, verify the checksum
-  (abort on mismatch), install to the shared `~/.rune` directory on every platform, and handle upgrades. Env overrides:
-  `RUNE_VERSION`, `RUNE_INSTALL_DIR`, `RUNE_BASE_URL`, `RUNE_NO_MODIFY_PATH`.
-- `rune-infer download [id]` lists models from the bundled `registry/models.v2.json` or downloads one model (SHA-256 verified), registers it in `catalog.json` and installs its engine if needed.
+- `rune-infer-master serve` opens the dashboard on an interactive terminal.
+  `rune-infer serve` from the native installer and `cargo serve` launch the same
+  dashboard. Use `--headless` for automation.
+- `rune-infer-worker serve` is headless. Its `download [id]` command lists
+  installable models or installs reviewed weights and registers the selected
+  model. Worker management owns the engine and model state.
+- Each native binary initializes its own config with `setup` and binds to
+  loopback by default. The master dashboard sends install, progress and
+  cancellation requests to an active registered worker using its credential.
+- While the dashboard is active, keep stdout and stderr available for terminal
+  rendering.
+- Releases package each role as `rune-infer-{master,worker}-{platform}.zip`
+  or `.tar.gz` with a `.sha256` companion. Native installers offer both roles or
+  either role alone. Worker self-update validates the role-specific archive,
+  updates the invoked binary, and preserves configuration and Kit files.
 - Known gaps: release binaries are unsigned (SmartScreen/Gatekeeper warn); no
   uninstall script. `windows-arm64` is built `continue-on-error` (newest
   target; `install.ps1` falls back to the x64 build under emulation if it is

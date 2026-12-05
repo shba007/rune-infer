@@ -9,13 +9,20 @@ edition = "2024"
 rust-version = "1.98.1"
 
 [[bin]]
-name = "rune-infer"
+name = "rune-infer-worker"
 path = "src/main.rs"
 
+[[bin]]
+name = "rune-infer-master"
+path = "src/master_main.rs"
+required-features = ["master"]
+
 [features]
-default = ["cpu", "tui"]
-# Interactive dashboard + setup wizard. Library users can opt out with default-features = false.
+default = ["cpu"]
+# Legacy library widgets and setup wizard; the master dashboard uses master-tui.
 tui = ["dep:ratatui", "dep:tui-input"]
+master = ["dep:futures-util", "dep:tokio-tungstenite"]
+master-tui = ["master", "dep:ratatui"]
 cpu = []
 cuda = []
 vulkan = []
@@ -29,6 +36,8 @@ jsonschema = { version = "0.60.1", default-features = false }
 tracing = "0.1"
 tokio = { version = "1.53", features = ["full", "sync"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
+tokio-tungstenite = { version = "0.29", optional = true }
+futures-util = { version = "0.3", default-features = false, features = ["sink"], optional = true }
 async-stream = "0.3"
 axum = { version = "0.8", features = ["macros", "http2", "multipart", "ws"] }
 tower = "0.5"
@@ -51,6 +60,7 @@ image = { version = "0.25", default-features = false, features = [
 	"webp",
 ] }
 encoding_rs = "0.8.42"
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 base64 = "0.23"
 clap = { version = "4.4", features = ["derive"] }
 reqwest = { version = "0.13.5", features = [
@@ -80,7 +90,6 @@ harness = false
 
 [target.'cfg(windows)'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "api-31"] }
-tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 windows-sys = { version = "0.59", features = [
 	"Win32_System_JobObjects",
 	"Win32_Foundation",

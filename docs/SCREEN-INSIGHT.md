@@ -3,10 +3,9 @@
 Studio captures the screenshot and orchestrates the one-shot workflow. Infer serves
 the existing HTTP image-input API; no workflow engine or MCP transport is added.
 
-Start with `rune-infer serve`: the existing dashboard opens on a TTY. Use
-`rune-infer serve --headless` without a terminal. Bare `rune-infer` remains compatible.
-`--config`, `RUNE_HOME`, development-checkout precedence and ~/.rune/infer migration
-are unchanged. No binary/storage names changed.
+Run the local API with `rune-infer-worker serve`. For a dashboard and a routed
+API, start `rune-infer serve` and register the worker with the master. Select
+worker configuration using `--config` or `RUNE_HOME`.
 
 ## Tested request
 
@@ -82,7 +81,7 @@ These are plans and acceptance gaps, not new implementations.
 
 ## Hidden installation root
 
-Default binary/home paths are now ~/.rune/rune-infer[.exe] and ~/.rune/infer.
+The default worker binary and home are ~/.rune/rune-infer-worker[.exe] and ~/.rune/infer.
 Both previous ~/rune/infer and older ~/.rune-infer configuration can migrate by
 validated copy. The hidden-root migration trial reused the configured MiniCPM
 model and projector and returned HTTP 200 for the image fixture; originals and

@@ -39,7 +39,7 @@ See the [system design](system-design.excalidraw) for the request flow, project 
 - ⚡ **Orchestrated Engine Backends**: Seamlessly drives 8 managed subprocesses and native Rust engines (`llama-server`, `llama-server-prism`, `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, native safetensors `encoder`, and Cactus `needle`) across 15 modalities with automatic binary discovery and runtime fallback order.
 - 🔄 **Cloud Routing & Proxy Resilience**: Unified cloud adapters for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints featuring token-bucket rate limiting, concurrency gates, queue timeouts, and automatic retries.
 - 🖥️ **Live Terminal Dashboard & Guided Wizard**: Built-in Ratatui terminal UI displays real-time VRAM usage, generation speeds (tok/s), latency sparklines, and structured audit logs; automatically falls back to headless mode in non-TTY, daemon, or container environments.
-- 📦 **Zero-Code Configuration**: Declarative Schema 2 JSON catalog (`models.json`) with strict unknown-field validation, environment variable interpolation (`{{ENV_VAR}}`), LoRA adapter specifications, and automated migration tooling (`rune-infer migrate`).
+- 📦 **Zero-Code Configuration**: Declarative Schema 2 JSON catalog (`models.json`) with strict unknown-field validation, environment variable interpolation (`{{ENV_VAR}}`), LoRA adapter specifications, and automated migration tooling (`rune-infer-worker migrate`).
 
 ---
 
@@ -113,114 +113,55 @@ curl -fsSL https://raw.githubusercontent.com/shba007/rune-infer/main/install.sh 
 irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 ```
 
-The installer verifies SHA-256 checksums, places `rune-infer[.exe]` directly in `~/.rune` beside Kit, and adds that shared directory to user PATH at most once. Configuration and engine binaries live in `~/.rune/infer`. Re-running updates only Infer. Legacy defaults are retained; [migration, overrides and release preparation](docs/INSTALLATION.md) describe validation and conflict handling.
+The installers prompt for both roles, master only, or worker only. Use
+`RUNE_INSTALL_ROLE=both|master|worker` for unattended installation. The selected
+binaries go in `~/.rune` beside Kit after checksum verification. Workers use
+native runtime prerequisites for inference and media decoding.
+See [installation and migration](docs/INSTALLATION.md).
 
-*Installer environment overrides:* `RUNE_VERSION` (e.g. `v0.4.0`), `RUNE_INSTALL_DIR`, `RUNE_REPO` (default `shba007/rune-infer`), `RUNE_BASE_URL` (for local mirrors), `RUNE_SKIP_VERIFY=1`, and `RUNE_NO_MODIFY_PATH=1` (all platforms).
+### Build from source
 
-### Build from Source
-
-Requirements: Rust toolchain supporting **Edition 2024** (`rust-version = "1.98.1"` or newer) and `ffmpeg` in your `PATH` for video frame extraction.
-
-```bash
-# Clone the repository
-git clone https://github.com/shba007/rune-infer.git
-cd rune-infer
-
-# Build standard release (includes interactive TUI dashboard)
-cargo build --release
-
-# Or build headless-only (omits ratatui, crossterm, and tui-input dependencies)
-cargo build --release --no-default-features
+```sh
+cargo build --release --locked --bin rune-infer-worker
+cargo build --release --locked --no-default-features --features master-tui --bin rune-infer-master
 ```
 
-> [!NOTE]
-> GPU acceleration is handled by the underlying engine binaries (`llama-server`, `sd-server`, etc.), which are auto-installed or detected at runtime by host platform. Host cargo features `cuda`, `vulkan`, and `metal` are reserved placeholders.
+## Quick Start
 
----
+In separate terminals, run:
 
-## Quick Start & CLI Usage
-
-Run `rune-infer` to see the description, commands and options. Start the server with:
-
-```bash
+```sh
+rune-infer-worker serve
 rune-infer serve
 ```
 
-Bare `rune-infer` prints the ASCII Rune logo and command help without starting the server.
-`rune-infer serve` without configuration opens setup in an interactive terminal:
-1. Choose localhost or network access, port, and API key (required for network access).
-2. Select Local models, Cloud models, or both; at least one source is required.
-3. For local models, scan a file or directory, select models, and optionally pre-download upstream llama-server.
-4. For cloud models, select providers, enter each key and model ID, and validate the key. Failed validation requires retry.
-5. Review and save at least one configured model, then immediately start the server/dashboard.
+The first command starts the headless worker on loopback port 8080. The second
+opens the master TUI on loopback port 8081. In a source checkout, `cargo serve`
+also opens the master dashboard. Use `rune-infer-master serve --headless` for a
+background service. Each executable lists its own commands with `--help`.
 
-Re-run with `rune-infer setup`. Configuration is saved at review; engine downloads may happen earlier and are retained on cancellation.
-Per-model engine selection, full engine readiness checks, and cloud model listing are subsequent setup cycles.
+Configure cloud providers in the master's `catalog.json`. To register a worker,
+give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
+`RUNE_WORKER_URL` in the worker environment to the reachable origins. Supply
+the worker's own `RUNE_API_KEY` or `server.api_key`. In the master dashboard,
+select the worker, press `m` for models or `e` for engines, and press `i`
+then Enter to start the selected installation. Use `p` for progress or `c`
+to cancel.
 
-### CLI Options
-
-Invocation: `rune-infer [OPTIONS] [COMMAND]`
-
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `-c, --config <CONFIG>` | String (path) | `./config` in a dev checkout; else `~/.rune/infer/config` | Explicit config directory, `server.json`, `catalog.json`, or legacy `models.json`. Overrides `RUNE_HOME`. Global flag. |
-| `--host <HOST>` | String | Value from `server.host` in config (`0.0.0.0`) | Host IP address to bind HTTP listener to. |
-| `-p, --port <PORT>` | u16 | Value from `server.port` in config (`8080`) | TCP port to bind HTTP listener to. |
-| `--max-loaded-models <N>` | usize | Value from `server.max_loaded_models` in config (`1`) | Maximum models kept loaded simultaneously in VRAM/RAM (`0` = unlimited). Triggers LRU eviction on overflow. |
-| `--idle-timeout <SECS>` | u64 | Value from `server.idle_unload_seconds` in config (`300`) | Unload inactive models after this many idle seconds (`0` = never). In-flight models are never evicted. |
-| `--headless` | Flag (bool) | `false` (automatically `true` when run without a TTY) | Run as a headless server with standard logging instead of the terminal dashboard. |
-| `-h, --help` | Flag | — | Print command-line help and usage. |
-| `-V, --version` | Flag | — | Print binary version. |
-
-### Commands
-
-- **`rune-infer setup`**: Run the interactive setup wizard to configure API keys, discover local models, and download engine binaries.
-- **`rune-infer migrate [--dry-run]`**: Upgrade an older schema 1 `models.json` to schema 2. Creates a `models.json.v1.bak` backup file before writing in-place. Use `--dry-run` to preview changes without saving.
-
----
+Embedding hosts can start independent listeners with
+`rune_infer::master::serve_embedded` (feature `master`) and
+`rune_infer::worker::serve_embedded`.
 
 ## Programmatic Usage (Rust Library API)
 
 Rune Infer can be embedded directly into Rust services.
 
-### Installation
+### Embedding the HTTP servers
 
-Add `rune-infer` to your `Cargo.toml`:
-
-```toml
-[dependencies]
-# Headless embedding (recommended for backend servers and containers)
-rune-infer = { version = "0.4.0", default-features = false }
-
-# Or include interactive TUI dashboard support
-# rune-infer = "0.4.0"
-```
-
-### Embedding the HTTP Server
-
-Run the complete gateway server with graceful shutdown and configurable idle model reaping:
-
-```rust
-use rune_infer::config::ModelRegistry;
-use rune_infer::server::{bind, serve};
-
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    // Load and validate model catalog from file (resolving {{ENV_VAR}} placeholders)
-    let config = ModelRegistry::from_file("config/models.json")?;
-
-    // Bind TCP listener with clear errors on port collisions or permissions
-    let listener = bind(&config.server.host, config.server.port).await?;
-
-    // Serve until shutdown signal is received
-    serve(config, listener, async {
-        tokio::signal::ctrl_c().await.expect("failed to listen for event");
-    })
-    .await?;
-
-    Ok(())
-}
-```
+Use `worker::serve_embedded` with a local catalog and its two configuration
+paths. Use `master::serve_embedded` with Cargo feature `master`, a cloud catalog
+and an optional worker registration key. Each role accepts a bound TCP listener
+and a shutdown future. An application can run both on different listeners.
 
 ### Embedding the Axum Router
 
@@ -342,6 +283,25 @@ Configuration files adhere strictly to **Schema 2** (`schema_version: 2`). Unkno
   - Other engines: empty `{}`.
 
 ---
+
+## Docker Compose
+
+Compose packages the master gateway. Set `RUNE_MASTER_API_KEY` and run:
+
+```sh
+docker compose up --build -d
+```
+
+The master publishes port 8081 to loopback by default. Set
+`RUNE_MASTER_CONFIG_MOUNT` to supply its cloud catalog. Install workers natively
+on the CPU or GPU inference hosts. Give the master and its workers the same
+`RUNE_REGISTRATION_KEY` and use reachable origins. For a remote worker, publish
+the master on an interface the worker can reach. Use HTTPS outside a trusted
+private network.
+
+Authenticated `GET /v1/workers` reports active workers, model IDs and request
+counts. The master routes each request to a least-busy eligible worker and
+relays REST, SSE and live dialogue WebSockets.
 
 ## API Endpoints
 
@@ -515,19 +475,17 @@ Published under the [MIT](https://github.com/shba007/rune-infer/blob/main/LICENS
 
 ### Explicit server startup
 
-`rune-infer serve` starts the server with its dashboard on an interactive terminal.
-Use `rune-infer serve --headless` for CI/background operation. Bare `rune-infer`
-shows help without starting the server or accessing configuration. Server flags work before or after serve:
-`rune-infer serve --config /path/to/infer/config --port 8080 --headless`.
-Existing commands: `setup` creates configuration, `migrate --dry-run` previews a
-schema upgrade, `--help` lists options, and `--version` reports the version.
+`rune-infer-master serve` opens the master dashboard in an interactive
+terminal. The native installer provides `rune-infer serve` as a shortcut.
+`rune-infer-worker serve` starts the headless worker. Use the corresponding
+`setup` command to initialize configuration or `--config` to select it.
 
 ### Self-update
 
 ```sh
-rune-infer self-update --check
-rune-infer self-update
-rune-infer self-update --version 0.9.1
+rune-infer-worker self-update --check
+rune-infer-worker self-update
+rune-infer-worker self-update --version 0.9.1
 ```
 
 Self-update replaces the executable being invoked, including custom installation

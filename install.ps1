@@ -3,6 +3,8 @@
 #   irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 #
 # Environment overrides:
+#   RUNE_INSTALL_ROLE   both, master or worker (prompts when unset)
+#   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
 #   RUNE_INSTALL_DIR  where to put the binary (default: <user-home>\.rune)
 #   RUNE_REPO         GitHub repo (default: shba007/rune-infer)
@@ -31,7 +33,22 @@ if (-not $installDir) {
     $installDir = Join-Path $userHome '.rune'
 }
 $installDir = [IO.Path]::GetFullPath($installDir)
-$bin = 'rune-infer'
+
+$roles = switch (Get-Setting 'RUNE_INSTALL_ROLE' '') {
+    'both' { 'master'; 'worker' }
+    'master' { 'master' }
+    'worker' { 'worker' }
+    '' {
+        switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker') {
+            '1' { 'master'; 'worker' }
+            '2' { 'master' }
+            '3' { 'worker' }
+            default { throw 'Choose both, master or worker.' }
+        }
+    }
+    default { throw 'RUNE_INSTALL_ROLE must be both, master or worker.' }
+}
+
 
 # Some Windows PowerShell setups return $null for the .NET type below, so fall back to the
 # environment variables (PROCESSOR_ARCHITEW6432 is set when a 32-bit shell runs on 64-bit Windows).
@@ -49,7 +66,6 @@ switch ($arch) {
     'Arm64' { $platform = 'windows-arm64' }
     default { throw "Unsupported CPU architecture '$arch'. Build from source: cargo install --git https://github.com/$repo" }
 }
-$archive = "$bin-$platform.zip"
 
 $base = Get-Setting 'RUNE_BASE_URL' ''
 if ($base) { $base = $base.TrimEnd('/', '\') }
@@ -70,77 +86,142 @@ function Fetch($name, $dest) {
     }
 }
 
+
+function Assert-RegularFile($path) {
+    $file = Get-Item -LiteralPath $path -Force
+    if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+        throw "Expected a regular file at $path."
+    }
+}
+
+function Get-BinaryVersion($path, $name) {
+    Assert-RegularFile $path
+    $reported = & $path --version
+    if ($LASTEXITCODE -ne 0 -or $reported -notmatch ('^' + [Regex]::Escape($name) + ' [0-9]+\.[0-9]+\.[0-9]+')) {
+        throw "Unrecognized $name executable at $path."
+    }
+    $reported
+}
+
 $tmp = Join-Path ([IO.Path]::GetTempPath()) ("rune-infer-" + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $keepTemp = $false
 try {
-    Write-Host "Installing Rune Infer ($platform, $version)..."
-    $zip = Join-Path $tmp $archive
-    try { Fetch $archive $zip }
-    catch {
-        if ($platform -ne 'windows-arm64') { throw }
-        # No native arm64 build in this release: Windows on Arm runs x64 binaries under emulation.
-        Write-Warning 'No native Arm64 build in this release; installing the x64 build (runs under emulation).'
-        $platform = 'windows-x64'
-        $archive = "$bin-$platform.zip"
-        $zip = Join-Path $tmp $archive
-        Fetch $archive $zip
-    }
 
-    if ((Get-Setting 'RUNE_SKIP_VERIFY' '0') -eq '1') {
-        Write-Warning 'Skipping checksum verification.'
-    } else {
-        $sumFile = "$zip.sha256"
-        Fetch "$archive.sha256" $sumFile
-        $sumText = Get-Content -LiteralPath $sumFile -Raw
-        if ([string]::IsNullOrWhiteSpace($sumText)) { throw "The checksum file for $archive is empty. The release may still be uploading - try again in a minute." }
-        $expected = ($sumText.Trim() -split '\s+')[0].ToLowerInvariant()
-        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($expected -ne $actual) { throw "Checksum mismatch for $archive (expected $expected, got $actual). Aborting." }
-        Write-Host 'Checksum verified.'
-    }
-
-    $extract = Join-Path $tmp 'x'
-    Expand-Archive -LiteralPath $zip -DestinationPath $extract -Force
-    $exe = Join-Path $extract "$bin.exe"
-    if (-not (Test-Path -LiteralPath $exe)) { throw "Archive did not contain $bin.exe" }
-
-    # Validate before replacing anything. Older default installations are retained.
-    $candidateVersion = & $exe --version
-    if ($LASTEXITCODE -ne 0 -or $candidateVersion -notmatch '^rune-infer [0-9]+\.[0-9]+\.[0-9]+') {
-        throw 'Downloaded executable did not validate; installed files were not changed.'
-    }
-    if ($version -ne 'latest' -and $candidateVersion -ne "rune-infer $($version.TrimStart('v'))") {
-        throw 'Downloaded executable does not match the requested version; installation unchanged.'
-    }
+    $packages = @()
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-    $target = Join-Path $installDir "$bin.exe"
-    $upgrade = Test-Path -LiteralPath $target
-    if ($upgrade) {
-        if ((Get-Item -LiteralPath $target -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-            throw 'Destination is a link/reparse point; it was not overwritten.'
+    foreach ($role in $roles) {
+        $bin = "rune-infer-$role"
+        $assetPlatform = $platform
+        $archive = "$bin-$assetPlatform.zip"
+        $zip = Join-Path $tmp $archive
+        try { Fetch $archive $zip }
+        catch {
+            if ($assetPlatform -ne 'windows-arm64') { throw }
+            Write-Warning "No Arm64 build for $bin; using Windows x64 emulation."
+            $assetPlatform = 'windows-x64'
+            $archive = "$bin-$assetPlatform.zip"
+            $zip = Join-Path $tmp $archive
+            Fetch $archive $zip
         }
-        $priorVersion = & $target --version
-        if ($LASTEXITCODE -ne 0 -or $priorVersion -notmatch '^rune-infer [0-9]+\.[0-9]+\.[0-9]+') {
-            throw 'Destination conflicts with an unrecognized executable; it was not overwritten.'
+        if ((Get-Setting 'RUNE_SKIP_VERIFY' '0') -eq '1') {
+            Write-Warning "Skipping checksum verification for $archive."
+        } else {
+            Fetch "$archive.sha256" "$zip.sha256"
+            $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+            $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+            if ($expected -ne $actual) { throw "Checksum mismatch for $archive. Installation unchanged." }
         }
-        Copy-Item -LiteralPath $target -Destination (Join-Path $tmp 'previous.exe')
+        $extract = Join-Path $tmp $role
+        Expand-Archive -LiteralPath $zip -DestinationPath $extract
+        $exe = Join-Path $extract "$bin.exe"
+        $candidateVersion = Get-BinaryVersion $exe $bin
+        if ($version -ne 'latest' -and $candidateVersion -ne "$bin $($version.TrimStart('v'))") {
+            throw "Downloaded $bin does not match the requested version."
+        }
+        $target = Join-Path $installDir "$bin.exe"
+        $backup = $null
+        if (Test-Path -LiteralPath $target) {
+            $null = Get-BinaryVersion $target $bin
+            $backup = Join-Path $tmp "previous-$bin.exe"
+            Copy-Item -LiteralPath $target -Destination $backup
+        }
+        $packages += @{ Source = $exe; Target = $target; Backup = $backup; Name = $bin; Version = $candidateVersion; Platform = $assetPlatform }
     }
+
+    $legacy = Join-Path $installDir 'rune-infer.exe'
+    $legacyBackup = Join-Path $installDir 'rune-infer.legacy.exe'
+    $launcher = Join-Path $installDir 'rune-infer.cmd'
+    $launcherExists = $false
+    if ($roles -contains 'master') {
+        $launcherExists = Test-Path -LiteralPath $launcher
+        if ($launcherExists) {
+            Assert-RegularFile $launcher
+            if ((Get-Content -LiteralPath $launcher -TotalCount 2)[1] -ne 'REM Rune Infer master launcher') {
+                throw 'Destination conflicts with an unrecognized rune-infer.cmd.'
+            }
+        }
+        if (Test-Path -LiteralPath $legacy) {
+            $null = Get-BinaryVersion $legacy 'rune-infer'
+            if (Test-Path -LiteralPath $legacyBackup) { throw 'The legacy executable backup already exists.' }
+        }
+    }
+
+    if ($roles -contains 'worker' -and (Get-Setting 'RUNE_SKIP_DEPENDENCIES' '0') -ne '1') {
+        $dependencies = @()
+        if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
+        $worker = $packages | Where-Object { $_.Name -eq 'rune-infer-worker' }
+        $cpu = $worker.Platform -replace '^windows-', ''
+        $runtime = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$cpu" -ErrorAction SilentlyContinue
+        if ($runtime.Installed -ne 1) { $dependencies += "Microsoft.VCRedist.2015+.$cpu" }
+        foreach ($dependency in $dependencies) {
+            if (-not (Get-Command winget -ErrorAction SilentlyContinue)) { throw "Install $dependency or use Windows Package Manager before retrying." }
+            & winget install --id $dependency --exact --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -ne 0) { throw "Could not install $dependency." }
+        }
+    }
+
+    $written = @()
+    $legacyMoved = $false
+    $launcherCreated = $false
     try {
-        Copy-Item -LiteralPath $exe -Destination $target -Force
-        $installedVersion = & $target --version
-        if ($LASTEXITCODE -ne 0 -or $installedVersion -ne $candidateVersion) { throw 'Installed executable validation failed.' }
+        foreach ($package in $packages) {
+            $written += $package
+            Copy-Item -LiteralPath $package.Source -Destination $package.Target -Force
+            if ((Get-BinaryVersion $package.Target $package.Name) -ne $package.Version) { throw 'Installed executable validation failed.' }
+            if ($package.Name -eq 'rune-infer-worker' -and -not $env:RUNE_HOME) {
+                Push-Location -LiteralPath $tmp
+                try { & $package.Target setup } finally { Pop-Location }
+            } else {
+                & $package.Target setup
+            }
+            if ($LASTEXITCODE -ne 0) { throw "Could not configure $($package.Name)." }
+        }
+        if ($roles -contains 'master') {
+            if (Test-Path -LiteralPath $legacy) {
+                Move-Item -LiteralPath $legacy -Destination $legacyBackup
+                $legacyMoved = $true
+            }
+            if (-not $launcherExists) {
+                $launcherCreated = $true
+                Set-Content -LiteralPath $launcher -Encoding Ascii -Value @('@echo off', 'REM Rune Infer master launcher', '"%~dp0rune-infer-master.exe" %*')
+            }
+        }
     } catch {
         try {
-            if ($upgrade) { Copy-Item -LiteralPath (Join-Path $tmp 'previous.exe') -Destination $target -Force }
-            elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+            if ($launcherCreated -and (Test-Path -LiteralPath $launcher)) { Remove-Item -LiteralPath $launcher -Force }
+            if ($legacyMoved) { Move-Item -LiteralPath $legacyBackup -Destination $legacy }
+            foreach ($package in $written) {
+                if ($package.Backup) { Copy-Item -LiteralPath $package.Backup -Destination $package.Target -Force }
+                elseif (Test-Path -LiteralPath $package.Target) { Remove-Item -LiteralPath $package.Target -Force }
+            }
         } catch {
             $keepTemp = $true
-            throw "Cannot restore previous executable; backup retained in $tmp."
+            throw "Could not restore the previous executables. Backups retained in $tmp."
         }
         throw
     }
-    Write-Host "Installed: $target ($installedVersion)"
+    foreach ($package in $packages) { Write-Host "Installed: $($package.Target) ($($package.Version))" }
 
     # Add to the *user* PATH (no admin needed) and to this session.
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -162,12 +243,8 @@ try {
         Write-Host 'User PATH configured (open a new terminal for other windows).'
     }
 
-    Write-Host ''
-    $defaultHome = if ($userHome) { Join-Path $userHome '.rune\infer' } else { '<user-home>\.rune\infer' }
-    $inferHome = Get-Setting 'RUNE_HOME' $defaultHome
-    Write-Host "Next: run 'rune-infer setup'; configuration lives in $inferHome\config."
-    Write-Host 'Legacy configuration is copied and validated on first launch; originals and old executable locations are retained.'
-    Write-Host 'Optional: install FFmpeg (winget install Gyan.FFmpeg) for video input.'
+    if ($roles -contains 'master') { Write-Host "Start the dashboard with 'rune-infer serve'." }
+    if ($roles -contains 'worker') { Write-Host "Start the worker with 'rune-infer-worker serve'." }
 }
 catch {
     # iex hides where an error came from, so surface the message and the line.

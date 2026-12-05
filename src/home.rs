@@ -33,9 +33,9 @@ fn user_home() -> std::io::Result<PathBuf> {
 
 pub(crate) fn installed_infer_binary() -> std::io::Result<PathBuf> {
     Ok(user_home()?.join(".rune").join(if cfg!(windows) {
-        "rune-infer.exe"
+        "rune-infer-worker.exe"
     } else {
-        "rune-infer"
+        "rune-infer-worker"
     }))
 }
 
@@ -48,6 +48,77 @@ pub struct Workspace {
 }
 
 impl Workspace {
+    pub fn resolve_master(explicit_config: Option<&str>) -> std::io::Result<Self> {
+        if explicit_config.is_some() {
+            return Self::resolve(explicit_config);
+        }
+        let root = std::env::var_os("RUNE_MASTER_HOME")
+            .filter(|path| !path.is_empty())
+            .map(PathBuf::from)
+            .map_or_else(
+                || user_home().map(|home| home.join(".rune/infer/master")),
+                Ok,
+            )?;
+        let root = absolutize(&std::env::current_dir()?, &root);
+        Ok(Self {
+            server_path: root.join(DEFAULT_SERVER_REL),
+            catalog_path: root.join(DEFAULT_CATALOG_REL),
+            legacy_config_path: root.join(LEGACY_CONFIG_REL),
+            root,
+        })
+    }
+
+    pub fn initialize_config(&self, server: crate::config::ServerConfig) -> anyhow::Result<()> {
+        use std::io::Write;
+
+        if self.config_exists() {
+            return Ok(());
+        }
+        anyhow::ensure!(
+            std::fs::symlink_metadata(&self.server_path).is_err()
+                && std::fs::symlink_metadata(&self.catalog_path).is_err(),
+            "Both configuration files are required. Preserve and complete the existing configuration."
+        );
+        if let Some(directory) = self.server_path.parent() {
+            std::fs::create_dir_all(directory)?;
+        }
+        let config = crate::schema::ServerFile {
+            schema_version: crate::schema::SCHEMA_VERSION,
+            server,
+            bundled_defaults: None,
+        };
+        let bytes = serde_json::to_vec_pretty(&config)?;
+        let catalog_bytes = serde_json::to_vec_pretty(&crate::schema::CatalogFile {
+            schema_version: crate::schema::SCHEMA_VERSION,
+            models: Vec::new(),
+            roles: Default::default(),
+            aliases: Default::default(),
+        })?;
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut server_file = options.open(&self.server_path)?;
+        let written = server_file.write_all(&bytes);
+        drop(server_file);
+        let result = written.and_then(|()| {
+            let mut catalog = options.open(&self.catalog_path)?;
+            let result = catalog.write_all(&catalog_bytes);
+            drop(catalog);
+            if result.is_err() {
+                let _ = std::fs::remove_file(&self.catalog_path);
+            }
+            result
+        });
+        if result.is_err() {
+            let _ = std::fs::remove_file(&self.server_path);
+        }
+        result?;
+        Ok(())
+    }
     pub fn resolve(explicit_config: Option<&str>) -> std::io::Result<Self> {
         let cwd = std::env::current_dir()?;
         let custom = std::env::var_os(HOME_ENV)

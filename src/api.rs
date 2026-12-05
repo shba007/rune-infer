@@ -6,13 +6,13 @@ pub mod embeddings;
 pub mod gate;
 pub(crate) mod icons;
 pub mod images;
-mod live;
+pub(crate) mod live;
 mod local_execution;
 pub(crate) mod management;
 pub mod moderation;
 pub mod nlu;
 pub mod ocr;
-mod provenance;
+pub(crate) mod provenance;
 mod rerank;
 mod specialists;
 mod task;
@@ -70,8 +70,7 @@ impl RequestConcurrencyState {
 #[derive(Clone)]
 pub struct AppState {
     pub inference: Arc<crate::inference::AppState>,
-    pub proxy: Arc<ProxyService>,
-    pub config: Arc<std::sync::RwLock<ModelRegistry>>,
+    config: Arc<std::sync::RwLock<ModelRegistry>>,
     pub concurrency: Arc<RequestConcurrencyState>,
     pub(crate) management: Option<Arc<management::CatalogStore>>,
     pub(crate) require_api_key: bool,
@@ -83,13 +82,19 @@ pub struct AppState {
 impl AppState {
     pub fn new(
         inference: Arc<crate::inference::AppState>,
-        proxy: Arc<ProxyService>,
+        _proxy: Arc<ProxyService>,
+        config: ModelRegistry,
+    ) -> Self {
+        Self::worker(inference, config)
+    }
+
+    pub(crate) fn worker(
+        inference: Arc<crate::inference::AppState>,
         config: ModelRegistry,
     ) -> Self {
         Self {
             inference,
-            proxy,
-            config: Arc::new(std::sync::RwLock::new(config)),
+            config: Arc::new(std::sync::RwLock::new(config.into_worker())),
             concurrency: Arc::new(RequestConcurrencyState::default()),
             management: None,
             require_api_key: false,
@@ -104,6 +109,7 @@ impl AppState {
     }
 
     pub fn reload_catalog(&self, new_config: ModelRegistry) {
+        let new_config = new_config.into_worker();
         if let Ok(mut reg) = self.inference.registry.lock() {
             reg.reload_catalog(new_config.clone());
         }
@@ -352,7 +358,7 @@ async fn health_handler(
     Json(response).into_response()
 }
 
-fn model_config_to_info(
+pub(crate) fn model_config_to_info(
     m: &crate::config::ModelConfig,
     loaded_models: &[String],
     loading_models: &[String],
