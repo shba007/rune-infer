@@ -18,6 +18,7 @@ pub mod media;
 pub mod migrate;
 pub mod model_management;
 pub mod model_registry;
+mod model_storage;
 pub mod proxy;
 mod registry_document;
 mod routing;

@@ -180,7 +180,6 @@ pub(crate) fn preferred_audio() -> Option<&'static PreferredAudio> {
 
 type ReleaseDates = BTreeMap<String, BTreeMap<String, String>>;
 
-#[cfg(feature = "tui")]
 pub(crate) fn bundled_release_dates(engine: &str) -> Option<&'static BTreeMap<String, String>> {
     static DATES: std::sync::OnceLock<ReleaseDates> = std::sync::OnceLock::new();
     DATES

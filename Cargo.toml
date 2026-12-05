@@ -22,7 +22,7 @@ default = ["cpu"]
 # Legacy library widgets and setup wizard; the master dashboard uses master-tui.
 tui = ["dep:ratatui", "dep:tui-input"]
 master = ["dep:futures-util", "dep:tokio-tungstenite"]
-master-tui = ["master", "dep:ratatui"]
+master-tui = ["master", "tui"]
 cpu = []
 cuda = []
 vulkan = []

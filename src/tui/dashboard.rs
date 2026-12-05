@@ -1,3 +1,6 @@
+#[cfg(feature = "master-tui")]
+pub(crate) mod master_panels;
+
 use crate::engine_inventory::install_engine_kind;
 #[cfg(test)]
 use crate::engine_releases::engine_action_on;
@@ -2024,8 +2027,12 @@ fn render_model_row<'a>(app: &App, idx: usize) -> Row<'a> {
             "●".to_string(),
             OK,
             format!(
-                " · loaded in {:.1}s{}",
-                *load_ms as f64 / 1000.0,
+                " · loaded{}{}",
+                if *load_ms == 0 {
+                    String::new()
+                } else {
+                    format!(" in {:.1}s", *load_ms as f64 / 1000.0)
+                },
                 if detail.is_empty() {
                     String::new()
                 } else {

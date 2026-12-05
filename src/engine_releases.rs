@@ -1,6 +1,5 @@
 use crate::engine_inventory::{EngineRow, install_engine_kind};
 use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
-#[cfg(feature = "tui")]
 use crate::inference::engines::registry::bundled_release_dates;
 use std::time::Duration;
 
@@ -269,7 +268,6 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
     })
 }
 
-#[cfg(feature = "tui")]
 impl EngineRow {
     pub(crate) fn displayed_installed_version(&self) -> String {
         if !self.installed {
@@ -303,25 +301,27 @@ impl EngineRow {
     }
 
     pub(crate) fn displayed_available_version(&self) -> String {
-        match self.latest.as_str() {
-            "Built in" | "Checking…" | "Not checked" | "Check failed" | "Rate limited"
-            | "External" => return self.latest.clone(),
-            _ => {}
-        }
-        if let Some(version) = semantic_version(&self.latest)
-            .or_else(|| pinned_needle_version(self.name, &self.latest))
-        {
-            return version.into();
-        }
-        self.published_at
-            .as_deref()
-            .and_then(calendar_version)
-            .or_else(|| calendar_version(bundled_release_dates(self.name)?.get(&self.latest)?))
-            .unwrap_or_else(|| "Unknown".into())
+        display_release_version(self.name, &self.latest, self.published_at.as_deref())
     }
 }
 
-#[cfg(feature = "tui")]
+pub(crate) fn display_release_version(name: &str, tag: &str, published_at: Option<&str>) -> String {
+    match tag {
+        "Built in" | "Checking…" | "Not checked" | "Check failed" | "Rate limited" | "External" =>
+        {
+            return tag.to_owned();
+        }
+        _ => {}
+    }
+    if let Some(version) = semantic_version(tag).or_else(|| pinned_needle_version(name, tag)) {
+        return version.into();
+    }
+    published_at
+        .and_then(calendar_version)
+        .or_else(|| calendar_version(bundled_release_dates(name)?.get(tag)?))
+        .unwrap_or_else(|| "Unknown".into())
+}
+
 fn semantic_version(text: &str) -> Option<&str> {
     text.split_whitespace().find_map(|word| {
         let version = word.trim_matches(['(', ')', ',', ';']);
@@ -340,7 +340,6 @@ fn semantic_version(text: &str) -> Option<&str> {
     })
 }
 
-#[cfg(feature = "tui")]
 fn calendar_version(time: &str) -> Option<String> {
     let date = chrono::NaiveDate::parse_from_str(time, "%Y-%m-%d")
         .ok()
@@ -352,7 +351,6 @@ fn calendar_version(time: &str) -> Option<String> {
     Some(date.format("%y.%m.%d").to_string())
 }
 
-#[cfg(feature = "tui")]
 fn pinned_needle_version(name: &str, revision: &str) -> Option<&'static str> {
     if name != "needle" {
         return None;
@@ -367,7 +365,6 @@ fn pinned_needle_version(name: &str, revision: &str) -> Option<&'static str> {
     semantic_version(version).filter(|_| revision == pinned_revision)
 }
 
-#[cfg(feature = "tui")]
 fn installed_matches_release(name: &str, installed: &str, tag: &str) -> bool {
     match name {
         "llama-server" | UNSLOTH_NAME => engine_build_identity(installed)

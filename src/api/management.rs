@@ -179,6 +179,28 @@ pub(super) async fn model_candidates(
     Ok(Json(candidates))
 }
 
+pub(super) async fn storage(
+    State(state): State<Arc<AppState>>,
+) -> Reply<Json<(Vec<crate::model_storage::Entry>, usize)>> {
+    store(&state)?;
+    let root = crate::engine_inventory::managed_root().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Cannot resolve model storage",
+        )
+    })?;
+    let config = state.config().clone();
+    tokio::task::spawn_blocking(move || crate::model_storage::scan(root.join("models"), &config))
+        .await
+        .map(Json)
+        .map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Model storage scan failed",
+            )
+        })
+}
+
 #[derive(Serialize)]
 pub(super) struct EngineInventory {
     engines: Vec<EngineEntry>,
@@ -192,6 +214,8 @@ struct EngineEntry {
     installed: bool,
     managed: bool,
     version: String,
+    installed_display_version: String,
+    available_display_version: String,
     release_check_available: bool,
     installation_available: bool,
     update_available: bool,
@@ -215,6 +239,8 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
                 display_name: crate::engine_inventory::display_name(row.name),
                 installed: row.installed,
                 managed: row.managed,
+                installed_display_version: row.displayed_installed_version(),
+                available_display_version: row.displayed_available_version(),
                 version: row.version,
                 release_check_available: can_check_engine_release(row.name)
                     && (!row.installed || row.managed),
@@ -602,6 +628,7 @@ pub(super) async fn start_engine_update(
 #[derive(Serialize)]
 pub(super) struct EngineRelease {
     latest: String,
+    display_version: String,
     detail: String,
 }
 
@@ -657,9 +684,16 @@ pub(super) async fn check_engine_release(
             "An engine release check is already running",
         )
     })?;
-    let release = tokio::task::spawn_blocking(move || {
+    let (release, display_version) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        crate::engine_releases::check_latest_release(&name)
+        crate::engine_releases::check_latest_release(&name).map(|release| {
+            let version = crate::engine_releases::display_release_version(
+                &name,
+                &release.tag,
+                release.published_at.as_deref(),
+            );
+            (release, version)
+        })
     })
     .await
     .map_err(|_| {
@@ -676,6 +710,7 @@ pub(super) async fn check_engine_release(
     })?;
     Ok(Json(EngineRelease {
         latest: release.tag,
+        display_version,
         detail: release.detail,
     }))
 }

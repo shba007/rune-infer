@@ -122,7 +122,8 @@ pub async fn serve_with_dashboard(
     let state = create_master(cloud, registration_key)?;
     let address = listener.local_addr()?;
     let (stop, stopped) = tokio::sync::oneshot::channel();
-    let app = router(state.clone());
+    let (events, updates) = tokio::sync::mpsc::channel(512);
+    let app = dashboard_router(router(state.clone()), events);
     let mut server = tokio::spawn(async move {
         axum::serve(listener, app)
             .with_graceful_shutdown(async {
@@ -132,7 +133,7 @@ pub async fn serve_with_dashboard(
     });
     tokio::select! {
         result = &mut server => { result??; Ok(()) }
-        result = dashboard::run(state, address) => {
+        result = dashboard::run(state, address, updates) => {
             let _ = stop.send(());
             if tokio::time::timeout(Duration::from_secs(10), &mut server).await.is_err() {
                 server.abort();
@@ -140,6 +141,30 @@ pub async fn serve_with_dashboard(
             result
         }
     }
+}
+
+#[cfg(feature = "master-tui")]
+fn dashboard_router(
+    app: Router,
+    events: tokio::sync::mpsc::Sender<crate::telemetry::UiEvent>,
+) -> Router {
+    app.layer(axum::middleware::from_fn(
+        move |mut request: Request, next: axum::middleware::Next| {
+            let events = events.clone();
+            async move {
+                if request
+                    .uri()
+                    .path()
+                    .strip_prefix("/v1/")
+                    .is_some_and(worker_operation)
+                {
+                    request.extensions_mut().insert(events);
+                    return crate::telemetry::request_lifecycle(request, next).await;
+                }
+                next.run(request).await
+            }
+        },
+    ))
 }
 
 fn router(state: Arc<Master>) -> Router {
@@ -476,6 +501,7 @@ async fn inference(
             "An exact model ID is required",
         );
     };
+    crate::telemetry::set_request_model(&model);
     if let Some(worker) = select_worker(&master, &model) {
         return forward(
             &master.client,
@@ -668,6 +694,12 @@ mod tests {
     async fn master_forwards_stream_and_uses_worker_credentials() {
         let state = fixture();
         let app = router(state.clone());
+        #[cfg(feature = "master-tui")]
+        let (app, mut events) = {
+            let (send, receive) = tokio::sync::mpsc::channel(32);
+            (dashboard_router(app, send), receive)
+        };
+        const STREAM: &str = "data: worker response\n\ndata: {\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":12},\"timings\":{\"predicted_ms\":400}}\n\ndata: [DONE]\n\n";
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let worker = Router::new().route(
@@ -676,10 +708,7 @@ mod tests {
                 |headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
                     assert_eq!(headers[header::AUTHORIZATION], "Bearer worker-key");
                     assert_eq!(body["model"], "shared-model");
-                    (
-                        [(header::CONTENT_TYPE, "text/event-stream")],
-                        "data: worker response\n\ndata: [DONE]\n\n",
-                    )
+                    ([(header::CONTENT_TYPE, "text/event-stream")], STREAM)
                 },
             ),
         );
@@ -719,10 +748,7 @@ mod tests {
                 .load(Ordering::Relaxed),
             1
         );
-        assert_eq!(
-            to_bytes(response.into_body(), 1024).await.unwrap(),
-            "data: worker response\n\ndata: [DONE]\n\n"
-        );
+        assert_eq!(to_bytes(response.into_body(), 1024).await.unwrap(), STREAM);
         assert_eq!(
             state
                 .workers
@@ -735,6 +761,21 @@ mod tests {
                 .load(Ordering::Relaxed),
             0
         );
+        #[cfg(feature = "master-tui")]
+        {
+            let completed = std::iter::from_fn(|| events.try_recv().ok())
+                .find_map(|event| match event {
+                    crate::telemetry::UiEvent::Request(record) if record.phase.is_finished() => {
+                        Some(record)
+                    }
+                    _ => None,
+                })
+                .expect("the dashboard receives the finished request");
+            assert_eq!(completed.model, "shared-model");
+            assert_eq!(completed.status, 200);
+            assert_eq!(completed.prompt_tokens, 6);
+            assert_eq!(completed.tokens_per_second(), Some(30.0));
+        }
         task.abort();
     }
 
