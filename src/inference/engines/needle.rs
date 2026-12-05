@@ -316,8 +316,7 @@ mod install_tests {
         let config = crate::config::ModelRegistry::new();
         let state = std::sync::Arc::new(crate::inference::AppState::new(&config));
         let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let (events, receiver) = std::sync::mpsc::channel();
-        drop(receiver);
+        let events = std::sync::Arc::new(|_| {});
         super::super::update::install_engine(state, stop, "needle", events).unwrap();
         let engine = NeedleEngine::new("needle-fixture".into(), PathBuf::from(model)).unwrap();
         let task: InferenceTaskRequest = serde_json::from_value(serde_json::json!({

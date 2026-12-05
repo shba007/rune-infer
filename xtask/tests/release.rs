@@ -137,16 +137,16 @@ fn package_output_is_repeatable_and_history_remains_unchanged() {
         first.notes,
         release_notes(&first.changelog, &first.version).unwrap()
     );
-    assert_eq!(first.state.generator.as_deref(), Some(GENERATOR));
-    assert!(first.state.notes_sha256.is_some());
+    assert_eq!(first.state.generator, GENERATOR);
+    infer_xtask::validate_note_receipt(&first.state, &first.notes).unwrap();
 }
 #[test]
 fn state_prevents_bookkeeping_loops_and_resets_after_publication() {
     let state = State {
         source_head: "a".repeat(40),
         version: "0.8.0".into(),
-        generator: None,
-        notes_sha256: None,
+        generator: GENERATOR.into(),
+        notes_sha256: "0".repeat(64),
     };
     assert_eq!(
         history_base(&v("0.7.0"), &v("0.8.0"), Some(&state)).unwrap(),
@@ -163,8 +163,8 @@ fn publication_is_title_independent_and_distinguishes_noop_from_invalid() {
     let state = State {
         source_head: "a".repeat(40),
         version: "0.8.0".into(),
-        generator: None,
-        notes_sha256: None,
+        generator: GENERATOR.into(),
+        notes_sha256: "0".repeat(64),
     };
     assert!(pending_release(&v("0.8.0"), &v("0.7.0"), Some(&state)).unwrap());
     assert!(!pending_release(&v("0.8.0"), &v("0.8.0"), Some(&state)).unwrap());
@@ -289,10 +289,17 @@ fn prepared_note_receipt_rejects_post_preparation_changes() {
             .is_err()
     );
     let invalid = State {
-        generator: Some("unrecognized-generator".into()),
+        generator: "unrecognized-generator".into(),
         ..plan.state
     };
     assert!(infer_xtask::validate_note_receipt(&invalid, &plan.notes).is_err());
+    assert!(
+        serde_json::from_value::<State>(serde_json::json!({
+            "sourceHead": "a".repeat(40),
+            "version": "0.8.0"
+        }))
+        .is_err()
+    );
 }
 
 #[test]

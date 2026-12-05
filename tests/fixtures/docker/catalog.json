@@ -1,0 +1,16 @@
+{
+  "schema_version": 3,
+  "models": [
+    {
+      "id": "docker-smoke",
+      "name": "Docker smoke fixture",
+      "tasks": ["text-to-text"],
+      "engine": ["llama-cpp"],
+      "local": {
+        "path": "/app/models/fixture.gguf",
+        "context_length": 512,
+        "gpu_layers": 0
+      }
+    }
+  ]
+}

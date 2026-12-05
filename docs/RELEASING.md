@@ -10,7 +10,7 @@ read-only previews are used locally.
 ## Pipeline and owner actions
 
 1. Owner pushes reviewed semantic commits to develop. Rust CI runs Linux/Windows
-   build/tests/Clippy/format, including migration and bootstrap acceptance. Only
+   build/tests/Clippy/format, including bootstrap and Docker Compose acceptance. Only
    develop pushes trigger integration/preparation, including merge/release commits.
    PR events and release-branch pushes do not duplicate the pipeline. A lightweight
    Rust classification job skips the full matrix/preparation for validated release
@@ -77,9 +77,7 @@ new preparations, generator identity and SHA-256 of the exact note section. The
 consumed source prevents preparation loops after merge/squash. A publication tag
 on main's merge need not be an ancestor of develop: its reachability still excludes
 already reviewed source from the next tag-to-develop range. Fetch full tags/history.
-Legacy prepared metadata with only sourceHead/version remains accepted for the
-existing 0.8.0 promotion, with ancestry/version/notes/package-calculation checks;
-subsequent CI preparation adds generator/digest fields.
+Prepared metadata includes the generator identity and a SHA-256 digest of the exact release notes.
 
 Publication extracts the exact matching prepared version section, including its
 heading, with canonical LF and one final newline. Missing, duplicate, mismatched,
@@ -107,7 +105,7 @@ Example uses package-generated fixture commits without making Git commits. The
 current consumed source has only release bookkeeping afterward, so prepare reports
 no new releasable changes until the owner commits the implementation. The existing
 0.8.0 pending section was not edited by the agent. Review the next CI-generated PR
-for current hidden-root migration descriptions and version before promotion.
+for release descriptions and the version before promotion.
 
 ## Credentials, settings and events
 
@@ -137,7 +135,7 @@ through develop/preparation/promotion rather than assuming an old rerun uses it.
 ## Scope and remaining tooling
 
 Bootstrap install.sh/install.ps1 stay usable without a Rust SDK; runtime home
-resolution and migration are Rust. Optional Python live-model/visual helpers and
+resolution is in Rust. Optional Python live-model/visual helpers and
 PowerShell/VHS demos remain outside CI release generation. They are not duplicate
 version/changelog generators. Infer stays an HTTP inference server with its TUI;
 Screen Insight remains Studio orchestration. No model/modality scope expanded.
@@ -145,6 +143,6 @@ Screen Insight remains Studio orchestration. No model/modality scope expanded.
 Tests cover package-calculated pre/post-1.0 versions, all semantic types, exclusions,
 linked/grouped output, repeat preparation, historical preservation, synchronized
 manifests, exact artifact notes, no-pending versus invalid pending and title-free
-eligibility. Windows/Git Bash bootstrap and Rust home migration fixtures cover
-hidden-root setup, previous visible/older homes, repeats/conflicts and Kit data.
-Native Linux/macOS/ARM and live GitHub publication remain owner/platform checks.
+eligibility. Windows/Git Bash bootstrap and Rust workspace tests cover
+current home selection, bootstrap conflicts and preservation of Kit data.
+Deploy builds and smoke-tests the master and worker images on Linux AMD64 and ARM64. Each release carries separate Docker archives and SHA-256 checksums for each role and architecture.

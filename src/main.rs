@@ -25,7 +25,7 @@ struct Args {
     #[command(subcommand)]
     command: Option<Command>,
 
-    /// Configuration directory, server.json, catalog.json or legacy models.json (overrides RUNE_HOME)
+    /// Configuration directory, server.json or catalog.json (overrides RUNE_HOME)
     #[arg(short, long, global = true)]
     config: Option<String>,
 
@@ -33,7 +33,7 @@ struct Args {
     #[arg(long, global = true, value_name = "PATH")]
     engines_dir: Option<std::path::PathBuf>,
 
-    /// Use a local engines.json for engine install/update instead of the published one (also RUNE_ENGINE_REGISTRY)
+    /// Use a local v2 engine registry for engine install/update instead of the published one (also RUNE_ENGINE_REGISTRY)
     #[arg(long, global = true, value_name = "PATH")]
     engine_registry: Option<std::path::PathBuf>,
 
@@ -50,9 +50,6 @@ struct Args {
     /// Unload a model after this many idle seconds, 0 = never [default: from config]
     #[arg(long, global = true)]
     idle_timeout: Option<u64>,
-
-    #[arg(long, global = true, hide = true)]
-    headless: bool,
 
     /// Allow binding to a non-localhost address without an API key (INSECURE)
     #[arg(long, global = true)]
@@ -128,12 +125,6 @@ enum Command {
         #[arg(long, requires = "id")]
         from_folder: Option<std::path::PathBuf>,
     },
-    /// Upgrade a schema 1 models.json to the current schema (keeps a .v1.bak backup)
-    Migrate {
-        /// Show what would change without writing anything
-        #[arg(long, global = true)]
-        dry_run: bool,
-    },
 }
 
 #[tokio::main]
@@ -201,10 +192,6 @@ async fn main() -> Result<()> {
         rune_infer::set_engine_registry(path).context("Cannot resolve the engine registry")?;
     }
 
-    if let Some(Command::Migrate { dry_run }) = &args.command {
-        return rune_infer::migrate::run(&ws.legacy_config_path, *dry_run);
-    }
-
     let import_folder = match &args.command {
         Some(Command::Download {
             from_folder: Some(path),
@@ -235,25 +222,6 @@ async fn main() -> Result<()> {
             )
         })
         .await?;
-    }
-
-    if !ws.config_exists()
-        && ws.legacy_config_exists()
-        && matches!(args.command, Some(Command::Setup))
-    {
-        println!(
-            "Legacy worker configuration preserved. Run rune-infer-worker migrate to upgrade {}.",
-            ws.legacy_config_path.display()
-        );
-        return Ok(());
-    }
-    if !ws.config_exists() && ws.legacy_config_exists() {
-        anyhow::bail!(
-            "Found legacy configuration at {}.\n\
-             Schema 3 splits configuration into server.json and catalog.json.\n\
-             Run `rune-infer-worker migrate` to automatically upgrade your configuration.",
-            ws.legacy_config_path.display()
-        );
     }
 
     if matches!(args.command, Some(Command::Setup)) {
@@ -480,14 +448,10 @@ mod cli_tests {
 
     #[test]
     fn serve_accepts_global_server_options() {
-        let args =
-            Args::try_parse_from(["rune-infer-worker", "serve", "--headless", "--port", "8089"])
-                .unwrap();
+        let args = Args::try_parse_from(["rune-infer-worker", "serve", "--port", "8089"]).unwrap();
         assert!(matches!(args.command, Some(Command::Serve { .. })));
-        assert!(args.headless);
         assert_eq!(args.port, Some(8089));
-        let args = Args::try_parse_from(["rune-infer-worker", "--headless", "serve"]).unwrap();
+        let args = Args::try_parse_from(["rune-infer-worker", "--port", "8089", "serve"]).unwrap();
         assert!(matches!(args.command, Some(Command::Serve { .. })));
-        assert!(args.headless);
     }
 }

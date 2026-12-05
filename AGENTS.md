@@ -4,7 +4,7 @@ Rune Infer is a standalone, config-driven AI gateway written in Rust.
 The headless `rune-infer-worker` owns local inference and installation.
 `rune-infer-master` routes to cloud providers and authenticated workers and
 owns the dashboard. Its install controls send requests to a selected worker.
-Install native workers on their inference hosts. Docker packages the master.
+Install either role natively or run both with Docker Compose. The worker container owns its model and engine volumes.
 `rune-infer serve` and `cargo serve` open the master dashboard.
 Embedding hosts select `rune_infer::master::serve_embedded` or
 `rune_infer::worker::serve_embedded` for each listener.
@@ -44,7 +44,7 @@ Cargo workspace, neither of which is how the project turned out.)
    isolated in subprocesses, reject a request rather than OOM or `SIGABRT`.
 3. **Performance matters**, but never at the cost of rule 2. Per-model request
    concurrency is *not* a priority yet.
-4. **Config over code.** Adding a model should be a `models.json` edit. A small
+4. **Config over code.** Adding a model should be a `catalog.json` edit. A small
    Rust engine per genuinely novel architecture is acceptable where no upstream
    tool exists (e.g. `needle`, `nemo_speech`, `encoder`).
 5. **Orchestrate, don't reinvent.** Prefer driving best-in-class upstream
@@ -98,7 +98,7 @@ Cargo workspace, neither of which is how the project turned out.)
 Single crate `rune-infer` (`src/lib.rs` + `src/main.rs`), axum HTTP server.
 
 ```
- clap CLI (main.rs) ── dotenvy ── config.rs (models.json, {{ENV}} templating)
+ clap CLI (main.rs) ── dotenvy ── config.rs (server.json, catalog.json, {{ENV}} templating)
         │
    axum router (api.rs) ── auth middleware (Bearer / x-api-key)
         │   /v1/chat/completions  /v1/responses  /v1/messages (+/anthropic/*)
@@ -117,7 +117,7 @@ Single crate `rune-infer` (`src/lib.rs` + `src/main.rs`), axum HTTP server.
 ```
 
 Key modules:
-- `home.rs` — workspace resolution (`RUNE_HOME` > `./config/models.json` dev
+- `home.rs` — workspace resolution (`RUNE_HOME` > `./config/server.json + ./config/catalog.json` dev
   checkout > `~/.rune/infer`). The process `chdir`s into the root so the
   engines' relative `bin/`, `logs/`, `config/` and `.env` just work.
 - `server.rs` — `bind()` (actionable port errors) and `serve()` with graceful
@@ -129,9 +129,7 @@ Key modules:
 - `setup.rs` — UI-agnostic first-run logic: prerequisite detection, GGUF header
   sniffing, local model discovery, cloud provider presets + key validation,
   config/`.env` merge-writing.
-- `tui/` (feature `tui`) — ratatui + crossterm. `dashboard.rs` (models with
-  load state, VRAM gauge, tok/s + latency sparklines, recent requests, logs),
-  `wizard.rs` (setup), `theme.rs`.
+- `tui/` and `master/dashboard.rs` (feature `master-tui`) render model load state, engine management, recent requests, and logs.
 - `config.rs` — `ModelRegistry`, `ModelConfig`, `Modality`, `ProviderType`,
   validation, capability resolution, token budgets. `{{VAR}}` placeholders are
   resolved from the environment (`.env` via dotenvy) at load time.
@@ -141,12 +139,10 @@ Key modules:
   speech-to-text. It pairs vision projectors by size (`clip.vision.projection_dim`
   must equal the model's `embedding_length`), attaches MTP draft heads, recognises
   metadata-less diffusion files by tensor names, and reports every file it skipped
-  and why. Used by the setup wizard.
-- `schema.rs` — the on-disk schema 2 types (`ModelEntry`, `LocalBlock`,
+  and why. Used by worker setup.
+- `schema.rs` — the on-disk schema 3 types (`ModelEntry`, `LocalBlock`,
   `RemoteBlock`), per-engine `extra` validation (`allowed_extra_keys`) and the
   conversion into the flat `ModelConfig` the rest of the server uses.
-- `migrate.rs` — `rune-infer migrate` (schema 1 → 2); the only place that still
-  infers an engine from model names/architectures.
 - `inference/registry.rs` — engine creation, GPU VRAM detection, context sizing,
   LRU eviction bounded by `max_loaded_models` and `vram_budget_ratio`.
 - `inference/process.rs` — subprocess lifecycle (Windows job objects / unix
@@ -179,16 +175,14 @@ Behaviour notes:
   request pays a cold load. `max_loaded_models` of `0` means unlimited
   (`--max-loaded-models` overrides).
 
-- The wizard cannot find an image model's companion files (VAE, text encoder,
-  `llm_vision_path`): they are separate downloads in other repos. It flags those
-  models, leaves them unticked and says which `extra` keys to add.
+- Worker setup reports missing image model companions such as VAE and text encoder files.
 - Detection of language-model fine-tunes for speech ("…TTS", "…ASR") relies on
   whole-word matches in the name; verify them. Vevo2 is set up as text-to-speech
   although it also does voice conversion.
 - **Capabilities come from evidence, never from a family name.** Omni families
   (Gemma-4, MiniCPM-o, `…Omni…`) are recognised by architecture or file name
   (MiniCPM-o's body is a plain `qwen3`, `general.name` "Llm") but that is only a
-  hint: the wizard starts them as chat models and sets modality and capabilities
+  hint: worker setup starts them as chat models and sets modality and capabilities
   from the projector it pairs, using that file's own `clip.has_vision_encoder` /
   `clip.has_audio_encoder` flags — both → `Omni`, vision → `VisionText`. A
   projector belongs to the models in the nearest enclosing folder that holds a
@@ -315,10 +309,7 @@ restart needed (runtime hot-reload detects changes every 2s).
   defaults. The shipped catalog is ordered local before cloud, then by modality
   (chat → image → speech → analysis/utility), then size (largest first; cloud by
   context window), then quality (higher `bits_per_weight` first), then id.
-- **Upgrading from schema 1 & 2:** `rune-infer migrate [--dry-run]` splits the
-  unified `models.json` into `config/server.json` and `config/catalog.json`, keeps
-  a `models.json.v2.bak` backup, and validates the result before writing. A
-  legacy configuration is refused at startup with a pointer to this command.
+- Schema 3 is required for runtime configuration. Installation supports version 2 registry manifests.
 - **Runtime Hot-Reload:** `server::serve_with_paths` polls filesystem metadata
   every 2 seconds. When `catalog.json` or `server.json` is modified, the router
   reloads without interrupting in-flight requests or restarting the process.
@@ -328,9 +319,7 @@ Rules:
   references resolved from `.env`/system env. `.env` is gitignored; the
   pre-commit hook scans for secrets. The same templating works for any string,
   e.g. a shared `{{MODELS_DIR}}` prefix in model paths.
-- The config is expected to **split into multiple files** over time (server
-  settings, model catalog, secrets). Bump `schema_version` and add a `migrate`
-  step for any shape change.
+- Keep server defaults in `config/server.json` and model entries in `config/catalog.json`.
 - Env vars used today: `RUNE_HOST`, `RUNE_PORT`, `RUNE_API_KEY`,
   `RUNE_ENGINES_DIR` (same as `--engines-dir`: where managed engines are installed, default `bin/` next to the resolved config, like `config/`), `LLAMA_SERVER_PATH`, `SD_SERVER_PATH`, `CRISPASR_PATH`, `NEMO_SPEECH_PATH`,
   `AUDIO8_PATH`, `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
@@ -342,9 +331,7 @@ Rules:
 OpenAI canonical: chat completions (stream + non-stream, vision, video, tools,
 `response_format` JSON/schema), embeddings, moderations, images
 (generations/edits), audio (transcriptions/translations/speech),
-models, health. (Note: `/v1/responses` and Anthropic Messages at `/v1/messages`
-and `/anthropic/v1/messages` are implemented but currently disabled in schema 2
-routing pending full protocol alignment). Rune-specific: `/v1/videos/generations` (text-to-video via `sd-server`'s async `vid_gen`; returns a base64 webm/webp/avi, task `text-to-video`, modality `VideoGeneration`), `/v1/inference`,
+models, health. Rune-specific: `/v1/videos/generations` (text-to-video via `sd-server`'s async `vid_gen`; returns a base64 webm/webp/avi, task `text-to-video`, modality `VideoGeneration`), `/v1/inference`,
 `/v1/nlu/intents`, `/v1/ocr`, `/v1/images/{classifications,detections,embeddings,
 recognize,segmentations,upscales,restorations,style-transfers}`, `/v1/audio/speech-to-speech`.
 
@@ -390,9 +377,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
    upstream engines allow.
 3. **Gateway features** — usage/cost tracking and metrics, caching/request
    dedupe; extend existing remote rate limiting and retries.
-4. **Packaging & distribution** — *installers, checksummed archives and the
-   wizard are done*; remaining: code signing, arm64 builds, Docker images,
-   model `pull`, cloud/container deployment.
+4. **Packaging & distribution** — native installers and Docker archives cover both roles. Remaining work includes code signing and more deployment options.
 5. **Per-request LoRA** and **multi-model concurrency + idle unload**
    (`max_loaded_models > 1`; LRU exists, idle unload and LoRA do not).
 6. **Config hot-reload** and config file splitting.
@@ -414,7 +399,7 @@ Deferred: per-model request concurrency / parallel slots.
 - All valid semantic commit types may prepare releases; exclude routine release/autoformat bookkeeping, invalid commits, internal planning identifiers and placeholders. Preserve published history. Publication extracts the exact prepared version section, never new Git-history prose. One preparation PR is reused, with ci(release): update version as commit/title; .release/prepared.json prevents loops. Normal source merges still receive tests. A validated preparation merge that changes only generated release metadata skips duplicate build/test/preparation; source or dependency changes never qualify.
 - Owner merges the preparation PR into develop (merge or squash), then promotes develop to main using a MERGE COMMIT preserving ancestry; no special merge title is required. Merging into develop alone does not publish. See docs/RELEASING.md for validation, tokens, PR events and artifact delivery.
 - Prefer Rust for new repository-owned release utilities and validation. Keep shell/PowerShell bootstrap installers usable without Rust; optional demo/visual tooling is outside this focused change.
-- Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific. Default home migration preserves originals and refuses conflicts; see `docs/INSTALLATION.md`.
+- Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
 - **Ask before adding new features or new dependencies/libraries.**
 - Targets: Windows + Linux + macOS. TUI stack is `ratatui` + `crossterm` +

@@ -550,7 +550,7 @@ mod audio_transport_tests {
     use super::*;
     #[test]
     fn registry_selection_honors_platform_cuda_and_cpu_capabilities() {
-        let registry = include_bytes!("../../../registry/engines.json");
+        let registry = include_bytes!("../../../registry/engines.v2.json");
         let release = super::super::registry::parse_crispasr(registry).unwrap();
         let assets = release["assets"].as_array().unwrap();
         let name = |os, arch, cuda, avx| {

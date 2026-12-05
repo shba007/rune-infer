@@ -18,7 +18,6 @@ fn bare_invocation_shows_help_without_resolving_configuration() {
         "Commands:",
         "serve",
         "setup",
-        "migrate",
     ] {
         assert!(help.contains(expected), "missing {expected}: {help}");
     }

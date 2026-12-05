@@ -1,0 +1,4 @@
+services:
+  worker:
+    volumes:
+      - ${RUNE_FFMPEG_MOUNT:?Set RUNE_FFMPEG_MOUNT}:/usr/local/bin/ffmpeg:ro

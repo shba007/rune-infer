@@ -31,7 +31,7 @@ fn test_openrouter_apodex_configuration_parsing() {
     }
 
     let raw_config = r#"{
-        "schema_version": 2,
+        "schema_version": 3,
         "server": {
             "host": "127.0.0.1",
             "port": 8080,
@@ -81,7 +81,7 @@ fn test_openrouter_dots3_note_configuration_parsing() {
     }
 
     let raw_config = r#"{
-        "schema_version": 2,
+        "schema_version": 3,
         "server": {
             "host": "127.0.0.1",
             "port": 8080,

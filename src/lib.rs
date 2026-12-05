@@ -15,7 +15,6 @@ pub mod inference;
 #[cfg(feature = "master")]
 pub mod master;
 pub mod media;
-pub mod migrate;
 pub mod model_management;
 pub mod model_registry;
 mod model_storage;
@@ -29,8 +28,8 @@ pub mod worker {
 }
 pub mod setup;
 pub mod telemetry;
-#[cfg(feature = "tui")]
-pub mod tui;
+#[cfg(feature = "master-tui")]
+mod tui;
 pub mod types;
 
 pub use api::{AppState, create_router};

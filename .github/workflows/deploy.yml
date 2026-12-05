@@ -21,14 +21,6 @@ env:
   VERSION: ${{ github.ref_name }}
 
 jobs:
-  # Optional: mirrors the npm publish matrix if publishing crates
-  # publish:
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: dtolnay/rust-toolchain@stable
-  #     - run: cargo publish --token ${{ secrets.CARGO_REGISTRY_TOKEN }}
-
   build-cli:
     strategy:
       fail-fast: false
@@ -143,6 +135,51 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: install.*
+          file_glob: true
+          overwrite: false
+          tag: ${{ env.VERSION }}
+
+  build-images:
+    name: Package Rune Infer images (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: amd64
+          - runner: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify release tag and exact prepared body
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
+      - name: Build and smoke test both images
+        env:
+          RUNE_MASTER_IMAGE: rune-infer-master:${{ github.event.release.tag_name }}
+          RUNE_WORKER_IMAGE: rune-infer-worker:${{ github.event.release.tag_name }}
+        run: bash scripts/smoke-docker.sh
+      - name: Package both verified images
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          mkdir -p images
+          for role in master worker; do
+            archive="rune-infer-$role-linux-$ARCH.docker.tar.gz"
+            docker save "rune-infer-$role:$VERSION" | gzip > "images/$archive"
+            (cd images && sha256sum "$archive" > "$archive.sha256")
+          done
+      - name: Attach container archives to the release
+        uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: images/*
           file_glob: true
           overwrite: false
           tag: ${{ env.VERSION }}

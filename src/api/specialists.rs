@@ -1,7 +1,8 @@
 use super::{
-    AppState, MeshRequest, audio, images, local_execution, mesh_generation_handler, nlu, videos,
+    AppState, MeshRequest, ModelExecutionGate, audio, images, local_execution,
+    mesh_generation_handler, nlu, videos,
 };
-use crate::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
+use crate::inference::types::InferenceTaskRequest;
 use crate::types::{
     DetectObjectsRequest, ImageClassificationRequest, ImageEmbeddingsRequest,
     ImageGroundingRequest, ImageRestorationRequest, ImageSegmentationRequest,
@@ -105,23 +106,40 @@ pub(super) async fn json(state: Arc<AppState>, request: Request) -> Response {
         Ok(body) => body,
         Err(error) => return error.into_response(),
     };
-    match SpecialistRequest::deserialize(&body) {
-        Ok(task) => task.execute(state, headers).await,
-        Err(_) if InferenceTaskRequest::deserialize(&body).is_ok() => missing_engine(),
-        Err(error) => local_execution::error(
-            StatusCode::BAD_REQUEST,
-            "invalid_specialist_request",
-            &error.to_string(),
-        ),
+    if let Ok(specialist) = SpecialistRequest::deserialize(&body) {
+        return specialist.execute(state, headers).await;
     }
-}
-
-pub(super) fn missing_engine() -> Response {
-    (
-        StatusCode::BAD_REQUEST,
-        Json(InferenceTaskResponse::Error(
-            "Missing required query parameter: 'engine'".into(),
-        )),
-    )
-        .into_response()
+    let Some(model) = body
+        .get("model")
+        .and_then(serde_json::Value::as_str)
+        .filter(|id| !id.trim().is_empty())
+    else {
+        return local_execution::error(
+            StatusCode::BAD_REQUEST,
+            "model_required",
+            "A model ID is required",
+        );
+    };
+    let task = match InferenceTaskRequest::deserialize(&body) {
+        Ok(task) => task,
+        Err(error) => {
+            return local_execution::error(
+                StatusCode::BAD_REQUEST,
+                "invalid_specialist_request",
+                &error.to_string(),
+            );
+        }
+    };
+    let gate = match ModelExecutionGate::enter(&state, &headers, model) {
+        Ok(gate) => gate,
+        Err(response) => return response,
+    };
+    let engine = match gate.load_task_engine(&state, &task).await {
+        Ok(engine) => engine,
+        Err(response) => return response,
+    };
+    match gate.execute_task(&state, engine, task).await {
+        Ok(output) => gate.attach_headers(&state, Json(output).into_response()),
+        Err(response) => response,
+    }
 }

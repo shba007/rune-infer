@@ -400,6 +400,15 @@ pub fn extract_archive(
     dest_dir: &Path,
     prefix: &str,
 ) -> Result<(), Box<dyn Error>> {
+    extract_archive_inner(archive_file, dest_dir, prefix, false)
+}
+
+fn extract_archive_inner(
+    archive_file: &Path,
+    dest_dir: &Path,
+    prefix: &str,
+    allow_library_aliases: bool,
+) -> Result<(), Box<dyn Error>> {
     check_cancelled()?;
     let filename = archive_file
         .file_name()
@@ -413,7 +422,7 @@ pub fn extract_archive(
         bytes_per_second: 0.0,
     });
     tracing::info!("{} Extracting {}...", prefix, filename);
-    validate_archive(archive_file)?;
+    let aliases = archive_library_aliases(archive_file, allow_library_aliases)?;
     check_cancelled()?;
     let stage = dest_dir.join(format!(
         ".extract-{}-{}",
@@ -424,7 +433,14 @@ pub fn extract_archive(
     ));
     std::fs::create_dir(&stage)?;
     let result = (|| -> Result<(), Box<dyn Error>> {
-        let output = crate::inference::process::system_command("tar")
+        let mut tar = crate::inference::process::system_command("tar");
+        if !aliases.is_empty() {
+            tar.args(["--anchored", "--no-wildcards"]);
+            for alias in aliases.keys() {
+                tar.arg("--exclude").arg(alias);
+            }
+        }
+        let output = tar
             .arg("-xf")
             .arg(archive_file)
             .arg("-C")
@@ -433,6 +449,21 @@ pub fn extract_archive(
             .output()?;
         if !output.status.success() {
             return Err("Engine archive extraction failed.".into());
+        }
+        // Publish only regular files. Resolve versioned ELF aliases within their
+        // own directory without extracting the symbolic links from the archive.
+        for (alias, target) in &aliases {
+            let mut target = target.as_str();
+            let mut remaining = aliases.len();
+            while let Some(next) = aliases.get(target) {
+                remaining = remaining.checked_sub(1).ok_or("Cyclic library aliases")?;
+                target = next;
+            }
+            let target = stage.join(target);
+            if !std::fs::symlink_metadata(&target)?.is_file() {
+                return Err("Library alias must resolve to a regular file".into());
+            }
+            std::fs::hard_link(target, stage.join(alias))?;
         }
         check_cancelled()?;
         publish_extracted(&stage, dest_dir)?;
@@ -444,6 +475,13 @@ pub fn extract_archive(
 
 #[doc(hidden)]
 pub fn validate_archive(archive_file: &Path) -> Result<(), Box<dyn Error>> {
+    archive_library_aliases(archive_file, false).map(|_| ())
+}
+
+fn archive_library_aliases(
+    archive_file: &Path,
+    allow_library_aliases: bool,
+) -> Result<std::collections::BTreeMap<String, String>, Box<dyn Error>> {
     let names = crate::inference::process::system_command("tar")
         .arg("-tf")
         .arg(archive_file)
@@ -463,14 +501,61 @@ pub fn validate_archive(archive_file: &Path) -> Result<(), Box<dyn Error>> {
         return Err("Cannot inspect archive entry types.".into());
     }
     let types = String::from_utf8(types.stdout)?;
-    if types.lines().count() != names.lines().count()
-        || types
-            .lines()
-            .any(|line| !matches!(line.as_bytes().first(), Some(b'-' | b'd')))
-    {
+    if types.lines().count() != names.lines().count() {
         return Err("Archive contains links, special files, or ambiguous entry names; installation refused.".into());
     }
-    Ok(())
+    let mut aliases = std::collections::BTreeMap::new();
+    let mut paths = std::collections::BTreeSet::new();
+    for (name, details) in names.lines().zip(types.lines()) {
+        if allow_library_aliases && !paths.insert(Path::new(name).components().collect::<PathBuf>())
+        {
+            return Err("Archive contains duplicate entry paths".into());
+        }
+        match details.as_bytes().first() {
+            Some(b'-' | b'd') => {}
+            Some(b'l') if allow_library_aliases => {
+                let (entry, target) = details
+                    .rsplit_once(" -> ")
+                    .ok_or("Cannot inspect library alias")?;
+                let (directory, alias) = name.rsplit_once('/').unwrap_or(("", name));
+                if !entry
+                    .strip_suffix(name)
+                    .is_some_and(|prefix| prefix.ends_with(' '))
+                    || !library_filename(alias)
+                    || !library_filename(target)
+                {
+                    return Err("Invalid library alias in engine archive".into());
+                }
+                let target = if directory.is_empty() {
+                    target.to_owned()
+                } else {
+                    format!("{directory}/{target}")
+                };
+                aliases.insert(name.to_owned(), target);
+            }
+            _ => {
+                return Err(
+                    "Archive contains links or special files; installation refused.".into(),
+                );
+            }
+        }
+    }
+    Ok(aliases)
+}
+
+fn library_filename(name: &str) -> bool {
+    name.starts_with("lib")
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-".contains(&byte))
+        && name.split_once(".so").is_some_and(|(_, suffix)| {
+            suffix.is_empty()
+                || suffix.strip_prefix('.').is_some_and(|version| {
+                    version.split('.').all(|component| {
+                        !component.is_empty() && component.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+                })
+        })
 }
 
 pub fn download_and_extract(
@@ -513,7 +598,9 @@ pub(crate) fn download_and_extract_sized(
         let _ = std::fs::remove_file(&temp_archive);
         return Err("Engine archive size mismatch; installation refused.".into());
     }
-    let result = extract_archive(&temp_archive, dest_dir, prefix);
+    let allow_library_aliases =
+        cfg!(target_os = "linux") && expected_size.is_some() && archive_name.ends_with(".tar.gz");
+    let result = extract_archive_inner(&temp_archive, dest_dir, prefix, allow_library_aliases);
     let _ = std::fs::remove_file(&temp_archive);
     result
 }
@@ -1437,6 +1524,51 @@ mod progress_tests {
             assert!(extract_archive(&archive, &root, "test").is_err(), "{name}");
             assert!(!root.join("link").exists() && !root.join("hardlink").exists());
         }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn verified_linux_bundles_materialize_only_sibling_library_aliases() {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "rune-library-alias-{}",
+            crate::setup::generate_api_key()
+        ));
+        let source = root.join("input");
+        let output = root.join("output");
+        std::fs::create_dir_all(&source).unwrap();
+        std::fs::create_dir(&output).unwrap();
+        let archive = root.join("bundle.tar.gz");
+        let pack = || {
+            assert!(
+                crate::inference::process::system_command("tar")
+                    .arg("-czf")
+                    .arg(&archive)
+                    .arg("-C")
+                    .arg(&source)
+                    .arg(".")
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        };
+
+        std::fs::write(source.join("libfixture.so.1.0"), b"library").unwrap();
+        symlink("libfixture.so.1.0", source.join("libfixture.so.1")).unwrap();
+        symlink("libfixture.so.1", source.join("libfixture.so")).unwrap();
+        pack();
+        assert!(validate_archive(&archive).is_err());
+        extract_archive_inner(&archive, &output, "test", true).unwrap();
+        let library = output.join("libfixture.so");
+        assert!(std::fs::symlink_metadata(&library).unwrap().is_file());
+        assert_eq!(std::fs::read(library).unwrap(), b"library");
+
+        symlink("../libfixture.so.1", source.join("libescape.so")).unwrap();
+        pack();
+        assert!(extract_archive_inner(&archive, &output, "test", true).is_err());
+        assert!(!output.join("libescape.so").exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 

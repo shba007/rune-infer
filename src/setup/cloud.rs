@@ -26,7 +26,7 @@ pub struct CloudModel {
 impl CloudModel {
     pub fn selection_error(&self) -> Option<&'static str> {
         let Some(metadata) = &self.metadata else {
-            return Some("Missing entry in registry/models.json");
+            return Some("Missing entry in registry/models.v2.json");
         };
         if let Some(error) = metadata.selection_error() {
             return Some(error);

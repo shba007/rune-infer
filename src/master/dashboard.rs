@@ -453,7 +453,7 @@ pub(super) async fn run(
     let _restore = Restore;
     let mut ui = Dashboard::new();
     ui.page = Page::Overview;
-    let mut panels = MasterPanels::new(address.to_string());
+    let mut panels = MasterPanels::new();
     let mut ticks = tokio::time::interval(Duration::from_millis(150));
     let mut focus = None::<Url>;
     let mut remote = Vec::new();
@@ -940,14 +940,14 @@ mod tests {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(144, 48)).unwrap();
         let address: SocketAddr = "127.0.0.1:8081".parse().unwrap();
-        let mut panels = MasterPanels::new(address.to_string());
+        let mut panels = MasterPanels::new();
         let mut ui = Dashboard::new();
         let worker = "http://127.0.0.1:8080/";
         let entries = vec![(Url::parse(worker).unwrap(), worker.to_owned())];
         panels.set_storage(
             vec![crate::model_storage::Entry {
                 label: "publisher/model".into(),
-                path: Default::default(),
+
                 bytes: 4096,
                 children: Vec::new(),
             }],

@@ -968,7 +968,7 @@ mod tests {
     #[test]
     fn registry_release_selects_real_platform_bundles() {
         let release =
-            super::super::registry::parse_sd(include_bytes!("../../../registry/engines.json"))
+            super::super::registry::parse_sd(include_bytes!("../../../registry/engines.v2.json"))
                 .unwrap();
         let assets = release["assets"].as_array().unwrap();
         let cuda = release_assets(assets, "windows", "x86_64", Some((12, 8))).unwrap();

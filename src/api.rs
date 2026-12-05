@@ -122,130 +122,121 @@ impl AppState {
 pub fn create_router(state: AppState) -> Router {
     let shared_state = Arc::new(state);
 
-    let v1_routes =
-        Router::new()
-            .route("/chat/completions", post(chat::chat_completions_handler))
-            .route(
-                "/images/generations",
-                post(images::image_generation_handler),
-            )
-            .route("/images/edits", post(images::image_edit_handler))
-            .route(
-                "/videos/generations",
-                post(videos::video_generation_handler),
-            )
-            .route("/images/detections", post(images::detect_objects_handler))
-            .route("/meshes/generations", post(mesh_generation_handler))
-            .route(
-                "/images/segmentations",
-                post(images::image_segmentation_handler),
-            )
-            .route(
-                "/images/classifications",
-                post(images::image_classification_handler),
-            )
-            .route(
-                "/images/portrait-mattings",
-                post(images::portrait_matting_handler),
-            )
-            .route("/images/embeddings", post(images::image_embeddings_handler))
-            .route("/images/recognize", post(images::recognize_objects_handler))
-            .route("/images/upscales", post(images::image_upscale_handler))
-            .route(
-                "/images/restorations",
-                post(images::image_restoration_handler),
-            )
-            .route(
-                "/images/style-transfers",
-                post(images::image_style_transfer_handler),
-            )
-            .route("/images/grounding", post(images::image_grounding_handler))
-            .route(
-                "/audio/transcriptions",
-                post(audio::audio_transcriptions_handler),
-            )
-            .route(
-                "/audio/translations",
-                post(audio::audio_translations_handler),
-            )
-            .route(
-                "/audio/diarizations",
-                post(audio::audio_diarization_handler).layer(axum::middleware::map_response(
-                    |response| async move {
-                        discovery::mark_deprecated(response, "/v1/audio/diarizations")
-                    },
-                )),
-            )
-            .route("/audio/speech", post(audio::audio_speech_handler))
-            .route("/live/sessions", get(live::upgrade))
-            .route(
-                "/audio/speech-to-speech",
-                post(audio::speech_to_speech_handler),
-            )
-            .route("/inference", post(inference_handler))
-            .route("/models", get(models_handler))
-            .route(
-                "/management/catalog",
-                get(management::read)
-                    .put(management::write)
-                    .layer(DefaultBodyLimit::max(1_100_000)),
-            )
-            .route("/management/roles", get(management::roles))
-            .route("/management/storage", get(management::storage))
-            .route(
-                "/management/model-candidates",
-                get(management::model_candidates),
-            )
-            .route(
-                "/management/model-scan",
-                post(management::scan_models).layer(DefaultBodyLimit::max(16_384)),
-            )
-            .route(
-                "/management/model-download",
-                get(management::model_download_status)
-                    .post(management::start_model_download)
-                    .delete(management::cancel_model_download)
-                    .layer(DefaultBodyLimit::max(1_100_000)),
-            )
-            .route("/management/engines", get(management::engines))
-            .route(
-                "/management/engines/{name}/installation",
-                get(management::engine_installation)
-                    .post(management::start_engine_installation)
-                    .delete(management::cancel_engine_installation),
-            )
-            .route(
-                "/management/engines/{name}/update",
-                get(management::engine_update)
-                    .post(management::start_engine_update)
-                    .delete(management::cancel_engine_update),
-            )
-            .route(
-                "/management/engines/{name}/release-check",
-                axum::routing::post(management::check_engine_release),
-            )
-            .route(
-                "/management/models/{id}",
-                axum::routing::delete(management::remove_model),
-            )
-            .route("/management/models/{id}/load", post(management::load_model))
-            .route(
-                "/management/models/{id}/unload",
-                post(management::unload_model),
-            )
-            .route("/management/model-icon/{model}", get(icons::model_icon))
-            .route("/capabilities", get(discovery::capabilities))
-            .route("/models/{model}", get(retrieve_model_handler))
-            .route("/embeddings", post(embeddings::embeddings_handler))
-            .route("/rerank", post(rerank::handler))
-            .route("/moderations", post(moderation::moderations_handler))
-            .route("/nlu/intents", post(nlu::nlu_intents_handler))
-            .route("/ocr", post(ocr::document_ocr_handler))
-            .route("/decisions", post(decisions::decisions_handler))
-            .layer(from_fn_with_state(shared_state.clone(), auth_middleware))
-            .layer(axum::middleware::from_fn(
-                crate::telemetry::request_lifecycle,
-            ));
+    let v1_routes = Router::new()
+        .route("/chat/completions", post(chat::chat_completions_handler))
+        .route(
+            "/images/generations",
+            post(images::image_generation_handler),
+        )
+        .route("/images/edits", post(images::image_edit_handler))
+        .route(
+            "/videos/generations",
+            post(videos::video_generation_handler),
+        )
+        .route("/images/detections", post(images::detect_objects_handler))
+        .route("/meshes/generations", post(mesh_generation_handler))
+        .route(
+            "/images/segmentations",
+            post(images::image_segmentation_handler),
+        )
+        .route(
+            "/images/classifications",
+            post(images::image_classification_handler),
+        )
+        .route(
+            "/images/portrait-mattings",
+            post(images::portrait_matting_handler),
+        )
+        .route("/images/embeddings", post(images::image_embeddings_handler))
+        .route("/images/recognize", post(images::recognize_objects_handler))
+        .route("/images/upscales", post(images::image_upscale_handler))
+        .route(
+            "/images/restorations",
+            post(images::image_restoration_handler),
+        )
+        .route(
+            "/images/style-transfers",
+            post(images::image_style_transfer_handler),
+        )
+        .route("/images/grounding", post(images::image_grounding_handler))
+        .route(
+            "/audio/transcriptions",
+            post(audio::audio_transcriptions_handler),
+        )
+        .route(
+            "/audio/translations",
+            post(audio::audio_translations_handler),
+        )
+        .route("/audio/speech", post(audio::audio_speech_handler))
+        .route("/live/sessions", get(live::upgrade))
+        .route(
+            "/audio/speech-to-speech",
+            post(audio::speech_to_speech_handler),
+        )
+        .route("/inference", post(inference_handler))
+        .route("/models", get(models_handler))
+        .route(
+            "/management/catalog",
+            get(management::read)
+                .put(management::write)
+                .layer(DefaultBodyLimit::max(1_100_000)),
+        )
+        .route("/management/roles", get(management::roles))
+        .route("/management/storage", get(management::storage))
+        .route(
+            "/management/model-candidates",
+            get(management::model_candidates),
+        )
+        .route(
+            "/management/model-scan",
+            post(management::scan_models).layer(DefaultBodyLimit::max(16_384)),
+        )
+        .route(
+            "/management/model-download",
+            get(management::model_download_status)
+                .post(management::start_model_download)
+                .delete(management::cancel_model_download)
+                .layer(DefaultBodyLimit::max(1_100_000)),
+        )
+        .route("/management/engines", get(management::engines))
+        .route(
+            "/management/engines/{name}/installation",
+            get(management::engine_installation)
+                .post(management::start_engine_installation)
+                .delete(management::cancel_engine_installation),
+        )
+        .route(
+            "/management/engines/{name}/update",
+            get(management::engine_update)
+                .post(management::start_engine_update)
+                .delete(management::cancel_engine_update),
+        )
+        .route(
+            "/management/engines/{name}/release-check",
+            axum::routing::post(management::check_engine_release),
+        )
+        .route(
+            "/management/models/{id}",
+            axum::routing::delete(management::remove_model),
+        )
+        .route("/management/models/{id}/load", post(management::load_model))
+        .route(
+            "/management/models/{id}/unload",
+            post(management::unload_model),
+        )
+        .route("/management/model-icon/{model}", get(icons::model_icon))
+        .route("/capabilities", get(discovery::capabilities))
+        .route("/models/{model}", get(retrieve_model_handler))
+        .route("/embeddings", post(embeddings::embeddings_handler))
+        .route("/rerank", post(rerank::handler))
+        .route("/moderations", post(moderation::moderations_handler))
+        .route("/nlu/intents", post(nlu::nlu_intents_handler))
+        .route("/ocr", post(ocr::document_ocr_handler))
+        .route("/decisions", post(decisions::decisions_handler))
+        .layer(from_fn_with_state(shared_state.clone(), auth_middleware))
+        .layer(axum::middleware::from_fn(
+            crate::telemetry::request_lifecycle,
+        ));
 
     Router::new()
         .nest("/v1", v1_routes)
@@ -632,9 +623,9 @@ async fn retrieve_model_handler(
     }
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct InferenceQuery {
-    engine: Option<String>,
     #[serde(rename = "type")]
     multipart_task: Option<specialists::MultipartTask>,
 }
@@ -736,42 +727,8 @@ async fn inference_handler(
     Query(q): Query<InferenceQuery>,
     request: Request,
 ) -> Response {
-    use axum::extract::FromRequest;
-
-    if let Some(task) = q.multipart_task {
-        if q.engine.is_some() {
-            return local_execution::error(
-                StatusCode::BAD_REQUEST,
-                "ambiguous_inference_request",
-                "Use the typed multipart request or the legacy engine query parameter.",
-            );
-        }
-
-        return specialists::multipart(task, state, request).await;
-    }
-
-    let Some(engine_id) = q.engine else {
-        return specialists::json(state, request).await;
-    };
-    if engine_id.trim().is_empty() {
-        return specialists::missing_engine();
-    }
-    let headers = request.headers().clone();
-    let Json(task) = match Json::<InferenceTaskRequest>::from_request(request, &state).await {
-        Ok(task) => task,
-        Err(error) => return error.into_response(),
-    };
-
-    let gate = match ModelExecutionGate::enter(&state, &headers, &engine_id) {
-        Ok(gate) => gate,
-        Err(resp) => return resp,
-    };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    match gate.execute_task(&state, engine, task).await {
-        Ok(output) => gate.attach_headers(&state, Json(output).into_response()),
-        Err(resp) => resp,
+    match q.multipart_task {
+        Some(task) => specialists::multipart(task, state, request).await,
+        None => specialists::json(state, request).await,
     }
 }

@@ -10,7 +10,6 @@ fn release_url(name: &str) -> Option<&'static str> {
     }
 }
 
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
 pub(crate) struct AvailableRelease {
     pub(crate) tag: String,
     pub(crate) build_tag: Option<String>,
@@ -406,7 +405,7 @@ pub(crate) fn perform_update(
     state: std::sync::Arc<crate::inference::AppState>,
     cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
     engine: crate::engine_inventory::EngineRow,
-    tx: std::sync::mpsc::Sender<crate::inference::engines::update::UpdateEvent>,
+    tx: crate::inference::engines::update::ProgressReporter,
 ) -> Result<String, String> {
     if matches!(
         engine.name,

@@ -149,8 +149,7 @@ try {
         $packages += @{ Source = $exe; Target = $target; Backup = $backup; Name = $bin; Version = $candidateVersion; Platform = $assetPlatform }
     }
 
-    $legacy = Join-Path $installDir 'rune-infer.exe'
-    $legacyBackup = Join-Path $installDir 'rune-infer.legacy.exe'
+    $shadowingExe = Join-Path $installDir 'rune-infer.exe'
     $launcher = Join-Path $installDir 'rune-infer.cmd'
     $launcherExists = $false
     if ($roles -contains 'master') {
@@ -161,9 +160,8 @@ try {
                 throw 'Destination conflicts with an unrecognized rune-infer.cmd.'
             }
         }
-        if (Test-Path -LiteralPath $legacy) {
-            $null = Get-BinaryVersion $legacy 'rune-infer'
-            if (Test-Path -LiteralPath $legacyBackup) { throw 'The legacy executable backup already exists.' }
+        if (Test-Path -LiteralPath $shadowingExe) {
+            throw 'An existing rune-infer.exe shadows the master shortcut. Choose a clean installation directory.'
         }
     }
 
@@ -182,7 +180,6 @@ try {
     }
 
     $written = @()
-    $legacyMoved = $false
     $launcherCreated = $false
     try {
         foreach ($package in $packages) {
@@ -198,10 +195,6 @@ try {
             if ($LASTEXITCODE -ne 0) { throw "Could not configure $($package.Name)." }
         }
         if ($roles -contains 'master') {
-            if (Test-Path -LiteralPath $legacy) {
-                Move-Item -LiteralPath $legacy -Destination $legacyBackup
-                $legacyMoved = $true
-            }
             if (-not $launcherExists) {
                 $launcherCreated = $true
                 Set-Content -LiteralPath $launcher -Encoding Ascii -Value @('@echo off', 'REM Rune Infer master launcher', '"%~dp0rune-infer-master.exe" %*')
@@ -210,7 +203,6 @@ try {
     } catch {
         try {
             if ($launcherCreated -and (Test-Path -LiteralPath $launcher)) { Remove-Item -LiteralPath $launcher -Force }
-            if ($legacyMoved) { Move-Item -LiteralPath $legacyBackup -Destination $legacy }
             foreach ($package in $written) {
                 if ($package.Backup) { Copy-Item -LiteralPath $package.Backup -Destination $package.Target -Force }
                 elseif (Test-Path -LiteralPath $package.Target) { Remove-Item -LiteralPath $package.Target -Force }

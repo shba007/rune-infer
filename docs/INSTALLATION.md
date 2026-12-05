@@ -12,7 +12,7 @@ Default layout on Windows, Linux and macOS:
   infer/
     config/server.json       # schema 3 server settings
     config/catalog.json      # schema 3 model catalog
-    .env                     # user secrets; not printed by home migration
+    .env                     # user secrets
     bin/                     # managed inference engines
     logs/                    # logs and fresh process state
     master/config/           # master server.json and cloud catalog.json
@@ -41,8 +41,8 @@ startup conventions may require adding `~/.rune` manually.
 
 Master precedence is explicit --config, RUNE_MASTER_HOME, then ~/.rune/infer/master.
 Worker precedence is explicit `--config` > `RUNE_HOME` > a local development
-`./config/server.json` or `./config/models.json` > `~/.rune/infer`.
-`--config` accepts an existing home/config directory or a configuration file.
+`./config/server.json` with `./config/catalog.json` > `~/.rune/infer`.
+`--config` accepts an existing home/config directory or either of the schema 3 files.
 `RUNE_HOME` is the Infer home itself, **not** the shared parent. Relative explicit
 paths resolve against the initial working directory. Missing user-home resolution
 is an error, with instructions to select an explicit path; it never selects `.`.
@@ -50,45 +50,7 @@ is an error, with instructions to select an explicit path; it never selects `.`.
 Development checkout behavior is intentional. To use persistent configuration
 while running from this repository, set `RUNE_HOME` explicitly. `.env` is loaded
 only from the selected home, so an unrelated parent directory's `.env` is not
-silently used. Worker setup writes its `config/` files.
-
-## Legacy home migration
-
-On implicit default startup, configuration can be copied from `~/rune/infer`
-or the older `~/.rune-infer` into `~/.rune/infer`. If both old homes contain
-configuration, the visible home must have a valid receipt of migration from the
-older home, whose configuration/environment must still match. Otherwise startup
-reports an ambiguous-source conflict before writing a new destination. Explicit
-`RUNE_HOME`/`--config` bypasses automatic migration and lets the owner select a home.
-
-Migration steps:
-
-1. Copy `config/` (including custom files), `.env`, `bin/` and `logs/` into a
-   uniquely owned staging directory beside `~/.rune/infer`. Links/junctions are
-   rejected, not followed. The old `.active_pids` registry is not copied.
-2. Convert schema 1/2 `config/models.json` to schema 3 **in the copy only**.
-   Environment templates remain templates, and the copied `.env` stays unchanged.
-3. Rebase relative `path` / `*_path` values to the original home. Existing weights
-   and external/custom referenced files stay where they are; absolute references
-   stay absolute. Opaque engine argument strings are preserved verbatim, so any
-   relative filenames embedded in those arguments require manual review.
-4. Validate the copied configuration using its environment file and process
-   environment. Validation failures do not print config/secret values and do not
-   select the staged home. Check schema/environment values in the original.
-5. Confirm source config/environment did not change, write a migration receipt,
-   then rename the validated staged directory to `~/.rune/infer`.
-
-Original files and directories are never deleted or modified. Unrelated files,
-projects and model directories are not copied. A receipt makes a repeat launch
-safe and preserves edits made in the destination. If legacy config/environment
-changes after migration, startup reports a conflict instead of overwriting either
-copy. A pre-existing destination without the matching receipt is also a conflict.
-
-To resolve a conflict, compare the two homes manually and choose one with
-`RUNE_HOME` or `--config`; explicit selection bypasses automatic home migration.
-Do not delete the old home while configuration still references its weights or
-custom files. Standalone `rune-infer-worker migrate` remains the explicit schema-upgrade
-command; it is separate from automatic home migration.
+silently used. Worker setup writes its `config/` files. Docker users can run both roles with the repository Compose file. See [Docker Compose](../README.md#docker-compose) for configuration and storage.
 
 ## Release preparation
 
@@ -110,11 +72,6 @@ cargo run --locked --manifest-path xtask/Cargo.toml -- notes
 See [RELEASING.md](RELEASING.md) for deterministic rules, merge strategy, validation,
 required tokens/settings and remaining optional non-Rust tools. Bootstrap installers
 need no Rust installation. Historical releases and changelog sections are preserved.
-
-The proposed 0.8.0 also includes the already committed Omni discovery/projector
-changes after 0.7.0. Installation regression tests do not validate live Omni audio,
-vision, speech output, quality or co-residency; those remain separate acceptance
-work. Do not infer their readiness from a successful text-model migration trial.
 
 ## Protocol boundary
 

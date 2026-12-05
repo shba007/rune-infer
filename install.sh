@@ -166,10 +166,7 @@ prepare_shortcut() {
   [ ! -L "$INSTALL_DIR/$name" ] || die 'the existing rune-infer shortcut is a link'
   if [ -e "$INSTALL_DIR/$name" ]; then
     if ! grep -Fqx '# Rune Infer master launcher' "$INSTALL_DIR/$name" 2>/dev/null; then
-      old=$("$INSTALL_DIR/$name" --version) || die 'unrecognized rune-infer executable'
-      case "$old" in 'rune-infer '[0-9]*.[0-9]*.[0-9]*) ;; *) die 'unrecognized rune-infer executable' ;; esac
-      [ ! -e "$INSTALL_DIR/rune-infer.legacy" ] && [ ! -L "$INSTALL_DIR/rune-infer.legacy" ] || die 'rune-infer.legacy already exists'
-      cp -p "$INSTALL_DIR/$name" "$TMP/rune-infer.legacy"
+      die "destination conflicts with an existing rune-infer file"
     fi
     cp -p "$INSTALL_DIR/$name" "$TMP/previous-$name"
   fi
@@ -210,7 +207,6 @@ for role in $ROLES; do
   say "Installed: $INSTALL_DIR/$bin ($installed)"
 done
 if [ -f "$TMP/rune-infer" ]; then
-  if [ -f "$TMP/rune-infer.legacy" ]; then install_file rune-infer.legacy; fi
   install_file rune-infer
 fi
 COMMITTED=1

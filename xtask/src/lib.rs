@@ -13,10 +13,8 @@ pub const GENERATOR: &str = cocogitto::GENERATOR;
 pub struct State {
     pub source_head: String,
     pub version: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub generator: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes_sha256: Option<String>,
+    pub generator: String,
+    pub notes_sha256: String,
 }
 fn digest(notes: &str) -> String {
     Sha256::digest(notes.as_bytes())
@@ -103,8 +101,8 @@ pub fn plan(
     let state = State {
         source_head: source_head.into(),
         version: version.to_string(),
-        generator: Some(GENERATOR.into()),
-        notes_sha256: Some(digest(&notes)),
+        generator: GENERATOR.into(),
+        notes_sha256: digest(&notes),
     };
     Ok(Some(Plan {
         version,
@@ -302,8 +300,12 @@ fn valid_state(state: &State) -> Result<()> {
     if state.source_head.len() != 40 || !state.source_head.chars().all(|c| c.is_ascii_hexdigit()) {
         return Err("Invalid prepared source revision".into());
     }
-    if state.generator.as_deref().is_some_and(|g| g != GENERATOR)
-        || state.generator.is_some() != state.notes_sha256.is_some()
+    if state.generator != GENERATOR
+        || state.notes_sha256.len() != 64
+        || !state
+            .notes_sha256
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit())
     {
         return Err("Unsupported or incomplete prepared generator metadata".into());
     }
@@ -428,11 +430,7 @@ pub fn validate_promotion(root: &Path) -> Result<bool> {
 
 pub fn validate_note_receipt(state: &State, notes: &str) -> Result<()> {
     valid_state(state)?;
-    if state
-        .notes_sha256
-        .as_ref()
-        .is_some_and(|hash| *hash != digest(notes))
-    {
+    if state.notes_sha256 != digest(notes) {
         return Err("Prepared release notes changed after preparation".into());
     }
     Ok(())

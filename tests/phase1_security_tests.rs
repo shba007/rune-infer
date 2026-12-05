@@ -114,12 +114,7 @@ async fn test_audio_upload_filename_path_traversal_sanitized() {
 
 #[test]
 fn test_default_models_config_binds_to_localhost() {
-    let server_path = if std::path::Path::new("config/server.json").exists() {
-        "config/server.json"
-    } else {
-        "config/models.json"
-    };
-    let raw = std::fs::read_to_string(server_path).expect("server configuration exists");
+    let raw = std::fs::read_to_string("config/server.json").expect("server configuration exists");
     let json: serde_json::Value = serde_json::from_str(&raw).expect("valid json");
     let host = json["server"]["host"].as_str().expect("host string");
     assert_eq!(

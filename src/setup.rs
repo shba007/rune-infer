@@ -1,16 +1,10 @@
 mod registry;
 #[cfg(test)]
 pub(crate) use registry::fixture_model;
-#[cfg(all(test, feature = "tui"))]
-pub(crate) use registry::with_fixture_registry;
 pub use registry::{ModelMetadata, RegistryStatus, registered_model};
 mod cloud;
 pub use cloud::{CloudCapabilities, CloudModel, list_provider_models};
 mod local;
-#[cfg(feature = "tui")]
-pub(crate) use local::prepare_local_models_for_server;
-#[cfg(all(test, feature = "tui"))]
-pub(crate) use local::prepare_local_models_with;
 pub use local::{LocalPreparationEvent, PreparedLocal, prepare_local_models, validate_local_files};
 
 use std::collections::BTreeMap;
@@ -479,7 +473,7 @@ fn write_setup_inner(
             .context("Remote cloud registry was not loaded")?
             .get(choice.preset.provider, &choice.model.id)
             .ok_or_else(|| {
-                anyhow::anyhow!("Selected cloud model is missing from registry/models.json.")
+                anyhow::anyhow!("Selected cloud model is missing from registry/models.v2.json.")
             })?;
         if reviewed != choice.model {
             anyhow::bail!("Selected cloud metadata differs from its reviewed registry entry.");
@@ -503,7 +497,7 @@ fn write_setup_inner(
             .unwrap_or(0);
         if version != u64::from(SCHEMA_VERSION) {
             anyhow::bail!(
-                "{} uses an older config schema (version {version}). Run `rune-infer migrate` first, then run setup again.",
+                "{} uses unsupported config schema {version}. A schema 3 configuration is required.",
                 server_path.display()
             );
         }
@@ -548,7 +542,7 @@ fn write_setup_inner(
             .unwrap_or(0);
         if version != u64::from(SCHEMA_VERSION) {
             anyhow::bail!(
-                "{} uses an older config schema (version {version}). Run `rune-infer migrate` first, then run setup again.",
+                "{} uses unsupported config schema {version}. A schema 3 configuration is required.",
                 catalog_path.display()
             );
         }

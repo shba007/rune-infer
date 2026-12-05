@@ -16,17 +16,18 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 type UpdateResult<T> = Result<T, String>;
+pub(crate) type ProgressReporter = Arc<dyn Fn(UpdateEvent) + Send + Sync>;
+
 pub(crate) enum UpdateEvent {
     Progress(String),
     Download(download::DownloadProgress),
-    Finished(Result<String, String>),
 }
 
 pub(crate) fn install_engine(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,
     name: &str,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     let kind = crate::engine_inventory::install_engine_kind(name)
         .ok_or("Engine installation unavailable")?;
@@ -66,7 +67,7 @@ pub(crate) fn install_engine(
         );
     }
     let emit = |message: String| {
-        let _ = events.send(UpdateEvent::Progress(message));
+        events(UpdateEvent::Progress(message));
     };
     emit("Waiting for models to unload".into());
     let _reservation = loop {
@@ -161,12 +162,12 @@ fn stage_engine_install(
     directory: &str,
     kind: EngineKind,
     stop: &AtomicBool,
-    events: &std::sync::mpsc::Sender<UpdateEvent>,
+    events: &ProgressReporter,
     installer: impl FnOnce(PathBuf) -> UpdateResult<PathBuf>,
     validate: impl FnOnce(&Path) -> UpdateResult<()>,
 ) -> UpdateResult<String> {
     let emit = |message: String| {
-        let _ = events.send(UpdateEvent::Progress(message));
+        events(UpdateEvent::Progress(message));
     };
     std::fs::create_dir_all(&bin).map_err(|e| e.to_string())?;
     let meta = std::fs::symlink_metadata(&bin).map_err(|e| e.to_string())?;
@@ -213,8 +214,8 @@ fn stage_engine_install(
                         download::format_bytes(progress.downloaded)
                     )
                 };
-                let _ = tx.send(UpdateEvent::Progress(status));
-                let _ = tx.send(UpdateEvent::Download(progress));
+                tx(UpdateEvent::Progress(status));
+                tx(UpdateEvent::Download(progress));
             },
             || installer(stage.clone()),
         )?;
@@ -461,7 +462,7 @@ pub(crate) fn update_llama(
     expected_tag: String,
     expected_build: Option<String>,
     expected_registry_release: Option<u64>,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("llama-server updates are currently supported on Windows x64 only".into());
@@ -473,7 +474,7 @@ pub(crate) fn update_llama(
         "llama-server-prism" => (EngineKind::LlamaServerPrism, "llama-prism"),
         _ => return Err("Unsupported llama-server engine kind".into()),
     };
-    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    events(UpdateEvent::Progress("Waiting for models to unload".into()));
     let _reservation = loop {
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
@@ -670,7 +671,7 @@ fn stage_engine_update(
     bin: PathBuf,
     directory: &str,
     stop: &AtomicBool,
-    events: &std::sync::mpsc::Sender<UpdateEvent>,
+    events: &ProgressReporter,
     installer: impl FnOnce(PathBuf) -> UpdateResult<PathBuf>,
     validate: impl FnOnce(&Path) -> UpdateResult<()>,
 ) -> UpdateResult<String> {
@@ -696,13 +697,13 @@ fn stage_engine_update(
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
         }
-        let _ = events.send(UpdateEvent::Progress(
+        events(UpdateEvent::Progress(
             "Downloading verified release packages".into(),
         ));
         let tx = events.clone();
         let path = download::with_progress(
             move |progress| {
-                let _ = tx.send(UpdateEvent::Download(progress));
+                tx(UpdateEvent::Download(progress));
             },
             || installer(stage.clone()),
         )?;
@@ -711,13 +712,13 @@ fn stage_engine_update(
             return Err("Installer returned an external executable; update refused".into());
         }
         ensure_no_links(&stage)?;
-        let _ = events.send(UpdateEvent::Progress("Checking replacement engine".into()));
+        events(UpdateEvent::Progress("Checking replacement engine".into()));
         validate(&path)?;
         preserve_extras(&current, &stage)?;
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
         }
-        let _ = events.send(UpdateEvent::Progress("Installing verified engine".into()));
+        events(UpdateEvent::Progress("Installing verified engine".into()));
         publish_repaired_engine(&stage, &current, &backup)?;
         Ok(format!(
             "Updated {directory}; previous files preserved at {}",
@@ -736,7 +737,7 @@ pub(crate) fn update_basalt(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,
     expected_tag: String,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     use super::basalt;
 
@@ -747,7 +748,7 @@ pub(crate) fn update_basalt(
     if expected_tag != release.tag {
         return Err("The selected Basalt release changed; check versions again".into());
     }
-    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    events(UpdateEvent::Progress("Waiting for models to unload".into()));
     let _reservation = loop {
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
@@ -789,12 +790,12 @@ pub(crate) fn update_nemo(
     stop: Arc<AtomicBool>,
     expected_tag: String,
     expected_registry_release: Option<u64>,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("NeMo Speech updates are currently supported on Windows x64 only".into());
     }
-    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    events(UpdateEvent::Progress("Waiting for models to unload".into()));
     let _reservation = loop {
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
@@ -899,12 +900,12 @@ pub(crate) fn update_sd(
     stop: Arc<AtomicBool>,
     expected_tag: String,
     expected_registry_release: Option<u64>,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("SD-server updates are currently supported on Windows x64 only".into());
     }
-    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    events(UpdateEvent::Progress("Waiting for models to unload".into()));
     let _reservation = loop {
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
@@ -957,7 +958,7 @@ pub(crate) fn update_sd(
     let installed_commit = installed
         .strip_prefix("commit ")
         .ok_or("Missing installed commit")?;
-    let _ = events.send(UpdateEvent::Progress(
+    events(UpdateEvent::Progress(
         "Verifying selected release ancestry".into(),
     ));
     let comparison_url = release["rune_comparison_url"]
@@ -1030,7 +1031,7 @@ pub(crate) fn update_needle(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,
     expected: String,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     use super::needle;
     if !cfg!(all(windows, target_arch = "x86_64")) {
@@ -1040,7 +1041,7 @@ pub(crate) fn update_needle(
         .strip_prefix("revision ")
         .filter(|value| value.len() == 40 && value.bytes().all(|c| c.is_ascii_hexdigit()))
         .ok_or("Selected Needle revision is invalid; check versions again")?;
-    let _ = events.send(UpdateEvent::Progress("Waiting for models to unload".into()));
+    events(UpdateEvent::Progress("Waiting for models to unload".into()));
     let _reservation = loop {
         if stop.load(Ordering::Relaxed) {
             return Err("Update cancelled".into());
@@ -1069,7 +1070,7 @@ pub(crate) fn update_needle(
     if metadata["sha"].as_str() != Some(selected) {
         return Err("Selected Needle revision has changed; check versions again".into());
     }
-    let _ = events.send(UpdateEvent::Progress(
+    events(UpdateEvent::Progress(
         "Verifying selected revision ancestry".into(),
     ));
     needle::verify_forward_update(&client, installed.trim_start_matches("revision "), selected)
@@ -1098,10 +1099,10 @@ pub(crate) fn update_audio(
     stop: Arc<AtomicBool>,
     expected_tag: String,
     expected_registry_release: Option<u64>,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     let emit = |message: String| {
-        let _ = events.send(UpdateEvent::Progress(message));
+        events(UpdateEvent::Progress(message));
     };
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("audio.cpp updates are currently supported on Windows x64 only".into());
@@ -1204,10 +1205,10 @@ pub(crate) fn update_audio(
                         && progress
                             .total
                             .is_some_and(|total| progress.downloaded == total);
-                    let _ = tx.send(UpdateEvent::Progress(status));
-                    let _ = tx.send(UpdateEvent::Download(progress));
+                    tx(UpdateEvent::Progress(status));
+                    tx(UpdateEvent::Download(progress));
                     if completed {
-                        let _ = tx.send(UpdateEvent::Progress("Verifying checksum".into()));
+                        tx(UpdateEvent::Progress("Verifying checksum".into()));
                     }
                 },
                 || {
@@ -1279,10 +1280,10 @@ pub(crate) fn update_whisper(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,
     expected_tag: String,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     let emit = |message: String| {
-        let _ = events.send(UpdateEvent::Progress(message));
+        events(UpdateEvent::Progress(message));
     };
     if !cfg!(windows) {
         return Err("whisper.cpp updates are currently supported on Windows only".into());
@@ -1380,10 +1381,10 @@ pub(crate) fn update_whisper(
                     && progress
                         .total
                         .is_some_and(|total| progress.downloaded == total);
-                let _ = tx.send(UpdateEvent::Progress(status));
-                let _ = tx.send(UpdateEvent::Download(progress));
+                tx(UpdateEvent::Progress(status));
+                tx(UpdateEvent::Download(progress));
                 if complete {
-                    let _ = tx.send(UpdateEvent::Progress("Verifying checksum".into()));
+                    tx(UpdateEvent::Progress("Verifying checksum".into()));
                 }
             },
             || {
@@ -1446,10 +1447,10 @@ pub(crate) fn update_crispasr(
     stop: Arc<AtomicBool>,
     expected_tag: String,
     expected_registry_release: Option<u64>,
-    events: std::sync::mpsc::Sender<UpdateEvent>,
+    events: ProgressReporter,
 ) -> UpdateResult<String> {
     let emit = |message: String| {
-        let _ = events.send(UpdateEvent::Progress(message));
+        events(UpdateEvent::Progress(message));
     };
     if !cfg!(all(windows, target_arch = "x86_64")) {
         return Err("CrispASR updates are currently supported on Windows x86-64 only".into());
@@ -1549,10 +1550,10 @@ pub(crate) fn update_crispasr(
                     && progress
                         .total
                         .is_some_and(|total| progress.downloaded == total);
-                let _ = tx.send(UpdateEvent::Progress(status));
-                let _ = tx.send(UpdateEvent::Download(progress));
+                tx(UpdateEvent::Progress(status));
+                tx(UpdateEvent::Download(progress));
                 if complete {
-                    let _ = tx.send(UpdateEvent::Progress("Verifying checksum".into()));
+                    tx(UpdateEvent::Progress("Verifying checksum".into()));
                 }
             },
             || {
@@ -2143,7 +2144,7 @@ mod tests {
             &bin.join("whisper-cpp"),
             &package
         ));
-        let (tx, _rx) = std::sync::mpsc::channel();
+        let tx: ProgressReporter = Arc::new(|_| {});
         let stop = AtomicBool::new(false);
         stage_engine_install(
             bin.clone(),
@@ -2213,7 +2214,7 @@ mod tests {
         );
         let root = root();
         let bin = root.join("bin");
-        let (tx, _) = std::sync::mpsc::channel();
+        let tx: ProgressReporter = Arc::new(|_| {});
         let directory = super::super::litert::directory_name();
         let result = stage_engine_install(
             bin.clone(),
@@ -2267,7 +2268,7 @@ mod tests {
         let root = root();
         let bin = root.join("bin");
         let stop = AtomicBool::new(false);
-        let (tx, _) = std::sync::mpsc::channel();
+        let tx: ProgressReporter = Arc::new(|_| {});
         let install = |stage: PathBuf| {
             let dir = stage.join("whisper-cpp");
             std::fs::create_dir(&dir).unwrap();
@@ -2332,7 +2333,7 @@ mod tests {
         std::fs::write(current.join("nested/custom.txt"), "keep").unwrap();
         std::fs::write(current.join("old.dll"), "incomplete runtime").unwrap();
         let stop = AtomicBool::new(false);
-        let (tx, _) = std::sync::mpsc::channel();
+        let tx: ProgressReporter = Arc::new(|_| {});
         let install = |stage: PathBuf| {
             let dir = stage.join("whisper-cpp");
             std::fs::create_dir(&dir).unwrap();
@@ -2536,7 +2537,7 @@ mod tests {
             if directory == "needle" {
                 std::fs::write(current.join(".needle-install.json"), "old receipt").unwrap();
             }
-            let (tx, _) = std::sync::mpsc::channel();
+            let tx: ProgressReporter = Arc::new(|_| {});
             let stop = AtomicBool::new(false);
             for failure in ["download", "validation", "external", "cancel", "none"] {
                 stop.store(false, Ordering::Relaxed);

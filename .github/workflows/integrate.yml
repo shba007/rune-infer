@@ -44,9 +44,9 @@ jobs:
           workspaces: |
             . -> target
             xtask -> target
-      - run: cargo build --locked --features master-tui,tui --bins
-      - run: cargo test --all-targets --locked --features master-tui,tui
-      - run: cargo clippy --all-targets --locked --features master-tui,tui -- -D warnings
+      - run: cargo build --locked --features master-tui --bins
+      - run: cargo test --all-targets --locked --features master-tui
+      - run: cargo clippy --all-targets --locked --features master-tui -- -D warnings
       - run: cargo fmt --check
       - run: cargo test --locked --manifest-path xtask/Cargo.toml
       - run: cargo clippy --locked --manifest-path xtask/Cargo.toml --all-targets -- -D warnings
@@ -56,8 +56,19 @@ jobs:
         with:
           name: release-note-preview-${{ matrix.os }}
           path: RELEASE_NOTES.md
+  containers:
+    name: Build and smoke test master and worker images
+    needs: inspect
+    if: needs.inspect.outputs.required == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: bash scripts/smoke-docker.sh
+
   prepare:
-    needs: [inspect, build]
+    needs: [inspect, build, containers]
     if: needs.inspect.outputs.required == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     permissions:
@@ -88,10 +99,10 @@ jobs:
         run: |
           cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
           cargo metadata --locked --no-deps --format-version 1 > /dev/null
-          cargo build --locked --features master-tui,tui --bins
-          cargo test --all-targets --locked --features master-tui,tui
+          cargo build --locked --features master-tui --bins
+          cargo test --all-targets --locked --features master-tui
           cargo test --locked --manifest-path xtask/Cargo.toml
-          cargo clippy --all-targets --locked --features master-tui,tui -- -D warnings
+          cargo clippy --all-targets --locked --features master-tui -- -D warnings
           cargo fmt --check
           git diff --check
           git fetch origin develop
