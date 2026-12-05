@@ -1,0 +1,2 @@
+[alias]
+serve = "run --locked --features master-tui --bin rune-infer-master -- serve"

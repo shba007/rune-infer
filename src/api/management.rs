@@ -767,7 +767,9 @@ pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<Catal
     }
     let raw = std::str::from_utf8(&bytes)
         .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "Catalog is not UTF-8"))?;
-    if !references_only(raw) {
+    let catalog = crate::config::profile_catalog(raw, false)
+        .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "Invalid catalog JSON"))?;
+    if !references_only(&catalog) {
         return Err((
             StatusCode::UNPROCESSABLE_ENTITY,
             "Catalog contains inline credentials or invalid JSON",
@@ -775,7 +777,7 @@ pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<Catal
     }
     Ok(Json(CatalogDocument {
         revision: crate::catalog_management::revision(&bytes),
-        catalog: raw.to_owned(),
+        catalog,
     }))
 }
 
@@ -798,11 +800,57 @@ pub(super) async fn write(
         .ok()
         .flatten()
         .ok_or((StatusCode::INTERNAL_SERVER_ERROR, "Cannot read catalog"))?;
-    commit(store, &current, &document.revision, &document.catalog)?;
+    let catalog = merge_worker_catalog(&current, &document.catalog).map_err(|_| {
+        (
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Worker catalogs accept local models only",
+        )
+    })?;
+    commit(store, &current, &document.revision, &catalog)?;
     Ok(Json(CatalogDocument {
-        revision: crate::catalog_management::revision(document.catalog.as_bytes()),
+        revision: crate::catalog_management::revision(catalog.as_bytes()),
         catalog: document.catalog,
     }))
+}
+
+fn merge_worker_catalog(current: &[u8], worker: &str) -> anyhow::Result<String> {
+    let local = crate::config::profile_catalog(worker, false)?;
+    anyhow::ensure!(local == worker, "Worker update contains remote models");
+    let current = std::str::from_utf8(current)?;
+    let remote = crate::config::profile_catalog(current, true)?;
+    let remote: serde_json::Value = serde_json::from_str(&remote)?;
+    let models = remote["models"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("Invalid catalog"))?;
+    if models.is_empty() {
+        return Ok(worker.to_owned());
+    }
+    let mut merged: serde_json::Value = serde_json::from_str(worker)?;
+    let local = merged["models"]
+        .as_array_mut()
+        .ok_or_else(|| anyhow::anyhow!("Invalid catalog"))?;
+    for model in models {
+        anyhow::ensure!(
+            !local.iter().any(|entry| entry["id"] == model["id"]),
+            "Conflicting remote model ID"
+        );
+        local.push(model.clone());
+    }
+    for field in ["roles", "aliases"] {
+        if let Some(items) = remote[field].as_object() {
+            if merged.get(field).is_none() {
+                merged[field] = serde_json::json!({});
+            }
+            if let Some(merged_items) = merged[field].as_object_mut() {
+                for (key, value) in items {
+                    merged_items
+                        .entry(key.clone())
+                        .or_insert_with(|| value.clone());
+                }
+            }
+        }
+    }
+    Ok(serde_json::to_string_pretty(&merged)?)
 }
 
 fn commit(store: &CatalogStore, current: &[u8], revision: &str, catalog: &str) -> Reply<()> {
@@ -841,11 +889,19 @@ fn commit(store: &CatalogStore, current: &[u8], revision: &str, catalog: &str) -
             variables.insert(key, value);
         }
     }
-    crate::catalog_management::validate_update(current, revision, &server, catalog, &|key| {
-        std::env::var(key)
-            .ok()
-            .or_else(|| variables.get(key).cloned())
-    })
+    let worker_catalog = crate::config::profile_catalog(catalog, false)
+        .map_err(|_| (StatusCode::UNPROCESSABLE_ENTITY, "Invalid catalog JSON"))?;
+    crate::catalog_management::validate_update(
+        current,
+        revision,
+        &server,
+        &worker_catalog,
+        &|key| {
+            std::env::var(key)
+                .ok()
+                .or_else(|| variables.get(key).cloned())
+        },
+    )
     .map_err(|_| {
         (
             StatusCode::UNPROCESSABLE_ENTITY,

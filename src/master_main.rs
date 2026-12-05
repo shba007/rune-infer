@@ -1,0 +1,80 @@
+use std::path::PathBuf;
+
+use anyhow::{Context, Result};
+use clap::{Parser, Subcommand};
+use rune_infer::ModelRegistry;
+
+#[derive(Parser)]
+#[command(
+    name = "rune-infer-master",
+    version,
+    about = "Rune Infer master for routing to cloud providers and registered workers"
+)]
+struct Args {
+    #[command(subcommand)]
+    command: Option<Command>,
+    #[arg(short, long, global = true)]
+    config: Option<PathBuf>,
+    #[arg(long, global = true)]
+    host: Option<String>,
+    #[arg(short, long, global = true)]
+    port: Option<u16>,
+    #[arg(long, global = true)]
+    headless: bool,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start the gateway and open the dashboard on an interactive terminal.
+    Serve,
+    /// Initialize the native master configuration.
+    Setup,
+}
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let args = Args::parse();
+    let workspace = rune_infer::home::Workspace::resolve_master(
+        args.config.as_deref().and_then(std::path::Path::to_str),
+    )?;
+    let _ = dotenvy::from_path(workspace.env_file());
+    if matches!(args.command, Some(Command::Setup))
+        || (args.config.is_none() && !workspace.config_exists())
+    {
+        workspace.initialize_config(rune_infer::ServerConfig {
+            host: "127.0.0.1".into(),
+            port: 8081,
+            api_key: std::env::var_os("RUNE_API_KEY")
+                .is_none()
+                .then(rune_infer::setup::generate_api_key),
+            ..Default::default()
+        })?;
+        if matches!(args.command, Some(Command::Setup)) {
+            println!(
+                "Master configuration is ready at {}",
+                workspace.server_path.display()
+            );
+            return Ok(());
+        }
+    }
+
+    let registry =
+        ModelRegistry::from_master_files(&workspace.server_path, &workspace.catalog_path)
+            .context("Could not load master configuration")?;
+    let host = args.host.as_deref().unwrap_or(&registry.server.host);
+    let port = args.port.unwrap_or(registry.server.port);
+    let listener = rune_infer::server::bind(host, port).await?;
+    #[cfg(feature = "master-tui")]
+    {
+        use std::io::IsTerminal;
+        if !args.headless && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
+            return rune_infer::master::serve_with_dashboard(registry, listener).await;
+        }
+    }
+    tracing_subscriber::fmt::init();
+    tracing::info!(address = %listener.local_addr()?, "Rune Infer master listening");
+    rune_infer::master::serve(registry, listener, async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await
+}

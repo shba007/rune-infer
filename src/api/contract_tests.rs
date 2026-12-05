@@ -940,7 +940,7 @@ async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
             "fixture",
             "1",
             false,
-            "local_execution_required",
+            "model_not_found",
         ),
         (
             "/v1/chat/completions",
@@ -1019,13 +1019,8 @@ async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
         )
         .await
         .unwrap();
-    let control_body = to_bytes(control.into_body(), 4096).await.unwrap();
-    assert_eq!(
-        received.load(Ordering::SeqCst),
-        1,
-        "{}",
-        String::from_utf8_lossy(&control_body)
-    );
+    assert_eq!(control.status(), StatusCode::NOT_FOUND);
+    assert_eq!(received.load(Ordering::SeqCst), 0);
     server.abort();
 }
 
@@ -1095,7 +1090,8 @@ async fn local_execution_pins_configuration_and_preserves_residency_policy() {
         &state.inference.registry.lock().unwrap().engines["fixture"]
     ));
     let mut restored = state.config().clone();
-    restored.models[0] = expected.clone();
+    assert!(restored.models.is_empty());
+    restored.models.push(expected.clone());
     restored.models[0].aliases.push("alias".into());
     state.reload_catalog(restored);
     let response = router
@@ -1869,9 +1865,9 @@ fn catalog_vision_models_do_not_match_unrelated_filters() {
     let catalog: crate::schema::CatalogFile =
         serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
     for id in [
-        "gemma-4-12b-it",
+        "qwen3.5-4b-q4-k-m",
         "minicpm-o-4.5-8.2b-q8-0",
-        "ternary-bonsai-2-27b-pq2-0",
+        "holo4-27b-q4-k-m",
     ] {
         let entry = catalog
             .models
@@ -1880,6 +1876,10 @@ fn catalog_vision_models_do_not_match_unrelated_filters() {
             .unwrap()
             .clone();
         let model = crate::config::ModelConfig::try_from(entry).unwrap();
+        assert!(
+            model.tasks.iter().any(|task| task == "text-image-to-text"),
+            "{id}"
+        );
         assert!(
             !ModelFilters {
                 censorship: Some("uncensored".into()),
@@ -2541,7 +2541,7 @@ async fn completed_background_stream_does_not_wait_for_a_future_foreground() {
 struct StructuredEngine(&'static str, bool);
 
 #[tokio::test]
-async fn chat_provenance_distinguishes_local_and_upstream_for_json_and_sse() {
+async fn worker_chat_provenance_reports_local_for_json_and_sse() {
     use serde_json::{Value, json};
 
     let upstream = Router::new().route(
@@ -2576,16 +2576,9 @@ async fn chat_provenance_distinguishes_local_and_upstream_for_json_and_sse() {
     config.models.push(remote);
     state.reload_catalog(config);
     for stream in [false, true] {
-        for (requested, served, execution, provider, locality) in [
-            ("local-alias", "fixture", "local", "local", "local"),
-            (
-                "remote-alias",
-                "remote-fixture",
-                "upstream",
-                "custom",
-                "cloud",
-            ),
-        ] {
+        for (requested, served, execution, provider, locality) in
+            [("local-alias", "fixture", "local", "local", "local")]
+        {
             let request = Request::builder()
                 .method("POST")
                 .uri("/v1/chat/completions")

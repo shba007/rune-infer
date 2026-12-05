@@ -1,7 +1,7 @@
 mod registry;
 #[cfg(test)]
 pub(crate) use registry::fixture_model;
-#[cfg(test)]
+#[cfg(all(test, feature = "tui"))]
 pub(crate) use registry::with_fixture_registry;
 pub use registry::{ModelMetadata, RegistryStatus, registered_model};
 mod cloud;
@@ -9,7 +9,7 @@ pub use cloud::{CloudCapabilities, CloudModel, list_provider_models};
 mod local;
 #[cfg(feature = "tui")]
 pub(crate) use local::prepare_local_models_for_server;
-#[cfg(test)]
+#[cfg(all(test, feature = "tui"))]
 pub(crate) use local::prepare_local_models_with;
 pub use local::{LocalPreparationEvent, PreparedLocal, prepare_local_models, validate_local_files};
 

@@ -8,7 +8,6 @@ use tokio::net::TcpListener;
 use crate::api::{AppState, create_router};
 use crate::config::ModelRegistry;
 use crate::inference::AppState as InferenceAppState;
-use crate::proxy::ProxyService;
 
 use std::path::{Path, PathBuf};
 
@@ -41,13 +40,15 @@ pub async fn serve_embedded_with_management(
     listener: TcpListener,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
+    let config = config.into_worker();
     let inference = Arc::new(InferenceAppState::new(&config));
     let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
-    let mut state = AppState::new(inference, Arc::new(ProxyService::new(&config)), config);
+    let mut state = AppState::worker(inference, config);
     state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
         server_path,
         catalog_path,
     )));
+    let registration = crate::routing::spawn_worker_registration(state.clone())?;
     let app = create_router(state)
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
@@ -56,6 +57,9 @@ pub async fn serve_embedded_with_management(
         .await
         .context("HTTP server error");
     if let Some(handle) = reaper {
+        handle.abort();
+    }
+    if let Some(handle) = registration {
         handle.abort();
     }
     result
@@ -68,6 +72,7 @@ pub async fn serve_with_paths(
     listener: TcpListener,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
+    let config = config.into_worker();
     let inference = Arc::new(InferenceAppState::new(&config));
     serve_with_inference(
         config,
@@ -110,8 +115,9 @@ pub async fn serve_with_inference_and_auth(
     inference: Arc<InferenceAppState>,
     require_api_key: bool,
 ) -> Result<()> {
+    let config = config.into_worker();
     let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
-    let mut state = AppState::new(inference, Arc::new(ProxyService::new(&config)), config);
+    let mut state = AppState::worker(inference, config);
     state.require_api_key = require_api_key;
     if let (Some(server), Some(catalog)) = (&server_path, &catalog_path) {
         state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
@@ -120,6 +126,7 @@ pub async fn serve_with_inference_and_auth(
         )));
     }
 
+    let registration = crate::routing::spawn_worker_registration(state.clone())?;
     let watcher = match (server_path, catalog_path) {
         (Some(srv), Some(cat)) => Some(spawn_config_watcher(state.clone(), srv, cat)),
         _ => None,
@@ -137,6 +144,9 @@ pub async fn serve_with_inference_and_auth(
         handle.abort();
     }
     if let Some(handle) = watcher {
+        handle.abort();
+    }
+    if let Some(handle) = registration {
         handle.abort();
     }
     result
@@ -172,7 +182,7 @@ fn spawn_config_watcher(
             let current_mtime = get_max_mtime(&server_path, &catalog_path);
             if current_mtime.is_some() && current_mtime != last_mtime {
                 last_mtime = current_mtime;
-                match ModelRegistry::from_files(&server_path, &catalog_path) {
+                match ModelRegistry::from_worker_files(&server_path, &catalog_path) {
                     Ok(new_config) => {
                         state.reload_catalog(new_config);
                         tracing::info!(

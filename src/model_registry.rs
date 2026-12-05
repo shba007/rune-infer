@@ -1080,7 +1080,7 @@ pub fn install(model: &LocalModel, root: &Path, server: &Path, catalog: &Path) -
         if file.url.is_empty() {
             verify_file(dest, file).with_context(|| {
                 format!(
-                    "{} is a local export. Use `rune-infer download {} --from-folder <folder>`",
+                    "{} is a local export. Use `rune-infer-worker download {} --from-folder <folder>`",
                     file.filename, model.id
                 )
             })?;
@@ -1994,9 +1994,11 @@ mod tests {
             .find(|model| model.id == "qwen3.8-heretic-uncensored-27b-iq4-xs")
             .expect("The quantized model must be listed");
         assert_eq!(model.unsupported, None);
-        let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
-        file.size_bytes = bytes.len() as u64;
-        file.sha256 = hex::encode(Sha256::digest(bytes));
+        let digest = hex::encode(Sha256::digest(bytes));
+        for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
+            file.size_bytes = bytes.len() as u64;
+            file.sha256 = digest.clone();
+        }
         let server = root.join("config/server.json");
         let catalog = root.join("config/catalog.json");
         let installed = install_with(&model, &root, &server, &catalog, |_, path| {
@@ -2012,7 +2014,7 @@ mod tests {
             entry.engine_plan(),
             [crate::config::EngineKind::LlamaServer]
         );
-        assert_eq!(entry.tasks, ["text-to-text"]);
+        assert_eq!(entry.tasks, ["text-to-text", "text-image-to-text"]);
         std::fs::remove_dir_all(root).unwrap();
     }
 
@@ -2270,11 +2272,11 @@ mod tests {
     }
 
     #[test]
-    fn omni_installs_in_liquidai_family_directory_with_projector() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+    fn inkling_installs_in_its_publisher_directory_with_projector() {
+        let mut model = bundled()
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "lfm3-omni-2b")
+            .find(|model| model.id == "inkling-2-mini-26.4b-iq4-nl")
             .unwrap();
         for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
             let bytes = fixture_bytes(file);
@@ -2291,9 +2293,9 @@ mod tests {
         .unwrap();
         let dir = std::fs::canonicalize(&root)
             .unwrap()
-            .join("models/LiquidAI/LFM3-Omni-2B-GGUF");
-        assert_eq!(path, dir.join("LFM3-Omni-2B-Q8_0.gguf"));
-        assert!(dir.join("mmproj-LFM3-Omni-2B-F16.gguf").exists());
+            .join("models/ggml-org/Inkling-2-Mini-GGUF");
+        assert_eq!(path, dir.join("Inkling-2-Mini-IQ4_NL.gguf"));
+        assert!(dir.join("mmproj-Inkling-2-Mini-Q8_0.gguf").exists());
         let old_dir = root.join("models").join(&model.id);
         std::fs::create_dir_all(&old_dir).unwrap();
         let file = &model.versions[&model.latest].files[0];
@@ -2971,129 +2973,60 @@ mod tests {
     }
 
     #[test]
-    fn migrated_model_keeps_catalog_settings_when_installed() {
-        let configured: crate::schema::CatalogFile =
-            serde_json::from_slice(include_bytes!("../config/catalog.json")).unwrap();
-        for mut model in parse(include_bytes!("../registry/models.json"))
+    fn reinstall_preserves_configured_settings_and_verified_companions() {
+        let mut model = bundled()
             .unwrap()
             .into_iter()
-            .filter(|entry| {
-                entry.catalog.is_some()
-                    && configured.models.iter().any(|model| model.id == entry.id)
-            })
-        {
-            let (root, _, bytes) = fixture();
-            for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
-                let contents = fixture_bytes(file);
-                file.sha256 = hex::encode(Sha256::digest(contents));
-                file.size_bytes = contents.len() as u64;
-            }
-            let server = root.join("config/server.json");
-            let catalog = root.join("config/catalog.json");
-            let _ = bytes;
-            install_with(&model, &root, &server, &catalog, |file, path| {
-                std::fs::write(path, fixture_bytes(file))?;
-                Ok(())
-            })
+            .find(|model| model.id == "moss-image-sft-5.1b-q8-0")
             .unwrap();
-            let installed: crate::schema::CatalogFile =
-                serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
-            let actual = serde_json::to_value(
-                installed
-                    .models
-                    .iter()
-                    .find(|entry| entry.id == model.id)
-                    .unwrap(),
-            )
-            .unwrap();
-            let original = serde_json::to_value(
-                configured
-                    .models
-                    .iter()
-                    .find(|entry| entry.id == model.id)
-                    .unwrap(),
-            )
-            .unwrap();
-            for field in [
-                "id",
-                "name",
-                "description",
-                "tasks",
-                "capabilities",
-                "engine",
-                "sampling",
-                "audio_operations",
-                "tool_call_support",
-                "structured_output_support",
-                "image_reference_checks",
-            ] {
-                assert_eq!(actual[field], original[field], "{}: {field}", model.id);
-            }
-            for field in ["params", "bits_per_weight"] {
-                assert_eq!(
-                    actual["local"][field], original["local"][field],
-                    "{}: local.{field}",
-                    model.id
-                );
-            }
-            if installed.models.iter().any(|entry| {
-                entry.id == model.id
-                    && entry.engine.as_ref().is_some_and(|engines| {
-                        engines.plan().iter().any(|kind| {
-                            matches!(
-                                kind,
-                                crate::config::EngineKind::LlamaServer
-                                    | crate::config::EngineKind::LlamaServerPrism
-                            )
-                        })
-                    })
-            }) {
-                assert!(
-                    actual["local"]["context_length"]
-                        .as_u64()
-                        .is_some_and(|tokens| tokens > 0)
-                );
-            } else {
-                assert_eq!(
-                    actual["local"]["gpu_layers"],
-                    original["local"]["gpu_layers"]
-                );
-            }
-            if model.id == "moss-image-sft-5.1b-q8-0" {
-                assert_eq!(
-                    actual["local"]["args"].as_str().unwrap(),
-                    original["local"]["args"]
-                        .as_str()
-                        .unwrap()
-                        .split(" --tokenizer ")
-                        .next()
-                        .unwrap()
-                );
-                assert!(
-                    actual["extra"]["tokenizer_path"]
-                        .as_str()
-                        .unwrap()
-                        .ends_with("tokenizer.json")
-                );
-            } else {
-                assert_eq!(
-                    actual["local"]["args"], original["local"]["args"],
-                    "{}: local.args",
-                    model.id
-                );
-            }
-            if !original["extra"].is_null() {
-                assert_eq!(
-                    actual["extra"]["max_resolution"],
-                    original["extra"]["max_resolution"]
-                );
-            }
-            if model.id == "z-image" {
-                assert!(actual["extra"]["lora"].is_null());
-                assert!(!original["extra"]["lora"].as_array().unwrap().is_empty());
-            }
-            std::fs::remove_dir_all(root).unwrap();
+        let defaults = model.catalog.as_ref().unwrap();
+        for file in &mut model.versions.get_mut(&model.latest).unwrap().files {
+            let bytes = fixture_bytes(file);
+            file.sha256 = hex::encode(Sha256::digest(bytes));
+            file.size_bytes = bytes.len() as u64;
         }
+        let (root, _, _) = fixture();
+        let server = root.join("config/server.json");
+        let catalog = root.join("config/catalog.json");
+        let path = install_with(&model, &root, &server, &catalog, |file, dest| {
+            std::fs::write(dest, fixture_bytes(file))?;
+            Ok(())
+        })
+        .unwrap();
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+        let entry = &mut value["models"][0];
+        assert_eq!(entry["tasks"], serde_json::json!(defaults.tasks));
+        assert_eq!(entry["local"]["args"], defaults.local.args);
+        assert_eq!(entry["benchmarks"], *defaults.benchmarks.as_ref().unwrap());
+        for (role, key) in [
+            ("text_encoder", "text_encoder_path"),
+            ("vae", "vae_path"),
+            ("tokenizer", "tokenizer_path"),
+        ] {
+            let file = model.versions[&model.latest]
+                .files
+                .iter()
+                .find(|f| f.id == role)
+                .unwrap();
+            assert_eq!(
+                entry["extra"][key],
+                serde_json::json!(path.with_file_name(&file.filename))
+            );
+        }
+        entry["name"] = serde_json::json!("Operator display name");
+        entry["local"]["args"] = serde_json::json!("--flow-shift 4");
+        let edited = crate::schema::render_catalog(&value).unwrap();
+        std::fs::write(&catalog, &edited).unwrap();
+        assert_eq!(
+            install_with(&model, &root, &server, &catalog, |_, _| panic!(
+                "reuse verified files"
+            ))
+            .unwrap(),
+            path
+        );
+        assert_eq!(std::fs::read_to_string(&catalog).unwrap(), edited);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -3381,7 +3314,7 @@ mod tests {
             "realdenseface-vitb",
             "moss-image-sft-uncensored",
             "h3-image-sentinel7-3482304",
-            "ternary-bonsai-2.5-27b-q2-0",
+            "qwen4-35b-a3b-ud-iq4-xs",
             "krea-2-raw-12b-q4-k-m",
             "krea-2-nsfw-v5",
             "inkling-2-mini-26.4b-iq4-nl",

@@ -74,6 +74,9 @@
     "wake_word_threshold": 0.45,
     "nlu_max_input_tokens": 512,
     "event_stream_keep_alive_seconds": 15,
-    "config_poll_seconds": 2
+    "config_poll_seconds": 2,
+    "worker_heartbeat_seconds": 10,
+    "worker_lease_seconds": 35,
+    "relay_max_body_bytes": 134217728
   }
 }

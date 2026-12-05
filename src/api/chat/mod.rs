@@ -1,7 +1,7 @@
 pub mod prompt;
 pub mod response;
 pub mod stream;
-mod structured;
+pub(crate) mod structured;
 pub mod tools;
 
 pub use prompt::*;
@@ -301,34 +301,6 @@ pub async fn chat_completions_handler(
             "unsupported_response_format",
             "Validated structured output requires a non-streaming request.".into(),
         );
-    }
-
-    if !model_config.is_local() {
-        if is_background {
-            return (
-                StatusCode::SERVICE_UNAVAILABLE,
-                [(axum::http::header::RETRY_AFTER, "1")],
-                Json(ErrorResponse {
-                    error: ApiError::new("Cloud background cancellation is unsupported")
-                        .with_type("server_busy")
-                        .with_code("background_unsupported"),
-                }),
-            )
-                .into_response();
-        }
-        let mut proxy_resp = state.proxy.execute_chat(&model_config, &request).await;
-        if let Some(validator) = &structured_validator {
-            if proxy_resp.status().is_success() {
-                proxy_resp = structured::validate_remote(validator, proxy_resp).await;
-            }
-        }
-        super::provenance::attach_model_headers(&mut proxy_resp, &model_config);
-        let hdrs = proxy_resp.headers_mut();
-        hdrs.insert(
-            "x-model-resident",
-            axum::http::HeaderValue::from_static("false"),
-        );
-        return proxy_resp;
     }
 
     let req_for_prep = request.clone();

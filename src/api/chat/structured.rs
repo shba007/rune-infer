@@ -9,7 +9,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-pub(super) fn validator(
+pub(crate) fn validator(
     request: &ChatCompletionRequest,
 ) -> Result<Option<jsonschema::Validator>, String> {
     let Some(format) = &request.response_format else {
@@ -50,7 +50,8 @@ pub(super) fn validate_output(
     })
 }
 
-pub(super) async fn validate_remote(
+#[cfg(any(feature = "master", test))]
+pub(crate) async fn validate_remote(
     validator: &jsonschema::Validator,
     response: Response,
 ) -> Response {

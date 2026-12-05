@@ -23,7 +23,13 @@ Type "$env:RUNE_API_KEY = 'rune-demo-secure-key'"
 Enter
 Type "Start-Process bash -ArgumentList 'demos/feature/driver.sh' -WindowStyle Hidden"
 Enter
-Type ".\target\release\rune-infer.exe --config config/models.json"
+Type "$env:RUNE_REGISTRATION_KEY = [guid]::NewGuid().ToString('N'); $env:RUNE_MASTER_HOME = Join-Path $PWD 'target/demo-master'"
+Enter
+Type "$env:RUNE_MASTER_URL = 'http://127.0.0.1:8081'; $env:RUNE_WORKER_URL = 'http://127.0.0.1:8080'"
+Enter
+Type "$worker = Start-Process .\target\release\rune-infer-worker.exe -ArgumentList 'serve --config config --host 127.0.0.1 --port 8080' -WindowStyle Hidden -PassThru"
+Enter
+Type "try { .\target\release\rune-infer-master.exe serve --port 8081 } finally { Stop-Process -Id $worker.Id -ErrorAction SilentlyContinue }"
 Enter
 Sleep 1500ms
 Show

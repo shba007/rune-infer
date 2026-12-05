@@ -63,12 +63,12 @@ fn verified_update_replaces_running_executable_and_preserves_neighbors() {
     let mirror = root.join("mirror");
     fs::create_dir(&mirror).unwrap();
     let exe_name = if cfg!(windows) {
-        "rune-infer.exe"
+        "rune-infer-worker.exe"
     } else {
-        "rune-infer"
+        "rune-infer-worker"
     };
     let installed = root.join(exe_name);
-    fs::copy(env!("CARGO_BIN_EXE_rune-infer"), &installed).unwrap();
+    fs::copy(env!("CARGO_BIN_EXE_rune-infer-worker"), &installed).unwrap();
     let before = fs::read(&installed).unwrap();
     for name in [
         "rune-kit",
@@ -93,7 +93,7 @@ fn verified_update_replaces_running_executable_and_preserves_neighbors() {
         "x64"
     };
     let archive_name = format!(
-        "rune-infer-{os}-{arch}.{}",
+        "rune-infer-worker-{os}-{arch}.{}",
         if cfg!(windows) { "zip" } else { "tar.gz" }
     );
     assert!(!invoke(&installed, &mirror, &[]).status.success());
@@ -107,7 +107,7 @@ fn verified_update_replaces_running_executable_and_preserves_neighbors() {
         assert_eq!(fs::read(&installed).unwrap(), before);
     }
     let execution_marker = root.join("candidate-executed");
-    fs::write(&source, format!("fn main() {{ std::fs::write({:?}, \"executed\").unwrap(); println!(\"rune-infer 9999.0.0\"); }}", execution_marker.to_string_lossy())).unwrap();
+    fs::write(&source, format!("fn main() {{ std::fs::write({:?}, \"executed\").unwrap(); println!(\"rune-infer-worker 9999.0.0\"); }}", execution_marker.to_string_lossy())).unwrap();
     assert!(
         Command::new("rustc")
             .arg(&source)
@@ -164,7 +164,7 @@ fn verified_update_replaces_running_executable_and_preserves_neighbors() {
         )
         .unwrap()
         .trim(),
-        "rune-infer 9999.0.0"
+        "rune-infer-worker 9999.0.0"
     );
     for name in [
         "rune-kit",

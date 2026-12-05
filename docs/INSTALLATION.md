@@ -4,7 +4,9 @@ Default layout on Windows, Linux and macOS:
 
 ```text
 <user-home>/.rune/
-  rune-infer[.exe]
+  rune-infer-master[.exe]    # master router and dashboard
+  rune-infer-worker[.exe]    # headless inference worker
+  rune-infer[.cmd]           # master shortcut
   rune-kit[.exe]              # owned by Kit, not modified by Infer
   tools/plugins/             # owned by Kit, not modified by Infer
   infer/
@@ -13,7 +15,13 @@ Default layout on Windows, Linux and macOS:
     .env                     # user secrets; not printed by home migration
     bin/                     # managed inference engines
     logs/                    # logs and fresh process state
+    master/config/           # master server.json and cloud catalog.json
 ```
+
+Installers offer both roles, master only, or worker only. Set `RUNE_INSTALL_ROLE`
+to `both`, `master`, or `worker` to choose in advance. The worker installer
+provisions FFmpeg and applicable system runtime packages. Set
+`RUNE_SKIP_DEPENDENCIES=1` when these prerequisites are already provisioned.
 
 Installers verify archive checksums and validate the candidate executable before
 replacing Infer. Explicit `RUNE_INSTALL_DIR`, `RUNE_VERSION`, `RUNE_REPO`,
@@ -31,7 +39,8 @@ startup conventions may require adding `~/.rune` manually.
 
 ## Home selection
 
-Precedence is unchanged: explicit `--config` > `RUNE_HOME` > a local development
+Master precedence is explicit --config, RUNE_MASTER_HOME, then ~/.rune/infer/master.
+Worker precedence is explicit `--config` > `RUNE_HOME` > a local development
 `./config/server.json` or `./config/models.json` > `~/.rune/infer`.
 `--config` accepts an existing home/config directory or a configuration file.
 `RUNE_HOME` is the Infer home itself, **not** the shared parent. Relative explicit
@@ -41,7 +50,7 @@ is an error, with instructions to select an explicit path; it never selects `.`.
 Development checkout behavior is intentional. To use persistent configuration
 while running from this repository, set `RUNE_HOME` explicitly. `.env` is loaded
 only from the selected home, so an unrelated parent directory's `.env` is not
-silently used. The setup wizard shows this home and writes its `config/` files.
+silently used. Worker setup writes its `config/` files.
 
 ## Legacy home migration
 
@@ -78,7 +87,7 @@ copy. A pre-existing destination without the matching receipt is also a conflict
 To resolve a conflict, compare the two homes manually and choose one with
 `RUNE_HOME` or `--config`; explicit selection bypasses automatic home migration.
 Do not delete the old home while configuration still references its weights or
-custom files. Standalone `rune-infer migrate` remains the explicit schema-upgrade
+custom files. Standalone `rune-infer-worker migrate` remains the explicit schema-upgrade
 command; it is separate from automatic home migration.
 
 ## Release preparation

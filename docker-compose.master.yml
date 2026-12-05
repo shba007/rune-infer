@@ -1,0 +1,16 @@
+services:
+  rune-infer-master:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: master-runtime
+      x-bake:
+        output: type=image,compression=zstd,compression-level=12,force-compression=true,oci-mediatypes=true
+    restart: unless-stopped
+    ports:
+      - "${RUNE_MASTER_BIND_ADDRESS:-127.0.0.1}:${RUNE_MASTER_PUBLISH_PORT:-8081}:8080"
+    environment:
+      RUNE_API_KEY: ${RUNE_MASTER_API_KEY:?Set RUNE_MASTER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:-}
+    volumes:
+      - ${RUNE_MASTER_CONFIG_MOUNT:-./config/docker/master}:/app/config:ro

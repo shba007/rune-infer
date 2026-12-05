@@ -49,7 +49,7 @@ mod tests {
             ("models", include_str!("../registry/models.json"), MODELS),
             ("engines", include_str!("../registry/engines.json"), ENGINES),
         ] {
-            let legacy: Value = serde_json::from_str(legacy).unwrap();
+            let mut legacy: Value = serde_json::from_str(legacy).unwrap();
             let mut projected: Value = serde_json::from_str(current).unwrap();
             assert_eq!(legacy["schema_version"], 1);
             assert_eq!(projected["schema_version"], 2);
@@ -58,21 +58,26 @@ mod tests {
             projected["schema_version"] = json!(1);
             if name == "models" {
                 for collection in ["models", "local_models"] {
-                    let legacy_keys: std::collections::HashSet<_> = legacy[collection]
-                        .as_array()
-                        .unwrap()
-                        .iter()
-                        .map(|model| (model["provider"].as_str(), model["id"].as_str().unwrap()))
-                        .collect();
-                    projected[collection]
-                        .as_array_mut()
-                        .unwrap()
-                        .retain(|model| {
-                            legacy_keys.contains(&(
-                                model["provider"].as_str(),
-                                model["id"].as_str().unwrap(),
-                            ))
+                    let legacy_entries = legacy[collection].as_array_mut().unwrap();
+                    let current_entries = projected[collection].as_array_mut().unwrap();
+                    current_entries.retain(|model| {
+                        legacy_entries.iter().any(|legacy| {
+                            legacy["provider"] == model["provider"] && legacy["id"] == model["id"]
+                        })
+                    });
+                    for entries in [legacy_entries, current_entries] {
+                        // The v1 catalog keeps the runtime settings understood by legacy clients.
+                        // Shared entries still use the same model identity and verified files.
+                        if collection == "local_models" {
+                            for entry in entries.iter_mut() {
+                                entry.as_object_mut().unwrap().remove("catalog");
+                            }
+                        }
+                        entries.sort_by(|a, b| {
+                            (a["provider"].as_str(), a["id"].as_str())
+                                .cmp(&(b["provider"].as_str(), b["id"].as_str()))
                         });
+                    }
                 }
             }
             assert!(

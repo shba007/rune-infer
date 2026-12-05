@@ -7,7 +7,7 @@ fn embedded_guard_owns_only_its_child_and_does_not_use_cwd_pid_registry() {
     use rune_infer::inference::process::{ProcessGuard, cleanup_orphaned_pids};
     use std::os::windows::process::CommandExt;
 
-    let contract = Command::new(env!("CARGO_BIN_EXE_rune-infer"))
+    let contract = Command::new(env!("CARGO_BIN_EXE_rune-infer-worker"))
         .arg("worker-contract")
         .creation_flags(0x08000000)
         .output()

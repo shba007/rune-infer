@@ -1,0 +1,9 @@
+{
+  "schema_version": 3,
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8080,
+    "max_loaded_models": 0,
+    "idle_unload_seconds": 0
+  }
+}

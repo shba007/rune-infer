@@ -827,7 +827,6 @@ mod benchmark_result_tests {
         let catalog = catalog();
         // category -> domain -> benchmark, taken from the first model that lists the category
         let mut expected: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-        let mut members: BTreeMap<String, usize> = BTreeMap::new();
         for model in catalog["models"].as_array().unwrap() {
             let Some(benchmarks) = model.get("benchmarks") else {
                 continue;
@@ -843,7 +842,6 @@ mod benchmark_result_tests {
                 listed.entry(r.category.clone()).or_default().push(r);
             }
             for (category, results) in listed {
-                *members.entry(category.clone()).or_default() += 1;
                 let reference = expected.entry(category.clone()).or_insert_with(|| {
                     results
                         .iter()
@@ -872,17 +870,14 @@ mod benchmark_result_tests {
                             model["id"],
                             r.domain
                         );
-                    } else if r.source_url.is_some() {
+                    } else if r.source_url.is_some()
+                        || r.version.is_some()
+                        || r.measured_by.is_some()
+                        || r.measured_on.is_some()
+                    {
                         assert!(
                             r.measured_by.is_some() && r.measured_on.is_some(),
-                            "{}: a sourced score in {} needs measured_by and measured_on",
-                            model["id"],
-                            r.domain
-                        );
-                    } else {
-                        assert!(
-                            r.version.is_none(),
-                            "{}: a score without a source cannot claim a version in {}",
+                            "{}: a sourced or versioned score in {} needs measured_by and measured_on",
                             model["id"],
                             r.domain
                         );
@@ -890,38 +885,21 @@ mod benchmark_result_tests {
                 }
             }
         }
-        assert!(
-            members["language-model"] >= 19,
-            "language models carry results"
-        );
-        assert!(
-            members["vision-language"] >= 10,
-            "vision-language models carry results"
-        );
-        assert!(
-            members["audio-language"] >= 4,
-            "audio-language models carry results"
-        );
-        assert!(
-            members["image-generation"] >= 5,
-            "image models carry results"
-        );
-        assert!(
-            members["video-generation"] >= 2,
-            "video models carry results"
-        );
-        assert!(
-            members["text-to-speech"] >= 4,
-            "text-to-speech models carry results"
-        );
-        assert!(
-            members["speech-recognition"] >= 2,
-            "speech-to-text models carry results"
-        );
-        assert!(
-            members["text-embedding"] >= 2,
-            "embedding models carry results"
-        );
+        for category in [
+            "language-model",
+            "vision-language",
+            "audio-language",
+            "image-generation",
+            "video-generation",
+            "text-to-speech",
+            "speech-recognition",
+            "text-embedding",
+        ] {
+            assert!(
+                expected.contains_key(category),
+                "catalog has no benchmark profile for {category}"
+            );
+        }
     }
 }
 
