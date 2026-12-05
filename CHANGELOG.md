@@ -3,6 +3,39 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.22.0](https://github.com/shba007/rune-infer/compare/v0.21.0..v0.22.0) - 2026-12-05
+
+#### 🚀 Features
+- Introduce ONNX metadata and runtime management - ([df4a58e](https://github.com/shba007/rune-infer/commit/df4a58e2586f7185405d8c0ec0ad0982fcc811a0)) - Shirsendu Bairagi
+- add gemini 4 neon model with multimodal capabilities to catalog and registry - ([293a13b](https://github.com/shba007/rune-infer/commit/293a13bb24d4a81b4997ded5fbf4e32306d1600e)) - Shirsendu Bairagi
+- add wake word detection engine and related types - ([ee27e9d](https://github.com/shba007/rune-infer/commit/ee27e9db02eb2b9be95f58833141250a1ce035eb)) - Shirsendu Bairagi
+- enhance model loading and detection capabilities with age-gender support and error handling - ([5beb390](https://github.com/shba007/rune-infer/commit/5beb3905883af2ca5ed59d248965937e3ad7665e)) - Shirsendu Bairagi
+- add GNM Head v3.0 mesh generation capabilities and related types - ([ac00beb](https://github.com/shba007/rune-infer/commit/ac00beb2011bbdac671efa2e5aa25a174079ccf5)) - Shirsendu Bairagi
+- add RealDenseFace model with UV asset support and depth estimation capabilities - ([ccfe2ab](https://github.com/shba007/rune-infer/commit/ccfe2ab79f7b63963aa686c15c733799d1927d61)) - Shirsendu Bairagi
+- implement Cloudflare Quick Tunnel support and enhance health check responses - ([35d16a5](https://github.com/shba007/rune-infer/commit/35d16a5915eec4decb43c15af559f01b2619847d)) - Shirsendu Bairagi
+- add minimax H3-Image LoRA and Ternary Bonsai models to the registry - ([62aad5a](https://github.com/shba007/rune-infer/commit/62aad5a1f559a25f1d7a88feca3c82d518887b63)) - Shirsendu Bairagi
+- Introduce Baselabs Bison decision model and related changes - ([af7d8eb](https://github.com/shba007/rune-infer/commit/af7d8eb15b6922ae17e245e94dc30830bf09a666)) - Shirsendu Bairagi
+- update model registry and tests for release date handling and version updates - ([682b052](https://github.com/shba007/rune-infer/commit/682b052a52e9eb654fd5823385aa3d24fd665d48)) - Shirsendu Bairagi
+- add Sherpa ONNX engine for wake word detection - ([18d8ea6](https://github.com/shba007/rune-infer/commit/18d8ea6fe35f7ce2f6e3b2cff4de18defc06d024)) - Shirsendu Bairagi
+- refactor server configuration management and remove deprecated defaults.json - ([e3a8abc](https://github.com/shba007/rune-infer/commit/e3a8abc208600c61b544ccc7aa0a92f97e92bfb9)) - Shirsendu Bairagi
+- enhance tool call handling and validation in chat stream - ([803ca29](https://github.com/shba007/rune-infer/commit/803ca293d9ecedea5ae5914f669379f3ee28b64d)) - Shirsendu Bairagi
+- add unsloth support for audio and whisper engines - ([92b979b](https://github.com/shba007/rune-infer/commit/92b979bbb3f56d5abed7a942fa43a8a611f9eecf)) - Shirsendu Bairagi
+- rename verified_models to preferred_models and update related logic in sd-server - ([e8c67f7](https://github.com/shba007/rune-infer/commit/e8c67f78324fe00f1f9d8fd5ebed4b216ae75800)) - Shirsendu Bairagi
+- add Basalt vision engine and tokenizer support - ([7490cb1](https://github.com/shba007/rune-infer/commit/7490cb1ee972751caebceef69067a06121f30348)) - Shirsendu Bairagi
+- add live dialogue support with speech.cpp engine - ([c493385](https://github.com/shba007/rune-infer/commit/c49338528bdc03905ab74a50dbb8b443c75556fd)) - Shirsendu Bairagi
+- implement model storage management and telemetry enhancements - ([970d131](https://github.com/shba007/rune-infer/commit/970d1313b112a0bbac3891d961f567aec62b2778)) - Shirsendu Bairagi
+
+#### 🚜 Refactoring
+- engine installation and update logic; enhance Lora support in SD server - ([4979105](https://github.com/shba007/rune-infer/commit/49791059e30a705768b715c1ac4f0f837cd510d5)) - Shirsendu Bairagi
+- model identifiers and enhance storage management in TUI - ([de2849d](https://github.com/shba007/rune-infer/commit/de2849dc68df53b57a926e21e1857a90f477c2af)) - Shirsendu Bairagi
+- context handling and memory allocation in model setup - ([a34fe98](https://github.com/shba007/rune-infer/commit/a34fe9871c6b516a1c1ea2a09fbfbe2e4b217b33)) - Shirsendu Bairagi
+- health and liveness probe tests to use updated endpoints - ([561337c](https://github.com/shba007/rune-infer/commit/561337c80ce744081ba6fa341a882d2d44b982f6)) - Shirsendu Bairagi
+- code structure for improved readability and maintainability - ([e5e328d](https://github.com/shba007/rune-infer/commit/e5e328d6c027513af87aac70ce3ae745729b4f6c)) - Shirsendu Bairagi
+- model registry and routing for worker registration - ([58ac237](https://github.com/shba007/rune-infer/commit/58ac23736c686ab1aed6e9d2fb65b95243b3b086)) - Shirsendu Bairagi
+- update schema handling across various components - ([846286e](https://github.com/shba007/rune-infer/commit/846286e958b4507fc290cfd77550cc6722b10718)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.21.0](https://github.com/shba007/rune-infer/compare/v0.20.0..v0.21.0) - 2026-11-21
 
 #### 🚀 Features
