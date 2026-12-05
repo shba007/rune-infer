@@ -119,10 +119,7 @@ pub(super) fn resolve_binary(
     };
     let exe_path = base_dir.join(exe_name);
     if let Some(nested) = managed_binary(&base_dir, exe_name) {
-        if nested == exe_path {
-            return Ok(exe_path);
-        }
-        if crate::embedding::root().is_some() {
+        if nested == exe_path || !cfg!(windows) || crate::embedding::root().is_some() {
             return Ok(nested);
         }
         let _ = std::fs::copy(&nested, &exe_path);
@@ -280,13 +277,30 @@ pub(crate) fn install_release(
             }
         }
     } else {
-        if let Some(asset) = assets.iter().find(|a| {
-            let n = a["name"].as_str().unwrap_or("");
-            download::matches_arch(n) && (n.contains("bin-linux") || n.contains("bin-ubuntu"))
-        }) {
-            if let Ok(info) = download::extract_release_asset_info(asset) {
-                download_urls.push(info);
-            }
+        let linux_assets = || {
+            assets.iter().filter_map(|asset| {
+                let name = asset["name"].as_str()?;
+                (download::matches_arch(name)
+                    && (name.contains("bin-linux") || name.contains("bin-ubuntu")))
+                .then_some((asset, name))
+            })
+        };
+        let cuda = host_cuda.and_then(|host| {
+            linux_assets()
+                .filter_map(|(asset, name)| {
+                    let version = download::extract_cuda_version(name)?;
+                    (version <= host).then_some((version, asset))
+                })
+                .max_by_key(|(version, _)| *version)
+                .map(|(_, asset)| asset)
+        });
+        let cpu = || {
+            linux_assets()
+                .find(|(_, name)| !name.contains("cuda") && !name.contains("vulkan"))
+                .map(|(asset, _)| asset)
+        };
+        if let Some(asset) = cuda.or_else(cpu) {
+            download_urls.push(download::extract_release_asset_info(asset)?);
         }
     }
 
@@ -336,21 +350,20 @@ pub(crate) fn install_release(
 
     download::flatten_dlls(&base_dir);
 
-    if !exe_path.exists() {
-        if let Some(nested) = download::find_executable_recursive(&base_dir, exe_name) {
-            let _ = std::fs::copy(&nested, &exe_path);
-        }
-    }
-    download::make_executable(&exe_path)?;
-
-    if !exe_path.exists() {
-        return Err(format!(
+    let installed = managed_binary(&base_dir, exe_name).ok_or_else(|| {
+        format!(
             "Could not locate '{}' in '{}' after extraction",
             exe_name,
             base_dir.display()
         )
-        .into());
-    }
+    })?;
+    let exe_path = if cfg!(windows) && installed != exe_path {
+        std::fs::copy(installed, &exe_path)?;
+        exe_path
+    } else {
+        installed
+    };
+    download::make_executable(&exe_path)?;
 
     if release_data["rune_registry"].as_bool() == Some(true) {
         use std::io::Write;

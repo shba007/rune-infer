@@ -42,11 +42,7 @@ first client's SSE connection was closed after receiving initial data. Health al
 remained HTTP 200. Backend cancellation/slot-release latency was not measured;
 disconnecting does not guarantee immediate GPU work termination for every engine.
 
-Evidence is retained locally in target/screen-insight-live.json. Isolated migrated
-homes preserved original config/environment, Kit sentinels and external weights.
-An initial Windows trial failed when a rebased relative model path became too long
-for the upstream engine. The successful trial retained the original absolute model
-reference. Review long model paths on Windows; no silent model fallback was added.
+Evidence is retained locally in target/screen-insight-live.json. Review long model paths on Windows.
 
 ## Refusals and client behavior
 
@@ -73,7 +69,7 @@ simultaneous-client GPU latency remain unverified. See STUDIO-CONTRACT.md.
 | --- | --- |
 | Recorded transcription/subtitles | Multipart /v1/audio/transcriptions; text required, segments/words/duration optional and backend dependent. Confirm real timestamps before generating subtitles. |
 | Streaming transcription | No established live incremental transcription transport; do not treat chat SSE as streaming ASR. |
-| Speaker diarization | Separate /v1/audio/diarizations API/capability; requires an actually integrated/configured engine. A named Nemotron model alone does not establish support. |
+| Speaker diarization | Use multipart /v1/audio/transcriptions with response_format=diarized_json and a configured diarization model. |
 | Image comparison | Chat accepts multiple image_url parts with an explicitly capable model; real comparison quality untested here. |
 | Frame-based video | Existing media/frame input handling; Studio must choose frames and timestamps. No workflow scheduler or continuous video guarantee. |
 
@@ -82,7 +78,4 @@ These are plans and acceptance gaps, not new implementations.
 ## Hidden installation root
 
 The default worker binary and home are ~/.rune/rune-infer-worker[.exe] and ~/.rune/infer.
-Both previous ~/rune/infer and older ~/.rune-infer configuration can migrate by
-validated copy. The hidden-root migration trial reused the configured MiniCPM
-model and projector and returned HTTP 200 for the image fixture; originals and
-weights remained in place. See INSTALLATION.md for source conflicts and overrides.
+See INSTALLATION.md for current home selection and overrides.

@@ -30,7 +30,7 @@ impl InferenceEngine for MockEngine {
 
 fn create_test_catalog() -> ModelRegistry {
     let raw = r#"{
-        "schema_version": 2,
+        "schema_version": 3,
         "server": {
             "host": "127.0.0.1",
             "port": 8080,

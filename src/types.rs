@@ -980,50 +980,6 @@ pub struct AudioDiarizationResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateResponseRequest {
-    pub model: Option<String>,
-    pub input: Option<serde_json::Value>,
-    #[serde(default)]
-    pub instructions: Option<String>,
-    #[serde(default)]
-    pub tools: Option<serde_json::Value>,
-    #[serde(default)]
-    pub temperature: Option<f64>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResponseContentPart {
-    pub r#type: String,
-    pub text: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResponseOutputItem {
-    pub r#type: String,
-    pub id: String,
-    pub role: String,
-    pub content: Vec<ResponseContentPart>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ResponseUsage {
-    pub input_tokens: u32,
-    pub output_tokens: u32,
-    pub total_tokens: u32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CreateResponseResponse {
-    pub id: String,
-    pub object: String,
-    pub created_at: u64,
-    pub model: String,
-    pub status: String,
-    pub output: Vec<ResponseOutputItem>,
-    pub usage: ResponseUsage,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DocumentSource {
     pub r#type: Option<String>,
     pub image_url: Option<String>,

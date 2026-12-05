@@ -22,7 +22,7 @@
 
 </div>
 
-Rune Infer is a high-performance, single-binary AI model gateway that unifies local engines (GGUF, safetensors, CACT) and remote cloud providers (Gemini, OpenAI, Anthropic, OpenRouter) behind standard OpenAI and Anthropic HTTP APIs. Designed to never crash the host, it enforces pre-flight token and VRAM budgeting, lazy-loads models on demand with LRU and idle unloading, and manages engine subprocesses with strict lifecycle isolation. It ships as both an interactive terminal app (with a live dashboard and first-run setup wizard) and an embeddable Rust library.
+Rune Infer is an OpenAI-compatible inference gateway written in Rust. The master routes requests to cloud providers and registered workers. The worker loads local models on demand and manages engine processes, memory budgets, and idle unloading. Use the master dashboard for local operations or embed each role in a Rust application.
 
 ## Goal
 
@@ -34,19 +34,19 @@ See the [system design](system-design.excalidraw) for the request flow, project 
 
 ### Features
 
-- 🌐 **Unified API Gateway**: Drop-in compatible with standard OpenAI SDK endpoints (`/v1/chat/completions`, `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/moderations`) alongside direct task execution (`/v1/inference`), intent classification (`/v1/nlu/intents`), and document OCR (`/v1/ocr`). *(Note: `/v1/responses` and Anthropic Messages `/v1/messages` are implemented but currently disabled in routing pending schema 2 protocol alignment).*
+- 🌐 **Unified API Gateway**: Drop-in compatible with standard OpenAI SDK endpoints (`/v1/chat/completions`, `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/moderations`) alongside direct task execution (`/v1/inference`), intent classification (`/v1/nlu/intents`), and document OCR (`/v1/ocr`).
 - 🛡️ **Host-Safe Context & Token Budgeting**: Pre-flight validation computes exact text tokens, visual patch tokens ($28 \times 28$), 3D spatiotemporal video tubelets, and output reserves before execution—rejecting out-of-bounds requests with HTTP 400 before native GGML aborts (`SIGABRT`).
 - ⚡ **Orchestrated Engine Backends**: Seamlessly drives 8 managed subprocesses and native Rust engines (`llama-server`, `llama-server-prism`, `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, native safetensors `encoder`, and Cactus `needle`) across 15 modalities with automatic binary discovery and runtime fallback order.
 - 🔄 **Cloud Routing & Proxy Resilience**: Unified cloud adapters for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints featuring token-bucket rate limiting, concurrency gates, queue timeouts, and automatic retries.
-- 🖥️ **Live Terminal Dashboard & Guided Wizard**: Built-in Ratatui terminal UI displays real-time VRAM usage, generation speeds (tok/s), latency sparklines, and structured audit logs; automatically falls back to headless mode in non-TTY, daemon, or container environments.
-- 📦 **Zero-Code Configuration**: Declarative Schema 2 JSON catalog (`models.json`) with strict unknown-field validation, environment variable interpolation (`{{ENV_VAR}}`), LoRA adapter specifications, and automated migration tooling (`rune-infer-worker migrate`).
+- 🖥️ **Live Master Dashboard**: Built-in Ratatui terminal UI displays real-time VRAM usage, generation speeds (tok/s), latency sparklines, and structured audit logs; automatically falls back to headless mode in non-TTY, daemon, or container environments.
+- 📦 **Zero-Code Configuration**: Schema 3 JSON server settings and model catalog with strict model validation, environment variable interpolation (`{{ENV_VAR}}`), and LoRA adapter specifications.
 
 ---
 
 ## Architecture
 
 ```text
- clap CLI (main.rs) ── dotenvy ── config.rs (models.json, {{ENV}} templating)
+ clap CLI (main.rs) ── dotenvy ── config.rs (server.json, catalog.json, {{ENV}} templating)
         │
    axum router (api.rs) ── auth middleware (Bearer / x-api-key)
         │   /v1/chat/completions  /v1/responses  /v1/messages (+ /anthropic/*)
@@ -117,7 +117,7 @@ The installers prompt for both roles, master only, or worker only. Use
 `RUNE_INSTALL_ROLE=both|master|worker` for unattended installation. The selected
 binaries go in `~/.rune` beside Kit after checksum verification. Workers use
 native runtime prerequisites for inference and media decoding.
-See [installation and migration](docs/INSTALLATION.md).
+See [installation](docs/INSTALLATION.md).
 
 ### Build from source
 
@@ -163,145 +163,45 @@ paths. Use `master::serve_embedded` with Cargo feature `master`, a cloud catalog
 and an optional worker registration key. Each role accepts a bound TCP listener
 and a shutdown future. An application can run both on different listeners.
 
-### Embedding the Axum Router
+## Configuration
 
-Mount the Rune Infer API routes directly into an existing Axum application:
+Rune Infer loads two schema 3 files from the selected role's config directory.
 
-```rust
-use std::sync::Arc;
-use axum::Router;
-use rune_infer::api::{AppState, create_router};
-use rune_infer::config::ModelRegistry;
-use rune_infer::inference::AppState as InferenceAppState;
-use rune_infer::proxy::ProxyService;
+- `server.json` holds server settings and runtime limits. The worker also uses it for install locations and resource budgets.
+- `catalog.json` holds models. Workers load local entries and their context windows. Masters load cloud entries and discover local models through worker registration.
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let config = ModelRegistry::from_file("config/models.json")?;
-    
-    let shared_state = AppState {
-        inference: Arc::new(InferenceAppState::new(&config)),
-        proxy: Arc::new(ProxyService::new(&config)),
-        config: config.clone(),
-    };
-
-    let app: Router = create_router(shared_state);
-
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:8080").await?;
-    axum::serve(listener, app).await?;
-    Ok(())
-}
-```
-
----
-
-## Configuration (`models.json`)
-
-Configuration files adhere strictly to **Schema 2** (`schema_version: 2`). Unknown fields are rejected at load time. Environment variables are referenced via `{{VAR_NAME}}` templating and resolved from `.env` or system environment.
-
-```json
-{
-  "schema_version": 2,
-  "server": {
-    "host": "0.0.0.0",
-    "port": 8080,
-    "api_key": "{{RUNE_API_KEY}}",
-    "max_loaded_models": 1,
-    "idle_unload_seconds": 300,
-    "vram_budget_ratio": 0.97
-  },
-  "models": [
-    {
-      "id": "qwen3.8-27b",
-      "name": "Qwen3.8 27B",
-      "description": "Multimodal vision-language model",
-      "modality": "VisionText",
-      "capabilities": ["Chat", "Vision", "Tool Call", "Structured Output"],
-      "engine": {
-        "supported": ["llama-server"],
-        "preferred": "llama-server"
-      },
-      "max_context_length": 262144,
-      "sampling": {
-        "temperature": 0.6,
-        "top_p": 0.95,
-        "top_k": 40,
-        "min_p": 0.05,
-        "max_tokens": 4096
-      },
-      "local": {
-        "path": "D:/Models/qwen3.8-27b.gguf",
-        "params": 27000000000,
-        "bits_per_weight": 3.44,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": ""
-      },
-      "extra": {
-        "mmproj_path": "D:/Models/mmproj-BF16.gguf",
-        "max_resolution": "4096x4096"
-      }
-    },
-    {
-      "id": "claude-3-7-sonnet",
-      "name": "Claude 3.7 Sonnet",
-      "description": "Anthropic flagship reasoning model",
-      "modality": "Text",
-      "capabilities": ["Chat", "Tool Call"],
-      "max_context_length": 200000,
-      "sampling": {
-        "temperature": 0.7,
-        "max_tokens": 8192
-      },
-      "remote": {
-        "provider": "anthropic",
-        "upstream_model": "claude-3-7-sonnet-20250219",
-        "base_url": "https://api.anthropic.com",
-        "api_key": "{{ANTHROPIC_API_KEY}}",
-        "rate_limit": {
-          "requests_per_minute": 50,
-          "max_concurrent": 5,
-          "retry_delay_ms": 1000
-        }
-      },
-      "extra": {}
-    }
-  ]
-}
-```
-
-### Config Specification
-
-- **Core Keys (All Models)**: `id`, `name`, `description`, `modality`, `capabilities`, `max_context_length`, `sampling`, `extra`. Each model has either a `local` block or a `remote` block.
-- **Modalities**: `Text`, `VisionText`, `ImageGeneration`, `SpeechToText`, `TextToSpeech`, `SpeechToSpeech`, `Embedding`, `Moderation`, `Nlu`, `Ocr`, `ObjectDetection`, `ImageEmbedding`, `ImageRestoration`, `ImageUpscale`, `ImageStyleTransfer`.
-- **`engine` (Local Only)**: `{ "supported": [...], "preferred": "..." }`. Available engines: `llama-server`, `llama-server-prism`, `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, `encoder`, `needle`.
-- **`local`**: `path` (model weights), `params` (optional parameter count), `bits_per_weight` (optional BPW), `context_length` (`-1` for automatic based on free VRAM), `gpu_layers` (default `99`), `args` (verbatim CLI flags passed to subprocess).
-- **`remote` (Cloud Only)**: `provider` (`openai`, `anthropic`, `google`, `openrouter`, `custom`), `upstream_model`, `api_key`, `base_url`, and `rate_limit` (`requests_per_minute`, `tokens_per_minute`, `requests_per_day`, `max_concurrent`, `queue_timeout_seconds`, `max_retries`, `retry_delay_ms`, `retry_timeout_seconds`).
-- **`extra`**: Strictly validated against the model's engines:
-  - `llama-server*`: `mmproj_path`, `mtp_path`, `mtp_heads`, `max_resolution`.
-  - `sd-server`: `vae_path`, `text_encoder_path`, `llm_vision_path`, `default_steps`, `default_cfg_scale`, `default_sample_method`, `max_resolution`, `lora`.
-  - Other engines: empty `{}`.
-
----
+Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Model entries reject unknown fields. Installation uses the separate v2 model and engine registries. See the [installation guide](docs/INSTALLATION.md) for home selection.
 
 ## Docker Compose
 
-Compose packages the master gateway. Set `RUNE_MASTER_API_KEY` and run:
+Set `RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY`, and a shared
+`RUNE_REGISTRATION_KEY` in the shell or a local Compose `.env` file, then run:
 
 ```sh
-docker compose up --build -d
+docker compose up --build --wait -d
 ```
 
-The master publishes port 8081 to loopback by default. Set
-`RUNE_MASTER_CONFIG_MOUNT` to supply its cloud catalog. Install workers natively
-on the CPU or GPU inference hosts. Give the master and its workers the same
-`RUNE_REGISTRATION_KEY` and use reachable origins. For a remote worker, publish
-the master on an interface the worker can reach. Use HTTPS outside a trusted
-private network.
+Clients connect to `http://127.0.0.1:8081` with the master API key. The worker
+registers over the private Compose network. The master stays a gateway and
+the worker persists its config, engines, models, and logs in named volumes.
+The worker ships with an empty local catalog ready for model installation.
+Use `RUNE_MASTER_CONFIG_MOUNT` for a custom master config directory. Use
+`RUNE_WORKER_CONFIG_MOUNT`, `RUNE_WORKER_ENGINES_MOUNT`, and
+`RUNE_WORKER_MODELS_MOUNT` to mount existing worker data writable by UID 10001.
 
-Authenticated `GET /v1/workers` reports active workers, model IDs and request
-counts. The master routes each request to a least-busy eligible worker and
-relays REST, SSE and live dialogue WebSockets.
+For NVIDIA GPU access, install the NVIDIA container runtime on the host, set
+`RUNE_CUDA_LIB_MOUNT` to a directory containing the Linux CUDA runtime libraries
+required by the selected engine, and include
+`-f docker-compose.yml -f docker-compose.cuda.yml`. For example, the CUDA 13.3
+Prism engine uses CUDA Runtime and cuBLAS 13. Both images stay independent of the
+CUDA runtime version. See the [NVIDIA Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html) for runtime packages.
+
+For workflows that use FFmpeg, set `RUNE_FFMPEG_MOUNT` to a Linux FFmpeg executable
+and include `-f docker-compose.ffmpeg.yml` after the base Compose file.
+
+Authenticated `GET /v1/workers` reports active workers and model IDs.
+Run `bash scripts/smoke-docker.sh` to build both images and test a chat
+request through the master and worker using the bundled test engine.
 
 ## API Endpoints
 
@@ -314,16 +214,12 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/models` | `GET` | List configured models with capability flags and MTP draft headers (`x-mtp-available`). |
 | `/v1/models/{model}` | `GET` | Retrieve metadata and capabilities for a specific model ID. |
 | `/v1/chat/completions` | `POST` | OpenAI-compatible chat completion. Supports SSE streaming (`stream: true`), multimodal inputs, tools, and JSON schema. |
-| `/v1/responses` | `POST` | *(Disabled in schema 2)* Direct response generation endpoint (`CreateResponseRequest`). |
-| `/v1/messages`<br>`/anthropic/v1/messages` | `POST` | *(Disabled in schema 2)* Anthropic Messages API compatible endpoint for direct use with Anthropic SDKs. |
 | `/v1/embeddings` | `POST` | Text embeddings generation (supported by native `encoder` or remote providers). |
 | `/v1/moderations` | `POST` | Content safety moderation checks. |
 | `/v1/nlu/intents` | `POST` | Zero-shot intent and entity classification. |
 | `/v1/ocr` | `POST` | Document and image optical character recognition. |
 | `/v1/inference` | `POST` | Typed specialist inference, including image analysis, restoration, video, meshes, intents, and speech-to-speech. |
-| `/v1/inference?engine=<id>` | `POST` | Raw task execution against an engine backend using the legacy request and response format. |
 | `/v1/audio/transcriptions` | `POST` | Audio transcription (Whisper, CrispASR, NeMo-Speech), including speaker labels with `response_format=diarized_json`. |
-| `/v1/audio/diarizations` | `POST` | Deprecated compatibility route for diarization. |
 | `/v1/audio/translations` | `POST` | Audio translation. |
 | `/v1/audio/speech` | `POST` | Text-to-speech synthesis (Audio8 / audio-cpp). |
 | `/v1/audio/speech-to-speech` | `POST` | Speech-to-speech translation pipeline. |
@@ -347,8 +243,7 @@ with `response_format=diarized_json` and use the ASR model ID in `model`. Use
 `diarization_model` to select a separate speaker model, or let Infer choose a
 configured one. The response includes a transcript and speaker segments with
 start and end times. For image variations, send the source image and a prompt
-requesting a subtle variation to `/v1/images/edits`. The legacy diarization route
-publishes its replacement in `GET /v1/capabilities` under `operations.deprecations`.
+requesting a subtle variation to `/v1/images/edits`.
 
 For specialist inference, use the request fields from the dedicated route and
 add `type`. For example, send `{"type":"image_classification","model":"<model-id>","image":"<image-url-or-data-uri>"}`
@@ -391,7 +286,7 @@ Rune Infer writes dual output:
 
 ```text
 rune-infer/
-├── config/models.json     # Default model catalog and server settings
+├── config/                # Default server.json and catalog.json
 ├── src/
 │   ├── main.rs / lib.rs   # Entrypoints, CLI definitions, library exports
 │   ├── api.rs, api/       # Router, auth, handlers (chat, audio, images, etc.)
@@ -399,10 +294,10 @@ rune-infer/
 │   ├── detect.rs          # GGUF binary header parser and architecture classification
 │   ├── home.rs            # Workspace and RUNE_HOME path resolution
 │   ├── media.rs           # Image/video decoding, S3 signing, FFmpeg frame extraction
-│   ├── schema.rs          # Schema 2 types and per-engine extra key validation
+│   ├── schema.rs          # Schema 3 types and per-engine extra key validation
 │   ├── server.rs          # Server binding, Axum runner, and idle model reaper
-│   ├── setup.rs           # Hardware detection and setup wizard business logic
-│   ├── tui/               # Ratatui dashboard and setup wizard screens
+│   ├── setup.rs           # Hardware detection and worker setup
+│   ├── tui/               # Ratatui master dashboard panels
 │   ├── types.rs           # OpenAI/Anthropic wire types and schema definitions
 │   ├── inference/         # Subprocess lifecycle, LRU cache, VRAM tracking, engines/
 │   └── proxy/             # Cloud provider adapters, rate limiting, retry queues

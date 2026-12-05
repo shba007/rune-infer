@@ -31,8 +31,6 @@ pub(crate) struct Defaults {
 pub(crate) struct RegistryDefaults {
     pub(crate) models_url: String,
     pub(crate) engines_url: String,
-    pub(crate) legacy_models_url: String,
-    pub(crate) legacy_engines_url: String,
     pub(crate) max_bytes: u64,
     pub(crate) connect_timeout_seconds: u64,
     pub(crate) request_timeout_seconds: u64,
@@ -430,7 +428,7 @@ impl ModelRegistry {
             .with_context(|| format!("Invalid server config at {}", server_path.display()))?;
         if server_file.schema_version != crate::schema::SCHEMA_VERSION {
             anyhow::bail!(
-                "{} uses schema_version {} but rune-infer requires schema_version {}. Run `rune-infer migrate`.",
+                "{} uses schema_version {} but rune-infer requires schema_version {}.",
                 server_path.display(),
                 server_file.schema_version,
                 crate::schema::SCHEMA_VERSION
@@ -441,7 +439,7 @@ impl ModelRegistry {
             .with_context(|| format!("Invalid catalog config at {}", catalog_path.display()))?;
         if catalog_file.schema_version != crate::schema::SCHEMA_VERSION {
             anyhow::bail!(
-                "{} uses schema_version {} but rune-infer requires schema_version {}. Run `rune-infer migrate`.",
+                "{} uses schema_version {} but rune-infer requires schema_version {}.",
                 catalog_path.display(),
                 catalog_file.schema_version,
                 crate::schema::SCHEMA_VERSION
@@ -465,41 +463,6 @@ impl ModelRegistry {
         Ok(registry)
     }
 
-    pub fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
-        Self::from_file_with_env(path, &[])
-    }
-
-    pub fn from_file_with_env<P: AsRef<Path>>(
-        path: P,
-        overrides: &[(String, String)],
-    ) -> Result<Self> {
-        let path = path.as_ref();
-        if path.file_name().is_some_and(|n| n == "server.json") {
-            let cat = path.parent().unwrap_or(Path::new(".")).join("catalog.json");
-            if cat.exists() {
-                return Self::from_files_with_env(path, &cat, overrides);
-            }
-        } else if path.file_name().is_some_and(|n| n == "catalog.json") {
-            let srv = path.parent().unwrap_or(Path::new(".")).join("server.json");
-            if srv.exists() {
-                return Self::from_files_with_env(&srv, path, overrides);
-            }
-        }
-
-        let path_display = Some(path.display().to_string());
-        let raw = std::fs::read_to_string(path).context("Failed to read config file")?;
-        let interpolated = interpolate_with(&raw, &|name| {
-            overrides
-                .iter()
-                .find(|(k, _)| k == name)
-                .map(|(_, v)| v.clone())
-                .or_else(|| std::env::var(name).ok())
-        })?;
-        let registry = Self::from_json(&interpolated, path_display.as_deref())?;
-        registry.validate()?;
-        Ok(registry)
-    }
-
     pub fn from_json(json: &str, origin: Option<&str>) -> Result<Self> {
         #[derive(Deserialize)]
         struct Version {
@@ -508,15 +471,12 @@ impl ModelRegistry {
         }
         let version: Version =
             serde_json::from_str(json).context("Failed to parse config as JSON")?;
-        if version.schema_version != crate::schema::SCHEMA_VERSION && version.schema_version != 2 {
+        if version.schema_version != crate::schema::SCHEMA_VERSION {
             anyhow::bail!(
-                "{} uses config schema_version {} but this rune-infer needs {}. Run `rune-infer migrate{}` to upgrade it (a backup is kept).",
+                "{} uses config schema_version {} but Rune Infer requires schema_version {}",
                 origin.unwrap_or("The config"),
                 version.schema_version,
-                crate::schema::SCHEMA_VERSION,
-                origin
-                    .map(|o| format!(" --config \"{o}\""))
-                    .unwrap_or_default()
+                crate::schema::SCHEMA_VERSION
             );
         }
         let file: crate::schema::RegistryFile =

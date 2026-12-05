@@ -124,43 +124,10 @@ fn parse_registry(raw: &str) -> Result<Vec<ModelMetadata>, String> {
     Ok(registry.models)
 }
 
-#[cfg(test)]
-#[test]
-fn both_schema_versions_expose_the_same_cloud_models() {
-    let legacy = parse_registry(include_str!("../../registry/models.json")).unwrap();
-    let current = parse_registry(crate::registry_document::MODELS).unwrap();
-    assert_eq!(legacy, current);
-}
-
 pub(crate) struct CloudRegistry(Vec<ModelMetadata>);
-
-#[cfg(all(test, feature = "tui"))]
-thread_local! {
-    static TEST_DOCUMENT: std::cell::RefCell<Option<Vec<u8>>> = const { std::cell::RefCell::new(None) };
-}
-
-#[cfg(all(test, feature = "tui"))]
-pub(crate) fn with_fixture_registry<T>(work: impl FnOnce() -> T) -> T {
-    struct Restore(Option<Vec<u8>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            TEST_DOCUMENT.with(|slot| {
-                slot.replace(self.0.take());
-            });
-        }
-    }
-    let previous = TEST_DOCUMENT
-        .with(|slot| slot.replace(Some(include_bytes!("../../registry/models.json").to_vec())));
-    let _restore = Restore(previous);
-    work()
-}
 
 impl CloudRegistry {
     pub(crate) fn fetch() -> Result<Self, String> {
-        #[cfg(all(test, feature = "tui"))]
-        if let Some(raw) = TEST_DOCUMENT.with(|slot| slot.borrow().clone()) {
-            return Self::from_fetch(|| Ok(raw));
-        }
         Self::from_fetch(|| {
             crate::model_registry::fetch_document().map_err(|_| {
                 "Cannot fetch the remote model registry. Check the network and retry.".to_string()
@@ -187,7 +154,7 @@ pub fn registered_model(provider: &str, id: &str) -> Result<Option<ModelMetadata
 
 #[cfg(test)]
 pub(crate) fn fixture_registry() -> CloudRegistry {
-    CloudRegistry(parse_registry(include_str!("../../registry/models.json")).unwrap())
+    CloudRegistry(parse_registry(include_str!("../../registry/models.v2.json")).unwrap())
 }
 
 #[cfg(test)]
@@ -200,7 +167,7 @@ mod tests {
     use super::*;
     #[test]
     fn registry_fixture_is_valid_unique_and_exactly_scoped() {
-        let models = parse_registry(include_str!("../../registry/models.json")).unwrap();
+        let models = parse_registry(include_str!("../../registry/models.v2.json")).unwrap();
         assert_eq!(models.len(), 8);
         for m in models {
             assert!(fixture_model(&m.provider, &m.id).unwrap().is_some());
@@ -215,7 +182,7 @@ mod tests {
     #[test]
     fn duplicate_entries_and_missing_provenance_are_errors() {
         let mut value: serde_json::Value =
-            serde_json::from_str(include_str!("../../registry/models.json")).unwrap();
+            serde_json::from_str(include_str!("../../registry/models.v2.json")).unwrap();
         let first = value["models"][0].clone();
         value["models"].as_array_mut().unwrap().push(first);
         assert!(parse_registry(&value.to_string()).is_err());
@@ -228,9 +195,10 @@ mod tests {
     fn remote_errors_fail_without_fallback_and_later_fetches_retry() {
         assert!(CloudRegistry::from_fetch(|| Err("offline".into())).is_err());
         assert!(CloudRegistry::from_fetch(|| Ok(b"not json".to_vec())).is_err());
-        let registry =
-            CloudRegistry::from_fetch(|| Ok(include_bytes!("../../registry/models.json").to_vec()))
-                .unwrap();
+        let registry = CloudRegistry::from_fetch(|| {
+            Ok(include_bytes!("../../registry/models.v2.json").to_vec())
+        })
+        .unwrap();
         assert!(registry.get("google", "gemini-3.8-flash").is_some());
     }
 }

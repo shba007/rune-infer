@@ -8,9 +8,6 @@ use std::{
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Entry {
     pub(crate) label: String,
-    #[cfg(feature = "tui")]
-    #[serde(skip)]
-    pub(crate) path: PathBuf,
     pub(crate) bytes: u64,
     pub(crate) children: Vec<Entry>,
 }
@@ -56,8 +53,7 @@ fn read_entry(path: &Path, skipped: &mut usize) -> Option<Entry> {
             .unwrap_or(path.as_os_str())
             .to_string_lossy()
             .into_owned(),
-        #[cfg(feature = "tui")]
-        path: path.to_path_buf(),
+
         bytes,
         children,
     })
@@ -162,8 +158,7 @@ pub(crate) fn scan(managed_root: PathBuf, config: &ModelRegistry) -> (Vec<Entry>
             sort(&mut files);
             entries.push(Entry {
                 label: model.id.clone(),
-                #[cfg(feature = "tui")]
-                path: PathBuf::from(&model.model_path),
+
                 bytes: files.iter().map(|file| file.bytes).sum(),
                 children: files,
             });

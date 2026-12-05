@@ -2,9 +2,7 @@ $kind: http-request
 name: Estimate Depth
 description: |-
   Estimate relative depth with a reviewed LiteRT Depth Anything V2 Small or Large FP32 model.
-  Set depth_model to its exact catalog model ID from GET /v1/models. In Params,
-  keep engine enabled with value {{depth_model}}; an empty or disabled parameter
-  produces "Missing required query parameter: 'engine'".
+  Set depth_model to the exact model ID from GET /v1/models.
   Install LiteRT from Engines, or configure Infer's LITERT_LIBRARY_PATH.
   The model must have verified image-to-depth task metadata. This example ID is not
   automatically added to your catalog.
@@ -20,12 +18,8 @@ description: |-
   preview: true also returns a min/max-normalized 16-bit PNG as
   response.preview_png_base64. Open Visualize to view it. Set preview to false
   to request only the raw map; preview normalization does not alter the raw values.
-url: '{{base_url}}/v1/inference?engine={{depth_model}}'
+url: '{{base_url}}/v1/inference'
 method: POST
-queryParams:
-  - key: engine
-    value: '{{depth_model}}'
-    disabled: false
 headers:
   - key: Content-Type
     value: application/json
@@ -35,6 +29,7 @@ body:
   type: json
   content: |-
     {
+      "model": "{{depth_model}}",
       "type": "image_depth",
       "image_bytes": [137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,2,0,0,0,2,8,2,0,0,0,253,212,154,115,0,0,0,20,73,68,65,84,120,156,99,248,207,192,192,0,194,12,255,255,255,255,15,0,31,238,5,251,176,184,151,201,0,0,0,0,73,69,78,68,174,66,96,130],
       "preview": true

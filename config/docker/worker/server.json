@@ -1,0 +1,11 @@
+{
+  "schema_version": 3,
+  "server": {
+    "host": "0.0.0.0",
+    "port": 8080,
+    "max_loaded_models": 1,
+    "idle_unload_seconds": 180,
+    "model_install_root": "/app/models",
+    "model_storage_roots": ["/app/models"]
+  }
+}

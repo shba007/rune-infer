@@ -1,2 +1,40 @@
-include:
-  - docker-compose.master.yml
+services:
+  master:
+    image: ${RUNE_MASTER_IMAGE:-rune-infer-master:local}
+    build:
+      context: .
+      target: master-runtime
+    restart: unless-stopped
+    ports:
+      - "${RUNE_MASTER_BIND_ADDRESS:-127.0.0.1}:${RUNE_MASTER_PUBLISH_PORT:-8081}:8080"
+    environment:
+      RUNE_API_KEY: ${RUNE_MASTER_API_KEY:?Set RUNE_MASTER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
+    volumes:
+      - ${RUNE_MASTER_CONFIG_MOUNT:-./config/docker/master}:/app/config:ro
+
+  worker:
+    image: ${RUNE_WORKER_IMAGE:-rune-infer-worker:local}
+    build:
+      context: .
+      target: ${RUNE_WORKER_DOCKER_TARGET:-worker-runtime}
+    restart: unless-stopped
+    depends_on:
+      master:
+        condition: service_healthy
+    environment:
+      RUNE_API_KEY: ${RUNE_WORKER_API_KEY:?Set RUNE_WORKER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
+      RUNE_MASTER_URL: http://master:8080
+      RUNE_WORKER_URL: http://worker:8080
+    volumes:
+      - ${RUNE_WORKER_CONFIG_MOUNT:-worker-config}:/app/config
+      - ${RUNE_WORKER_ENGINES_MOUNT:-worker-engines}:/app/bin
+      - ${RUNE_WORKER_MODELS_MOUNT:-worker-models}:/app/models
+      - worker-logs:/app/logs
+
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+  worker-logs:

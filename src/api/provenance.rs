@@ -53,15 +53,6 @@ pub(crate) fn attach_model_headers(response: &mut Response, config: &ModelConfig
     }
 }
 
-pub(super) fn insert_asr_headers(headers: &mut HeaderMap, config: &ModelConfig) {
-    let source = ModelProvenance::from(config);
-    insert_text_header(headers, "x-model-asr-served", source.model);
-    headers.insert(
-        "x-model-asr-execution",
-        HeaderValue::from_static(source.execution),
-    );
-}
-
 pub(super) fn insert_diarization_headers(headers: &mut HeaderMap, config: &ModelConfig) {
     let source = ModelProvenance::from(config);
     insert_text_header(headers, "x-model-diarization-served", source.model);

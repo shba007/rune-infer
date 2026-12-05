@@ -19,10 +19,8 @@ required-features = ["master"]
 
 [features]
 default = ["cpu"]
-# Legacy library widgets and setup wizard; the master dashboard uses master-tui.
-tui = ["dep:ratatui", "dep:tui-input"]
 master = ["dep:futures-util", "dep:tokio-tungstenite"]
-master-tui = ["master", "tui"]
+master-tui = ["master", "dep:ratatui"]
 cpu = []
 cuda = []
 vulkan = []
@@ -70,7 +68,6 @@ reqwest = { version = "0.13.5", features = [
 	"stream",
 ] }
 ratatui = { version = "0.30.2", optional = true }
-tui-input = { version = "0.15.5", optional = true }
 
 [build-dependencies]
 serde_json = "1.0"

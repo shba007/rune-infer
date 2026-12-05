@@ -781,7 +781,7 @@ mod asset_tests {
     #[test]
     fn registry_packages_match_existing_platform_selection() {
         let release =
-            super::super::registry::parse_nemo(include_bytes!("../../../registry/engines.json"))
+            super::super::registry::parse_nemo(include_bytes!("../../../registry/engines.v2.json"))
                 .unwrap();
         let assets = release["assets"].as_array().unwrap();
         for (os, arch, cuda) in [

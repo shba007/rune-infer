@@ -1,5 +1,6 @@
 use super::*;
 use crate::model_storage::Entry;
+use ratatui::crossterm::event::KeyCode;
 
 pub(crate) struct ModelSnapshot {
     pub(crate) row: ModelRow,
@@ -11,22 +12,8 @@ pub(crate) struct ModelSnapshot {
 pub(crate) struct MasterPanels(App);
 
 impl MasterPanels {
-    pub(crate) fn new(address: String) -> Self {
-        Self(App::new(
-            DashboardInfo {
-                version: env!("CARGO_PKG_VERSION"),
-                addr: address,
-                auth_enabled: true,
-                exposed_to_network: false,
-                root: PathBuf::new(),
-                config_path: PathBuf::new(),
-                server_path: PathBuf::new(),
-                server: Default::default(),
-                model_registry_path: None,
-                models: Vec::new(),
-            },
-            Arc::new(Mutex::new(None)),
-        ))
+    pub(crate) fn new() -> Self {
+        Self(App::new())
     }
 
     pub(crate) fn sync_models(&mut self, snapshots: Vec<ModelSnapshot>) {
@@ -90,9 +77,7 @@ impl MasterPanels {
     }
 
     pub(crate) fn vram(&mut self, value: Option<(u64, u64)>) {
-        if let Ok(mut vram) = self.0.vram.lock() {
-            *vram = value;
-        }
+        self.0.vram = value;
     }
 
     pub(crate) fn set_storage(&mut self, entries: Vec<Entry>, skipped: usize) {
@@ -100,12 +85,18 @@ impl MasterPanels {
     }
 
     pub(crate) fn catalog_key(&mut self, code: KeyCode) {
-        if matches!(
-            code,
-            KeyCode::Up | KeyCode::Down | KeyCode::Char('s' | 'b' | 'g' | 'z')
-        ) {
-            self.0.tab = Tab::Models;
-            self.0.on_key(code, KeyModifiers::NONE);
+        let app = &mut self.0;
+        match code {
+            KeyCode::Up => app.model_selected = app.model_selected.saturating_sub(1),
+            KeyCode::Down => {
+                let total = app.filtered_model_indices().len();
+                app.model_selected = (app.model_selected + 1).min(total.saturating_sub(1));
+            }
+            KeyCode::Char('s') => app.cycle_model_sort(),
+            KeyCode::Char('b') => app.benchmark_view = !app.benchmark_view,
+            KeyCode::Char('g') => app.cycle_task_filter(),
+            KeyCode::Char('z') => app.cycle_size_filter(),
+            _ => {}
         }
     }
 
@@ -114,16 +105,25 @@ impl MasterPanels {
     }
 
     pub(crate) fn log_key(&mut self, code: KeyCode) {
-        if matches!(
-            code,
-            KeyCode::Up
-                | KeyCode::Down
-                | KeyCode::PageUp
-                | KeyCode::PageDown
-                | KeyCode::Char('c' | 'f' | 'w')
-        ) {
-            self.0.tab = Tab::Logs;
-            self.0.on_key(code, KeyModifiers::NONE);
+        let app = &mut self.0;
+        match code {
+            KeyCode::Up | KeyCode::PageUp => {
+                app.follow = false;
+                let count = if code == KeyCode::PageUp { 15 } else { 1 };
+                app.log_scroll = app.log_scroll.saturating_sub(count);
+            }
+            KeyCode::Down => app.log_scroll += 1,
+            KeyCode::PageDown => app.log_scroll += 15,
+            KeyCode::Char('c') => {
+                app.logs.clear();
+                app.log_scroll = 0;
+            }
+            KeyCode::Char('f') => app.follow = true,
+            KeyCode::Char('w') => {
+                app.errors_only = !app.errors_only;
+                app.follow = true;
+            }
+            _ => {}
         }
     }
 

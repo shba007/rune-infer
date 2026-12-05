@@ -2,13 +2,12 @@ use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use base64::Engine;
 mod common;
-use rune_infer::config::{EngineKind, Modality, ModelConfig, ModelRegistry, ServerConfig};
+use rune_infer::config::{ModelConfig, ModelRegistry, ServerConfig};
 use rune_infer::inference::engines::encoder::EncoderEngine;
 use rune_infer::inference::traits::InferenceEngine;
 use rune_infer::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
 use rune_infer::schema::ModelEntry;
 use rune_infer::types::{DecisionAnswer, DecisionQuestion, DecisionResponse};
-use std::path::Path;
 use tower::ServiceExt;
 
 fn sample_bison_config() -> ModelConfig {
@@ -67,53 +66,22 @@ fn sample_png_base64() -> String {
 }
 
 #[test]
-fn test_bison_1_catalog_configuration() {
-    let server_path = Path::new("config/server.json");
-    let catalog_path = Path::new("config/catalog.json");
-    let overrides = vec![
-        ("GEMINI_API_KEY".to_string(), "test-gemini-key".to_string()),
-        (
-            "OPENROUTER_API_KEY".to_string(),
-            "test-openrouter-key".to_string(),
-        ),
-        ("RUNE_API_KEY".to_string(), "test-rune-key".to_string()),
-    ];
-    let registry = ModelRegistry::from_files_with_env(server_path, catalog_path, &overrides)
-        .expect("Failed to parse server and catalog config");
-
-    assert!(
-        registry.find("liquid-d1-3b").is_none(),
-        "Legacy 'liquid-d1-3b' must be removed from catalog"
-    );
-
-    let model = registry
-        .find("bison-1-31b-q2-k")
-        .expect("Model 'bison-1' must be present in catalog");
-
-    assert_eq!(model.id, "bison-1-31b-q2-k");
+fn test_bison_1_install_registry_configuration() {
+    let models = rune_infer::model_registry::bundled().expect("valid bundled registry");
+    let model = models
+        .iter()
+        .find(|model| model.id == "bison-1-31b-q2-k")
+        .expect("Bison 1 must remain installable");
     assert_eq!(model.name, "Baseten Bison 1");
-    assert_eq!(model.modality, Modality::Decision);
-    assert!(model.is_decision());
-    assert!(model.is_vision());
-    assert_eq!(model.tasks, ["text-to-decision", "text-image-to-decision"]);
-
-    let engine = model.engine.as_ref().expect("Local model must have engine");
-    assert!(engine.supported.contains(&EngineKind::LlamaServer));
-    assert_eq!(model.engine_plan().first(), Some(&EngineKind::LlamaServer));
-    assert_eq!(model.max_context_length, Some(131072));
-
+    assert_eq!(model.engine, "llama-server");
+    let catalog = model.catalog.as_ref().expect("Bison 1 is configurable");
     assert_eq!(
-        registry.find("BISON-1").map(|m| m.id.as_str()),
-        Some("bison-1-31b-q2-k")
+        catalog.tasks,
+        ["text-to-decision", "text-image-to-decision"]
     );
-    assert_eq!(
-        registry.find("bison").map(|m| m.id.as_str()),
-        Some("bison-1-31b-q2-k")
-    );
-    assert_eq!(
-        registry.find("Baseten Bison 1").map(|m| m.id.as_str()),
-        Some("bison-1-31b-q2-k")
-    );
+    let files = &model.versions[&model.latest].files;
+    assert!(files.iter().any(|file| file.id == "model"));
+    assert!(files.iter().any(|file| file.id == "projector"));
 }
 
 #[test]

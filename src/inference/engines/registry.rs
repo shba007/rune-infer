@@ -569,7 +569,6 @@ fn fetch_document(client: &reqwest::blocking::Client) -> Result<Vec<u8>, Box<dyn
     Ok(crate::registry_document::fetch(
         client,
         &registry.engines_url,
-        &registry.legacy_engines_url,
         registry.max_bytes,
     )?)
 }
@@ -1465,7 +1464,7 @@ pub(crate) fn compare_llama_build(
 #[cfg(test)]
 mod tests {
     use super::*;
-    const SEED: &[u8] = include_bytes!("../../../registry/engines.json");
+    const SEED: &[u8] = include_bytes!("../../../registry/engines.v2.json");
 
     #[test]
     fn needle_registry_validates_reviewed_platform_and_immutable_artifact() {
@@ -1611,7 +1610,6 @@ mod tests {
         assert_eq!(release["rune_registry_revisions"]["532d2c1"], 3);
         assert_eq!(release["rune_registry_revisions"]["e637c7b"], 4);
         assert_eq!(release["rune_registry_revisions"]["5fdf590"], 5);
-        #[cfg(feature = "tui")]
         {
             let revisions =
                 serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
@@ -1687,7 +1685,6 @@ mod tests {
         assert!(parse_audio(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
 
-    #[cfg(feature = "tui")]
     #[test]
     fn audio_identity_recognizes_only_known_custom_build() {
         assert_eq!(
@@ -1747,21 +1744,6 @@ mod tests {
         let files = parse_onnx(SEED).unwrap();
         assert_eq!(files.len(), 4);
         assert_eq!(files["ort"].size_bytes, 290645686);
-        let current = crate::registry_document::ENGINES.as_bytes();
-        let v2_files = parse_onnx(current).unwrap();
-        assert_eq!(v2_files.len(), files.len());
-        for (id, file) in &files {
-            assert_eq!(v2_files[id].sha256, file.sha256);
-        }
-        let mut v2_release = parse_llama(current).unwrap();
-        let publication_date = v2_release.as_object_mut().unwrap().remove("published_at");
-        assert_eq!(
-            publication_date
-                .as_ref()
-                .and_then(serde_json::Value::as_str),
-            Some("2026-12-03")
-        );
-        assert_eq!(parse_llama(SEED).unwrap(), v2_release);
         let mut value: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = value["engines"]
             .as_array_mut()
@@ -1776,6 +1758,7 @@ mod tests {
     fn seed_is_valid_and_pinned() {
         let r = parse_llama(SEED).unwrap();
         assert_eq!(r["tag_name"], "b12973");
+        assert_eq!(r["published_at"], "2026-12-03");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(

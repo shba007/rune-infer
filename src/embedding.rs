@@ -291,10 +291,6 @@ pub fn prepare_config(root: &Path) -> anyhow::Result<()> {
         !server_exists && !catalog_exists,
         "Infer configuration is incomplete; existing files were preserved"
     );
-    ensure!(
-        crate::model_registry::read_regular(&config_dir.join("models.json"))?.is_none(),
-        "Legacy Infer configuration exists; existing files were preserved"
-    );
     let server_bytes = serde_json::to_vec_pretty(&crate::schema::ServerFile {
         schema_version: crate::schema::SCHEMA_VERSION,
         bundled_defaults: None,
@@ -420,7 +416,7 @@ mod catalog_tests {
     }
 
     #[test]
-    fn prepare_config_refuses_legacy_files_without_modifying_them() {
+    fn prepare_config_ignores_the_retired_config_file() {
         let root = std::env::temp_dir().join(format!(
             "infer-prepare-{}",
             crate::setup::generate_api_key()
@@ -428,9 +424,9 @@ mod catalog_tests {
         std::fs::create_dir_all(root.join("config")).unwrap();
         let legacy = root.join("config/models.json");
         std::fs::write(&legacy, b"legacy fixture").unwrap();
-        assert!(prepare_config(&root).is_err());
+        prepare_config(&root).unwrap();
         assert_eq!(std::fs::read(&legacy).unwrap(), b"legacy fixture");
-        assert!(!root.join("config/server.json").exists());
+        assert!(root.join("config/server.json").is_file());
         std::fs::remove_dir_all(root).unwrap();
     }
 

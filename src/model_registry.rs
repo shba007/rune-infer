@@ -275,8 +275,6 @@ pub struct CatalogDefaults {
     pub tasks: Vec<String>,
     #[serde(default)]
     pub capabilities: Option<Vec<String>>,
-    #[serde(default, rename = "max_context_length")]
-    _legacy_max_context_length: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     pub sampling: Option<serde_json::Value>,
     pub local: LocalDefaults,
@@ -313,8 +311,6 @@ pub struct LocalDefaults {
     pub params: Option<u64>,
     #[serde(default)]
     pub bits_per_weight: Option<f64>,
-    #[serde(default, rename = "context_length")]
-    _legacy_context_length: Option<serde::de::IgnoredAny>,
     #[serde(default)]
     pub gpu_layers: u32,
     #[serde(default)]
@@ -404,12 +400,7 @@ pub(crate) fn fetch_document() -> Result<Vec<u8>> {
             registry.request_timeout_seconds,
         ))
         .build()?;
-    crate::registry_document::fetch(
-        &client,
-        &registry.models_url,
-        &registry.legacy_models_url,
-        registry.max_bytes,
-    )
+    crate::registry_document::fetch(&client, &registry.models_url, registry.max_bytes)
 }
 
 struct Parsed {
@@ -1359,43 +1350,7 @@ fn install_with(
     let models = std::fs::canonicalize(models)?;
     let mut model_dir = models.clone();
     let catalog_before = read_regular(catalog_path)?;
-    let registered = catalog_before
-        .as_ref()
-        .and_then(|raw| serde_json::from_slice::<crate::schema::CatalogFile>(raw).ok())
-        .and_then(|catalog| {
-            catalog.models.into_iter().find(|entry| {
-                entry.local.is_some() && canonical_local_model_id(&entry.id) == model.id
-            })
-        });
-    let legacy_dir = models.join(
-        registered
-            .as_ref()
-            .map_or(model.id.as_str(), |entry| &entry.id),
-    );
-    let legacy_dest = legacy_dir.join(&file.filename);
-    let registered_legacy = registered
-        .as_ref()
-        .and_then(|entry| entry.local.as_ref())
-        .is_some_and(|local| same_install_path(Path::new(&local.path), &legacy_dest));
-    let interrupted_legacy = registered.is_none()
-        && (legacy_dest.exists()
-            || version.files.iter().any(|file| {
-                let target = bundle_path(&legacy_dir, file);
-                target.parent().is_some_and(|parent| {
-                    parent
-                        .join(format!(
-                            ".rune-model-download-{}-{}.part",
-                            file.id,
-                            file.sha256.to_ascii_lowercase()
-                        ))
-                        .exists()
-                })
-            }));
-    let use_legacy = registered_legacy || interrupted_legacy;
-    if use_legacy {
-        model_dir = legacy_dir;
-        regular_dir(&model_dir)?;
-    } else if let Some(path) = model
+    if let Some(path) = model
         .catalog
         .as_ref()
         .and_then(|catalog| catalog.local.path.as_deref())
@@ -1427,15 +1382,9 @@ fn install_with(
     }
     let _lock = model_install_lock(&model_dir)?;
     let dest = model_dir.join(&file.filename);
-    if server_before.is_none() && catalog_before.is_none() {
-        ensure!(
-            !root.join("config/models.json").exists(),
-            "Legacy model configuration exists; run migrate before installing models"
-        );
-    }
     ensure!(
         server_before.is_some() == catalog_before.is_some(),
-        "Server and catalog configuration are incomplete; run setup or migrate first"
+        "Server and catalog configuration are incomplete; run setup first"
     );
     let server_value: serde_json::Value = match &server_before {
         Some(raw) => serde_json::from_slice(raw).context("Invalid server configuration")?,
@@ -1458,7 +1407,7 @@ fn install_with(
         serde_json::from_value(catalog_value.clone()).context("Invalid model catalog")?;
     ensure!(
         existing.schema_version == crate::schema::SCHEMA_VERSION,
-        "Catalog requires migration"
+        "Model installation requires a schema 3 catalog"
     );
     let adapter = model
         .catalog
@@ -2101,39 +2050,6 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_legacy_download_resumes_in_place() {
-        let (root, model, bytes) = fixture();
-        let file = &model.versions[&model.latest].files[0];
-        let legacy = root.join("models").join(&model.id);
-        std::fs::create_dir_all(&legacy).unwrap();
-        let partial = legacy.join(format!(
-            ".rune-model-download-{}-{}.part",
-            file.id, file.sha256
-        ));
-        std::fs::write(&partial, &bytes[..5]).unwrap();
-        let installed = install_with(
-            &model,
-            &root,
-            &root.join("config/server.json"),
-            &root.join("config/catalog.json"),
-            |_, path| {
-                assert_eq!(std::fs::read(path)?, &bytes[..5]);
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(path)?
-                    .write_all(&bytes[5..])?;
-                Ok(())
-            },
-        )
-        .unwrap();
-        assert_eq!(
-            installed,
-            std::fs::canonicalize(&legacy).unwrap().join(&file.filename)
-        );
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn concurrent_model_install_is_refused_without_touching_partial() {
         let (root, model, bytes) = fixture();
         let server = root.join("config/server.json");
@@ -2179,7 +2095,7 @@ mod tests {
         let (root, _, _) = fixture();
         std::fs::create_dir_all(&root).unwrap();
         let path = root.join("local-models.json");
-        std::fs::write(&path, include_bytes!("../registry/models.json")).unwrap();
+        std::fs::write(&path, include_bytes!("../registry/models.v2.json")).unwrap();
         assert!(
             load_from_path(&path)
                 .unwrap()
@@ -2224,7 +2140,7 @@ mod tests {
 
     #[test]
     fn lfm3_installs_at_registry_path_with_runtime_and_sampling_defaults() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "lfm3-1.7b-q4-k-m")
@@ -2319,7 +2235,7 @@ mod tests {
 
     #[test]
     fn reviewed_matting_entry_installs_and_registers_its_capability() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "birefnet-matting")
@@ -2356,61 +2272,9 @@ mod tests {
     }
 
     #[test]
-    fn registered_legacy_directory_remains_in_use() {
-        let (root, model) = vision_fixture();
-        let server = root.join("config/server.json");
-        let catalog = root.join("config/catalog.json");
-        install_with(&model, &root, &server, &catalog, |file, dest| {
-            let bytes = if file.id == "model" {
-                b"GGUF model".as_slice()
-            } else {
-                b"GGUF projector".as_slice()
-            };
-            std::fs::write(dest, bytes)?;
-            Ok(())
-        })
-        .unwrap();
-        let new_dir = root
-            .join("models")
-            .join(model.install_dir.as_deref().unwrap());
-        let legacy = root.join("models").join(&model.id);
-        std::fs::rename(&new_dir, &legacy).unwrap();
-        let legacy = std::fs::canonicalize(legacy).unwrap();
-        let mut data: serde_json::Value =
-            serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
-        let entry = data["models"]
-            .as_array_mut()
-            .unwrap()
-            .iter_mut()
-            .find(|entry| entry["id"] == model.id)
-            .unwrap();
-        for (role, key) in [("model", "local"), ("projector", "mmproj_path")] {
-            let file = model.versions[&model.latest]
-                .files
-                .iter()
-                .find(|file| file.id == role)
-                .unwrap();
-            let path = legacy.join(&file.filename).to_str().unwrap().to_owned();
-            if key == "local" {
-                entry["local"]["path"] = path.into();
-            } else {
-                entry["extra"][key] = path.into();
-            }
-        }
-        std::fs::write(&catalog, serde_json::to_vec(&data).unwrap()).unwrap();
-        let installed = install_with(&model, &root, &server, &catalog, |_, _| {
-            panic!("legacy files should be reused")
-        })
-        .unwrap();
-        assert!(installed.starts_with(&legacy));
-        assert!(!new_dir.exists());
-        std::fs::remove_dir_all(root).unwrap();
-    }
-
-    #[test]
     fn registry_install_path_rejects_escape_and_conflicting_filenames() {
         let value: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../registry/models.json")).unwrap();
+            serde_json::from_slice(include_bytes!("../registry/models.v2.json")).unwrap();
         for dir in [
             "../escape",
             "creator/../escape",
@@ -2466,7 +2330,7 @@ mod tests {
                 crate::setup::generate_api_key()
             ));
         let bytes: &'static [u8] = b"GGUF fixture model bytes";
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|m| m.id == "qwen3.5-0.8b-bf16")
@@ -2569,7 +2433,7 @@ mod tests {
                 "vision-fixture-{}",
                 crate::setup::generate_api_key()
             ));
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "holo3.1-4b-q4-k-m")
@@ -2591,7 +2455,7 @@ mod tests {
         let id = "embeddinggemma-2-text-740m-ud-q6-k-xl";
         let old_id = "embeddinggemma-2-740m-ud-q6-k-xl";
         for document in [
-            include_str!("../registry/models.json"),
+            include_str!("../registry/models.v2.json"),
             crate::registry_document::MODELS,
         ] {
             let listing = parse_listing(document.as_bytes()).unwrap();
@@ -2710,16 +2574,33 @@ mod tests {
     #[test]
     fn vision_registry_requires_unique_model_and_projector() {
         let mut value: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../registry/models.json")).unwrap();
-        let model = &mut value["local_models"][1];
+            serde_json::from_slice(include_bytes!("../registry/models.v2.json")).unwrap();
+        let model = value["local_models"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|model| {
+                model["latest"].as_str().is_some_and(|latest| {
+                    model["versions"][latest]["files"]
+                        .as_array()
+                        .is_some_and(|files| files.iter().any(|file| file["id"] == "projector"))
+                })
+            })
+            .expect("fixture has a vision model with a projector");
         let latest = model["latest"].as_str().unwrap().to_owned();
-        model["versions"][&latest]["files"][1]["id"] = "model".into();
+        let projector = model["versions"][&latest]["files"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|file| file["id"] == "projector")
+            .unwrap();
+        projector["id"] = "model".into();
         assert!(parse_strict(&serde_json::to_vec(&value).unwrap()).is_err());
     }
 
     #[test]
     fn image_bundle_installs_all_companions_and_rejects_bad_or_conflicting_files() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "qwen-image-2.1-7b-q4-k-m")
@@ -2814,7 +2695,7 @@ mod tests {
     #[test]
     fn image_registry_requires_all_distinct_companions() {
         let original: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../registry/models.json")).unwrap();
+            serde_json::from_slice(include_bytes!("../registry/models.v2.json")).unwrap();
         for change in ["missing", "duplicate", "wrong-format"] {
             let mut registry = original.clone();
             let model = registry["local_models"]
@@ -2841,7 +2722,7 @@ mod tests {
 
     #[test]
     fn moss_bundle_installs_verified_tokenizer_and_reuses_it() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "moss-image-sft-5.1b-q8-0")
@@ -2900,7 +2781,7 @@ mod tests {
 
     #[test]
     fn sharded_encoder_requires_matching_index_before_publishing() {
-        let mut model = parse(include_bytes!("../registry/models.json"))
+        let mut model = parse(include_bytes!("../registry/models.v2.json"))
             .unwrap()
             .into_iter()
             .find(|model| model.id == "qwen-image-edit-2511-20.4b-q3-k-l")
@@ -3196,24 +3077,12 @@ mod tests {
     }
 
     #[test]
-    fn legacy_config_and_conflicting_model_ids_are_not_replaced() {
+    fn conflicting_model_ids_are_not_replaced() {
         let (root, model, _bytes) = fixture();
         let config = root.join("config");
         let server = config.join("server.json");
         let catalog = config.join("catalog.json");
         std::fs::create_dir_all(&config).unwrap();
-        std::fs::write(config.join("models.json"), b"legacy").unwrap();
-        assert!(
-            install_with(&model, &root, &server, &catalog, |_, _| panic!(
-                "must not download"
-            ))
-            .is_err()
-        );
-        assert_eq!(
-            std::fs::read(config.join("models.json")).unwrap(),
-            b"legacy"
-        );
-        std::fs::remove_file(config.join("models.json")).unwrap();
         let server_data = crate::schema::ServerFile {
             schema_version: crate::schema::SCHEMA_VERSION,
             server: crate::config::ServerConfig::default(),
@@ -3235,7 +3104,7 @@ mod tests {
     #[test]
     fn bundled_local_entries_are_valid() {
         for document in [
-            include_str!("../registry/models.json"),
+            include_str!("../registry/models.v2.json"),
             crate::registry_document::MODELS,
         ] {
             let models = parse(document.as_bytes()).unwrap();
@@ -3257,7 +3126,7 @@ mod tests {
     #[test]
     fn bad_integrity_and_release_order_are_rejected() {
         let mut value: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../registry/models.json")).unwrap();
+            serde_json::from_slice(include_bytes!("../registry/models.v2.json")).unwrap();
         let model = &mut value["local_models"][0];
         let latest = model["latest"].as_str().unwrap().to_owned();
         model["versions"][&latest]["files"][0]["sha256"] = "bad".into();
@@ -3281,7 +3150,7 @@ mod tests {
     #[test]
     fn unsupported_entries_are_skipped_without_losing_the_rest() {
         let mut value: serde_json::Value =
-            serde_json::from_slice(include_bytes!("../registry/models.json")).unwrap();
+            serde_json::from_slice(include_bytes!("../registry/models.v2.json")).unwrap();
         let total = value["local_models"].as_array().unwrap().len();
         let mut broken = value["local_models"][0].clone();
         broken["id"] = "broken-entry".into();
@@ -3308,7 +3177,6 @@ mod tests {
                 .iter()
                 .any(|model| model.id == "mmbert32k-intent-classifier-merged")
         );
-        let legacy = parse_listing(include_bytes!("../registry/models.json")).unwrap();
         for id in [
             crate::inference::engines::gnm::MODEL_ID,
             "realdenseface-vitb",
@@ -3328,12 +3196,8 @@ mod tests {
                 models.iter().any(|model| model.id == id),
                 "{id} missing in v2"
             );
-            assert!(
-                !legacy.iter().any(|model| model.id == id),
-                "{id} found in v1"
-            );
         }
-        assert!(models.iter().chain(&legacy).all(|model| {
+        assert!(models.iter().all(|model| {
             model
                 .resolve_variant("scadcoder-qwen3.5-9b-v11-q5-k-m")
                 .is_none()

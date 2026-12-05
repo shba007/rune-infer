@@ -419,7 +419,6 @@ fn worker_operation(path: &str) -> bool {
             | "images/grounding"
             | "audio/transcriptions"
             | "audio/translations"
-            | "audio/diarizations"
             | "audio/speech"
             | "audio/speech-to-speech"
             | "meshes/generations"

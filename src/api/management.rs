@@ -280,6 +280,42 @@ pub(crate) struct EngineInstallation {
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
 
+fn engine_progress(
+    state: &AppState,
+    job: &EngineInstallation,
+) -> crate::inference::engines::update::ProgressReporter {
+    use crate::inference::engines::{download::format_bytes, update::UpdateEvent};
+    let status = state.engine_installation.clone();
+    let identity = job.stop.clone();
+    Arc::new(move |event| {
+        let Ok(mut current) = status.lock() else {
+            return;
+        };
+        let Some(job) = current
+            .as_mut()
+            .filter(|job| Arc::ptr_eq(&job.stop, &identity))
+        else {
+            return;
+        };
+        job.message = match event {
+            UpdateEvent::Progress(message) => message,
+            UpdateEvent::Download(progress) => {
+                let stage = if progress.extracting {
+                    "Extracting"
+                } else {
+                    "Downloading"
+                };
+                let bytes = format_bytes(progress.downloaded);
+                let size = progress
+                    .total
+                    .map(format_bytes)
+                    .map_or(bytes.clone(), |total| format!("{bytes} / {total}"));
+                format!("{stage} {} · {size}", progress.filename)
+            }
+        };
+    })
+}
+
 fn cancel_engine(state: &AppState, name: &str, operation: &str) -> Reply<Json<EngineInstallation>> {
     store(state)?;
     let name = crate::engine_inventory::engine_id(name);
@@ -410,13 +446,12 @@ pub(super) async fn start_engine_installation(
     let status = state.engine_installation.clone();
     let inference = state.inference.clone();
     let stop = job.stop.clone();
+    let events = engine_progress(&state, &job);
     tokio::spawn(async move {
         let worker_stop = stop.clone();
         let worker_name = name.clone();
         let result = tokio::task::spawn_blocking(move || {
             let stop = worker_stop;
-            let (events, receiver) = std::sync::mpsc::channel();
-            drop(receiver);
             crate::inference::engines::download::with_cancellation(stop.clone(), || {
                 crate::inference::engines::update::install_engine(
                     inference,
@@ -561,6 +596,7 @@ pub(super) async fn start_engine_update(
     let status = state.engine_installation.clone();
     let inference = state.inference.clone();
     let stop = job.stop.clone();
+    let events = engine_progress(&state, &job);
     tokio::spawn(async move {
         let worker_stop = stop.clone();
         let result = tokio::task::spawn_blocking(move || {
@@ -586,8 +622,6 @@ pub(super) async fn start_engine_update(
                 }
             }
             let stop = worker_stop;
-            let (events, receiver) = std::sync::mpsc::channel();
-            drop(receiver);
             crate::inference::engines::download::with_cancellation(stop.clone(), || {
                 crate::engine_releases::perform_update(inference, stop, engine, events)
             })
@@ -1788,13 +1822,11 @@ mod tests {
         let installer_state = inference.clone();
         tokio::task::spawn_blocking(move || {
             let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-            let (events, receiver) = std::sync::mpsc::channel();
-            drop(receiver);
             crate::inference::engines::update::install_engine(
                 installer_state,
                 stop,
                 "needle",
-                events,
+                Arc::new(|_| {}),
             )
             .unwrap();
         })
@@ -1807,8 +1839,7 @@ mod tests {
         });
         let before = crate::inference::engines::download::file_sha256(&binary).unwrap();
         let runtime = crate::inference::engines::registry::needle_runtime().unwrap();
-        let (events, receiver) = std::sync::mpsc::channel();
-        drop(receiver);
+        let events = Arc::new(|_| {});
         let current = crate::inference::engines::update::update_needle(
             inference.clone(),
             Arc::new(std::sync::atomic::AtomicBool::new(false)),

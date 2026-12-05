@@ -125,7 +125,6 @@ pub(crate) fn installation_available(row: &EngineRow) -> bool {
 }
 
 #[derive(Clone, Debug)]
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
 pub(crate) struct EngineRow {
     pub(crate) name: &'static str,
     pub(crate) path: PathBuf,
@@ -139,13 +138,6 @@ pub(crate) struct EngineRow {
     pub(crate) published_at: Option<String>,
     pub(crate) gpu_upgrade: bool,
     pub(crate) check_detail: Option<String>,
-}
-
-impl EngineRow {
-    #[cfg(feature = "tui")]
-    pub(crate) fn model_engine_id(&self) -> Option<&'static str> {
-        model_engine_kind(self.name).map(crate::config::EngineKind::as_str)
-    }
 }
 
 pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {

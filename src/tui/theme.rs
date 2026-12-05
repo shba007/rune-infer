@@ -1,6 +1,6 @@
 use ratatui::layout::{Constraint, Flex, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
+use ratatui::text::Line;
 use ratatui::widgets::{Block, BorderType, Borders};
 
 pub const ACCENT: Color = Color::Cyan;
@@ -60,13 +60,6 @@ pub fn panel<'a>(title: impl Into<Line<'a>>) -> Block<'a> {
         .title_style(Style::new().fg(ACCENT).add_modifier(Modifier::BOLD))
 }
 
-pub fn key_hint<'a>(key: &'a str, what: &'a str) -> Vec<Span<'a>> {
-    vec![
-        Span::styled(format!(" {key} "), Style::new().fg(Color::Black).bg(DIM)),
-        Span::styled(format!(" {what}  "), Style::new().fg(DIM)),
-    ]
-}
-
 pub fn centered(area: Rect, w: u16, h: u16) -> Rect {
     let [v] = Layout::vertical([Constraint::Max(h)])
         .flex(Flex::Center)
@@ -85,15 +78,6 @@ pub fn human_bytes(b: u64) -> String {
     } else {
         format!("{:.0} MiB", b as f64 / MIB)
     }
-}
-
-pub fn human_duration(secs: u64) -> String {
-    format!(
-        "{:02}:{:02}:{:02}",
-        secs / 3600,
-        (secs / 60) % 60,
-        secs % 60
-    )
 }
 
 pub fn terminal_compatibility(f: &mut ratatui::Frame) {

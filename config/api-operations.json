@@ -4,7 +4,7 @@
     "version": 1,
     "method": "POST",
     "path": "/v1/inference",
-    "legacy_selector": "engine",
+    "model_selector": "model",
     "json_tasks": {
       "detect_objects": { "equivalent_route": "/v1/images/detections", "result": "Detection labels, scores and boxes" },
       "image_segmentation": { "equivalent_route": "/v1/images/segmentations", "result": "Segmentation mask and classes" },
@@ -22,17 +22,6 @@
     },
     "multipart_tasks": {
       "speech_to_speech": { "query_selector": "type", "equivalent_route": "/v1/audio/speech-to-speech", "result": "WAV audio" }
-    }
-  },
-  "route_deprecations": {
-    "/v1/audio/diarizations": {
-      "since_unix_seconds": 1796342400,
-      "replacement": {
-        "method": "POST",
-        "path": "/v1/audio/transcriptions",
-        "request_hint": "Set response_format=diarized_json. Set model to the ASR model and diarization_model to the speaker diarizer.",
-        "response_field": "segments"
-      }
     }
   },
   "usage_schema": {

@@ -1,0 +1,13 @@
+services:
+  worker:
+    gpus: all
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      LD_LIBRARY_PATH: /opt/rune-cuda/lib:/usr/local/nvidia/lib:/usr/local/nvidia/lib64
+    volumes:
+      - type: bind
+        source: ${RUNE_CUDA_LIB_MOUNT:?Set RUNE_CUDA_LIB_MOUNT to the Linux CUDA runtime library directory}
+        target: /opt/rune-cuda/lib
+        read_only: true
+        bind:
+          create_host_path: false

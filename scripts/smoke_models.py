@@ -145,8 +145,8 @@ def probes(model):
             "type": "image_embedding", "model": mid, "image": data_uri(), "encoding_format": "float"}, lambda r: bool(r["data"])),
         "image-to-matting": ("/v1/inference", {"type": "portrait_matting", "model": mid, "image": data_uri()},
                              lambda r: "alpha_matte" in r),
-        "image-to-depth": (f"/v1/inference?engine={mid}", {
-            "type": "image_depth", "image_bytes": list(png), "preview": False}, lambda r: True),
+        "image-to-depth": ("/v1/inference", {
+            "model": mid, "type": "image_depth", "image_bytes": list(png), "preview": False}, lambda r: True),
     }
     return table
 
@@ -222,7 +222,7 @@ def main():
 
     server = None
     if args.binary:
-        server = subprocess.Popen([str(args.binary), "serve", "--headless"], cwd=ROOT,
+        server = subprocess.Popen([str(args.binary), "serve"], cwd=ROOT,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         if not wait_ready(args.base_url):

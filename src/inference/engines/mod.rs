@@ -17,5 +17,4 @@ pub(crate) mod speech;
 pub(crate) mod trellis;
 pub mod whisper;
 
-#[cfg_attr(not(feature = "tui"), allow(dead_code))]
 pub(crate) mod update;

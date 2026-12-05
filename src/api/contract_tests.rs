@@ -332,37 +332,6 @@ async fn diarization_attributes_the_primary_model_and_transcription_stage() {
         .unwrap()
         .engines
         .insert("transcriber".into(), Arc::new(AudioFixture));
-    let body = concat!(
-        "--audio\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n",
-        "--audio\r\nContent-Disposition: form-data; name=\"asr_model\"\r\n\r\nasr-alias\r\n",
-        "--audio\r\nContent-Disposition: form-data; name=\"file\"; filename=\"input.wav\"\r\n\r\naudio\r\n--audio--\r\n"
-    );
-    let response = router
-        .clone()
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/v1/audio/diarizations")
-                .header(header::CONTENT_TYPE, "multipart/form-data; boundary=audio")
-                .body(Body::from(body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()["x-model-served"], "fixture");
-    assert_eq!(response.headers()["x-model-execution"], "local");
-    assert_eq!(response.headers()["x-model-asr-served"], "transcriber");
-    assert_eq!(response.headers()["x-model-asr-execution"], "local");
-    assert_eq!(
-        response.headers()[header::LINK],
-        "</v1/audio/transcriptions>; rel=\"successor-version\""
-    );
-    let body = to_bytes(response.into_body(), 4096).await.unwrap();
-    let result: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    assert_eq!(result["text"], "Hello");
-    assert_eq!(result["segments"][0]["id"], 0);
-
     let canonical = multipart_fixture(
         &[
             ("model", "asr-alias"),
@@ -427,7 +396,7 @@ fn multipart_fixture(
 const VARIATION_PROMPT: &str = "Create a subtle variation of this image. Preserve the same main subject, its defining colors and materials, and the original visual style. Make small changes to composition and fine details while keeping the subject recognizable.";
 
 #[tokio::test]
-async fn retired_image_routes_return_not_found_and_are_absent_from_discovery() {
+async fn retired_routes_return_not_found_and_are_absent_from_discovery() {
     let (router, _) = app(None);
     let response = router
         .clone()
@@ -442,7 +411,11 @@ async fn retired_image_routes_return_not_found_and_are_absent_from_discovery() {
     let body = to_bytes(response.into_body(), 65_536).await.unwrap();
     let payload: serde_json::Value = serde_json::from_slice(&body).unwrap();
     let operations = &payload["operations"];
-    for path in ["/v1/images/captions", "/v1/images/variations"] {
+    for path in [
+        "/v1/images/captions",
+        "/v1/images/variations",
+        "/v1/audio/diarizations",
+    ] {
         let response = router
             .clone()
             .oneshot(Request::post(path).body(Body::empty()).unwrap())
@@ -576,7 +549,7 @@ async fn live_consolidated_image_variation() {
 }
 
 #[tokio::test]
-async fn specialist_inference_preserves_route_validation_and_legacy_selector() {
+async fn specialist_inference_preserves_route_validation() {
     use serde_json::{Value, json};
     let (router, _) = app(None);
     let catalog = router
@@ -625,7 +598,7 @@ async fn specialist_inference_preserves_route_validation_and_legacy_selector() {
     let raw = json!({"type":"image_depth","image_bytes":[1],"preview":false});
     let (status, body) = specialist_test_response(&router, "/v1/inference", &raw).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(String::from_utf8_lossy(&body).contains("Missing required query parameter: 'engine'"));
+    assert!(String::from_utf8_lossy(&body).contains("A model ID is required"));
 }
 
 async fn specialist_test_response(
@@ -1156,19 +1129,19 @@ async fn task_combinations_are_checked_before_loading_or_proxying() {
             "model_task_unsupported",
         ),
         (
-            "/v1/inference?engine=fixture",
+            "/v1/inference",
             vec!["text-to-text"],
             serde_json::json!({"type":"embedding","input":["hello"]}),
             "model_task_unsupported",
         ),
         (
-            "/v1/inference?engine=fixture",
+            "/v1/inference",
             vec!["text-image-to-text", "audio-to-text"],
             serde_json::json!({"type":"tool_call","prompt":"hello","schema":[],"images":[[1]],"audios":[[2]]}),
             "model_task_unsupported",
         ),
         (
-            "/v1/inference?engine=fixture",
+            "/v1/inference",
             vec!["text-to-image"],
             serde_json::json!({"type":"image_generation","prompt":"square"}),
             "engine_task_unsupported",
@@ -2058,7 +2031,7 @@ fn json_routes() -> Vec<(&'static str, serde_json::Value)> {
             serde_json::json!({"model":"fixture","input":"hello","voice":"default"}),
         ),
         (
-            "/v1/inference?engine=fixture",
+            "/v1/inference",
             serde_json::json!({"type":"embedding","model":"fixture","input":["text"],"dimensions":null}),
         ),
     ]
@@ -2140,7 +2113,7 @@ json_route_contract!(restoration_contract, "/v1/images/restorations");
 json_route_contract!(style_transfer_contract, "/v1/images/style-transfers");
 json_route_contract!(moderation_contract, "/v1/moderations");
 json_route_contract!(speech_contract, "/v1/audio/speech");
-json_route_contract!(inference_contract, "/v1/inference?engine=fixture");
+json_route_contract!(inference_contract, "/v1/inference");
 
 async fn multipart_contract(uri: &str, field: &str) {
     let mut body = format!("--fixture-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nred rectangle\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"fixture.png\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
@@ -2158,7 +2131,6 @@ macro_rules! multipart_route_contract {
 }
 multipart_route_contract!(transcriptions_contract, "/v1/audio/transcriptions", "file");
 multipart_route_contract!(translations_contract, "/v1/audio/translations", "file");
-multipart_route_contract!(diarizations_contract, "/v1/audio/diarizations", "file");
 multipart_route_contract!(
     speech_to_speech_contract,
     "/v1/audio/speech-to-speech",
@@ -2220,7 +2192,7 @@ async fn audio_operations_discovery_and_both_routes_fail_closed_before_loading()
         multipart.extend_from_slice(b"\r\n--operation--\r\n");
         for (uri, content_type, body) in [
             ("/v1/audio/translations", "multipart/form-data; boundary=operation", multipart),
-            ("/v1/inference?engine=fixture", "application/json", serde_json::to_vec(&serde_json::json!({"type":"audio_translation","audio_bytes":[1],"filename":"speech.wav"})).unwrap()),
+            ("/v1/inference", "application/json", serde_json::to_vec(&serde_json::json!({"model":"fixture","type":"audio_translation","audio_bytes":[1],"filename":"speech.wav"})).unwrap()),
         ] {
             let response=router.clone().oneshot(Request::builder().method("POST").uri(uri).header("content-type",content_type).body(Body::from(body)).unwrap()).await.unwrap();
             assert_eq!(response.status(),expected,"{uri}");
@@ -2269,10 +2241,10 @@ async fn audio_operations_discovery_and_both_routes_fail_closed_before_loading()
         .oneshot(
             Request::builder()
                 .method("POST")
-                .uri("/v1/inference?engine=fixture")
+                .uri("/v1/inference")
                 .header("content-type", "application/json")
                 .body(Body::from(
-                    r#"{"type":"audio_transcription","audio_bytes":[1],"filename":"speech.wav"}"#,
+                    r#"{"model":"fixture","type":"audio_transcription","audio_bytes":[1],"filename":"speech.wav"}"#,
                 ))
                 .unwrap(),
         )

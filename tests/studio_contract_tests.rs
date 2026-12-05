@@ -177,13 +177,7 @@ async fn test_inf7_inf15_models_structured_capabilities_and_locality() {
     assert_eq!(local_model["context_tokens"], 131072);
     assert!(local_model["vram_mb_estimate"].as_u64().unwrap() > 0);
 
-    let cloud_model = models
-        .iter()
-        .find(|m| m["id"] == "gemini-flash")
-        .expect("cloud model");
-    assert_eq!(cloud_model["locality"], "cloud");
-    assert_eq!(cloud_model["resident"], false);
-    assert_eq!(cloud_model["status"], "remote");
+    assert!(models.iter().all(|model| model["locality"] == "local"));
 
     let req = Request::builder()
         .method("GET")
@@ -274,10 +268,9 @@ fn test_inf16_aliases_and_roles_resolution() {
     let by_model_alias = config.find("default-chat").expect("model alias match");
     assert_eq!(by_model_alias.id, "qwen3.8-27b");
 
-    let cloud_by_role = config.find("fast").expect("cloud role match");
-    assert_eq!(cloud_by_role.id, "gemini-flash");
-    let cloud_by_alias = config.find("flash").expect("cloud alias match");
-    assert_eq!(cloud_by_alias.id, "gemini-flash");
+    assert!(config.find("gemini-flash").is_none());
+    assert!(config.find("fast").is_none());
+    assert!(config.find("flash").is_none());
 }
 
 #[test]

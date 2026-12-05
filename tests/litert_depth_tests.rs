@@ -60,10 +60,10 @@ async fn depth_requires_verified_tasks_and_refuses_incompatible_engines_before_l
         let app = router(config);
         let response = app
             .oneshot(
-                Request::post("/v1/inference?engine=depth-anything-v2-small-fp32")
+                Request::post("/v1/inference")
                     .header("content-type", "application/json")
                     .body(Body::from(
-                        r#"{"type":"image_depth","image_bytes":[1,2,3]}"#,
+                        r#"{"model":"depth-anything-v2-small-fp32","type":"image_depth","image_bytes":[1,2,3]}"#,
                     ))
                     .unwrap(),
             )

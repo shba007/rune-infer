@@ -88,22 +88,15 @@ fn embedded_guard_owns_only_its_child_and_does_not_use_cwd_pid_registry() {
             .json()
             .await
             .unwrap();
-        assert_eq!(models["data"].as_array().unwrap().len(), 2);
-        let selected: serde_json::Value = client
+        assert_eq!(models["data"].as_array().unwrap().len(), 1);
+        assert_eq!(models["data"][0]["id"], "fixture");
+        let selected = client
             .get(format!("{}/v1/models/voice", embedded.base_url))
             .bearer_auth(&embedded.api_key)
             .send()
             .await
-            .unwrap()
-            .json()
-            .await
             .unwrap();
-        assert_eq!(selected["id"], "cloud");
-        std::fs::write(
-            root.join("config/catalog.json"),
-            r#"{"schema_version":3,"models":[],"roles":{}}"#,
-        )
-        .unwrap();
+        assert_eq!(selected.status(), reqwest::StatusCode::NOT_FOUND);
         let roles: serde_json::Value = client
             .get(format!("{}/v1/management/roles", embedded.base_url))
             .bearer_auth(&embedded.api_key)
@@ -114,7 +107,7 @@ fn embedded_guard_owns_only_its_child_and_does_not_use_cwd_pid_registry() {
             .await
             .unwrap();
         assert_eq!(roles["roles"]["agent"], "fixture");
-        assert_eq!(roles["roles"]["voice"], "cloud");
+        assert!(roles["roles"].get("voice").is_none());
         embedded.shutdown().await.unwrap();
     });
 

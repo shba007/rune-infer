@@ -149,7 +149,7 @@ impl ModelRegistry {
         let model_config = self
             .config
             .find(id)
-            .ok_or_else(|| format!("Model '{}' not found in models.json", id))?
+            .ok_or_else(|| format!("Model '{}' not found in the model catalog", id))?
             .clone();
         self.last_evicted = None;
         let max_loaded = self.config.server.max_loaded_models;
