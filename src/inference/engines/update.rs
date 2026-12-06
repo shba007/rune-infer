@@ -1792,6 +1792,40 @@ fn semantic_version(text: &str) -> Option<(u64, u64, u64)> {
     })
 }
 
+pub(crate) fn remove_managed_bundle(bin: &Path, binary: &Path) -> UpdateResult<()> {
+    let relative = binary.strip_prefix(bin).map_err(|e| e.to_string())?;
+    let mut components = relative.components();
+    let Some(std::path::Component::Normal(directory)) = components.next() else {
+        return Err("Invalid engine bundle directory".into());
+    };
+    if components.next().is_none() {
+        return Err("Standalone executables are not managed engine bundles".into());
+    }
+    let bin = std::fs::canonicalize(bin).map_err(|e| e.to_string())?;
+    let bundle = bin.join(directory);
+    let metadata = std::fs::symlink_metadata(&bundle).map_err(|e| e.to_string())?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err("Invalid managed engine bundle".into());
+    }
+    let resolved = std::fs::canonicalize(&bundle).map_err(|e| e.to_string())?;
+    let binary = std::fs::canonicalize(binary).map_err(|e| e.to_string())?;
+    if resolved.parent() != Some(bin.as_path()) || !binary.starts_with(&resolved) {
+        return Err("Engine bundle resolves outside managed storage".into());
+    }
+    ensure_no_links(&resolved)?;
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let staged = bin.join(format!(".engine-removal-{}-{stamp}", std::process::id()));
+    crate::model_registry::move_no_replace(&resolved, &staged).map_err(|e| e.to_string())?;
+    if let Err(error) = std::fs::remove_dir_all(&staged) {
+        tracing::warn!(path = %staged.display(), %error, "Engine removed from inventory; temporary files remain");
+        return Err("Engine removed from inventory; temporary files could not be deleted".into());
+    }
+    Ok(())
+}
+
 fn ensure_no_links(directory: &Path) -> UpdateResult<()> {
     for entry in std::fs::read_dir(directory).map_err(|e| e.to_string())? {
         let entry = entry.map_err(|e| e.to_string())?;
@@ -1806,6 +1840,27 @@ fn ensure_no_links(directory: &Path) -> UpdateResult<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn removing_a_managed_bundle_preserves_its_neighbors() {
+    let bin = std::env::temp_dir().join(format!(
+        "rune-engine-removal-{}",
+        crate::setup::generate_api_key()
+    ));
+    let bundle = bin.join("reviewed");
+    let binary = bundle.join("nested/engine");
+    let standalone = bin.join("standalone");
+    std::fs::create_dir_all(binary.parent().unwrap()).unwrap();
+    std::fs::write(&binary, b"bundle").unwrap();
+    std::fs::write(&standalone, b"keep").unwrap();
+    assert!(remove_managed_bundle(&bin, &standalone).is_err());
+    remove_managed_bundle(&bin, &binary).unwrap();
+    assert!(!bundle.exists());
+    assert_eq!(std::fs::read(&standalone).unwrap(), b"keep");
+    std::fs::remove_file(standalone).unwrap();
+    std::fs::remove_dir(bin).unwrap();
 }
 
 fn version_matches(output: &str, tag: &str) -> bool {

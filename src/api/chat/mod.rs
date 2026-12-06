@@ -20,11 +20,26 @@ use super::AppState;
 use crate::inference::types::InferenceTaskResponse;
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse};
 
+fn context_overflow(error: &str) -> bool {
+    error
+        .strip_prefix("llama-server error: ")
+        .and_then(|body| serde_json::from_str::<serde_json::Value>(body).ok())
+        .is_some_and(|body| {
+            matches!(
+                body.pointer("/error/type")
+                    .and_then(serde_json::Value::as_str),
+                Some("exceed_context_size_error" | "context_length_exceeded")
+            )
+        })
+}
+
 fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode {
     use crate::inference::engines::llama_server::{
         INVALID_TOOL_OUTPUT, STREAM_ERROR_PREFIX, UPSTREAM_HTTP_ERROR_PREFIX,
     };
-    if invalid_structured_output
+    if context_overflow(error) {
+        StatusCode::PAYLOAD_TOO_LARGE
+    } else if invalid_structured_output
         || error == INVALID_TOOL_OUTPUT
         || error.starts_with(STREAM_ERROR_PREFIX)
         || error.starts_with(UPSTREAM_HTTP_ERROR_PREFIX)
@@ -37,6 +52,17 @@ fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode
     } else {
         StatusCode::BAD_REQUEST
     }
+}
+
+#[cfg(test)]
+#[test]
+fn llama_context_overflow_is_a_request_error() {
+    let error = r#"llama-server error: {"error":{"code":400,"type":"exceed_context_size_error","n_ctx":131072,"n_prompt_tokens":132554}}"#;
+    assert!(context_overflow(error));
+    assert_eq!(
+        chat_error_status(error, false),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
 }
 
 #[axum::debug_handler]
@@ -745,6 +771,17 @@ pub async fn chat_completions_handler(
                     .into_response(),
             ),
         },
+        Err(e) if context_overflow(&e) => attach_attribution_headers(
+            (
+                StatusCode::PAYLOAD_TOO_LARGE,
+                Json(ErrorResponse {
+                    error: ApiError::new(e)
+                        .with_type("invalid_request_error")
+                        .with_code("context_length_exceeded"),
+                }),
+            )
+                .into_response(),
+        ),
         Err(e) if invalid_structured_output => attach_attribution_headers(structured::error(
             StatusCode::BAD_GATEWAY,
             "structured_output_invalid",

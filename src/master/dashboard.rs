@@ -40,6 +40,7 @@ struct Row {
     version: Option<String>,
     available: Option<String>,
     release: Option<String>,
+    remove: Option<String>,
 }
 
 #[derive(Clone)]
@@ -50,7 +51,7 @@ struct Dashboard {
     worker_index: usize,
     rows: Vec<Row>,
     note: String,
-    confirm: bool,
+    confirm: Option<Operation>,
     tracking: Option<(Page, String)>,
 }
 
@@ -63,7 +64,7 @@ impl Dashboard {
             worker_index: 0,
             rows: Vec::new(),
             note: String::new(),
-            confirm: false,
+            confirm: None,
             tracking: None,
         }
     }
@@ -98,6 +99,7 @@ impl Dashboard {
                         version: None,
                         available: None,
                         release: None,
+                        remove: None,
                     })
                 } else {
                     let id = item.get("name")?.as_str()?;
@@ -131,6 +133,9 @@ impl Dashboard {
                             .map(str::to_owned),
                         release: (item["release_check_available"] == true)
                             .then(|| engine_path(id, "release-check"))
+                            .flatten(),
+                        remove: (item["installed"] == true && item["managed"] == true)
+                            .then(|| engine_path(id, ""))
                             .flatten(),
                     })
                 }
@@ -203,7 +208,13 @@ impl Dashboard {
 fn engine_path(id: &str, action: &str) -> Option<String> {
     id.bytes()
         .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-        .then(|| format!("{ENGINES}/{id}/{action}"))
+        .then(|| {
+            if action.is_empty() {
+                format!("{ENGINES}/{id}")
+            } else {
+                format!("{ENGINES}/{id}/{action}")
+            }
+        })
 }
 
 async fn request(
@@ -362,29 +373,42 @@ fn model_snapshots(
         .collect()
 }
 
-fn model_action_path(id: &str, loaded: bool) -> Result<String> {
+fn model_path(id: &str, action: Option<&str>) -> Result<String> {
     ensure!(!matches!(id, "" | "." | ".."), "Invalid model ID");
     let mut url = Url::parse("http://localhost/v1/management/models/")?;
-    url.path_segments_mut()
-        .map_err(|_| anyhow::anyhow!("Invalid management URL"))?
-        .pop_if_empty()
-        .push(id)
-        .push(if loaded { "unload" } else { "load" });
+    {
+        let mut segments = url
+            .path_segments_mut()
+            .map_err(|_| anyhow::anyhow!("Invalid management URL"))?;
+        segments.pop_if_empty().push(id);
+        if let Some(action) = action {
+            segments.push(action);
+        }
+    }
     Ok(url.path().to_owned())
 }
 
+#[derive(Clone)]
 enum Operation {
     Open(Page),
     Install,
     Progress,
     Cancel,
     Release,
-    Residency { model: String, loaded: bool },
+    Residency {
+        model: String,
+        loaded: bool,
+    },
+    Remove {
+        worker: Url,
+        path: String,
+        label: String,
+    },
     Storage,
 }
 
 enum OperationResult {
-    Dashboard(Dashboard),
+    Dashboard(Box<Dashboard>),
     Storage(Vec<crate::model_storage::Entry>, usize),
 }
 
@@ -422,9 +446,28 @@ async fn perform(
             }
         }
         Operation::Residency { model, loaded } => {
-            let path = model_action_path(&model, loaded)?;
+            let path = model_path(&model, Some(if loaded { "unload" } else { "load" }))?;
             request(master, &worker, Method::POST, &path, None).await?;
             dashboard.note = format!("{model} {}", if loaded { "unloaded" } else { "loaded" });
+        }
+        Operation::Remove { path, label, .. } => {
+            let response = request(master, &worker, Method::DELETE, &path, None).await?;
+            if dashboard.page == Page::Engines {
+                dashboard.open(master, worker, Page::Engines).await?;
+            }
+            dashboard.note = format!("Uninstalled {label}");
+            if response.status() != reqwest::StatusCode::NO_CONTENT {
+                let result: Value = response.json().await?;
+                if let Some(failed) = result["failed"]
+                    .as_array()
+                    .filter(|files| !files.is_empty())
+                {
+                    dashboard.note = format!(
+                        "{label} removed from catalog · {} files could not be deleted",
+                        failed.len()
+                    );
+                }
+            }
         }
         Operation::Storage => {
             let (entries, skipped) =
@@ -435,7 +478,7 @@ async fn perform(
             return Ok(OperationResult::Storage(entries, skipped));
         }
     }
-    Ok(OperationResult::Dashboard(dashboard))
+    Ok(OperationResult::Dashboard(Box::new(dashboard)))
 }
 
 pub(super) async fn run(
@@ -552,7 +595,7 @@ pub(super) async fn run(
                 Ok(Ok(OperationResult::Dashboard(result))) => {
                     let note_changed = ui.note != result.note;
                     refresh_at = std::time::Instant::now();
-                    ui = result;
+                    ui = *result;
                     progress_at = std::time::Instant::now() + Duration::from_secs(2);
                     if ui.page == Page::Engines {
                         engines = ui.rows.clone();
@@ -592,7 +635,7 @@ pub(super) async fn run(
         ticks.tick().await;
         if !event::poll(Duration::ZERO)? {
             if job.is_none()
-                && !ui.confirm
+                && ui.confirm.is_none()
                 && std::time::Instant::now() >= progress_at
                 && ui
                     .tracking
@@ -639,12 +682,11 @@ pub(super) async fn run(
         }
         let mut operation = None;
         match key.code {
-            KeyCode::Esc if ui.confirm => ui.confirm = false,
-            KeyCode::Enter if ui.confirm => {
-                ui.confirm = false;
-                operation = Some(Operation::Install);
+            KeyCode::Esc if ui.confirm.is_some() => ui.confirm = None,
+            KeyCode::Enter if ui.confirm.is_some() => {
+                operation = ui.confirm.take();
             }
-            _ if ui.confirm => {}
+            _ if ui.confirm.is_some() => {}
             KeyCode::Esc if ui.page == Page::Storage && panels.storage_key(KeyCode::Esc) => {}
             KeyCode::Esc | KeyCode::Char('o') => ui.page = Page::Overview,
             KeyCode::Char('l') => ui.page = Page::Logs,
@@ -689,6 +731,20 @@ pub(super) async fn run(
             KeyCode::Char('i') if ui.page == Page::Catalog => {
                 operation = Some(Operation::Open(Page::Models))
             }
+            KeyCode::Delete if ui.page == Page::Catalog => {
+                if let (Some((row, _)), Some(worker)) = (panels.selected(), focus.clone())
+                    && remote.iter().any(|model| model.id == row.id)
+                    && let Ok(path) = model_path(&row.id, None)
+                {
+                    ui.confirm = Some(Operation::Remove {
+                        worker,
+                        path,
+                        label: row.id.clone(),
+                    });
+                } else {
+                    ui.note = "Select a model on the current worker to uninstall.".into();
+                }
+            }
             KeyCode::Enter if ui.page == Page::Catalog => {
                 if let Some((row, loaded)) = panels.selected() {
                     if row.engine.as_deref() == Some(crate::inference::engines::speech::NAME) {
@@ -723,7 +779,21 @@ pub(super) async fn run(
                 ui.confirm = ui
                     .rows
                     .get(ui.selected)
-                    .is_some_and(|row| row.operation.is_some());
+                    .filter(|row| row.operation.is_some())
+                    .map(|_| Operation::Install);
+            }
+            KeyCode::Delete if ui.page == Page::Engines => {
+                if let (Some(row), Some(worker)) = (ui.rows.get(ui.selected), ui.target.clone())
+                    && let Some(path) = row.remove.clone()
+                {
+                    ui.confirm = Some(Operation::Remove {
+                        worker,
+                        path,
+                        label: row.label.clone(),
+                    });
+                } else {
+                    ui.note = "Select an installed, managed engine to uninstall.".into();
+                }
             }
             KeyCode::Char('p') if matches!(ui.page, Page::Models | Page::Engines) => {
                 operation = Some(Operation::Progress)
@@ -738,7 +808,9 @@ pub(super) async fn run(
             _ => {}
         }
         if let Some(operation) = operation {
-            let target = if matches!(
+            let target = if let Operation::Remove { worker, .. } = &operation {
+                Some(worker.clone())
+            } else if matches!(
                 operation,
                 Operation::Install | Operation::Progress | Operation::Cancel | Operation::Release
             ) {
@@ -875,18 +947,20 @@ fn draw(
         }
         Page::Workers => "↑↓ select · Enter focus worker · Esc overview",
         Page::Catalog => {
-            "↑↓ select · Enter load/unload · i registry · s sort · b benchmarks · g task · z size · r refresh · Esc overview"
+            "↑↓ select · Enter load/unload · Del uninstall · i registry · s sort · b benchmarks · g task · z size · r refresh · Esc overview"
         }
         Page::Models => {
             "↑↓ select · i install · p progress · c cancel · r refresh · m model catalog · Esc overview"
         }
         Page::Engines => {
-            "↑↓ select · i install/update · r release · p progress · c cancel · Esc overview"
+            "↑↓ select · i install/update · Del uninstall · r release · p progress · c cancel · Esc overview"
         }
         Page::Storage => "↑↓ select · Enter open · ← back · r rescan · Esc overview",
         Page::Logs => "↑↓ PgUp/PgDn scroll · f follow · w warnings/errors · c clear · Esc overview",
     };
-    let status = if ui.confirm {
+    let status = if let Some(Operation::Remove { label, worker, .. }) = &ui.confirm {
+        format!("Enter uninstalls {label} from {worker} · Esc cancels")
+    } else if ui.confirm.is_some() {
         "Enter confirms the displayed install/update on this worker · Esc cancels".into()
     } else if pending {
         "Waiting for worker…".into()
@@ -909,8 +983,8 @@ fn draw(
                     "d Model disk usage   l Activity log   q Quit",
                     "",
                     "Select a worker with w and Enter before managing its models.",
-                    "Models: Enter loads/unloads; i opens the registry; s/b/g/z change the view.",
-                    "Engines: r checks the selected release; i installs/updates.",
+                    "Models: Enter loads/unloads; i opens the registry; Del uninstalls.",
+                    "Engines: r checks releases; i installs/updates; Del uninstalls.",
                     "Registry and engines: p reads progress; c cancels.",
                     "Disk usage: Enter opens a bundle; Left goes back; r rescans.",
                     "Logs: w filters warnings, f follows, c clears the view.",
@@ -1017,7 +1091,7 @@ mod tests {
                     Json(json!({"phase":"downloading"}))
                 }
                 (Method::GET, ENGINES) => Json(json!({
-                    "engines":[{"name":"llama-cpp","installation_available":true}]
+                    "engines":[{"name":"llama-cpp","installation_available":true, "installed":true, "managed":true}]
                 })),
                 (Method::POST, "/v1/management/engines/llama-cpp/installation") =>
                     Json(json!({"message":"installing"})),
@@ -1029,6 +1103,10 @@ mod tests {
                     Json(json!([[{"label":"test/bundle","bytes":4096,"children":[]}],0])),
                 (Method::POST, "/v1/management/models/test%2Fmodel/load") =>
                     Json(json!({"changed":true})),
+                (Method::DELETE, "/v1/management/models/test%2Fmodel") =>
+                    Json(json!({"removed":["fixture.gguf"],"failed":[]})),
+                (Method::DELETE, "/v1/management/engines/llama-cpp") =>
+                    Json(json!({"removed":true})),
                 _ => panic!("unexpected management request"),
 
             }
@@ -1077,7 +1155,7 @@ mod tests {
         let load = perform(
             &master,
             dashboard.clone(),
-            origin,
+            origin.clone(),
             Operation::Residency {
                 model: "test/model".into(),
                 loaded: false,
@@ -1088,6 +1166,26 @@ mod tests {
         assert!(
             matches!(load, OperationResult::Dashboard(result) if result.note == "test/model loaded")
         );
+        for (path, label) in [
+            (model_path("test/model", None).unwrap(), "test/model"),
+            (dashboard.rows[0].remove.clone().unwrap(), "llama-cpp"),
+        ] {
+            let result = perform(
+                &master,
+                dashboard.clone(),
+                origin.clone(),
+                Operation::Remove {
+                    worker: origin.clone(),
+                    path,
+                    label: label.into(),
+                },
+            )
+            .await
+            .unwrap();
+            assert!(
+                matches!(result, OperationResult::Dashboard(result) if result.note == format!("Uninstalled {label}"))
+            );
+        }
         master.workers.lock().unwrap().clear();
         assert!(
             dashboard

@@ -625,6 +625,10 @@ pub struct ModelInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub context_tokens: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_length: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max_model_len: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engine: Option<String>,
@@ -687,6 +691,8 @@ impl ModelInfo {
             max_image_references: None,
             max_masked_image_references: None,
             context_tokens: None,
+            context_length: None,
+            max_model_len: None,
             max_output_tokens: None,
             engine: None,
             quantization: None,
@@ -741,6 +747,8 @@ impl ModelInfo {
 
     pub fn with_context_tokens(mut self, tokens: usize) -> Self {
         self.context_tokens = Some(tokens);
+        self.context_length = Some(tokens);
+        self.max_model_len = Some(tokens);
         self
     }
 

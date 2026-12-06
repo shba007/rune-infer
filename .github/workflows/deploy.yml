@@ -3,7 +3,6 @@ run-name: ${{ github.ref_name }}
 
 permissions:
   contents: write
-  packages: write
   attestations: write
   id-token: write
 
@@ -140,7 +139,7 @@ jobs:
           tag: ${{ env.VERSION }}
 
   build-images:
-    name: Package Rune Infer images (${{ matrix.arch }})
+    name: Build and push Rune Infer images (${{ matrix.arch }})
     strategy:
       fail-fast: false
       matrix:
@@ -150,6 +149,9 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,22 +166,41 @@ jobs:
           RUNE_MASTER_IMAGE: rune-infer-master:${{ github.event.release.tag_name }}
           RUNE_WORKER_IMAGE: rune-infer-worker:${{ github.event.release.tag_name }}
         run: bash scripts/smoke-docker.sh
-      - name: Package both verified images
+      - name: Sign in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Push both verified images
         env:
           ARCH: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          mkdir -p images
+          namespace="ghcr.io/${REPO,,}"
           for role in master worker; do
-            archive="rune-infer-$role-linux-$ARCH.docker.tar.gz"
-            docker save "rune-infer-$role:$VERSION" | gzip > "images/$archive"
-            (cd images && sha256sum "$archive" > "$archive.sha256")
+            platform_tag="$namespace-$role:$VERSION-$ARCH"
+            docker tag "rune-infer-$role:$VERSION" "$platform_tag"
+            docker push --platform "linux/$ARCH" "$platform_tag"
           done
-      - name: Attach container archives to the release
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: images/*
-          file_glob: true
-          overwrite: false
-          tag: ${{ env.VERSION }}
+
+  publish-images:
+    name: Publish multi-platform images to GHCR
+    needs: build-images
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    steps:
+      - name: Sign in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Publish multi-platform release tags
+        run: |
+          set -euo pipefail
+          namespace="ghcr.io/${REPO,,}"
+          for role in master worker; do
+            image="$namespace-$role"
+            docker buildx imagetools create --tag "$image:$VERSION" \
+              "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+            docker buildx imagetools inspect --raw "$image:$VERSION" |
+              jq -e '[.manifests[].platform | select(.os == "linux") | .architecture] | sort == ["amd64", "arm64"]'
+          done

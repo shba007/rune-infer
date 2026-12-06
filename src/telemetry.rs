@@ -1,6 +1,8 @@
 pub mod payload;
 mod request;
-pub(crate) use request::{request_lifecycle, set_request_model, spawn_blocking};
+#[cfg(feature = "master")]
+pub(crate) use request::{RELAY_HEADER, RELAY_METRICS_HEADER, observe_relay_metrics};
+pub(crate) use request::{relay_metrics, request_lifecycle, set_request_model, spawn_blocking};
 
 use std::collections::HashMap;
 

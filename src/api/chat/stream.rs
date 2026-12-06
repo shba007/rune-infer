@@ -322,12 +322,14 @@ pub fn handle_chat_stream(
                 ),
                 Err(e) => crate::telemetry::record_failure(
                     &model_id,
-                    if super::chat_error_status(&e.to_string(), false)
-                        == axum::http::StatusCode::BAD_GATEWAY
-                    {
-                        502
-                    } else {
-                        500
+                    match super::chat_error_status(&e.to_string(), false) {
+                        axum::http::StatusCode::BAD_GATEWAY => 502,
+                        axum::http::StatusCode::PAYLOAD_TOO_LARGE
+                            if super::context_overflow(&e.to_string()) =>
+                        {
+                            413
+                        }
+                        _ => 500,
                     },
                     start_time.elapsed().as_millis(),
                     &e.to_string(),
@@ -336,6 +338,9 @@ pub fn handle_chat_stream(
         }
         match exec_result {
             Ok(output) => {
+                if let Some(metrics) = crate::telemetry::relay_metrics() {
+                    let _ = tx.blocking_send(Event::default().comment(metrics));
+                }
                 let usage_to_send = if include_usage {
                     Some(output.usage)
                 } else {
@@ -430,11 +435,13 @@ pub fn handle_chat_stream(
                 );
             }
             Err(e) => {
+                let message = e.to_string();
+                let overflow = super::context_overflow(&message);
                 let err_chunk = serde_json::json!({
                     "error": {
-                        "message": e.to_string(),
-                        "type": "server_error",
-                        "code": "engine_execution_failed"
+                        "message": message,
+                        "type": if overflow { "invalid_request_error" } else { "server_error" },
+                        "code": if overflow { "context_length_exceeded" } else { "engine_execution_failed" }
                     }
                 });
                 let _ =

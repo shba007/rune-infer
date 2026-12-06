@@ -145,4 +145,4 @@ linked/grouped output, repeat preparation, historical preservation, synchronized
 manifests, exact artifact notes, no-pending versus invalid pending and title-free
 eligibility. Windows/Git Bash bootstrap and Rust workspace tests cover
 current home selection, bootstrap conflicts and preservation of Kit data.
-Deploy builds and smoke-tests the master and worker images on Linux AMD64 and ARM64. Each release carries separate Docker archives and SHA-256 checksums for each role and architecture.
+Deploy builds and smoke-tests the master and worker images on Linux AMD64 and ARM64. After both builds succeed, GHCR serves multi-platform release tags for `ghcr.io/shba007/rune-infer-master` and `ghcr.io/shba007/rune-infer-worker`. GitHub releases carry the native installers and binary archives.
