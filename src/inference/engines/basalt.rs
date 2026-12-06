@@ -26,6 +26,26 @@ use std::{
 pub(crate) const NAME: &str = "basalt";
 const EXECUTABLE: &str = "basalt.exe";
 pub(crate) const WORKER_ERROR_PREFIX: &str = "Basalt worker:";
+/// Start of the worker's refusal when the prompt plus the requested reply exceeds the context.
+pub(crate) const CONTEXT_OVERFLOW_PREFIX: &str = "context_overflow prompt=";
+/// Slots Basalt keeps back in its admission check.
+const CONTEXT_RESERVE: usize = 8;
+
+/// Tokens a reply may use after a `context_overflow` refusal, when the prompt itself fits.
+fn room_after_overflow(error: &str) -> Option<usize> {
+    let fields = error.strip_prefix(CONTEXT_OVERFLOW_PREFIX)?;
+    let prompt: usize = fields.split_whitespace().next()?.parse().ok()?;
+    let context: usize = fields
+        .split("context=")
+        .nth(1)?
+        .split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()?;
+    context
+        .checked_sub(prompt.checked_add(CONTEXT_RESERVE)?)
+        .filter(|room| *room > 0)
+}
 
 pub(crate) fn supported_host() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
@@ -255,16 +275,21 @@ pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static 
             return Err("Basalt tool_choice requires a supported mode and an offered function");
         }
     }
-    if images.len() > 1 {
-        return Err("Basalt accepts one image per request");
+    if images.len() > vision::MAX_IMAGES {
+        return Err("Basalt accepts at most 256 images per request");
     }
     if !images.is_empty() {
-        let image_message = messages.iter().find(|message| {
-            matches!(&message.content, Some(crate::types::MessageContent::Parts(parts))
-                if parts.iter().any(|part| part.image_url.is_some()))
-        });
-        if image_message.is_none_or(|message| message.role != "user") {
-            return Err("Basalt accepts one image in a user message");
+        let mut parts_with_images = 0;
+        let mut only_user = true;
+        for message in messages {
+            if let Some(crate::types::MessageContent::Parts(parts)) = &message.content {
+                let count = parts.iter().filter(|part| part.image_url.is_some()).count();
+                parts_with_images += count;
+                only_user &= count == 0 || message.role == "user";
+            }
+        }
+        if !only_user || parts_with_images != images.len() {
+            return Err("Basalt accepts images only in user messages");
         }
     }
     if reasoning_effort
@@ -326,13 +351,14 @@ fn qwen4_argument_text(value: &Value) -> String {
 fn qwen4_prompt(
     messages: &[crate::types::ChatMessage],
     tools: Option<&[Value]>,
-    image_rows: Option<usize>,
+    image_rows: Option<&[usize]>,
 ) -> Result<(String, Vec<std::ops::Range<usize>>)> {
     use crate::types::MessageContent;
 
     let mut prompt = String::new();
     let mut plain = Vec::new();
     let mut tools_pending = tools;
+    let mut rows_left = image_rows.unwrap_or_default().iter();
     for (index, message) in messages.iter().enumerate() {
         if index == 0
             && tools_pending.is_some()
@@ -354,11 +380,14 @@ fn qwen4_prompt(
             _ => bail!("Basalt Qwen4 requires system, user, assistant or tool turns"),
         };
         prompt.push_str(prefix);
-        if let (Some(rows), "user", Some(MessageContent::Parts(parts))) =
+        if let (Some(_), "user", Some(MessageContent::Parts(parts))) =
             (image_rows, message.role.as_str(), &message.content)
         {
             for part in parts {
                 if part.image_url.is_some() {
+                    let rows = *rows_left
+                        .next()
+                        .context("Basalt image has no encoded rows")?;
                     prompt.push_str("<|vision_start|>");
                     for _ in 0..rows {
                         prompt.push_str("<|image_pad|>");
@@ -863,8 +892,8 @@ impl BasaltEngine {
                 options.push_str(&format!(" {key}={value}"));
             }
         }
-        let image_rows = if let Some(image) = images.first() {
-            let rows = match vision::encode(worker, image)? {
+        let image_rows = if !images.is_empty() {
+            let rows = match vision::encode_all(worker, images)? {
                 Ok(rows) => rows,
                 Err(error) => return Ok(Err(error)),
             };
@@ -883,7 +912,7 @@ impl BasaltEngine {
                 !images.is_empty(),
             )?,
             ChatProtocol::Qwen4 => {
-                match qwen4_prompt(messages, tools.map(Vec::as_slice), image_rows) {
+                match qwen4_prompt(messages, tools.map(Vec::as_slice), image_rows.as_deref()) {
                     Ok(prompt) => prompt,
                     Err(error) => return Ok(Err(error.to_string())),
                 }
@@ -894,8 +923,6 @@ impl BasaltEngine {
                 Ok(held) => held,
                 Err(error) => return Ok(Err(error)),
             };
-            // Basalt reserves eight slots in its native request admission check.
-            const CONTEXT_RESERVE: usize = 8;
             max_tokens = max_tokens.min(
                 (worker.context as usize).saturating_sub(tokens.saturating_add(CONTEXT_RESERVE)),
             );
@@ -919,10 +946,11 @@ impl BasaltEngine {
             let ChatProtocol::Inkling(tokenizer) = &self.protocol else {
                 unreachable!("validated Basalt image or forced tool request")
             };
-            let mut tokens = tokenizer.prompt(&prompt, &plain, image_rows.unwrap_or_default())?;
+            let mut tokens =
+                tokenizer.prompt(&prompt, &plain, image_rows.as_deref().unwrap_or_default())?;
             if !opening.is_empty() {
                 header.push_str(&format!(" gprompt={}", tokens.len()));
-                tokens.extend(tokenizer.prompt(&opening, &[], 0)?);
+                tokens.extend(tokenizer.prompt(&opening, &[], &[])?);
             }
             vision::send_generation(worker, &header, &tokens, !images.is_empty())?;
         } else {
@@ -1118,7 +1146,34 @@ impl InferenceEngine for BasaltEngine {
             *worker = Some(Worker::start(&self.model, &self.binary)?);
         }
         let active = worker.as_mut().expect("Basalt worker initialized");
-        let result = self.generate(active, task, on_token);
+        let mut on_token = on_token;
+        let mut result = self.generate(
+            active,
+            task,
+            on_token
+                .as_mut()
+                .map(|f| &mut **f as &mut dyn FnMut(&str) -> bool),
+        );
+        // A prompt that fits but leaves too little room for the requested reply is not an error:
+        // run it again with the reply shortened to the room that is left, as llama-server does.
+        if let Ok(Err(error)) = &result
+            && let Some(room) = room_after_overflow(error)
+            && let InferenceTaskRequest::ToolCall { max_tokens, .. } = task
+            && max_tokens.is_none_or(|requested| requested > room)
+        {
+            let mut shortened = task.clone();
+            if let InferenceTaskRequest::ToolCall { max_tokens, .. } = &mut shortened {
+                *max_tokens = Some(room);
+            }
+            tracing::info!("[Basalt] reply shortened to {room} tokens to fit the context");
+            result = self.generate(
+                active,
+                &shortened,
+                on_token
+                    .as_mut()
+                    .map(|f| &mut **f as &mut dyn FnMut(&str) -> bool),
+            );
+        }
         if let Some(workspace) = &active.vision {
             workspace.clear();
         }
@@ -1194,7 +1249,7 @@ mod tests {
             ]}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, None, Some(2)).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None, Some(&[2])).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -1329,6 +1384,35 @@ x
             collect_qwen4_reply("plain", &tools).unwrap(),
             InferenceTaskResponse::Text(text) if text == "plain"
         ));
+    }
+
+    #[test]
+    fn qwen4_prompt_gives_each_image_its_own_rows() {
+        let messages = serde_json::from_value::<Vec<crate::types::ChatMessage>>(json!([
+            {"role":"user","content":[
+                {"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}},
+                {"type":"text","text":"versus"},
+                {"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}}
+            ]}
+        ]))
+        .unwrap();
+        let (prompt, _) = qwen4_prompt(&messages, None, Some(&[1, 3])).unwrap();
+        assert!(prompt.contains(concat!(
+            "<|vision_start|><|image_pad|><|vision_end|>versus",
+            "<|vision_start|><|image_pad|><|image_pad|><|image_pad|><|vision_end|>"
+        )));
+        assert!(qwen4_prompt(&messages, None, Some(&[1])).is_err());
+    }
+
+    #[test]
+    fn a_context_overflow_leaves_the_room_for_a_shorter_reply() {
+        let error = "context_overflow prompt=106611 max_new=24576 context=131072: prompt (106611 tokens) + max_new (24576) exceeds the context (131072)";
+        assert_eq!(room_after_overflow(error), Some(131072 - 106611 - 8));
+        assert_eq!(
+            room_after_overflow("context_overflow prompt=131070 max_new=10 context=131072"),
+            None
+        );
+        assert_eq!(room_after_overflow("something else"), None);
     }
 
     #[test]

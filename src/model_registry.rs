@@ -1699,6 +1699,9 @@ fn install_with(
             .into();
         entry["extra"]["lora"] = lora;
     }
+    // Pin the verified weights so every later start-up and load can check them.
+    entry["extra"]["sha256"] = serde_json::json!(file.sha256.to_ascii_lowercase());
+    entry["extra"]["size_bytes"] = serde_json::json!(file.size_bytes);
     catalog_value["models"]
         .as_array_mut()
         .context("Invalid catalog models")?
@@ -2410,12 +2413,67 @@ mod tests {
             Path::new(registered["models"][0]["local"]["path"].as_str().unwrap()),
             path
         );
+        let first = &model.versions[&model.latest].files[0];
+        assert_eq!(
+            registered["models"][0]["extra"]["sha256"],
+            first.sha256.to_ascii_lowercase(),
+            "an install pins the verified hash of the registered file"
+        );
+        assert_eq!(
+            registered["models"][0]["extra"]["size_bytes"],
+            first.size_bytes
+        );
         assert_eq!(
             crate::inference::budget::model_weights_bytes(path.to_str().unwrap()).unwrap(),
             3 * b"GGUF fixture model bytes".len() as u64,
             "memory budgeting must count every shard, not only the first file"
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Entries whose upstream file could not be located, so no reviewed hash exists yet. They
+    /// cannot be installed (an empty checksum is refused); a new entry must never join this list.
+    const UNHASHED_ENTRIES: &[&str] = &[
+        "audio8-asr-infinite-compressed",
+        "higgs-audio-v3-tts-4b-q8-0",
+        "granite-embedding-multilingual-r2-311m-q4-k-m",
+        "ace-step-1.5",
+        "dinov2-giant",
+    ];
+
+    #[test]
+    fn every_registry_file_has_a_reviewed_hash_except_the_known_unresolved_entries() {
+        fn files(value: &serde_json::Value, owner: &str, bad: &mut Vec<String>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    let owner = map
+                        .get("id")
+                        .and_then(|id| id.as_str())
+                        .filter(|_| map.contains_key("versions"))
+                        .unwrap_or(owner);
+                    if map.contains_key("filename") && map.contains_key("url") {
+                        let hash = map
+                            .get("sha256")
+                            .and_then(|hash| hash.as_str())
+                            .unwrap_or("");
+                        let valid = hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit());
+                        if !valid && !UNHASHED_ENTRIES.contains(&owner) {
+                            bad.push(format!("{owner}: {}", map["filename"]));
+                        }
+                    }
+                    map.values().for_each(|child| files(child, owner, bad));
+                }
+                serde_json::Value::Array(items) => {
+                    items.iter().for_each(|child| files(child, owner, bad))
+                }
+                _ => {}
+            }
+        }
+        let registry: serde_json::Value =
+            serde_json::from_str(include_str!("../registry/models.v2.json")).unwrap();
+        let mut bad = Vec::new();
+        files(&registry, "", &mut bad);
+        assert!(bad.is_empty(), "registry files without a SHA-256: {bad:?}");
     }
 
     #[test]

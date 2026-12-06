@@ -297,6 +297,12 @@ restart needed (runtime hot-reload detects changes every 2s).
   `mean`/`std`/`pixel_scale`/`channel_order`, per-output `heads` labels or segmentation
   `labels`); other engines take none yet. To support a new engine setting, add
   the key to `allowed_extra_keys` in `schema.rs`.
+- **Integrity pins:** any local model may set `extra.sha256` (64 hex characters)
+  and `extra.size_bytes` for its main weights file. `inference::integrity::verify`
+  checks them before an engine is created and refuses a regular-file, size or
+  hash mismatch; a file is hashed once per process and again if its size or
+  modification time changes. Prefer pins copied from `registry/models.v2.json`;
+  a pin computed from a local file only detects later tampering.
 - **Strict parsing:** unknown keys anywhere in a model are errors, so a typo
   can no longer be silently ignored.
 - **No hardcoded model names in source.** `find()` resolves an exact id, then a

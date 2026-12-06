@@ -554,7 +554,7 @@
       "family": "Qwen4",
       "id": "qwen4-35b-a3b-nvfp4",
       "name": "Qwen4 35B A3B (Basalt NVFP4)",
-      "description": "Qwen4 35B A3B native Basalt pack for text and single-image chat on NVIDIA Blackwell",
+      "description": "Qwen4 35B A3B native Basalt pack for text and multi-image chat on NVIDIA Blackwell",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt",
       "param_count": "35B",
@@ -585,6 +585,24 @@
           "text-to-text",
           "text-image-to-text"
         ],
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "Basalt 0.7.0 native"
+            }
+          ]
+        },
+        "structured_output_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "Basalt 0.7.0 native"
+            }
+          ]
+        },
         "engines": [
           "basalt"
         ],
@@ -5457,7 +5475,7 @@
                   "id": "model",
                   "filename": "gguf/audio8-q3-exact-q4_0.gguf",
                   "size_bytes": 2330000128,
-                  "sha256": "",
+                  "sha256": "f447bfe0d62200be97e0ce36e0883eb4499a42baded0840b15e9a1b68be17f83",
                   "url": "https://huggingface.co/Reza2kn/Audio8-ASR-Infinite-Compressed/resolve/25be0c71030726ad8b81b87fb333b333bd73ac23/gguf/audio8-q3-exact-q4_0.gguf"
                 },
                 {
@@ -7836,9 +7854,9 @@
                 {
                   "id": "model",
                   "filename": "drama-3-Q4_K_M.gguf",
-                  "size_bytes": 22120000000,
-                  "sha256": "",
-                  "url": "https://huggingface.co/ggml-org/drama-3-GGUF/resolve/main/drama-3-Q4_K_M.gguf"
+                  "size_bytes": 20556053760,
+                  "sha256": "5b727d669a7a555713403b7f6d744402dafd6fd37154f0fe834a5310548a8b34",
+                  "url": "https://huggingface.co/ggml-org/drama-3-GGUF/resolve/b11e7887a6cca16f1aa06a2555ece8ad38dad37f/drama-3-Q4_K_M.gguf"
                 }
               ]
             }
@@ -11747,8 +11765,8 @@
                   "id": "model",
                   "filename": "Qwen3-Embedding-4B-Q4_K_M.gguf",
                   "size_bytes": 2496703776,
-                  "sha256": "",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/Qwen3-Embedding-4B-Q4_K_M.gguf"
+                  "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
+                  "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf"
                 },
                 {
                   "id": "config",
@@ -11860,8 +11878,8 @@
               "id": "model",
               "filename": "Qwen3-Embedding-4B-Q4_K_M.gguf",
               "size_bytes": 2496703776,
-              "sha256": "",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/Qwen3-Embedding-4B-Q4_K_M.gguf"
+              "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
+              "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf"
             },
             {
               "id": "config",
@@ -14859,44 +14877,44 @@
                 {
                   "id": "unet",
                   "filename": "unet/diffusion_pytorch_model.safetensors",
-                  "size_bytes": 3004652256,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/unet/diffusion_pytorch_model.safetensors"
+                  "size_bytes": 2872468672,
+                  "sha256": "c58b1585fc87e9fb31cb16e049100c3626685ab418a4a1f48a370713f0131d13",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/unet/diffusion_pytorch_model.safetensors"
                 },
                 {
                   "id": "vae",
                   "filename": "vae/diffusion_pytorch_model.safetensors",
-                  "size_bytes": 222323712,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/vae/diffusion_pytorch_model.safetensors"
+                  "size_bytes": 221530308,
+                  "sha256": "5f8ddddc5c45eddaab38a67a434e8a64486964540ba3fc248a0da7cbd599d4ad",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/vae/diffusion_pytorch_model.safetensors"
                 },
                 {
                   "id": "text_encoder",
                   "filename": "text_encoder/model.safetensors",
-                  "size_bytes": 622432256,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/text_encoder/model.safetensors"
+                  "size_bytes": 776327432,
+                  "sha256": "a4a47b4a637dd58e9edb7b64a06acf37328b7cc3eafb0b8a85df895cc9e45d09",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/text_encoder/model.safetensors"
                 },
                 {
                   "id": "text_encoder_2",
                   "filename": "text_encoder_2/model.safetensors",
-                  "size_bytes": 990124032,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/text_encoder_2/model.safetensors"
+                  "size_bytes": 1364951064,
+                  "sha256": "c1d0c8f1c739db9343c12ea4b0e3f2c97a833b3c072c251e91d97b7326fefb4e",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/text_encoder_2/model.safetensors"
                 },
                 {
                   "id": "language_model",
                   "filename": "language_model/model.safetensors",
-                  "size_bytes": 497672192,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/language_model/model.safetensors"
+                  "size_bytes": 497772432,
+                  "sha256": "350bb51cf4f23502f239009d12ce0230d166f9d3f5752196505c0a6d841a5514",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/language_model/model.safetensors"
                 },
                 {
                   "id": "projection",
                   "filename": "projection_model/model.safetensors",
-                  "size_bytes": 5262336,
-                  "sha256": "",
-                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/projection_model/model.safetensors"
+                  "size_bytes": 4737688,
+                  "sha256": "d41d9363c1e9f7c455d1ce9d60d3c888793e295128a1bc722be96b9f5718a4ed",
+                  "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/projection_model/diffusion_pytorch_model.safetensors"
                 }
               ]
             }
@@ -14928,44 +14946,44 @@
             {
               "id": "unet",
               "filename": "unet/diffusion_pytorch_model.safetensors",
-              "size_bytes": 3004652256,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/unet/diffusion_pytorch_model.safetensors"
+              "size_bytes": 2872468672,
+              "sha256": "c58b1585fc87e9fb31cb16e049100c3626685ab418a4a1f48a370713f0131d13",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/unet/diffusion_pytorch_model.safetensors"
             },
             {
               "id": "vae",
               "filename": "vae/diffusion_pytorch_model.safetensors",
-              "size_bytes": 222323712,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/vae/diffusion_pytorch_model.safetensors"
+              "size_bytes": 221530308,
+              "sha256": "5f8ddddc5c45eddaab38a67a434e8a64486964540ba3fc248a0da7cbd599d4ad",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/vae/diffusion_pytorch_model.safetensors"
             },
             {
               "id": "text_encoder",
               "filename": "text_encoder/model.safetensors",
-              "size_bytes": 622432256,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/text_encoder/model.safetensors"
+              "size_bytes": 776327432,
+              "sha256": "a4a47b4a637dd58e9edb7b64a06acf37328b7cc3eafb0b8a85df895cc9e45d09",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/text_encoder/model.safetensors"
             },
             {
               "id": "text_encoder_2",
               "filename": "text_encoder_2/model.safetensors",
-              "size_bytes": 990124032,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/text_encoder_2/model.safetensors"
+              "size_bytes": 1364951064,
+              "sha256": "c1d0c8f1c739db9343c12ea4b0e3f2c97a833b3c072c251e91d97b7326fefb4e",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/text_encoder_2/model.safetensors"
             },
             {
               "id": "language_model",
               "filename": "language_model/model.safetensors",
-              "size_bytes": 497672192,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/language_model/model.safetensors"
+              "size_bytes": 497772432,
+              "sha256": "350bb51cf4f23502f239009d12ce0230d166f9d3f5752196505c0a6d841a5514",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/language_model/model.safetensors"
             },
             {
               "id": "projection",
               "filename": "projection_model/model.safetensors",
-              "size_bytes": 5262336,
-              "sha256": "",
-              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/main/projection_model/model.safetensors"
+              "size_bytes": 4737688,
+              "sha256": "d41d9363c1e9f7c455d1ce9d60d3c888793e295128a1bc722be96b9f5718a4ed",
+              "url": "https://huggingface.co/cvssp/audioldm2-large/resolve/4b0b875a9e0c5305dfc917da808584e50e1c7ed4/projection_model/diffusion_pytorch_model.safetensors"
             }
           ]
         }

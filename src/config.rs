@@ -918,6 +918,10 @@ pub struct ModelConfig {
     pub total_params: Option<u64>,
     pub max_context_length: Option<u32>,
     pub max_resolution: Option<String>,
+    /// Pinned SHA-256 of the main weights file (`extra.sha256`), checked before every first load.
+    pub sha256: Option<String>,
+    /// Pinned byte size of the main weights file (`extra.size_bytes`).
+    pub size_bytes: Option<u64>,
     pub mtp_heads: Option<u32>,
     pub capabilities: Option<Vec<String>>,
     pub tasks: Vec<String>,
