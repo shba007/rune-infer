@@ -286,24 +286,72 @@ fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, te
     }
 }
 
+const QWEN4_TOOLS_HEADER: &str = concat!(
+    "# Tools\n\n",
+    "You may call one or more functions to assist with the user query.\n\n",
+    "You are provided with function signatures within <tools></tools> XML tags:\n",
+    "<tools>\n"
+);
+const QWEN4_TOOLS_FORMAT: &str = concat!(
+    "</tools>\n\nIf you choose to call a function, use exactly this format:\n",
+    "<tool_call>\n",
+    "<function={function-name}>\n",
+    "<parameter={parameter-name}>\n",
+    "{parameter-value}\n",
+    "</parameter>\n",
+    "</function>\n",
+    "</tool_call>"
+);
+
+fn qwen4_tools_block(
+    prompt: &mut String,
+    plain: &mut Vec<std::ops::Range<usize>>,
+    tools: &[Value],
+) -> Result<()> {
+    prompt.push_str(QWEN4_TOOLS_HEADER);
+    for tool in tools {
+        append_plain(prompt, plain, &serde_json::to_string(tool)?);
+        prompt.push('\n');
+    }
+    prompt.push_str(QWEN4_TOOLS_FORMAT);
+    Ok(())
+}
+
+fn qwen4_argument_text(value: &Value) -> String {
+    value
+        .as_str()
+        .map_or_else(|| value.to_string(), str::to_owned)
+}
+
 fn qwen4_prompt(
     messages: &[crate::types::ChatMessage],
+    tools: Option<&[Value]>,
     image_rows: Option<usize>,
 ) -> Result<(String, Vec<std::ops::Range<usize>>)> {
     use crate::types::MessageContent;
 
     let mut prompt = String::new();
     let mut plain = Vec::new();
-    for message in messages {
+    let mut tools_pending = tools;
+    for (index, message) in messages.iter().enumerate() {
+        if index == 0
+            && tools_pending.is_some()
+            && !matches!(message.role.as_str(), "system" | "developer")
+        {
+            prompt.push_str("<|im_start|>system\n");
+            qwen4_tools_block(&mut prompt, &mut plain, tools_pending.take().unwrap())?;
+            prompt.push_str("<|im_end|>\n");
+        }
         ensure!(
-            message.tool_calls.as_ref().is_none_or(Vec::is_empty),
-            "Basalt Qwen4 does not support tool calls"
+            message.tool_calls.as_ref().is_none_or(Vec::is_empty) || message.role == "assistant",
+            "Basalt Qwen4 accepts tool calls only in assistant turns"
         );
         let prefix = match message.role.as_str() {
             "system" | "developer" => "<|im_start|>system\n",
             "user" => "<|im_start|>user\n",
             "assistant" => "<|im_start|>assistant\n<think></think>",
-            _ => bail!("Basalt Qwen4 requires system, user or assistant turns"),
+            "tool" => "<|im_start|>tool\n",
+            _ => bail!("Basalt Qwen4 requires system, user, assistant or tool turns"),
         };
         prompt.push_str(prefix);
         if let (Some(rows), "user", Some(MessageContent::Parts(parts))) =
@@ -329,10 +377,105 @@ fn qwen4_prompt(
             };
             append_plain(&mut prompt, &mut plain, text);
         }
+        if let Some(tools) =
+            tools_pending.take_if(|_| matches!(message.role.as_str(), "system" | "developer"))
+        {
+            if !message.text_content().is_empty() {
+                prompt.push_str("\n\n");
+            }
+            qwen4_tools_block(&mut prompt, &mut plain, tools)?;
+        }
+        for call in message.tool_calls.iter().flatten() {
+            let args: serde_json::Map<String, Value> =
+                serde_json::from_str(&call.function.arguments)
+                    .context("Basalt Qwen4 tool arguments must be a JSON object")?;
+            prompt.push_str("<tool_call>\n");
+            let mut body = format!("<function={}>\n", call.function.name);
+            for (key, value) in &args {
+                body.push_str(&format!(
+                    "<parameter={key}>\n{}\n</parameter>\n",
+                    qwen4_argument_text(value)
+                ));
+            }
+            body.push_str("</function>\n");
+            append_plain(&mut prompt, &mut plain, &body);
+            prompt.push_str("</tool_call>");
+        }
+        if message.role == "tool" {
+            prompt.push('\n');
+        }
         prompt.push_str("<|im_end|>\n");
     }
     prompt.push_str("<|im_start|>assistant\n<think></think>");
     Ok((prompt, plain))
+}
+
+fn qwen4_parameter_value(value: &str, schema: Option<&Value>) -> Value {
+    let value = value.strip_prefix('\n').unwrap_or(value);
+    let value = value.strip_suffix('\n').unwrap_or(value);
+    let is_string = schema.is_some_and(|schema| {
+        let kind = &schema["type"];
+        kind == "string"
+            || kind
+                .as_array()
+                .is_some_and(|kinds| kinds.iter().any(|k| k == "string"))
+    });
+    if is_string {
+        return json!(value);
+    }
+    match serde_json::from_str::<Value>(value) {
+        Ok(parsed) if schema.is_some() || !parsed.is_string() && !parsed.is_null() => parsed,
+        _ => json!(value),
+    }
+}
+
+fn collect_qwen4_reply(raw: &str, offered: &[Value]) -> Result<InferenceTaskResponse> {
+    static NEXT_CALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let raw = raw.trim_end_matches("<|im_end|>");
+    let mut sections = raw.split("<tool_call>");
+    let visible = sections.next().unwrap_or_default().trim().to_owned();
+    let mut calls = Vec::new();
+    for section in sections {
+        let body = section
+            .split("</tool_call>")
+            .next()
+            .unwrap_or_default()
+            .trim();
+        let rest = body
+            .strip_prefix("<function=")
+            .context("Basalt Qwen4 tool call is malformed")?;
+        let (name, mut rest) = rest
+            .split_once('>')
+            .context("Basalt Qwen4 tool call is missing its name")?;
+        let tool = offered
+            .iter()
+            .find(|tool| tool["function"]["name"] == name)
+            .context("Basalt emitted an unoffered tool")?;
+        let mut arguments = serde_json::Map::new();
+        while let Some((_, after)) = rest.split_once("<parameter=") {
+            let (key, after) = after
+                .split_once('>')
+                .context("Basalt Qwen4 tool parameter is malformed")?;
+            let (value, after) = after
+                .split_once("</parameter>")
+                .context("Basalt Qwen4 tool parameter is not closed")?;
+            arguments.insert(
+                key.to_owned(),
+                qwen4_parameter_value(value, tool["function"]["parameters"]["properties"].get(key)),
+            );
+            rest = after;
+        }
+        let id = NEXT_CALL.fetch_add(1, Ordering::Relaxed);
+        calls.push(json!({"id":format!("call_basalt_{}_{id}", std::process::id()),
+            "type":"function","function":{"name":name,"arguments":Value::Object(arguments).to_string()}}));
+    }
+    if calls.is_empty() {
+        return Ok(InferenceTaskResponse::Text(visible));
+    }
+    Ok(InferenceTaskResponse::ToolCall {
+        content: (!visible.is_empty()).then_some(visible),
+        tool_calls: Value::Array(calls),
+    })
 }
 
 fn chat_prompt(
@@ -662,11 +805,6 @@ impl BasaltEngine {
         });
         let structured = schema.as_object().is_some_and(|object| !object.is_empty());
         let qwen4 = matches!(&self.protocol, ChatProtocol::Qwen4);
-        if qwen4 && (tools.is_some() || structured) {
-            return Ok(Err(
-                "Basalt Qwen4 does not support tools or structured output".into(),
-            ));
-        }
         let grammar = if let Some(tools) = tools {
             Some(
                 json!({"kind":"tools","tools":tools,"tool_choice":tool_choice.clone().unwrap_or(json!("auto")),"think":false}),
@@ -679,12 +817,17 @@ impl BasaltEngine {
         let choice = tool_choice.as_ref();
         let named = choice.and_then(|choice| choice["function"]["name"].as_str());
         let required = choice.and_then(Value::as_str) == Some("required");
-        let opening = if let Some(name) = named {
+        if let Some(name) = named {
             ensure!(
                 tools
                     .is_some_and(|tools| tools.iter().any(|tool| tool["function"]["name"] == name)),
                 "Requested Basalt tool is not available"
             );
+        }
+        // Qwen4's grammar forces a named or required call, so only Inkling needs an opening.
+        let opening = if qwen4 {
+            String::new()
+        } else if let Some(name) = named {
             format!(
                 "<|message_model|>{name}<|content_invoke_tool_json|>{{\"name\":{},\"args\":",
                 json!(name)
@@ -739,10 +882,12 @@ impl BasaltEngine {
                 grammar.is_some(),
                 !images.is_empty(),
             )?,
-            ChatProtocol::Qwen4 => match qwen4_prompt(messages, image_rows) {
-                Ok(prompt) => prompt,
-                Err(error) => return Ok(Err(error.to_string())),
-            },
+            ChatProtocol::Qwen4 => {
+                match qwen4_prompt(messages, tools.map(Vec::as_slice), image_rows) {
+                    Ok(prompt) => prompt,
+                    Err(error) => return Ok(Err(error.to_string())),
+                }
+            }
         };
         let held = if qwen4 && image_rows.is_some() {
             let (handle, tokens) = match vision::hold_prompt(worker, &prompt, &plain)? {
@@ -838,7 +983,11 @@ impl BasaltEngine {
                             partial_text: if tools.is_some() { String::new() } else { text },
                         }
                     } else if let Some(tools) = tools {
-                        let reply = collect_tool_reply(&text, tools)?;
+                        let reply = if qwen4 {
+                            collect_qwen4_reply(&text, tools)?
+                        } else {
+                            collect_tool_reply(&text, tools)?
+                        };
                         if required || named.is_some() {
                             let InferenceTaskResponse::ToolCall { tool_calls, .. } = &reply else {
                                 bail!("Basalt did not return the required tool call");
@@ -1021,7 +1170,7 @@ mod tests {
             {"role":"assistant","content":"  Hello.  "}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, None).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None, None).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -1045,7 +1194,7 @@ mod tests {
             ]}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, Some(2)).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None, Some(2)).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -1074,6 +1223,112 @@ mod tests {
                 b.end
             )
         );
+    }
+
+    #[test]
+    fn qwen4_prompt_declares_tools_and_replays_calls_and_results() {
+        let tools = vec![
+            json!({"type":"function","function":{"name":"add","description":"Add",
+            "parameters":{"type":"object","properties":{"a":{"type":"integer"},"note":{"type":"string"}}}}}),
+        ];
+        let messages: Vec<crate::types::ChatMessage> = serde_json::from_value(json!([
+            {"role":"system","content":"Be brief."},
+            {"role":"user","content":"1+2?"},
+            {"role":"assistant","content":null,"tool_calls":[{"id":"c1","type":"function",
+                "function":{"name":"add","arguments":"{\"a\":1,\"note\":\"x\"}"}}]},
+            {"role":"tool","tool_call_id":"c1","content":"3"}
+        ]))
+        .unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, Some(&tools), None).unwrap();
+        assert!(prompt.starts_with(
+            "<|im_start|>system
+Be brief.
+
+# Tools
+
+"
+        ));
+        assert!(prompt.contains(
+            "</tools>
+
+If you choose to call a function"
+        ));
+        assert!(prompt.contains(concat!(
+            "<|im_start|>assistant
+<think></think><tool_call>
+",
+            "<function=add>
+<parameter=a>
+1
+</parameter>
+",
+            "<parameter=note>
+x
+</parameter>
+</function>
+</tool_call><|im_end|>
+",
+            "<|im_start|>tool
+3
+<|im_end|>
+"
+        )));
+        assert!(
+            spans
+                .iter()
+                .any(|span| prompt[span.clone()].starts_with("<function=add>"))
+        );
+        let (without_system, _) = qwen4_prompt(&messages[1..2], Some(&tools), None).unwrap();
+        assert!(without_system.starts_with(
+            "<|im_start|>system
+# Tools"
+        ));
+        assert!(without_system.contains(
+            "<|im_end|>
+<|im_start|>user
+1+2?"
+        ));
+    }
+
+    #[test]
+    fn qwen4_reply_parses_calls_with_schema_typed_arguments() {
+        let tools = vec![json!({"type":"function","function":{"name":"add",
+            "parameters":{"type":"object","properties":{"a":{"type":"integer"},"note":{"type":"string"}}}}})];
+        let raw = "Sure.<tool_call>
+<function=add>
+<parameter=a>
+12
+</parameter>
+<parameter=note>
+7
+</parameter>
+</function>
+</tool_call>";
+        let InferenceTaskResponse::ToolCall {
+            content,
+            tool_calls,
+        } = collect_qwen4_reply(raw, &tools).unwrap()
+        else {
+            panic!("expected a tool call");
+        };
+        assert_eq!(content.as_deref(), Some("Sure."));
+        let arguments: Value =
+            serde_json::from_str(tool_calls[0]["function"]["arguments"].as_str().unwrap()).unwrap();
+        assert_eq!(arguments, json!({"a":12,"note":"7"}));
+        assert!(
+            collect_qwen4_reply(
+                "<tool_call>
+<function=nope>
+</function>
+</tool_call>",
+                &tools
+            )
+            .is_err()
+        );
+        assert!(matches!(
+            collect_qwen4_reply("plain", &tools).unwrap(),
+            InferenceTaskResponse::Text(text) if text == "plain"
+        ));
     }
 
     #[test]

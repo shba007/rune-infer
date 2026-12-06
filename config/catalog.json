@@ -1057,7 +1057,7 @@
         "bits_per_weight": 8.63,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
+        "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
       },
       "extra": {
         "default_cfg_scale": 3,
@@ -1070,7 +1070,7 @@
             "scale": 0.800000011920929
           }
         ],
-        "text_encoder_path": "D:/Projects/Public/rune/code-models/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/text_encoder/Qwen3.5-9B-Q8_0.gguf",
         "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/vae/diffusion_pytorch_model.safetensors"
       }
     },
@@ -1095,13 +1095,13 @@
         "bits_per_weight": 8.63,
         "context_length": -1,
         "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-model/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
+        "args": "--diffusion-fa --params-backend disk --flow-shift 5 --tokenizer D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/tokenizer/tokenizer.json"
       },
       "extra": {
         "default_cfg_scale": 3,
         "default_sample_method": "euler",
         "default_steps": 50,
-        "text_encoder_path": "D:/Projects/Public/rune/code-models/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/text_encoder/Qwen3.5-9B-Q8_0.gguf",
         "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MOSS-Image-SFT-GGUF/vae/diffusion_pytorch_model.safetensors"
       },
       "benchmarks": {
@@ -3197,7 +3197,7 @@
         "args": ""
       },
       "extra": {
-        "tokenizer_path": "D:/Projects/Public/rune/code-model/vllm-sr/mmbert32k-intent-classifier-merged/tokenizer.json"
+        "tokenizer_path": "D:/Projects/Public/rune/code-models/vllm-sr/mmbert32k-intent-classifier-merged/tokenizer.json"
       },
       "benchmarks": {
         "results": [
@@ -4847,34 +4847,6 @@
       }
     },
     {
-      "id": "qwen4-35b-a3b-ud-iq2-xs",
-      "name": "Qwen4 35B A3B (UD-IQ2_XS)",
-      "description": "Unsloth's dynamic GGUF for text and image input. The second shard holds the Engram table and is read from disk on demand.",
-      "release_date": "2026-12-04",
-      "capabilities": [
-        "Chat",
-        "Vision"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Qwen4-35B-A3B-GGUF\\Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
-        "params": 35000000000,
-        "bits_per_weight": null,
-        "context_length": 131072,
-        "gpu_layers": 99,
-        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
-      },
-      "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Qwen4-35B-A3B-GGUF\\mmproj-BF16.gguf"
-      }
-    },
-    {
       "id": "qwen4-35b-a3b-nvfp4",
       "name": "Qwen4 35B A3B (Basalt NVFP4)",
       "description": "Qwen4 35B A3B native Basalt pack for text and single-image chat on NVIDIA Blackwell",
@@ -4896,17 +4868,140 @@
         "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\jesdga\\Qwen4-35B-A3B-Basalt\\Qwen4-35B-A3B-NVFP4.basalt",
         "params": 35000000000,
         "bits_per_weight": null,
-        "context_length": 32768,
+        "context_length": 131072,
         "gpu_layers": 0,
         "args": "--kv int8"
+      }
+    },
+    {
+      "id": "bison-1-31b-q2-k",
+      "name": "Baseten Bison 1",
+      "description": "Multimodal System 1 zero-token decision model (Gemma-4-31B + block-bidirectional full attention + slot_lm) for calibrated classification, routing, and scoring",
+      "release_date": "2026-11-20",
+      "capabilities": [
+        "Classification",
+        "Scoring",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-decision",
+        "text-image-to-decision"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 131072,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/Interchained/bison-1-GGUF/bison-1-q2_k.gguf",
+        "params": 31000000000,
+        "bits_per_weight": 2,
+        "gpu_layers": 99,
+        "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false",
+        "context_length": 8192
       },
-      "structured_output_support": {
-        "reason": "The native Basalt Qwen4 adapter does not implement structured output.",
-        "status": "unsupported"
+      "extra": {
+        "mmproj_path": "D:/Projects/Public/rune/code-models/Interchained/bison-1-GGUF/mmproj-bison-1-f16.gguf"
+      }
+    },
+    {
+      "id": "scadcoder-qwen3.5-9b-v11-q5-k-m",
+      "name": "ScadCoder Qwen3.5 9B v11 Q5_K_M",
+      "description": "Qwen3.5 9B fine-tuned to generate OpenSCAD code.",
+      "capabilities": [
+        "Chat"
+      ],
+      "tasks": [
+        "text-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 262144,
+      "sampling": {
+        "temperature": 0.2,
+        "max_tokens": 4096
       },
-      "tool_call_support": {
-        "reason": "The native Basalt Qwen4 adapter does not implement tool calls.",
-        "status": "unsupported"
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
+        "params": 9000000000,
+        "context_length": 32768,
+        "gpu_layers": 99,
+        "args": "-fa on"
+      }
+    },
+    {
+      "id": "ornith-1.5-9b-q8-0",
+      "name": "Ornith 1.5 9B",
+      "description": "Multimodal vision-language reasoning model specialized for agentic coding and technical tasks",
+      "release_date": "2026-08-19",
+      "capabilities": [
+        "Chat",
+        "Vision",
+        "Reasoning",
+        "Agentic Coding",
+        "Structured Output",
+        "Tool Call"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text",
+        "text-video-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 262144,
+      "sampling": {
+        "temperature": 0.6,
+        "top_p": 0.95,
+        "top_k": 20,
+        "min_p": 0.01,
+        "max_tokens": 4096
+      },
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/ornith-ai/ornith-1.5-9b/Ornith-1.5-9B-Q8_0.gguf",
+        "params": 9400000000,
+        "bits_per_weight": 8.5,
+        "gpu_layers": 99,
+        "args": "",
+        "context_length": 32768
+      },
+      "extra": {
+        "max_resolution": "3840×2160 (4K UHD)",
+        "mmproj_path": "D:/Projects/Public/rune/code-models/ornith-ai/ornith-1.5-9b/mmproj-Ornith-1.5-9B-BF16.gguf"
+      }
+    },
+    {
+      "id": "holo3.1-9b-q4-k-m",
+      "name": "Holo3.1 9B",
+      "description": "Computer-use vision model; integration and hardware compatibility require validation.",
+      "capabilities": [
+        "Chat",
+        "Tool Call",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 262144,
+      "sampling": {
+        "temperature": 0,
+        "max_tokens": 512
+      },
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.Q4_K_M.gguf",
+        "params": 9000000000,
+        "bits_per_weight": 5.6,
+        "gpu_layers": 99,
+        "args": "-fa on",
+        "context_length": 32768
+      },
+      "extra": {
+        "mmproj_path": "D:/Projects/Public/rune/code-models/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.mmproj-f16.gguf"
       }
     }
   ]

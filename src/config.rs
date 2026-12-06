@@ -14,7 +14,6 @@ pub(crate) struct Defaults {
     pub(crate) voice_activity: VoiceActivityDefaults,
     pub(crate) speech_dialogue: SpeechDialogueDefaults,
     pub(crate) trellis: TrellisDefaults,
-    pub(crate) wake_word_threshold: f32,
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
