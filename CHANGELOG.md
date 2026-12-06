@@ -3,6 +3,20 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.23.0](https://github.com/shba007/rune-infer/compare/v0.22.0..v0.23.0) - 2026-12-06
+
+#### 🚀 Features
+- enhance model management and dashboard with installation tracking - ([b2e521f](https://github.com/shba007/rune-infer/commit/b2e521f17badc076711b10142269463574178f8a)) - Shirsendu Bairagi
+- enhance Qwen4 model to support image and text interactions - ([7360339](https://github.com/shba007/rune-infer/commit/7360339d94cda59a5003b4eac28b2645a8e10f88)) - Shirsendu Bairagi
+- (**security**) add model security scanner for GGUF and local AI models - ([bf874a1](https://github.com/shba007/rune-infer/commit/bf874a131617c9663f07c47f28b75c30f2092c50)) - Shirsendu Bairagi
+- update demos and models for enhanced multi-engine support and remove deprecated components - ([5cf1d0e](https://github.com/shba007/rune-infer/commit/5cf1d0e5d7538d815d9b9985134dc76d7e24e351)) - Shirsendu Bairagi
+
+#### 🚜 Refactoring
+- deployment workflow and enhance image publishing - ([36eec2d](https://github.com/shba007/rune-infer/commit/36eec2dc4ce9cf61c078d0c21f72d7c4751a4ac4)) - Shirsendu Bairagi
+- ONNX engine Remove wake word support and related components - ([a97c338](https://github.com/shba007/rune-infer/commit/a97c338f48047c8290605d719a45a442dec5bc38)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.22.0](https://github.com/shba007/rune-infer/compare/v0.21.0..v0.22.0) - 2026-12-05
 
 #### 🚀 Features
