@@ -247,3 +247,39 @@ pub(super) fn send_generation(
     worker.input.flush()?;
     Ok(())
 }
+
+pub(super) fn hold_prompt(
+    worker: &mut Worker,
+    prompt: &str,
+    plain: &[std::ops::Range<usize>],
+) -> Result<std::result::Result<(u64, usize), String>> {
+    super::send_text_prompt(&mut worker.input, "PROMPT", prompt, plain)?;
+    let deadline = Instant::now() + Duration::from_secs(105);
+    loop {
+        let line = worker
+            .lines
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .context("Basalt tokenizer did not answer")??;
+        if let Some(error) = line.strip_prefix("PROMPT ERR ") {
+            return Ok(Err(error.to_owned()));
+        }
+        if let Some(fields) = line.strip_prefix("PROMPT ") {
+            let (handle, tokens) = fields
+                .split_once(' ')
+                .context("Malformed Basalt prompt handle")?;
+            return Ok(Ok((handle.parse()?, tokens.parse()?)));
+        }
+    }
+}
+
+pub(super) fn free_prompt(worker: &mut Worker, handle: u64) -> Result<()> {
+    writeln!(worker.input, "PFREE {handle}")?;
+    worker.input.flush()?;
+    Ok(())
+}
+
+pub(super) fn send_held_generation(worker: &mut Worker, header: &str, handle: u64) -> Result<()> {
+    writeln!(worker.input, "{header} {IMAGE_EMBEDDINGS} #{handle}")?;
+    // The worker consumes these commands in order and copies the held IDs during GENI admission.
+    free_prompt(worker, handle)
+}

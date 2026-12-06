@@ -2036,6 +2036,10 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
         assert_eq!(document["models"][0]["engine"][0], "basalt");
         assert_eq!(
+            document["models"][0]["tasks"],
+            serde_json::json!(["text-to-text", "text-image-to-text"])
+        );
+        assert_eq!(
             document["models"][0]["local"]["context_length"],
             crate::inference::engines::registry::basalt_windows()
                 .unwrap()
