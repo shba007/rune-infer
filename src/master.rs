@@ -17,13 +17,12 @@ use tokio_stream::StreamExt;
 use crate::config::{ModelRegistry, defaults};
 use crate::proxy::ProxyService;
 use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, endpoint};
+use crate::telemetry::{RELAY_HEADER, RELAY_METRICS_HEADER};
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
 
 #[cfg(feature = "master-tui")]
 mod dashboard;
 mod live;
-
-const RELAY_HEADER: &str = "x-rune-master-relay";
 
 struct Worker {
     url: Url,
@@ -586,6 +585,9 @@ async fn forward(
     };
     let status = upstream.status();
     let upstream_headers = upstream.headers().clone();
+    if let Some(metrics) = upstream_headers.get(RELAY_METRICS_HEADER) {
+        crate::telemetry::observe_relay_metrics(metrics.as_bytes());
+    }
     let stream = async_stream::stream! {
         let _lease = worker;
         let mut source = std::pin::pin!(upstream.bytes_stream());
@@ -698,19 +700,34 @@ mod tests {
             let (send, receive) = tokio::sync::mpsc::channel(32);
             (dashboard_router(app, send), receive)
         };
-        const STREAM: &str = "data: worker response\n\ndata: {\"usage\":{\"prompt_tokens\":6,\"completion_tokens\":12},\"timings\":{\"predicted_ms\":400}}\n\ndata: [DONE]\n\n";
+        const STREAM: &str =
+            "data: worker response\n\n: rune-metrics [6,12,400]\n\ndata: [DONE]\n\n";
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let worker = Router::new().route(
-            "/v1/chat/completions",
-            post(
-                |headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
-                    assert_eq!(headers[header::AUTHORIZATION], "Bearer worker-key");
-                    assert_eq!(body["model"], "shared-model");
-                    ([(header::CONTENT_TYPE, "text/event-stream")], STREAM)
-                },
-            ),
-        );
+        let worker = Router::new()
+            .route(
+                "/v1/chat/completions",
+                post(
+                    |headers: HeaderMap, Json(body): Json<serde_json::Value>| async move {
+                        assert_eq!(headers[header::AUTHORIZATION], "Bearer worker-key");
+                        assert_eq!(body["model"], "shared-model");
+                        if body["stream"] == true {
+                            crate::telemetry::record_completion("shared-model", 500, 6, 12, 400);
+                            let metrics = crate::telemetry::relay_metrics().unwrap();
+                            let body =
+                                format!("data: worker response\n\n: {metrics}\n\ndata: [DONE]\n\n");
+                            ([(header::CONTENT_TYPE, "text/event-stream")], body).into_response()
+                        } else {
+                            crate::telemetry::record_completion("shared-model", 400, 4, 9, 300);
+                            Json(json!({"usage": {"prompt_tokens": 4, "completion_tokens": 9}}))
+                                .into_response()
+                        }
+                    },
+                ),
+            )
+            .layer(axum::middleware::from_fn(
+                crate::telemetry::request_lifecycle,
+            ));
         let task = tokio::spawn(async { axum::serve(listener, worker).await.unwrap() });
         assert_eq!(
             app.clone()
@@ -721,6 +738,7 @@ mod tests {
             StatusCode::NO_CONTENT
         );
         let response = app
+            .clone()
             .oneshot(
                 Request::post("/v1/chat/completions")
                     .header(header::AUTHORIZATION, "Bearer master-key")
@@ -773,6 +791,32 @@ mod tests {
             assert_eq!(completed.model, "shared-model");
             assert_eq!(completed.status, 200);
             assert_eq!(completed.prompt_tokens, 6);
+            assert_eq!(completed.tokens_per_second(), Some(30.0));
+        }
+        let response = app
+            .oneshot(
+                Request::post("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"model":"shared-model"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(!response.headers().contains_key(RELAY_METRICS_HEADER));
+        to_bytes(response.into_body(), 1024).await.unwrap();
+        #[cfg(feature = "master-tui")]
+        {
+            let completed = std::iter::from_fn(|| events.try_recv().ok())
+                .find_map(|event| match event {
+                    crate::telemetry::UiEvent::Request(record) if record.phase.is_finished() => {
+                        Some(record)
+                    }
+                    _ => None,
+                })
+                .unwrap();
+            assert_eq!(completed.prompt_tokens, 4);
             assert_eq!(completed.tokens_per_second(), Some(30.0));
         }
         task.abort();

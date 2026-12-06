@@ -4845,17 +4845,17 @@
       }
     },
     "basalt_windows_x64": {
-      "tag": "v0.6.2",
-      "published_at": "2026-12-02",
+      "tag": "v0.7.0",
+      "published_at": "2026-12-06",
       "cuda_toolkit": [13, 0],
       "compute_capability": "12.0",
       "initial_context_length": 32768,
       "package": {
         "id": "engine",
         "format": "zip",
-        "url": "https://github.com/jesdga95/basalt/releases/download/v0.6.2/basalt-v0.6.2-windows-x64.zip",
-        "size_bytes": 94944908,
-        "sha256": "e45980cdf510930a87d23b555529834fd3aaebc4120b9d1661c141bb91742dc7"
+        "url": "https://github.com/jesdga95/basalt/releases/download/v0.7.0/basalt-v0.7.0-windows-x64.zip",
+        "size_bytes": 113618484,
+        "sha256": "b4df2485bdccb6a2c565d3b26e8a21a1f8f4ea3056ed4acd764a41fa07deb8b2"
       }
     },
     "sd_windows_x64": {

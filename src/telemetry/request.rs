@@ -12,11 +12,15 @@ use axum::response::Response;
 use tokio_stream::StreamExt;
 
 pub(crate) type DashboardEvents = tokio::sync::mpsc::Sender<super::UiEvent>;
+pub(crate) const RELAY_HEADER: &str = "x-rune-master-relay";
+pub(crate) const RELAY_METRICS_HEADER: &str = "x-rune-relay-metrics";
+const METRICS_COMMENT: &str = "rune-metrics ";
 type Context = Arc<RequestContext>;
 
 struct RequestContext {
     record: Mutex<RequestRecord>,
     dashboard: Option<DashboardEvents>,
+    relay: bool,
 }
 
 impl RequestContext {
@@ -123,10 +127,45 @@ fn observe_usage(context: &RequestContext, value: &serde_json::Value) {
     }
     if let Some(ms) = value
         .pointer("/timings/predicted_ms")
-        .and_then(serde_json::Value::as_u64)
+        .and_then(serde_json::Value::as_f64)
+        .filter(|ms| ms.is_finite() && *ms > 0.0)
     {
-        record.generation_ms = ms;
+        record.generation_ms = ms.round().max(1.0) as u64;
     }
+}
+
+fn record_metrics(record: &RequestRecord) -> String {
+    serde_json::json!([
+        record.prompt_tokens,
+        record.completion_tokens,
+        record.generation_ms
+    ])
+    .to_string()
+}
+
+pub(crate) fn relay_metrics() -> Option<String> {
+    let context = CURRENT.try_with(Clone::clone).ok()?;
+    if !context.relay {
+        return None;
+    }
+    let record = context.record.lock().unwrap_or_else(|e| e.into_inner());
+    Some(format!("{METRICS_COMMENT}{}", record_metrics(&record)))
+}
+
+fn read_relay_metrics(context: &RequestContext, bytes: &[u8]) {
+    if context.dashboard.is_some()
+        && let Ok((prompt, output, generation)) = serde_json::from_slice::<(u32, u32, u64)>(bytes)
+    {
+        let mut record = context.record.lock().unwrap_or_else(|e| e.into_inner());
+        record.prompt_tokens = prompt;
+        record.completion_tokens = output;
+        record.generation_ms = generation;
+    }
+}
+
+#[cfg(feature = "master")]
+pub(crate) fn observe_relay_metrics(bytes: &[u8]) {
+    let _ = CURRENT.try_with(|context| read_relay_metrics(context, bytes));
 }
 
 struct Lifecycle {
@@ -196,6 +235,10 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
     let context = Arc::new(RequestContext {
         record: Mutex::new(record),
         dashboard: req.extensions().get::<DashboardEvents>().cloned(),
+        relay: req
+            .headers()
+            .get(RELAY_HEADER)
+            .is_some_and(|value| value == "1"),
     });
     let mut lifecycle = Lifecycle {
         context: context.clone(),
@@ -220,7 +263,7 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         record.model = model.to_string();
         context.emit(&record);
     }
-    let (parts, body) = response.into_parts();
+    let (mut parts, body) = response.into_parts();
     let content_type = parts
         .headers
         .get(axum::http::header::CONTENT_TYPE)
@@ -230,6 +273,12 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
     let observe_json = context.dashboard.is_some()
         && parts.status.is_success()
         && content_type.starts_with("application/json");
+    if context.relay && parts.status.is_success() && !is_sse {
+        let record = context.record.lock().unwrap_or_else(|e| e.into_inner());
+        if let Ok(value) = record_metrics(&record).parse() {
+            parts.headers.insert(RELAY_METRICS_HEADER, value);
+        }
+    }
     if !is_sse && lifecycle.status >= 400 {
         context
             .record
@@ -261,12 +310,19 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
                                         observe_usage(&context, &value);
                                         if value.get("error").is_some() {
                                             let mut r = context.record.lock().unwrap_or_else(|e| e.into_inner());
-                                            if r.status < 400 { r.status = 500; }
+                                            if r.status < 400 {
+                                                r.status = if value.pointer("/error/code").and_then(serde_json::Value::as_str)
+                                                    == Some("context_length_exceeded") { 413 } else { 500 };
+                                            }
                                             if r.error.is_none() {
                                                 r.error = Some("Stream reported an error".into());
                                             }
                                         }
                                     }
+                                } else if let Some(comment) = line.strip_prefix(b": ")
+                                    && let Some(metrics) = comment.strip_prefix(METRICS_COMMENT.as_bytes())
+                                {
+                                    read_relay_metrics(&context, metrics);
                                 }
                                 line.clear();
                             } else if line.len() < 65_536 { line.push(byte); }

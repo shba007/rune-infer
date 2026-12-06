@@ -1049,22 +1049,115 @@ pub(super) async fn remove_model(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
 ) -> Reply<Json<Removal>> {
-    let store = store(&state)?;
+    store(&state)?;
     if !crate::model_registry::valid_model_id(&id) {
         return Err((StatusCode::BAD_REQUEST, "Invalid model ID"));
     }
     let registered = crate::model_registry::bundled()
         .ok()
-        .and_then(|models| {
-            models
-                .into_iter()
-                .find(|model| model.id == crate::model_registry::canonical_local_model_id(&id))
-        })
+        .and_then(|models| crate::model_registry::resolve_installable_model(&models, &id))
         .ok_or((
             StatusCode::UNPROCESSABLE_ENTITY,
             "Only reviewed registry models can be removed",
         ))?;
-    remove_with(store, &id, &registered)
+    tokio::task::spawn_blocking(move || {
+        let store = store(&state)?;
+        let _guard = removal_guard(&state)?;
+        state
+            .inference
+            .unload_model(&id)
+            .map_err(|e| residency_error(&e))?;
+        // Hold the runtime registry while removing the catalog entry and files
+        // so a new inference request cannot reopen the bundle.
+        let mut registry = state.inference.registry.lock().map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Model registry unavailable",
+            )
+        })?;
+        if registry.loading.contains_key(&id) || registry.engines.contains_key(&id) {
+            return Err((StatusCode::CONFLICT, "Model is busy; retry shortly"));
+        }
+        let result = remove_with(store, &id, &registered)?;
+        registry.config.models.retain(|model| model.id != id);
+        drop(registry);
+        state
+            .config
+            .write()
+            .unwrap_or_else(|err| err.into_inner())
+            .models
+            .retain(|model| model.id != id);
+        Ok(result)
+    })
+    .await
+    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Model removal failed"))?
+}
+
+fn removal_guard(state: &AppState) -> Reply<std::sync::MutexGuard<'_, ()>> {
+    let guard = state.management_operation.lock().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Infer management is unavailable",
+        )
+    })?;
+    let engine = state.engine_installation.lock().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Engine operation status unavailable",
+        )
+    })?;
+    if engine.as_ref().is_some_and(|job| job.status == "running")
+        || matches!(
+            state.model_downloads.status().phase.as_str(),
+            "preparing" | "downloading" | "engine"
+        )
+    {
+        return Err((StatusCode::CONFLICT, "An install or update is running"));
+    }
+    Ok(guard)
+}
+
+pub(super) async fn remove_engine(
+    State(state): State<Arc<AppState>>,
+    Path(name): Path<String>,
+) -> Reply<StatusCode> {
+    store(&state)?;
+    tokio::task::spawn_blocking(move || {
+        use crate::engine_inventory::{
+            bin_dir, discover_engines, engine_id, install_engine_kind, managed_root,
+        };
+        let _guard = removal_guard(&state)?;
+        let name = engine_id(&name);
+        let kind = install_engine_kind(name).ok_or((
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "This engine cannot be uninstalled",
+        ))?;
+        let root = managed_root().map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Cannot resolve Infer engine storage",
+            )
+        })?;
+        let row = discover_engines(&root)
+            .into_iter()
+            .find(|row| row.name == name && row.installed && row.managed)
+            .ok_or((
+                StatusCode::NOT_FOUND,
+                "No managed installation for this engine",
+            ))?;
+        let _reservation = state.inference.try_reserve_engine_update(kind).ok_or((
+            StatusCode::CONFLICT,
+            "Engine is in use; unload its models first",
+        ))?;
+        crate::inference::engines::update::remove_managed_bundle(&bin_dir(&root), &row.path)
+            .map_err(|error| {
+                tracing::warn!(engine = name, %error, "Engine removal failed");
+                (StatusCode::CONFLICT, "Engine bundle could not be removed")
+            })?;
+        Ok(StatusCode::NO_CONTENT)
+    })
+    .await
+    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Engine removal failed"))?
 }
 
 fn remove_with(

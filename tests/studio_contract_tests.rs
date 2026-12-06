@@ -175,6 +175,8 @@ async fn test_inf7_inf15_models_structured_capabilities_and_locality() {
     assert_eq!(local_model["tool_calls"], true);
     assert_eq!(local_model["thinking_control"], "thinking");
     assert_eq!(local_model["context_tokens"], 131072);
+    assert_eq!(local_model["context_length"], 131072);
+    assert_eq!(local_model["max_model_len"], 131072);
     assert!(local_model["vram_mb_estimate"].as_u64().unwrap() > 0);
 
     assert!(models.iter().all(|model| model["locality"] == "local"));

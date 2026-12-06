@@ -200,6 +200,10 @@ pub fn create_router(state: AppState) -> Router {
         )
         .route("/management/engines", get(management::engines))
         .route(
+            "/management/engines/{name}",
+            axum::routing::delete(management::remove_engine),
+        )
+        .route(
             "/management/engines/{name}/installation",
             get(management::engine_installation)
                 .post(management::start_engine_installation)
@@ -423,7 +427,7 @@ pub(crate) fn model_config_to_info(
         .with_tool_calls(m.supports_tool_calls_with_engine(engine))
         .with_thinking_control(m.thinking_control())
         .with_max_image_edge_px(max_edge)
-        .with_context_tokens(m.max_context_length.map(|l| l as usize).unwrap_or(4096))
+        .with_context_tokens(m.effective_context_limit() as usize)
         .with_max_output_tokens(m.sampling.as_ref().and_then(|s| s.max_tokens))
         .with_engine(engine.map(|e| e.to_string()))
         .with_quantization(m.quantization())

@@ -377,7 +377,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
    upstream engines allow.
 3. **Gateway features** — usage/cost tracking and metrics, caching/request
    dedupe; extend existing remote rate limiting and retries.
-4. **Packaging & distribution** — native installers and Docker archives cover both roles. Remaining work includes code signing and more deployment options.
+4. **Packaging & distribution** — native installers and GHCR images cover both roles. Remaining work includes code signing and more deployment options.
 5. **Per-request LoRA** and **multi-model concurrency + idle unload**
    (`max_loaded_models > 1`; LRU exists, idle unload and LoRA do not).
 6. **Config hot-reload** and config file splitting.
