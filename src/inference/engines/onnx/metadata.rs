@@ -47,8 +47,6 @@ pub(super) struct ReviewedModels {
     pub(super) nlu_tokenizer_sha: String,
     #[cfg(any(windows, test))]
     pub(super) nlu_max_input_tokens: usize,
-    #[cfg(any(windows, test))]
-    pub(super) wake_word_frontend: Option<[crate::model_registry::File; 2]>,
 }
 
 pub(super) fn reviewed() -> &'static ReviewedModels {
@@ -65,7 +63,6 @@ fn load_reviewed() -> Result<ReviewedModels> {
     #[cfg(any(windows, test))]
     let mut nlu = None;
     #[cfg(any(windows, test))]
-    let mut wake_word_frontend = None;
     for (&id, &profile) in &metadata.profiles {
         let model = listing
             .iter()
@@ -110,19 +107,6 @@ fn load_reviewed() -> Result<ReviewedModels> {
                 "duplicate reviewed NLU model"
             );
         }
-        #[cfg(any(windows, test))]
-        if profile == Profile::WakeWord {
-            use crate::model_registry::{WAKE_WORD_EMBEDDING_ROLE, WAKE_WORD_MEL_ROLE};
-            ensure!(
-                wake_word_frontend
-                    .replace([
-                        artifact(WAKE_WORD_MEL_ROLE)?.clone(),
-                        artifact(WAKE_WORD_EMBEDDING_ROLE)?.clone(),
-                    ])
-                    .is_none(),
-                "duplicate reviewed wake word profile"
-            );
-        }
     }
     #[cfg(any(windows, test))]
     let (nlu_tokenizer_sha, nlu_max_input_tokens) = nlu.context("missing reviewed NLU profile")?;
@@ -132,8 +116,6 @@ fn load_reviewed() -> Result<ReviewedModels> {
         nlu_tokenizer_sha,
         #[cfg(any(windows, test))]
         nlu_max_input_tokens,
-        #[cfg(any(windows, test))]
-        wake_word_frontend,
     })
 }
 
@@ -166,8 +148,5 @@ mod tests {
         assert_eq!(metadata.nlu_labels.len(), 14);
         assert_eq!(reviewed().nlu_tokenizer_sha.len(), 64);
         assert!(reviewed().nlu_max_input_tokens > 0);
-        if let Some(frontend) = &reviewed().wake_word_frontend {
-            assert!(frontend.iter().all(|file| file.sha256.len() == 64));
-        }
     }
 }

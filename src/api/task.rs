@@ -215,10 +215,7 @@ impl Requirements {
                 .err()
                 .map(|error| error.to_string());
         }
-        use crate::inference::engines::{
-            onnx::{vad, wake_word},
-            sherpa_onnx,
-        };
+        use crate::inference::engines::{onnx::vad, sherpa_onnx};
         requirements.audio_detection_error = match task {
             VoiceActivity {
                 samples,
@@ -232,10 +229,7 @@ impl Requirements {
                 sample_rate,
                 threshold,
                 keywords: _,
-            } => wake_word::validate(samples, *sample_rate, *threshold)
-                .or_else(|err| {
-                    sherpa_onnx::validate(samples, *sample_rate, *threshold).map_err(|_| err)
-                })
+            } => sherpa_onnx::validate(samples, *sample_rate, *threshold)
                 .err()
                 .map(|error| ("invalid_wake_word_input", error)),
             _ => None,
@@ -365,13 +359,12 @@ impl Requirements {
             );
         }
         if self.operation == "wake-word"
-            && (!model.is_local()
-                || !matches!(engine, Some(EngineKind::Onnx | EngineKind::SherpaOnnx)))
+            && (!model.is_local() || !matches!(engine, Some(EngineKind::SherpaOnnx)))
         {
             return refuse(
                 StatusCode::BAD_REQUEST,
                 "model_operation_unsupported",
-                "Wake word detection requires a local ONNX or sherpa-onnx model".into(),
+                "Wake word detection requires a local sherpa-onnx model".into(),
             );
         }
         if let Some((code, error)) = self.audio_detection_error {
@@ -502,7 +495,7 @@ impl Requirements {
                     );
                 }
                 Onnx => {
-                    matches!(self.operation, "nlu" | "voice-activity" | "wake-word")
+                    matches!(self.operation, "nlu" | "voice-activity")
                         || matches!(
                             self.operation,
                             "detection"

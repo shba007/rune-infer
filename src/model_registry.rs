@@ -8,9 +8,6 @@ use std::{
 
 pub use crate::inference::budget::{MachineSweetSpotVerdict, evaluate_machine_sweet_spot};
 
-pub(crate) const WAKE_WORD_MEL_ROLE: &str = "mel_spectrogram";
-pub(crate) const WAKE_WORD_EMBEDDING_ROLE: &str = "speech_embedding";
-
 pub(crate) fn canonical_local_model_id(id: &str) -> &str {
     static ALIASES: std::sync::LazyLock<BTreeMap<String, String>> =
         std::sync::LazyLock::new(|| {
@@ -509,12 +506,14 @@ fn supports_model(model: &LocalModel) -> bool {
         || (model.engine == "basalt" && model.format == "basalt")
         || (model.engine == crate::inference::engines::speech::NAME && model.format == "gguf")
         || (model.engine == crate::inference::engines::trellis::NAME && model.format == "gguf")
-        || (matches!(model.engine.as_str(), "onnx" | "sherpa-onnx")
+        || (model.engine == "onnx"
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
                 || model.capabilities == ["Nlu"]
-                || model.capabilities == ["Voice Activity Detection"]
-                || model.capabilities == ["Wake Word Detection"]))
+                || model.capabilities == ["Voice Activity Detection"]))
+        || (model.engine == "sherpa-onnx"
+            && model.format == "onnx"
+            && model.capabilities == ["Wake Word Detection"])
         || is_dense_face_model(model)
         || is_gnm_model(model)
         || (model.engine == "sd-server"
@@ -875,11 +874,7 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
     }
     ensure!(
         if wake_word {
-            if model.engine == "sherpa-onnx" {
-                (4..=5).contains(&version.files.len())
-            } else {
-                version.files.len() == 3
-            }
+            (4..=5).contains(&version.files.len())
         } else if image {
             (3..=32).contains(&version.files.len())
         } else {
@@ -937,8 +932,8 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
         );
     } else if wake_word {
         ensure!(
-            matches!(model.engine.as_str(), "onnx" | "sherpa-onnx") && model.format == "onnx",
-            "Wake word detection requires an ONNX or sherpa-onnx model"
+            model.engine == "sherpa-onnx" && model.format == "onnx",
+            "Wake word detection requires a sherpa-onnx model"
         );
     } else if matting || vad {
         ensure!(
@@ -983,17 +978,10 @@ fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
                         | "audio_vae"
                 ) || encoder_directory_file(file)
             } else if wake_word {
-                if model.engine == "sherpa-onnx" {
-                    matches!(
-                        file.id.as_str(),
-                        "model" | "decoder" | "joiner" | "tokens" | "bpe_model"
-                    )
-                } else {
-                    matches!(
-                        file.id.as_str(),
-                        "model" | WAKE_WORD_MEL_ROLE | WAKE_WORD_EMBEDDING_ROLE
-                    )
-                }
+                matches!(
+                    file.id.as_str(),
+                    "model" | "decoder" | "joiner" | "tokens" | "bpe_model"
+                )
             } else if dense_face {
                 matches!(file.id.as_str(), "model" | "uv_asset")
             } else if nlu {

@@ -69,7 +69,6 @@
       "min_silence_ms": 100,
       "speech_padding_ms": 30
     },
-    "wake_word_threshold": 0.45,
     "nlu_max_input_tokens": 512,
     "event_stream_keep_alive_seconds": 15,
     "config_poll_seconds": 2,

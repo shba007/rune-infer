@@ -588,14 +588,6 @@
         "engines": [
           "basalt"
         ],
-        "tool_call_support": {
-          "status": "unsupported",
-          "reason": "The native Basalt Qwen4 adapter does not implement tool calls."
-        },
-        "structured_output_support": {
-          "status": "unsupported",
-          "reason": "The native Basalt Qwen4 adapter does not implement structured output."
-        },
         "local": {
           "params": 35000000000,
           "args": "--kv int8"
