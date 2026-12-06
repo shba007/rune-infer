@@ -641,6 +641,8 @@ pub struct ModelInfo {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub resident: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub installed: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
@@ -699,6 +701,7 @@ impl ModelInfo {
             vram_mb_estimate: None,
             load_ms_estimate: None,
             resident: None,
+            installed: None,
             status: None,
             roles: Vec::new(),
             aliases: Vec::new(),

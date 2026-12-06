@@ -552,6 +552,59 @@
     },
     {
       "family": "Qwen4",
+      "id": "qwen4-35b-a3b-nvfp4",
+      "name": "Qwen4 35B A3B (Basalt NVFP4)",
+      "description": "Qwen4 35B A3B native Basalt pack for text chat on NVIDIA Blackwell",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt",
+      "param_count": "35B",
+      "engine": "basalt",
+      "format": "basalt",
+      "capabilities": [
+        "Chat"
+      ],
+      "install_dir": "jesdga/Qwen4-35B-A3B-Basalt",
+      "latest": "6c7102b35b5ab96076652f771ad25fb6df8d5062",
+      "versions": {
+        "6c7102b35b5ab96076652f771ad25fb6df8d5062": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-NVFP4.basalt",
+              "size_bytes": 34384266479,
+              "sha256": "bf3508be2b110236fe6142182821ef774a7dce3fa18f0c5dc94cd7c49d2531fb",
+              "url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt/resolve/6c7102b35b5ab96076652f771ad25fb6df8d5062/Qwen4-35B-A3B-NVFP4.basalt"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text"
+        ],
+        "engines": [
+          "basalt"
+        ],
+        "tool_call_support": {
+          "status": "unsupported",
+          "reason": "The native Basalt Qwen4 adapter currently handles plain text chat."
+        },
+        "structured_output_support": {
+          "status": "unsupported",
+          "reason": "The native Basalt Qwen4 adapter currently handles plain text chat."
+        },
+        "local": {
+          "params": 35000000000,
+          "args": "--kv int8"
+        },
+        "sampling": {
+          "reasoning_effort": "none"
+        }
+      }
+    },
+    {
+      "family": "Qwen4",
       "id": "qwen4-35b-a3b-ud-iq2-xs",
       "name": "Qwen4 35B A3B (UD-IQ2_XS)",
       "description": "Unsloth's dynamic GGUF for text and image input. The second shard holds the Engram table and is read from disk on demand.",

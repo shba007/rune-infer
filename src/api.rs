@@ -390,6 +390,12 @@ pub(crate) fn model_config_to_info(
 
     let mut info = ModelInfo::new(&m.id);
     info.tasks = m.tasks.clone();
+    info.installed = m.is_local().then(|| {
+        std::path::Path::new(&m.model_path).exists()
+            && m.mmproj_path
+                .as_ref()
+                .is_none_or(|path| std::path::Path::new(path).is_file())
+    });
     info.live_speech_to_speech = live::supports_model(m).then_some(true);
     if m.id == "birefnet-matting"
         && engine == Some(crate::config::EngineKind::Onnx)
@@ -517,10 +523,17 @@ async fn models_handler(
             error: ApiError::new("Invalid model filters: use censorship=censored or uncensored and min_params <= max_params".to_string()).with_type("invalid_request_error"),
         })).into_response();
     }
-    let (vram_total_bytes, vram_used_bytes, vram_free_bytes) = match (
-        crate::inference::budget::detect_total_gpu_vram(),
-        crate::inference::budget::detect_used_gpu_vram(),
-    ) {
+    let gpu_memory = tokio::task::spawn_blocking(|| {
+        let total = crate::inference::budget::detect_total_gpu_vram();
+        (
+            total,
+            total.and_then(|_| crate::inference::budget::detect_used_gpu_vram()),
+        )
+    });
+    let (vram_total_bytes, vram_used_bytes, vram_free_bytes) = match gpu_memory
+        .await
+        .unwrap_or_default()
+    {
         (Some(total), Some(used)) => (Some(total), Some(used), Some(total.saturating_sub(used))),
         (Some(total), None) => (Some(total), None, None),
         _ => (None, None, None),

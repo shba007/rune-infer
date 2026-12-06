@@ -306,10 +306,16 @@ fn engine_progress(
                     "Downloading"
                 };
                 let bytes = format_bytes(progress.downloaded);
-                let size = progress
-                    .total
-                    .map(format_bytes)
-                    .map_or(bytes.clone(), |total| format!("{bytes} / {total}"));
+                let size = progress.total.filter(|total| *total > 0).map_or_else(
+                    || bytes.clone(),
+                    |total| {
+                        format!(
+                            "{bytes} / {} ({:.0}%)",
+                            format_bytes(total),
+                            100.0 * progress.downloaded.min(total) as f64 / total as f64
+                        )
+                    },
+                );
                 format!("{stage} {} · {size}", progress.filename)
             }
         };

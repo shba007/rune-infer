@@ -7,8 +7,10 @@ use crate::inference::engines::sd_server::unsloth as sd_unsloth;
 use crate::inference::engines::speech;
 use crate::inference::engines::trellis;
 use crate::inference::engines::whisper::unsloth as whisper_unsloth;
-use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 const ENGINE_NAMES: [(&str, &str); 5] = [
     ("llama-server", "llama-cpp"),
@@ -251,8 +253,8 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                     crate::inference::engines::registry::preferred_whisper()
                         .map(|pin| pin.version.clone())
                 })
-            } else if version_supported && (managed || name == UNSLOTH_NAME) {
-                probe_engine_version(&path).and_then(|version| {
+            } else if installed && version_supported && (managed || name == UNSLOTH_NAME) {
+                inventory_version(&path).and_then(|version| {
                     if name == "sd-server" {
                         crate::inference::engines::sd_server::reported_version(&version)
                     } else if name == speech::NAME {
@@ -326,6 +328,44 @@ registry_revisions: None,
 pub(crate) fn probe_engine_version(path: &std::path::Path) -> Option<String> {
     let (stdout, stderr) = probe_engine_command(path, &["--version"])?;
     parse_engine_version(&stdout, &stderr)
+}
+
+struct VersionProbe {
+    modified: SystemTime,
+    size: u64,
+    checked: Instant,
+    version: Option<String>,
+}
+
+// Discovery can reuse a recent observation. Installation and update still probe the binary directly.
+fn inventory_version(path: &Path) -> Option<String> {
+    static CACHE: OnceLock<Mutex<HashMap<PathBuf, VersionProbe>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    let file = std::fs::metadata(path).ok()?;
+    let modified = file.modified().ok()?;
+    let size = file.len();
+    if let Ok(entries) = cache.lock()
+        && let Some(probe) = entries.get(path)
+        && probe.modified == modified
+        && probe.size == size
+        && probe.checked.elapsed() < Duration::from_secs(120)
+    {
+        return probe.version.clone();
+    }
+    let version = probe_engine_version(path);
+    if let Ok(mut entries) = cache.lock() {
+        entries.retain(|_, probe| probe.checked.elapsed() < Duration::from_secs(120));
+        entries.insert(
+            path.to_owned(),
+            VersionProbe {
+                modified,
+                size,
+                checked: Instant::now(),
+                version: version.clone(),
+            },
+        );
+    }
+    version
 }
 
 pub(crate) fn probe_engine_command(

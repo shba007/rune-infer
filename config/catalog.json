@@ -4873,6 +4873,39 @@
       "extra": {
         "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Qwen4-35B-A3B-GGUF\\mmproj-BF16.gguf"
       }
+    },
+    {
+      "id": "qwen4-35b-a3b-nvfp4",
+      "name": "Qwen4 35B A3B (Basalt NVFP4)",
+      "description": "Qwen4 35B A3B native Basalt pack for text chat on NVIDIA Blackwell",
+      "capabilities": [
+        "Chat"
+      ],
+      "tasks": [
+        "text-to-text"
+      ],
+      "engine": [
+        "basalt"
+      ],
+      "sampling": {
+        "reasoning_effort": "none"
+      },
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\jesdga\\Qwen4-35B-A3B-Basalt\\Qwen4-35B-A3B-NVFP4.basalt",
+        "params": 35000000000,
+        "bits_per_weight": null,
+        "context_length": 32768,
+        "gpu_layers": 0,
+        "args": "--kv int8"
+      },
+      "structured_output_support": {
+        "reason": "The native Basalt Qwen4 adapter currently handles plain text chat.",
+        "status": "unsupported"
+      },
+      "tool_call_support": {
+        "reason": "The native Basalt Qwen4 adapter currently handles plain text chat.",
+        "status": "unsupported"
+      }
     }
   ]
 }
