@@ -1,4 +1,4 @@
-# VHS Tape Script: Rune Infer 60-second Terminal Screencast
+# VHS Tape Script: Rune Infer Unified Multi-Engine Terminal Screencast
 # Requirements: https://github.com/charmbracelet/vhs
 #
 # To render this tape into public/demo.gif:
@@ -9,13 +9,13 @@
 Output public/demo.gif
 
 Set Shell "powershell"
-Set FontSize 14
+Set FontSize 18
 Set FontFamily "Consolas"
-Set Width 1280
-Set Height 760
+Set Width 1920
+Set Height 1080
 Set LineHeight 1.15
-Set Padding 20
-Set Theme "Catppuccin Mocha"
+Set Padding 24
+Set Theme { "name": "Rune", "black": "#111111", "red": "#ef5555", "green": "#52d8e8", "yellow": "#e5c07b", "blue": "#3b82f6", "purple": "#c678dd", "cyan": "#52d8e8", "white": "#dedede", "brightBlack": "#777777", "brightRed": "#ef5555", "brightGreen": "#52d8e8", "brightYellow": "#e5c07b", "brightBlue": "#60a5fa", "brightPurple": "#c678dd", "brightCyan": "#52d8e8", "brightWhite": "#ffffff", "background": "#111111", "foreground": "#dedede", "cursor": "#52d8e8", "selection": "#264f78" }
 
 # 1. Silently configure environment, launch background driver, and boot dashboard
 Hide
@@ -25,25 +25,46 @@ Type "Start-Process bash -ArgumentList 'demos/overview/driver.sh' -WindowStyle H
 Enter
 Type "$env:RUNE_REGISTRATION_KEY = [guid]::NewGuid().ToString('N'); $env:RUNE_MASTER_HOME = Join-Path $PWD 'target/demo-master'"
 Enter
-Type "$env:RUNE_MASTER_URL = 'http://127.0.0.1:8081'; $env:RUNE_WORKER_URL = 'http://127.0.0.1:8080'"
+Type "$env:RUNE_MASTER_URL = 'http://127.0.0.1:18081'; $env:RUNE_WORKER_URL = 'http://127.0.0.1:18080'"
 Enter
-Type "$worker = Start-Process .\target\release\rune-infer-worker.exe -ArgumentList 'serve --config config --host 127.0.0.1 --port 8080' -WindowStyle Hidden -PassThru"
+Type "$worker = Start-Process .\target\release\rune-infer-worker.exe -ArgumentList 'serve --config config --host 127.0.0.1 --port 18080' -WindowStyle Hidden -PassThru"
 Enter
-Type "try { .\target\release\rune-infer-master.exe serve --port 8081 } finally { Stop-Process -Id $worker.Id -ErrorAction SilentlyContinue }"
+Type ".\target\release\rune-infer-master.exe serve --port 18081"
+Enter
+Sleep 2500ms
+Show
+
+# 2. Frame 1: Workers view showing registered local worker
+Sleep 1500ms
+
+# 3. Switch to Overview: Embeddings -> TTS -> STT -> Chat (llama-cpp) -> Qwen4 starts loading (basalt)
+Type "o"
+Sleep 27s
+
+# 4. Tour Catalog, Benchmarks, Engines, Disk Usage, and Logs while Qwen4 35B loads
+Type "m"
+Sleep 3500ms
+Type "b"
+Sleep 3500ms
+Type "e"
+Sleep 3500ms
+Type "d"
+Sleep 3s
+Type "l"
+Sleep 3s
+
+# 5. Return to Overview as Qwen4 35B (basalt) completes alongside all 4 engines
+Type "o"
+Sleep 38s
+
+# 6. Switch tab to CLI Client: query warm Qwen4 (basalt) and Qwen3.5 (llama-cpp) with clear model labels
+Hide
+Type "q"
+Sleep 500ms
+Type "$masterHeadless = Start-Process .\target\release\rune-infer-master.exe -ArgumentList 'serve --port 18081 --headless' -WindowStyle Hidden -PassThru"
+Enter
+Type "try { .\demos\overview\cli_qa.ps1 } finally { Stop-Process -Id $masterHeadless.Id -ErrorAction SilentlyContinue; Stop-Process -Id $worker.Id -ErrorAction SilentlyContinue }"
 Enter
 Sleep 1500ms
 Show
-
-# 2. Frame 1: Dashboard starts live with 0 models loaded and green 🔒 API key required badge
-Sleep 2s
-
-# 3. Request 1 arrives: lazy-loading Qwen3.8 27B (VRAM rises to ~13.8 GB)
-Sleep 20s
-
-# 4. Request 2 arrives: LRU eviction of Qwen, Bonsai loads safely within 16GB limit
-Sleep 22s
-
-# 5. Hold triumphant final view with both completed requests, then exit cleanly
-Sleep 4s
-Type "q"
-Sleep 1s
+Sleep 12s

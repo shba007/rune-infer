@@ -4948,36 +4948,6 @@
       }
     },
     {
-      "id": "scadcoder-qwen3.5-9b-v11-q5-k-m",
-      "name": "ScadCoder Qwen3.5 9B v11 Q5_K_M",
-      "description": "Qwen3.5 9B fine-tuned to generate OpenSCAD code.",
-      "capabilities": [
-        "Chat"
-      ],
-      "tasks": [
-        "text-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "max_context_length": 262144,
-      "sampling": {
-        "temperature": 0.2,
-        "max_tokens": 4096
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/mradermacher/scadcoder-qwen3.5-9b-v11-GGUF/scadcoder-qwen3.5-9b-v11.Q5_K_M.gguf",
-        "params": 9000000000,
-        "context_length": 32768,
-        "gpu_layers": 99,
-        "args": "-fa on"
-      },
-      "extra": {
-        "sha256": "c891091addee4ddec259f9f5acadae7b1199e5067b14c880edeecfc2ffa00b96",
-        "size_bytes": 6642545024
-      }
-    },
-    {
       "id": "ornith-1.5-9b-q8-0",
       "name": "Ornith 1.5 9B",
       "description": "Multimodal vision-language reasoning model specialized for agentic coding and technical tasks",

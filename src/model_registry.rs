@@ -3262,6 +3262,7 @@ mod tests {
             "moss-image-sft-uncensored",
             "h3-image-sentinel7-3482304",
             "qwen4-35b-a3b-ud-iq4-xs",
+            "qwen3.5-4b-q4-k-m",
             "qwen4-35b-a3b-nvfp4",
             "krea-2-raw-12b-q4-k-m",
             "krea-2-nsfw-v5",

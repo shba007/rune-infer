@@ -62,7 +62,6 @@ fn load_reviewed() -> Result<ReviewedModels> {
     let mut profiles_by_hash = HashMap::new();
     #[cfg(any(windows, test))]
     let mut nlu = None;
-    #[cfg(any(windows, test))]
     for (&id, &profile) in &metadata.profiles {
         let model = listing
             .iter()
