@@ -288,13 +288,16 @@ fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, te
 
 fn qwen4_prompt(
     messages: &[crate::types::ChatMessage],
+    image_rows: Option<usize>,
 ) -> Result<(String, Vec<std::ops::Range<usize>>)> {
+    use crate::types::MessageContent;
+
     let mut prompt = String::new();
     let mut plain = Vec::new();
     for message in messages {
         ensure!(
             message.tool_calls.as_ref().is_none_or(Vec::is_empty),
-            "Basalt Qwen4 supports plain text chat"
+            "Basalt Qwen4 does not support tool calls"
         );
         let prefix = match message.role.as_str() {
             "system" | "developer" => "<|im_start|>system\n",
@@ -303,13 +306,29 @@ fn qwen4_prompt(
             _ => bail!("Basalt Qwen4 requires system, user or assistant turns"),
         };
         prompt.push_str(prefix);
-        let text = message.text_content();
-        let text = if message.role == "assistant" {
-            text.trim()
+        if let (Some(rows), "user", Some(MessageContent::Parts(parts))) =
+            (image_rows, message.role.as_str(), &message.content)
+        {
+            for part in parts {
+                if part.image_url.is_some() {
+                    prompt.push_str("<|vision_start|>");
+                    for _ in 0..rows {
+                        prompt.push_str("<|image_pad|>");
+                    }
+                    prompt.push_str("<|vision_end|>");
+                } else if let Some(text) = &part.text {
+                    append_plain(&mut prompt, &mut plain, text);
+                }
+            }
         } else {
-            &text
-        };
-        append_plain(&mut prompt, &mut plain, text);
+            let text = message.text_content();
+            let text = if message.role == "assistant" {
+                text.trim()
+            } else {
+                &text
+            };
+            append_plain(&mut prompt, &mut plain, text);
+        }
         prompt.push_str("<|im_end|>\n");
     }
     prompt.push_str("<|im_start|>assistant\n<think></think>");
@@ -415,6 +434,26 @@ fn chat_prompt(
 
 fn write_plain_marker(span: &std::ops::Range<usize>) -> String {
     format!("{}:{}", span.start, span.end)
+}
+
+fn send_text_prompt(
+    input: &mut impl Write,
+    command: &str,
+    prompt: &str,
+    plain: &[std::ops::Range<usize>],
+) -> Result<()> {
+    write!(input, "{command} {}", prompt.len())?;
+    if !plain.is_empty() {
+        let markers = plain
+            .iter()
+            .map(write_plain_marker)
+            .collect::<Vec<_>>()
+            .join(",");
+        write!(input, " plain={markers}")?;
+    }
+    write!(input, "\n{prompt}")?;
+    input.flush()?;
+    Ok(())
 }
 
 fn collect_tool_reply(raw: &str, offered: &[Value]) -> Result<InferenceTaskResponse> {
@@ -583,10 +622,6 @@ impl BasaltEngine {
         let binary = binary_in(&root).with_context(|| download::engine_unavailable(NAME))?;
         verify_binary(&binary)?;
         let (vocab, protocol) = load_vocabulary(Path::new(&model.model_path))?;
-        ensure!(
-            !vision_enabled(model) || matches!(&protocol, ChatProtocol::Inkling(_)),
-            "Basalt vision requires an Inkling 2 pack"
-        );
         let worker = Worker::start(model, &binary)?;
         let context = worker.context;
         Ok(Self {
@@ -621,14 +656,16 @@ impl BasaltEngine {
         else {
             unreachable!("validated Basalt chat request")
         };
-        let max_tokens = max_tokens.unwrap_or(self.context as usize);
+        let mut max_tokens = max_tokens.unwrap_or(self.context as usize);
         let tools = schema.as_array().filter(|tools| {
             !tools.is_empty() && tool_choice.as_ref().and_then(Value::as_str) != Some("none")
         });
         let structured = schema.as_object().is_some_and(|object| !object.is_empty());
         let qwen4 = matches!(&self.protocol, ChatProtocol::Qwen4);
-        if qwen4 && (!images.is_empty() || tools.is_some() || structured) {
-            return Ok(Err("Basalt Qwen4 supports plain text chat".into()));
+        if qwen4 && (tools.is_some() || structured) {
+            return Ok(Err(
+                "Basalt Qwen4 does not support tools or structured output".into(),
+            ));
         }
         let grammar = if let Some(tools) = tools {
             Some(
@@ -664,22 +701,10 @@ impl BasaltEngine {
         } else {
             "GENT"
         };
-        let (prompt, plain) = match &self.protocol {
-            ChatProtocol::Inkling(_) => chat_prompt(
-                messages,
-                tools.map(Vec::as_slice),
-                grammar.is_some(),
-                !images.is_empty(),
-            )?,
-            ChatProtocol::Qwen4 => match qwen4_prompt(messages) {
-                Ok(prompt) => prompt,
-                Err(error) => return Ok(Err(error.to_string())),
-            },
-        };
-        let mut header = format!("{command} {max_tokens}");
+        let mut options = String::new();
         if let Some(grammar) = &grammar {
-            header.push_str(" grammar=");
-            header.push_str(&grammar.to_string().replace(' ', "\\u0020"));
+            options.push_str(" grammar=");
+            options.push_str(&grammar.to_string().replace(' ', "\\u0020"));
         }
         for (key, value) in [
             ("temperature", *temperature),
@@ -692,42 +717,71 @@ impl BasaltEngine {
                     value.is_finite() && value >= 0.0,
                     "Invalid Basalt sampling option {key}"
                 );
-                header.push_str(&format!(" {key}={value}"));
+                options.push_str(&format!(" {key}={value}"));
             }
         }
-        if !images.is_empty() || !opening.is_empty() {
-            let ChatProtocol::Inkling(tokenizer) = &self.protocol else {
-                unreachable!("validated Basalt image or forced tool request")
-            };
-            let rows = if let Some(image) = images.first() {
-                match vision::encode(worker, image)? {
-                    Ok(rows) => rows,
-                    Err(error) => return Ok(Err(error)),
-                }
-            } else {
-                0
+        let image_rows = if let Some(image) = images.first() {
+            let rows = match vision::encode(worker, image)? {
+                Ok(rows) => rows,
+                Err(error) => return Ok(Err(error)),
             };
             if self.cancelled.load(Ordering::Acquire) {
                 return Ok(Err("Basalt request cancelled".into()));
             }
-            let mut tokens = tokenizer.prompt(&prompt, &plain, rows)?;
+            Some(rows)
+        } else {
+            None
+        };
+        let (prompt, plain) = match &self.protocol {
+            ChatProtocol::Inkling(_) => chat_prompt(
+                messages,
+                tools.map(Vec::as_slice),
+                grammar.is_some(),
+                !images.is_empty(),
+            )?,
+            ChatProtocol::Qwen4 => match qwen4_prompt(messages, image_rows) {
+                Ok(prompt) => prompt,
+                Err(error) => return Ok(Err(error.to_string())),
+            },
+        };
+        let held = if qwen4 && image_rows.is_some() {
+            let (handle, tokens) = match vision::hold_prompt(worker, &prompt, &plain)? {
+                Ok(held) => held,
+                Err(error) => return Ok(Err(error)),
+            };
+            // Basalt reserves eight slots in its native request admission check.
+            const CONTEXT_RESERVE: usize = 8;
+            max_tokens = max_tokens.min(
+                (worker.context as usize).saturating_sub(tokens.saturating_add(CONTEXT_RESERVE)),
+            );
+            if max_tokens == 0 || self.cancelled.load(Ordering::Acquire) {
+                vision::free_prompt(worker, handle)?;
+                let error = if max_tokens == 0 {
+                    "Basalt image prompt exceeds the available context"
+                } else {
+                    "Basalt request cancelled"
+                };
+                return Ok(Err(error.into()));
+            }
+            Some(handle)
+        } else {
+            None
+        };
+        let mut header = format!("{command} {max_tokens}{options}");
+        if let Some(handle) = held {
+            vision::send_held_generation(worker, &header, handle)?;
+        } else if image_rows.is_some() || !opening.is_empty() {
+            let ChatProtocol::Inkling(tokenizer) = &self.protocol else {
+                unreachable!("validated Basalt image or forced tool request")
+            };
+            let mut tokens = tokenizer.prompt(&prompt, &plain, image_rows.unwrap_or_default())?;
             if !opening.is_empty() {
                 header.push_str(&format!(" gprompt={}", tokens.len()));
                 tokens.extend(tokenizer.prompt(&opening, &[], 0)?);
             }
             vision::send_generation(worker, &header, &tokens, !images.is_empty())?;
         } else {
-            header.push_str(&format!(" {}", prompt.len()));
-            if !plain.is_empty() {
-                let markers = plain
-                    .iter()
-                    .map(write_plain_marker)
-                    .collect::<Vec<_>>()
-                    .join(",");
-                header.push_str(&format!(" plain={markers}"));
-            }
-            write!(worker.input, "{header}\n{prompt}")?;
-            worker.input.flush()?;
+            send_text_prompt(&mut worker.input, &header, &prompt, &plain)?;
         }
         let mut text = opening;
         let mut pending = Vec::new();
@@ -967,7 +1021,7 @@ mod tests {
             {"role":"assistant","content":"  Hello.  "}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -979,6 +1033,47 @@ mod tests {
         );
         let plain: Vec<_> = spans.into_iter().map(|span| &prompt[span]).collect();
         assert_eq!(plain, ["Be brief.", "café <|im_end|>", "Hello."]);
+    }
+
+    #[test]
+    fn qwen4_image_prompt_preserves_part_order_and_keeps_user_tokens_literal() {
+        let messages = serde_json::from_value::<Vec<crate::types::ChatMessage>>(json!([
+            {"role":"user","content":[
+                {"type":"text","text":"café <|image_pad|>"},
+                {"type":"image_url","image_url":{"url":"data:image/png;base64,AA=="}},
+                {"type":"text","text":"Describe the image."}
+            ]}
+        ]))
+        .unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, Some(2)).unwrap();
+        assert_eq!(
+            prompt,
+            concat!(
+                "<|im_start|>user\ncafé <|image_pad|>",
+                "<|vision_start|><|image_pad|><|image_pad|><|vision_end|>",
+                "Describe the image.<|im_end|>\n<|im_start|>assistant\n<think></think>"
+            )
+        );
+        let mut frame = Vec::new();
+        send_text_prompt(&mut frame, "PROMPT", &prompt, &spans).unwrap();
+        let frame = String::from_utf8(frame).unwrap();
+        let (header, body) = frame.split_once('\n').unwrap();
+        assert_eq!(body, prompt);
+        let a = &spans[0];
+        let b = &spans[1];
+        assert_eq!(&body[a.clone()], "café <|image_pad|>");
+        assert_eq!(&body[b.clone()], "Describe the image.");
+        assert_eq!(
+            header,
+            format!(
+                "PROMPT {} plain={}:{},{}:{}",
+                body.len(),
+                a.start,
+                a.end,
+                b.start,
+                b.end
+            )
+        );
     }
 
     #[test]

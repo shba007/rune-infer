@@ -4877,12 +4877,14 @@
     {
       "id": "qwen4-35b-a3b-nvfp4",
       "name": "Qwen4 35B A3B (Basalt NVFP4)",
-      "description": "Qwen4 35B A3B native Basalt pack for text chat on NVIDIA Blackwell",
+      "description": "Qwen4 35B A3B native Basalt pack for text and single-image chat on NVIDIA Blackwell",
       "capabilities": [
-        "Chat"
+        "Chat",
+        "Vision"
       ],
       "tasks": [
-        "text-to-text"
+        "text-to-text",
+        "text-image-to-text"
       ],
       "engine": [
         "basalt"
@@ -4899,11 +4901,11 @@
         "args": "--kv int8"
       },
       "structured_output_support": {
-        "reason": "The native Basalt Qwen4 adapter currently handles plain text chat.",
+        "reason": "The native Basalt Qwen4 adapter does not implement structured output.",
         "status": "unsupported"
       },
       "tool_call_support": {
-        "reason": "The native Basalt Qwen4 adapter currently handles plain text chat.",
+        "reason": "The native Basalt Qwen4 adapter does not implement tool calls.",
         "status": "unsupported"
       }
     }

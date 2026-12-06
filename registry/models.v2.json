@@ -554,14 +554,15 @@
       "family": "Qwen4",
       "id": "qwen4-35b-a3b-nvfp4",
       "name": "Qwen4 35B A3B (Basalt NVFP4)",
-      "description": "Qwen4 35B A3B native Basalt pack for text chat on NVIDIA Blackwell",
+      "description": "Qwen4 35B A3B native Basalt pack for text and single-image chat on NVIDIA Blackwell",
       "license": "Apache-2.0",
       "source_url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt",
       "param_count": "35B",
       "engine": "basalt",
       "format": "basalt",
       "capabilities": [
-        "Chat"
+        "Chat",
+        "Vision"
       ],
       "install_dir": "jesdga/Qwen4-35B-A3B-Basalt",
       "latest": "6c7102b35b5ab96076652f771ad25fb6df8d5062",
@@ -581,18 +582,19 @@
       },
       "catalog": {
         "tasks": [
-          "text-to-text"
+          "text-to-text",
+          "text-image-to-text"
         ],
         "engines": [
           "basalt"
         ],
         "tool_call_support": {
           "status": "unsupported",
-          "reason": "The native Basalt Qwen4 adapter currently handles plain text chat."
+          "reason": "The native Basalt Qwen4 adapter does not implement tool calls."
         },
         "structured_output_support": {
           "status": "unsupported",
-          "reason": "The native Basalt Qwen4 adapter currently handles plain text chat."
+          "reason": "The native Basalt Qwen4 adapter does not implement structured output."
         },
         "local": {
           "params": 35000000000,
