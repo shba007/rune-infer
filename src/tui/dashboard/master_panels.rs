@@ -7,6 +7,8 @@ pub(crate) struct ModelSnapshot {
     pub(crate) resident: Option<bool>,
     pub(crate) loading: bool,
     pub(crate) load_ms: Option<u64>,
+    pub(crate) installed: bool,
+    pub(crate) download_bytes: Option<u64>,
 }
 
 pub(crate) struct MasterPanels(App);
@@ -29,6 +31,8 @@ impl MasterPanels {
                 .remove(&snapshot.row.id)
                 .unwrap_or_else(|| ModelState {
                     row: snapshot.row.clone(),
+                    installed: false,
+                    download_bytes: None,
                     status: Status::Idle,
                     requests: 0,
                     errors: 0,
@@ -38,6 +42,8 @@ impl MasterPanels {
                     original_index,
                 });
             model.row = snapshot.row;
+            model.installed = snapshot.installed;
+            model.download_bytes = snapshot.download_bytes;
             model.original_index = original_index;
             model.status = if snapshot.loading {
                 match model.status {

@@ -974,7 +974,16 @@ mod tests {
         let cuda = release_assets(assets, "windows", "x86_64", Some((12, 8))).unwrap();
         assert_eq!(cuda.len(), 2);
         assert_eq!(cuda[0]["name"], "cudart-sd-bin-win-cu12-x64.zip");
-        assert_eq!(cuda[1]["name"], "sd-master-5fdf590-bin-win-cuda12-x64.zip");
+        let commit = release["tag_name"]
+            .as_str()
+            .unwrap()
+            .rsplit('-')
+            .next()
+            .unwrap();
+        assert_eq!(
+            cuda[1]["name"],
+            format!("sd-master-{commit}-bin-win-cuda12-x64.zip")
+        );
         assert!(release_assets(assets, "linux", "x86_64", None).is_ok());
         assert!(release_assets(assets, "macos", "aarch64", None).is_ok());
         assert!(release_assets(assets, "windows", "aarch64", None).is_err());

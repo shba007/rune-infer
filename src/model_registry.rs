@@ -1303,6 +1303,18 @@ pub(crate) fn verify_file(path: &Path, file: &File) -> Result<()> {
             &magic == b"PK\x03\x04",
             "Downloaded NPZ is not a ZIP archive"
         );
+    } else if file.filename.ends_with(".basalt") {
+        use crate::inference::engines::basalt::{PACK_HEADER_SIZE, PACK_SIGNATURE};
+        ensure!(
+            meta.len() >= PACK_HEADER_SIZE as u64,
+            "Incomplete Basalt pack header"
+        );
+        let mut signature = [0; PACK_SIGNATURE.len()];
+        input.read_exact(&mut signature)?;
+        ensure!(
+            &signature == PACK_SIGNATURE,
+            "Downloaded file is not a Basalt v2 pack"
+        );
     } else if !file.filename.ends_with(".onnx") {
         let mut magic = [0; 4];
         input.read_exact(&mut magic)?;
@@ -1995,25 +2007,31 @@ mod tests {
     }
 
     #[test]
-    fn basalt_v2_pack_installs_with_an_explicit_catalog_context() {
-        let (root, _, bytes) = fixture();
+    fn existing_basalt_v2_pack_is_registered_without_redownloading() {
+        let (root, _, _) = fixture();
         let mut model = parse_listing(crate::registry_document::MODELS.as_bytes())
             .unwrap()
             .into_iter()
-            .find(|model| model.id == "inkling-2-mini-26.4b-nvfp4-mx8")
-            .expect("Basalt pilot must be installable");
+            .find(|model| model.id == "qwen4-35b-a3b-nvfp4")
+            .expect("Basalt Qwen4 must be installable");
         assert_eq!(model.unsupported, None);
         let file = &mut model.versions.get_mut(&model.latest).unwrap().files[0];
+        let bytes = fixture_bytes(file);
         file.size_bytes = bytes.len() as u64;
         file.sha256 = hex::encode(Sha256::digest(bytes));
+        let existing = model_install_root(&root, None)
+            .unwrap()
+            .join(model.install_dir.as_ref().unwrap())
+            .join(&file.filename);
+        std::fs::create_dir_all(existing.parent().unwrap()).unwrap();
+        std::fs::write(&existing, bytes).unwrap();
         let server = root.join("config/server.json");
         let catalog = root.join("config/catalog.json");
-        let installed = install_with(&model, &root, &server, &catalog, |_, path| {
-            std::fs::write(path, bytes)?;
-            Ok(())
+        let installed = install_with(&model, &root, &server, &catalog, |_, _| {
+            panic!("verified Basalt pack must be reused")
         })
         .unwrap();
-        assert_eq!(installed.extension().unwrap(), "basalt");
+        assert_eq!(installed, existing.canonicalize().unwrap());
         let document: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
         assert_eq!(document["models"][0]["engine"][0], "basalt");
@@ -2123,6 +2141,15 @@ mod tests {
     }
 
     fn fixture_bytes(file: &File) -> &'static [u8] {
+        use crate::inference::engines::basalt::{PACK_HEADER_SIZE, PACK_SIGNATURE};
+        static BASALT_HEADER: [u8; PACK_HEADER_SIZE] = {
+            let mut header = [0; PACK_HEADER_SIZE];
+            header
+                .split_at_mut(PACK_SIGNATURE.len())
+                .0
+                .copy_from_slice(PACK_SIGNATURE);
+            header
+        };
         if file.id == "encoder_index" && file.url.contains("Qwen-Image-Edit-2511") {
             br#"{"weight_map":{"a":"model-00001-of-00004.safetensors","b":"model-00002-of-00004.safetensors","c":"model-00003-of-00004.safetensors","d":"model-00004-of-00004.safetensors"}}"#
         } else if file.id == "encoder_index" {
@@ -2133,6 +2160,8 @@ mod tests {
             b"\x02\0\0\0\0\0\0\0{}"
         } else if file.filename.ends_with(".npz") {
             b"PK\x03\x04fixture"
+        } else if file.filename.ends_with(".basalt") {
+            &BASALT_HEADER
         } else {
             b"GGUF fixture model bytes"
         }
@@ -3183,6 +3212,7 @@ mod tests {
             "moss-image-sft-uncensored",
             "h3-image-sentinel7-3482304",
             "qwen4-35b-a3b-ud-iq4-xs",
+            "qwen4-35b-a3b-nvfp4",
             "krea-2-raw-12b-q4-k-m",
             "krea-2-nsfw-v5",
             "inkling-2-mini-26.4b-iq4-nl",

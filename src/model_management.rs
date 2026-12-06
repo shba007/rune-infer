@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -7,7 +7,7 @@ mod import;
 pub(crate) use import::stage as stage_import;
 pub use import::{Found, scan};
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub id: String,
@@ -20,6 +20,13 @@ pub struct Candidate {
     pub source_url: String,
     pub recommended: bool,
     pub recommendation_basis: Option<String>,
+    #[serde(default)]
+    pub engine: String,
+    #[serde(default)]
+    pub capabilities: Vec<String>,
+    #[serde(default)]
+    pub tasks: Vec<String>,
+    pub params: Option<u64>,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -168,6 +175,13 @@ fn candidates_from_registry(
                     source_url: model.source_url.clone(),
                     recommended: false,
                     recommendation_basis: basis.clone(),
+                    engine: model.engine.clone(),
+                    capabilities: model.capabilities.clone(),
+                    tasks: model
+                        .catalog
+                        .as_ref()
+                        .map_or_else(Vec::new, |entry| entry.tasks.clone()),
+                    params: (params > 0).then_some(params),
                 },
             ))
         })

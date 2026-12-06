@@ -356,6 +356,8 @@ enum Status {
 #[derive(Debug, Clone)]
 struct ModelState {
     row: ModelRow,
+    installed: bool,
+    download_bytes: Option<u64>,
     status: Status,
     requests: u64,
     errors: u64,
@@ -1045,7 +1047,7 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
     };
 
     let filter_info = match (app.task_filter, app.size_filter) {
-        (TaskFilter::All, SizeFilter::All) => format!("{} configured", app.models.len()),
+        (TaskFilter::All, SizeFilter::All) => format!("{} models", app.models.len()),
         (tf, SizeFilter::All) => format!(
             "{}/{} shown · [g] Task: {}",
             total_shown,
@@ -1111,6 +1113,7 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
         .map(|(list_idx, model_idx)| {
             let m = &app.models[model_idx];
             let (icon, color, status_text) = match &m.status {
+                _ if !m.installed && m.download_bytes.is_some() => ("·", DIM, "INSTALL"),
                 _ if m.row.requires_live_session() => ("·", ACCENT, "LIVE"),
                 Status::Idle => ("·", DIM, "IDLE"),
                 Status::Loading(_) => (spinner(app.tick), ACCENT, "LOADING"),
@@ -1125,6 +1128,12 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
             };
 
             let indicator = if list_idx == selected_pos { ">" } else { icon };
+            let name_style = if m.installed {
+                Style::new().fg(super::theme::INSTALLED)
+            } else {
+                Style::default()
+            };
+            let name = Cell::from(format!("{} ({})", m.row.id, m.row.name)).style(name_style);
 
             let (size_cat, _) =
                 SizeCategory::from_model(&m.row.id, &m.row.name, m.row.total_params);
@@ -1194,7 +1203,7 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
 
                 Row::new([
                     Cell::from(indicator).style(Style::new().fg(color)),
-                    Cell::from(format!("{} ({})", m.row.id, m.row.name)),
+                    name,
                     Cell::from(m.row.locality.clone()).style(locality_style),
                     Cell::from(size_cat.badge()).style(size_style),
                     Cell::from(primary_task.short_badge()).style(task_style),
@@ -1231,7 +1240,7 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
 
                 Row::new([
                     Cell::from(indicator).style(Style::new().fg(color)),
-                    Cell::from(format!("{} ({})", m.row.id, m.row.name)),
+                    name,
                     Cell::from(m.row.locality.clone()).style(locality_style),
                     Cell::from(size_cat.badge()).style(size_style),
                     Cell::from(primary_task.short_badge()).style(task_style),
@@ -1294,9 +1303,15 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
     let detail = selected
         .map(|model| {
             let status = match &model.status {
+                _ if !model.installed && model.download_bytes.is_some() => format!(
+                    "{} download",
+                    super::theme::human_bytes(model.download_bytes.unwrap_or_default())
+                ),
                 _ if model.row.requires_live_session() => "Live dialogue".into(),
                 Status::Failed(error) => format!("Failed: {error}"),
-                Status::Loaded { detail, .. } => format!("Loaded: {}", displayed_load_detail(detail)),
+                Status::Loaded { detail, .. } => {
+                    format!("Loaded: {}", displayed_load_detail(detail))
+                }
                 _ => String::new(),
             };
             let (size_cat, inferred_params) =
@@ -1307,12 +1322,21 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
                 } else {
                     format!("{:.0}M", p as f64 / 1_000_000.0)
                 };
-                format!("AA Size Tier: {} ({} params)", size_cat.display_name(), p_str)
+                format!(
+                    "AA Size Tier: {} ({} params)",
+                    size_cat.display_name(),
+                    p_str
+                )
             } else {
                 format!("AA Size Tier: {}", size_cat.display_name())
             };
-            let all_tasks = classify_real_life_tasks(&model.row.id, &model.row.tasks, &model.row.capabilities);
-            let tasks_str = all_tasks.iter().map(|t| t.display_name()).collect::<Vec<_>>().join(", ");
+            let all_tasks =
+                classify_real_life_tasks(&model.row.id, &model.row.tasks, &model.row.capabilities);
+            let tasks_str = all_tasks
+                .iter()
+                .map(|t| t.display_name())
+                .collect::<Vec<_>>()
+                .join(", ");
             let task_detail = format!("Real-Life Tasks: {}", tasks_str);
             let meta_line = format!("{} · {}", size_detail, task_detail);
 
@@ -1351,17 +1375,25 @@ fn draw_all_models(f: &mut Frame, area: Rect, app: &App) {
             } else {
                 "No benchmark metrics recorded".into()
             };
-            let action_status = if model.row.requires_live_session() {
+            let action_status = if !model.installed && model.download_bytes.is_some() {
+                "Press i to download and configure on this worker."
+            } else if model.row.requires_live_session() {
                 "Start a call with scripts/voice-call.mjs or connect to /v1/live/sessions."
             } else {
                 app.model_action_status.as_deref().unwrap_or(
-                    "[s: Sort | b: View | g: Filter Task | z: Filter AA Size | Enter: Load/Unload | i: Registry]"
+                    "[s: Sort | b: View | g: Filter Task | z: Filter AA Size | Enter: Load/Unload]",
                 )
             };
             if status.is_empty() {
-                format!("{}\n{}\n{}\n{}", model.row.id, meta_line, bench_str, action_status)
+                format!(
+                    "{}\n{}\n{}\n{}",
+                    model.row.id, meta_line, bench_str, action_status
+                )
             } else {
-                format!("{} ({})\n{}\n{}\n{}", model.row.id, status, meta_line, bench_str, action_status)
+                format!(
+                    "{} ({})\n{}\n{}\n{}",
+                    model.row.id, status, meta_line, bench_str, action_status
+                )
             }
         })
         .unwrap_or_else(|| "No models matching current filters".into());

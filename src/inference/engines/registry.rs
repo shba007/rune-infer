@@ -1537,6 +1537,11 @@ mod tests {
     fn unsloth_default_selects_matching_windows_packages_only() {
         let registry: Registry = serde_json::from_str(crate::registry_document::ENGINES).unwrap();
         let preferred = registry.extensions.llama_windows_x64.unwrap();
+        assert_eq!(
+            preferred.tag,
+            registry.extensions.whisper_windows_x64.unwrap().llama_tag,
+            "Unsloth Whisper loads its GGML DLLs from the pinned Unsloth llama.cpp bundle"
+        );
         let caps = ["12.0".to_owned()];
         let cpu = preferred_llama_package(&preferred, None, &[]).unwrap();
         let gpu = preferred_llama_package(&preferred, Some((13, 5)), &caps).unwrap();
@@ -1573,7 +1578,7 @@ mod tests {
         let release = parse_llama_engine(SEED, "llama-server-prism").unwrap();
         let versions: BTreeMap<String, u64> =
             serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
-        let latest = "prism-b12232-f702476";
+        let latest = "prism-b12303-ba8becb";
         assert_eq!(
             compare_prism_revision(&versions, 10831, "9d9efea11", latest),
             Some(std::cmp::Ordering::Less)
@@ -1584,6 +1589,10 @@ mod tests {
         );
         assert_eq!(
             compare_prism_revision(&versions, 12232, "f70247610", latest),
+            Some(std::cmp::Ordering::Less)
+        );
+        assert_eq!(
+            compare_prism_revision(&versions, 12303, "ba8becb", latest),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
@@ -1603,13 +1612,14 @@ mod tests {
     #[test]
     fn sd_registry_contains_verified_bundles_and_ordered_commits() {
         let release = parse_sd(SEED).unwrap();
-        let latest = "master-1187-5fdf590";
+        let latest = "master-1202-825c96f";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["c6dfa9d"], 1);
         assert_eq!(release["rune_registry_revisions"]["3be2378"], 2);
         assert_eq!(release["rune_registry_revisions"]["532d2c1"], 3);
         assert_eq!(release["rune_registry_revisions"]["e637c7b"], 4);
         assert_eq!(release["rune_registry_revisions"]["5fdf590"], 5);
+        assert_eq!(release["rune_registry_revisions"]["825c96f"], 6);
         {
             let revisions =
                 serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
@@ -1622,7 +1632,7 @@ mod tests {
                 Some(std::cmp::Ordering::Less)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit 5fdf590", latest),
+                compare_sd_registry(&revisions, "commit 825c96f", latest),
                 Some(std::cmp::Ordering::Equal)
             );
             assert_eq!(
@@ -1647,10 +1657,11 @@ mod tests {
     #[test]
     fn crispasr_registry_validates_artifacts_and_release_order() {
         let release = parse_crispasr(SEED).unwrap();
-        assert_eq!(release["tag_name"], "v0.8.55");
+        assert_eq!(release["tag_name"], "v0.8.56");
         assert_eq!(release["rune_registry_revisions"]["0.8.48"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.8.49"], 2);
         assert_eq!(release["rune_registry_revisions"]["0.8.55"], 3);
+        assert_eq!(release["rune_registry_revisions"]["0.8.56"], 4);
         assert_eq!(release["assets"].as_array().unwrap().len(), 12);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1659,7 +1670,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "crispasr")
             .unwrap();
-        engine["versions"]["v0.8.55"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["v0.8.56"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_crispasr(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
     #[test]
@@ -1757,16 +1768,16 @@ mod tests {
     #[test]
     fn seed_is_valid_and_pinned() {
         let r = parse_llama(SEED).unwrap();
-        assert_eq!(r["tag_name"], "b12973");
-        assert_eq!(r["published_at"], "2026-12-03");
+        assert_eq!(r["tag_name"], "b13024");
+        assert_eq!(r["published_at"], "2026-12-06");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 12973, 12973),
+            compare_llama_build(&order, 13024, 13024),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 12806, 12973),
+            compare_llama_build(&order, 12973, 13024),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1791,7 +1802,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b12973"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["b13024"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         v["schema_version"] = 9.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
@@ -1816,7 +1827,11 @@ mod tests {
             .find(|e| e["id"] == "llama-server")
             .unwrap();
         engine["versions"]["b9"] = version;
-        engine["versions"]["b9"]["release_number"] = 6.into();
+        let latest = engine["latest"].as_str().unwrap();
+        let latest_number = engine["versions"][latest]["release_number"]
+            .as_u64()
+            .unwrap();
+        engine["versions"]["b9"]["release_number"] = (latest_number + 1).into();
         engine["latest"] = "b9".into();
         assert_eq!(
             parse_llama(&serde_json::to_vec(&v).unwrap()).unwrap()["tag_name"],
@@ -1858,7 +1873,11 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b9"]["release_number"] = 6.into();
+        let latest = engine["latest"].as_str().unwrap();
+        let latest_number = engine["versions"][latest]["release_number"]
+            .as_u64()
+            .unwrap();
+        engine["versions"]["b9"]["release_number"] = (latest_number + 1).into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         let engine = v["engines"]
             .as_array_mut()

@@ -4,6 +4,7 @@ use ratatui::text::Line;
 use ratatui::widgets::{Block, BorderType, Borders};
 
 pub const ACCENT: Color = Color::Cyan;
+pub const INSTALLED: Color = Color::LightBlue;
 pub const OK: Color = Color::White;
 pub const WARN: Color = Color::DarkGray;
 pub const ERR: Color = Color::Red;

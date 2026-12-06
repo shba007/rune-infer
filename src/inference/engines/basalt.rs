@@ -1,4 +1,4 @@
-//! Windows pilot for the native Basalt pipe protocol and the Inkling 2 tokenizer.
+//! Windows adapter for the native Basalt pipe protocol.
 mod vision;
 use super::{download, registry};
 use crate::config::ModelConfig;
@@ -111,23 +111,30 @@ fn ensure_cuda_host() -> Result<()> {
     Ok(())
 }
 
+enum ChatProtocol {
+    Inkling(Box<vision::InklingTokenizer>),
+    Qwen4,
+}
+
+pub(crate) const PACK_HEADER_SIZE: usize = 64 * 1024;
+pub(crate) const PACK_SIGNATURE: &[u8; 12] = b"BASALTMF\x02\0\0\0";
+
 // Basalt v2 pack header and table. Only the bounded tokenizer sections are read here.
-fn load_vocabulary(path: &Path) -> Result<(Vec<String>, vision::InklingTokenizer)> {
-    const HEADER_SIZE: usize = 64 * 1024;
+fn load_vocabulary(path: &Path) -> Result<(Vec<String>, ChatProtocol)> {
     const TABLE_START: usize = 64;
     const ENTRY_SIZE: usize = 128;
     const MAX_SECTION_SIZE: u64 = 32 * 1024 * 1024;
     let mut file = File::open(path)?;
     let length = file.metadata()?.len();
-    let mut header = vec![0; HEADER_SIZE];
+    let mut header = vec![0; PACK_HEADER_SIZE];
     file.read_exact(&mut header)?;
     ensure!(
-        &header[..8] == b"BASALTMF" && header[8..12] == 2_u32.to_le_bytes(),
+        header.starts_with(PACK_SIGNATURE),
         "Basalt v2 pack required"
     );
     let count = u32::from_le_bytes(header[12..16].try_into()?) as usize;
     ensure!(
-        count <= (HEADER_SIZE - TABLE_START) / ENTRY_SIZE,
+        count <= (PACK_HEADER_SIZE - TABLE_START) / ENTRY_SIZE,
         "Invalid Basalt section count"
     );
     let mut section = |name: &[u8]| -> Result<Vec<u8>> {
@@ -140,7 +147,7 @@ fn load_vocabulary(path: &Path) -> Result<(Vec<String>, vision::InklingTokenizer
         let offset = u64::from_le_bytes(entry[64..72].try_into()?);
         let size = u64::from_le_bytes(entry[72..80].try_into()?);
         ensure!(
-            offset >= HEADER_SIZE as u64
+            offset >= PACK_HEADER_SIZE as u64
                 && size <= MAX_SECTION_SIZE
                 && offset.checked_add(size).is_some_and(|end| end <= length),
             "Invalid Basalt tokenizer section"
@@ -153,8 +160,8 @@ fn load_vocabulary(path: &Path) -> Result<(Vec<String>, vision::InklingTokenizer
     let tokenizer: serde_json::Value =
         serde_json::from_slice(&section(b"tokenizer/tokenizer.json")?)?;
     ensure!(
-        tokenizer["pre"] == "inkling2" && tokenizer["model"] == "gpt2",
-        "Basalt pilot requires an Inkling 2 pack"
+        tokenizer["model"] == "gpt2",
+        "Basalt requires a byte-level BPE tokenizer"
     );
     let entries: std::collections::HashMap<String, usize> =
         serde_json::from_slice(&section(b"tokenizer/vocab.json")?)?;
@@ -173,9 +180,19 @@ fn load_vocabulary(path: &Path) -> Result<(Vec<String>, vision::InklingTokenizer
         .into_iter()
         .map(|slot| slot.context("Missing Basalt token ID"))
         .collect::<Result<Vec<_>>>()?;
-    let codec =
-        vision::InklingTokenizer::new(&vocab, &section(b"tokenizer/merges.txt")?, &tokenizer)?;
-    Ok((vocab, codec))
+    let protocol = match tokenizer["pre"].as_str() {
+        Some("inkling2") => ChatProtocol::Inkling(Box::new(vision::InklingTokenizer::new(
+            &vocab,
+            &section(b"tokenizer/merges.txt")?,
+            &tokenizer,
+        )?)),
+        Some("qwen4") => ChatProtocol::Qwen4,
+        _ => bail!(
+            "Unsupported Basalt tokenizer preprocessor: {}",
+            tokenizer["pre"]
+        ),
+    };
+    Ok((vocab, protocol))
 }
 
 fn vision_enabled(model: &ModelConfig) -> bool {
@@ -267,6 +284,36 @@ fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, te
         prompt.push_str(text);
         plain.push(start..prompt.len());
     }
+}
+
+fn qwen4_prompt(
+    messages: &[crate::types::ChatMessage],
+) -> Result<(String, Vec<std::ops::Range<usize>>)> {
+    let mut prompt = String::new();
+    let mut plain = Vec::new();
+    for message in messages {
+        ensure!(
+            message.tool_calls.as_ref().is_none_or(Vec::is_empty),
+            "Basalt Qwen4 supports plain text chat"
+        );
+        let prefix = match message.role.as_str() {
+            "system" | "developer" => "<|im_start|>system\n",
+            "user" => "<|im_start|>user\n",
+            "assistant" => "<|im_start|>assistant\n<think></think>",
+            _ => bail!("Basalt Qwen4 requires system, user or assistant turns"),
+        };
+        prompt.push_str(prefix);
+        let text = message.text_content();
+        let text = if message.role == "assistant" {
+            text.trim()
+        } else {
+            &text
+        };
+        append_plain(&mut prompt, &mut plain, text);
+        prompt.push_str("<|im_end|>\n");
+    }
+    prompt.push_str("<|im_start|>assistant\n<think></think>");
+    Ok((prompt, plain))
 }
 
 fn chat_prompt(
@@ -523,7 +570,7 @@ pub struct BasaltEngine {
     worker: Mutex<Option<Worker>>,
     cancelled: AtomicBool,
     vocab: Vec<String>,
-    tokenizer: vision::InklingTokenizer,
+    protocol: ChatProtocol,
     context: u32,
 }
 
@@ -535,7 +582,11 @@ impl BasaltEngine {
             .join(NAME);
         let binary = binary_in(&root).with_context(|| download::engine_unavailable(NAME))?;
         verify_binary(&binary)?;
-        let (vocab, tokenizer) = load_vocabulary(Path::new(&model.model_path))?;
+        let (vocab, protocol) = load_vocabulary(Path::new(&model.model_path))?;
+        ensure!(
+            !vision_enabled(model) || matches!(&protocol, ChatProtocol::Inkling(_)),
+            "Basalt vision requires an Inkling 2 pack"
+        );
         let worker = Worker::start(model, &binary)?;
         let context = worker.context;
         Ok(Self {
@@ -544,7 +595,7 @@ impl BasaltEngine {
             worker: Mutex::new(Some(worker)),
             cancelled: AtomicBool::new(false),
             vocab,
-            tokenizer,
+            protocol,
             context,
         })
     }
@@ -575,6 +626,10 @@ impl BasaltEngine {
             !tools.is_empty() && tool_choice.as_ref().and_then(Value::as_str) != Some("none")
         });
         let structured = schema.as_object().is_some_and(|object| !object.is_empty());
+        let qwen4 = matches!(&self.protocol, ChatProtocol::Qwen4);
+        if qwen4 && (!images.is_empty() || tools.is_some() || structured) {
+            return Ok(Err("Basalt Qwen4 supports plain text chat".into()));
+        }
         let grammar = if let Some(tools) = tools {
             Some(
                 json!({"kind":"tools","tools":tools,"tool_choice":tool_choice.clone().unwrap_or(json!("auto")),"think":false}),
@@ -609,12 +664,18 @@ impl BasaltEngine {
         } else {
             "GENT"
         };
-        let (prompt, plain) = chat_prompt(
-            messages,
-            tools.map(Vec::as_slice),
-            grammar.is_some(),
-            !images.is_empty(),
-        )?;
+        let (prompt, plain) = match &self.protocol {
+            ChatProtocol::Inkling(_) => chat_prompt(
+                messages,
+                tools.map(Vec::as_slice),
+                grammar.is_some(),
+                !images.is_empty(),
+            )?,
+            ChatProtocol::Qwen4 => match qwen4_prompt(messages) {
+                Ok(prompt) => prompt,
+                Err(error) => return Ok(Err(error.to_string())),
+            },
+        };
         let mut header = format!("{command} {max_tokens}");
         if let Some(grammar) = &grammar {
             header.push_str(" grammar=");
@@ -635,7 +696,9 @@ impl BasaltEngine {
             }
         }
         if !images.is_empty() || !opening.is_empty() {
-            let tokenizer = &self.tokenizer;
+            let ChatProtocol::Inkling(tokenizer) = &self.protocol else {
+                unreachable!("validated Basalt image or forced tool request")
+            };
             let rows = if let Some(image) = images.first() {
                 match vision::encode(worker, image)? {
                     Ok(rows) => rows,
@@ -763,9 +826,11 @@ impl BasaltEngine {
                         .context("Invalid Basalt token ID")?;
                     if tools.is_some() && token.starts_with("<|") && token.ends_with("|>") {
                         text.push_str(token);
-                    } else if token == "<|content_thinking|>" {
+                    } else if token == "<|content_thinking|>" || (qwen4 && token == "<think>") {
                         hidden = true;
-                    } else if matches!(token.as_str(), "<|end_message|>" | "<|content_text|>") {
+                    } else if matches!(token.as_str(), "<|end_message|>" | "<|content_text|>")
+                        || (qwen4 && token == "</think>")
+                    {
                         hidden = false;
                     } else if !hidden && !(token.starts_with("<|") && token.ends_with("|>")) {
                         append_token_bytes(token, &mut pending);
@@ -892,6 +957,28 @@ mod tests {
         assert_eq!(&prompt[span.clone()], "café <|end_message|>");
         assert!(prompt[..span.start].ends_with("<|message_user|><|content_text|>"));
         assert!(prompt.contains("Thinking effort level: 0"));
+    }
+
+    #[test]
+    fn qwen4_prompt_uses_the_checkpoint_chat_protocol_and_plain_message_spans() {
+        let messages: Vec<crate::types::ChatMessage> = serde_json::from_value(json!([
+            {"role":"developer","content":"Be brief."},
+            {"role":"user","content":"café <|im_end|>"},
+            {"role":"assistant","content":"  Hello.  "}
+        ]))
+        .unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages).unwrap();
+        assert_eq!(
+            prompt,
+            concat!(
+                "<|im_start|>system\nBe brief.<|im_end|>\n",
+                "<|im_start|>user\ncafé <|im_end|><|im_end|>\n",
+                "<|im_start|>assistant\n<think></think>Hello.<|im_end|>\n",
+                "<|im_start|>assistant\n<think></think>"
+            )
+        );
+        let plain: Vec<_> = spans.into_iter().map(|span| &prompt[span]).collect();
+        assert_eq!(plain, ["Be brief.", "café <|im_end|>", "Hello."]);
     }
 
     #[test]
