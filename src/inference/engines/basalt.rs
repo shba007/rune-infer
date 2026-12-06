@@ -923,17 +923,20 @@ impl BasaltEngine {
                 Ok(held) => held,
                 Err(error) => return Ok(Err(error)),
             };
-            max_tokens = max_tokens.min(
-                (worker.context as usize).saturating_sub(tokens.saturating_add(CONTEXT_RESERVE)),
-            );
+            let requested = max_tokens;
+            let context = worker.context as usize;
+            max_tokens =
+                requested.min(context.saturating_sub(tokens.saturating_add(CONTEXT_RESERVE)));
             if max_tokens == 0 || self.cancelled.load(Ordering::Acquire) {
                 vision::free_prompt(worker, handle)?;
                 let error = if max_tokens == 0 {
-                    "Basalt image prompt exceeds the available context"
+                    format!(
+                        "{CONTEXT_OVERFLOW_PREFIX}{tokens} max_new={requested} context={context}: Basalt image prompt leaves no room for a reply in the available context"
+                    )
                 } else {
-                    "Basalt request cancelled"
+                    "Basalt request cancelled".into()
                 };
-                return Ok(Err(error.into()));
+                return Ok(Err(error));
             }
             Some(handle)
         } else {

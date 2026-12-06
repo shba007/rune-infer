@@ -8582,9 +8582,34 @@
       "engine": "llama-server",
       "capabilities": [
         "Chat",
-        "Vision",
-        "Tool Call"
+        "Vision"
       ],
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/SoAIHQ/Qwen3.5-4B-GGUF",
+      "format": "gguf",
+      "install_dir": "SoAIHQ/Qwen3.5-4B-GGUF",
+      "latest": "5f113e0dbe6862596f7f5927dbe583c592e887aa",
+      "versions": {
+        "5f113e0dbe6862596f7f5927dbe583c592e887aa": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "projector",
+              "filename": "mmproj-Qwen3.5-4B-f16.gguf",
+              "size_bytes": 672423488,
+              "sha256": "659b59dd44b73b1cd34af6cc424669484b06dc80f4340adf8ea84ad776eef813",
+              "url": "https://huggingface.co/SoAIHQ/Qwen3.5-4B-GGUF/resolve/5f113e0dbe6862596f7f5927dbe583c592e887aa/mmproj-Qwen3.5-4B-f16.gguf"
+            },
+            {
+              "id": "model",
+              "filename": "Qwen3.5-4B-Q4_K_M.gguf",
+              "size_bytes": 2783447136,
+              "sha256": "2ebe6eb67cb92adeffc7073c48dd4e3baf79465ac650793dc751cad2b29cf219",
+              "url": "https://huggingface.co/SoAIHQ/Qwen3.5-4B-GGUF/resolve/5f113e0dbe6862596f7f5927dbe583c592e887aa/Qwen3.5-4B-Q4_K_M.gguf"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "text-to-text",
@@ -8608,9 +8633,6 @@
           "bits_per_weight": 5.6,
           "gpu_layers": 99,
           "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1"
-        },
-        "extra": {
-          "mmproj_path": "D:/Projects/Public/rune/code-models/SoAIHQ/Qwen3.5-4B-GGUF/mmproj-Qwen3.5-4B-f16.gguf"
         },
         "benchmarks": {
           "index_name": "Artificial Analysis Intelligence Index",

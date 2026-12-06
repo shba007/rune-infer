@@ -13,12 +13,9 @@ demos/
 ├── common/
 │   ├── driver_helpers.sh      # Shared background driver utilities (wait_rune_server, etc.)
 │   └── template.tape          # Starter VHS tape template for new recordings
-├── overview/
-│   ├── overview.tape          # 60s screencast: live dashboard, lazy-loading & VRAM LRU swap
-│   └── driver.sh              # Background driver issuing chat completion requests
-└── tts/
-    ├── tts.tape               # Text-to-speech screencast: Audio8 real-time synthesis
-    └── driver.sh              # Background driver issuing /v1/audio/speech request
+└── overview/
+    ├── overview.tape          # Unified multi-engine screencast: dashboard, LRU swap & modalities
+    └── driver.sh              # Background driver issuing chat, embeddings, TTS, and STT requests
 ```
 
 ---
@@ -27,8 +24,7 @@ demos/
 
 | Demo | Tape File | Output Asset | Description |
 | :--- | :--- | :--- | :--- |
-| **Overview** | [`demos/overview/overview.tape`](overview/overview.tape) | [`public/demo.gif`](../public/demo.gif) | Live dashboard with 0 models, lazy-loading Qwen3.8 27B, LRU model swap to Ternary Bonsai 27B within VRAM budget, tok/s throughput, and latency sparkline. Embedded in main README. |
-| **TTS** | [`demos/tts/tts.tape`](tts/tts.tape) | [`public/demo_tts.gif`](../public/demo_tts.gif) | Real-time text-to-speech synthesis using Audio8 TTS Preview 0.6B on `/v1/audio/speech`. |
+| **Overview** | [`demos/overview/overview.tape`](overview/overview.tape) | [`public/demo.gif`](../public/demo.gif) | Live master dashboard (Workers, Overview, Catalog + Benchmarks, Engines), seamlessly running Chat (`qwen3.5-4b-q4-k-m` / `llama-cpp`), Embeddings (`embeddinggemma-2-text-740m-ud-q6-k-xl` / `llama-cpp`), Text-to-Speech (`kokoro-82m-q8-0` / `audio-cpp`), and Speech-to-Text (`whisper-large-v3` / `crispasr`) with LRU eviction, tok/s throughput, and latency sparkline. Embedded in main README. |
 
 ---
 

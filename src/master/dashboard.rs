@@ -1037,10 +1037,7 @@ fn draw(
             "http://{address} · API key required · {} workers · {worker}",
             workers.len()
         ))
-        .block(panel(format!(
-            "Rune Infer Master v{}",
-            env!("CARGO_PKG_VERSION")
-        ))),
+        .block(panel(format!("Rune Infer v{}", env!("CARGO_PKG_VERSION")))),
         header,
     );
     match ui.page {

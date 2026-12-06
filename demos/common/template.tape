@@ -15,7 +15,7 @@ Set Width 1280
 Set Height 760
 Set LineHeight 1.15
 Set Padding 20
-Set Theme "Catppuccin Mocha"
+Set Theme { "name": "Rune", "black": "#111111", "red": "#ef5555", "green": "#52d8e8", "yellow": "#e5c07b", "blue": "#3b82f6", "purple": "#c678dd", "cyan": "#52d8e8", "white": "#dedede", "brightBlack": "#777777", "brightRed": "#ef5555", "brightGreen": "#52d8e8", "brightYellow": "#e5c07b", "brightBlue": "#60a5fa", "brightPurple": "#c678dd", "brightCyan": "#52d8e8", "brightWhite": "#ffffff", "background": "#111111", "foreground": "#dedede", "cursor": "#52d8e8", "selection": "#264f78" }
 
 # 1. Silently configure environment, launch background driver, and boot dashboard
 Hide
