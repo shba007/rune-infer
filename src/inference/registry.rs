@@ -318,6 +318,8 @@ impl ModelRegistry {
             .into());
         }
 
+        crate::inference::integrity::verify(model)?;
+
         Self::start_first_working(model, |kind| {
             Self::build_engine(kind, model, server, vram_before)
         })

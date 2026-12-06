@@ -21,16 +21,17 @@ use crate::inference::types::InferenceTaskResponse;
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse};
 
 fn context_overflow(error: &str) -> bool {
-    error
-        .strip_prefix("llama-server error: ")
-        .and_then(|body| serde_json::from_str::<serde_json::Value>(body).ok())
-        .is_some_and(|body| {
-            matches!(
-                body.pointer("/error/type")
-                    .and_then(serde_json::Value::as_str),
-                Some("exceed_context_size_error" | "context_length_exceeded")
-            )
-        })
+    error.starts_with(crate::inference::engines::basalt::CONTEXT_OVERFLOW_PREFIX)
+        || error
+            .strip_prefix("llama-server error: ")
+            .and_then(|body| serde_json::from_str::<serde_json::Value>(body).ok())
+            .is_some_and(|body| {
+                matches!(
+                    body.pointer("/error/type")
+                        .and_then(serde_json::Value::as_str),
+                    Some("exceed_context_size_error" | "context_length_exceeded")
+                )
+            })
 }
 
 fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode {
@@ -58,6 +59,17 @@ fn chat_error_status(error: &str, invalid_structured_output: bool) -> StatusCode
 #[test]
 fn llama_context_overflow_is_a_request_error() {
     let error = r#"llama-server error: {"error":{"code":400,"type":"exceed_context_size_error","n_ctx":131072,"n_prompt_tokens":132554}}"#;
+    assert!(context_overflow(error));
+    assert_eq!(
+        chat_error_status(error, false),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
+#[cfg(test)]
+#[test]
+fn basalt_context_overflow_is_a_request_error_the_client_can_compact() {
+    let error = "context_overflow prompt=106611 max_new=24576 context=131072: prompt (106611 tokens) + max_new (24576) exceeds the context (131072)";
     assert!(context_overflow(error));
     assert_eq!(
         chat_error_status(error, false),

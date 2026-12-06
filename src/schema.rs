@@ -492,12 +492,20 @@ struct ExtraFields {
     default_cfg_scale: Option<f32>,
     default_sample_method: Option<String>,
     max_resolution: Option<String>,
+    sha256: Option<String>,
+    size_bytes: Option<u64>,
     #[serde(default)]
     lora: Vec<LoraConfig>,
 }
 
+/// Integrity pins that every local model may carry, whatever its engine.
+const INTEGRITY_KEYS: [&str; 2] = ["sha256", "size_bytes"];
+
 fn check_extra_keys(id: &str, supported: &[EngineKind], extra: &Map<String, Value>) -> Result<()> {
     for key in extra.keys() {
+        if INTEGRITY_KEYS.contains(&key.as_str()) {
+            continue;
+        }
         if !supported
             .iter()
             .any(|k| allowed_extra_keys(*k).contains(&key.as_str()))
@@ -712,6 +720,12 @@ impl TryFrom<ModelEntry> for ModelConfig {
         }
         let extra: ExtraFields = serde_json::from_value(Value::Object(e.extra))
             .map_err(|err| anyhow::anyhow!("Model '{id}': invalid extra: {err}"))?;
+        if let Some(hash) = &extra.sha256 {
+            anyhow::ensure!(
+                hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "Model '{id}': extra.sha256 must be 64 hexadecimal characters"
+            );
+        }
 
         let sampling = e.sampling;
         let model = ModelConfig {
@@ -746,6 +760,8 @@ impl TryFrom<ModelEntry> for ModelConfig {
             total_params: params,
             max_context_length: e.max_context_length,
             max_resolution: extra.max_resolution,
+            sha256: extra.sha256,
+            size_bytes: extra.size_bytes,
             mtp_heads: extra.mtp_heads,
             capabilities: (!e.capabilities.is_empty()).then_some(e.capabilities),
             tasks: e.tasks,

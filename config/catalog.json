@@ -2469,6 +2469,10 @@
             "notes": "Paper Table 2, macro F1 over four response sets; the model card prints the same 82.7"
           }
         ]
+      },
+      "extra": {
+        "sha256": "03132cef1def4bb172b586e662ffc3c30f76034411fc21cd309dd8f1b627c466",
+        "size_bytes": 833938108
       }
     },
     {
@@ -4011,7 +4015,9 @@
             0.224,
             0.225
           ]
-        }
+        },
+        "sha256": "4f770ed4e4cab580231764d63357ab924f601bff3361a6038bd873330e16f950",
+        "size_bytes": 117773527
       },
       "benchmarks": {
         "results": [
@@ -4126,6 +4132,10 @@
             "notes": "768-input MLP matches the LAION improved-aesthetic-predictor; Q-Align Table 6 lists 'Aesthetic Predictor (2023)' at AVA SRCC 0.721 / PLCC 0.723, but trained on the AVA train split with no version named, so it is not shown to be these weights"
           }
         ]
+      },
+      "extra": {
+        "sha256": "cf90c78f235796692ed7f2ef9c4ed6a07f2052ff8d1be578760d8e30067c708d",
+        "size_bytes": 3713097
       }
     },
     {
@@ -4183,7 +4193,9 @@
             0.224,
             0.225
           ]
-        }
+        },
+        "sha256": "6d4e67af60ff78184745ebf74cc15163c0adc27d45cdeba31e3a03d1096fb8c3",
+        "size_bytes": 340316611
       },
       "benchmarks": {
         "results": [
@@ -4234,7 +4246,9 @@
             0.224,
             0.225
           ]
-        }
+        },
+        "sha256": "bb28d421565adc4dfb665742f8fc80bdef36dd8caa0c87e040e0937f9fdca9a6",
+        "size_bytes": 95425874
       },
       "benchmarks": {
         "results": [
@@ -4285,7 +4299,9 @@
             0.224,
             0.225
           ]
-        }
+        },
+        "sha256": "ce107639024cb5bb72a29d789dd95a9cc9db80476ca243483d688c3c7b630c2e",
+        "size_bytes": 157316237
       },
       "benchmarks": {
         "results": [
@@ -4354,7 +4370,9 @@
             "valence",
             "arousal"
           ]
-        }
+        },
+        "sha256": "c43e056ad388d4a8dc911832b8291435b2af537f967e5870ebd731574ec7e812",
+        "size_bytes": 16049834
       }
     },
     {
@@ -4403,7 +4421,9 @@
             0.224,
             0.225
           ]
-        }
+        },
+        "sha256": "180a9d4845b59393de4511598a0d1d34b705034691ea32959ce5009db7cf52b7",
+        "size_bytes": 30779724
       },
       "benchmarks": {
         "results": [
@@ -4458,7 +4478,9 @@
             0.5,
             0.5
           ]
-        }
+        },
+        "sha256": "4ab1d6435d639628a6f3e5008dd4f929edf4c4124b1a7169e1048f9fef534cdf",
+        "size_bytes": 260665334
       },
       "benchmarks": {
         "results": [
@@ -4511,7 +4533,9 @@
             0.501961,
             0.501961
           ]
-        }
+        },
+        "sha256": "aa19f0e7f4d120d4cf990086639ab74a0136adceaebd232e0dc4745e0cfd4257",
+        "size_bytes": 39424525
       },
       "benchmarks": {
         "results": [
@@ -4561,7 +4585,9 @@
           ],
           "kind": "classification",
           "pixel_scale": 1
-        }
+        },
+        "sha256": "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907",
+        "size_bytes": 1743581
       },
       "benchmarks": {
         "results": [
@@ -4849,7 +4875,7 @@
     {
       "id": "qwen4-35b-a3b-nvfp4",
       "name": "Qwen4 35B A3B (Basalt NVFP4)",
-      "description": "Qwen4 35B A3B native Basalt pack for text and single-image chat on NVIDIA Blackwell",
+      "description": "Qwen4 35B A3B native Basalt pack for text and multi-image chat on NVIDIA Blackwell",
       "capabilities": [
         "Chat",
         "Vision"
@@ -4871,6 +4897,24 @@
         "context_length": 131072,
         "gpu_layers": 0,
         "args": "--kv int8"
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "basalt",
+            "version": "Basalt 0.7.0 native"
+          }
+        ]
+      },
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "basalt",
+            "version": "Basalt 0.7.0 native"
+          }
+        ]
       }
     },
     {
@@ -4927,6 +4971,10 @@
         "context_length": 32768,
         "gpu_layers": 99,
         "args": "-fa on"
+      },
+      "extra": {
+        "sha256": "c891091addee4ddec259f9f5acadae7b1199e5067b14c880edeecfc2ffa00b96",
+        "size_bytes": 6642545024
       }
     },
     {

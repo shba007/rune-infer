@@ -1,5 +1,6 @@
 pub mod budget;
 pub mod engines;
+pub mod integrity;
 pub mod process;
 pub mod registry;
 pub mod traits;

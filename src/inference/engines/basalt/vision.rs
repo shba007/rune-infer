@@ -20,6 +20,7 @@ use tokenizers::{
 const IMAGE_PAD: &str = "<|unused_200054|>";
 const IMAGE_INPUT: &str = "input.img";
 const IMAGE_EMBEDDINGS: &str = "output.sve";
+pub(super) const MAX_IMAGES: usize = 256;
 
 pub(super) struct VisionWorkspace(PathBuf);
 
@@ -140,7 +141,7 @@ impl InklingTokenizer {
         &self,
         text: &str,
         tokens: &mut Vec<u32>,
-        image_count: Option<usize>,
+        rows: &mut std::slice::Iter<'_, usize>,
     ) -> Result<()> {
         let mut remainder = text;
         while let Some(start) = remainder.find("<|") {
@@ -153,7 +154,7 @@ impl InklingTokenizer {
                 if control == IMAGE_PAD {
                     tokens.extend(std::iter::repeat_n(
                         id,
-                        image_count.context("Missing image rows")?,
+                        *rows.next().context("Missing image rows")?,
                     ));
                 } else {
                     tokens.push(id);
@@ -170,16 +171,17 @@ impl InklingTokenizer {
         &self,
         text: &str,
         plain: &[std::ops::Range<usize>],
-        rows: usize,
+        rows: &[usize],
     ) -> Result<Vec<u32>> {
         let mut tokens = Vec::new();
+        let mut rows = rows.iter();
         let mut at = 0;
         for span in plain {
-            self.control_text(&text[at..span.start], &mut tokens, Some(rows))?;
+            self.control_text(&text[at..span.start], &mut tokens, &mut rows)?;
             self.plain(&text[span.clone()], &mut tokens)?;
             at = span.end;
         }
-        self.control_text(&text[at..], &mut tokens, Some(rows))?;
+        self.control_text(&text[at..], &mut tokens, &mut rows)?;
         Ok(tokens)
     }
 }
@@ -190,10 +192,61 @@ pub(super) fn image_block(prompt: &mut String) {
     prompt.push_str("<|end_message|>");
 }
 
-pub(super) fn encode(
+/// Pixels one merged image token covers (a 32 x 32 patch).
+const PIXELS_PER_TOKEN: f64 = 1024.0;
+
+/// Shrinks an image whose token estimate exceeds `max_tokens`, keeping its aspect ratio.
+fn fit_image(bytes: &[u8], max_tokens: usize) -> Result<std::borrow::Cow<'_, [u8]>> {
+    let image = image::load_from_memory(bytes).context("Basalt could not read the image")?;
+    let pixels = f64::from(image.width()) * f64::from(image.height());
+    let limit = max_tokens as f64 * PIXELS_PER_TOKEN * 0.9;
+    if pixels <= limit {
+        return Ok(bytes.into());
+    }
+    let scale = (limit / pixels).sqrt();
+    let width = ((f64::from(image.width()) * scale) as u32).max(32);
+    let height = ((f64::from(image.height()) * scale) as u32).max(32);
+    let mut out = std::io::Cursor::new(Vec::new());
+    image
+        .resize_exact(width, height, image::imageops::FilterType::Triangle)
+        .write_to(&mut out, image::ImageFormat::Png)?;
+    Ok(out.into_inner().into())
+}
+
+/// Encodes each image in prompt order and joins the embeddings, which Basalt reads as one file.
+pub(super) fn encode_all(
     worker: &mut Worker,
-    bytes: &[u8],
-) -> Result<std::result::Result<usize, String>> {
+    images: &[Vec<u8>],
+) -> Result<std::result::Result<Vec<usize>, String>> {
+    let mut rows = Vec::with_capacity(images.len());
+    let mut combined = Vec::new();
+    // Images share half the context, so a few large photos leave room for the text and the reply.
+    let per_image = ((worker.context as usize / 2) / images.len()).max(64);
+    for image in images {
+        let image = fit_image(image, per_image)?;
+        match encode(worker, &image)? {
+            Ok(count) => rows.push(count),
+            Err(error) => return Ok(Err(error)),
+        }
+        let dir = worker
+            .vision
+            .as_ref()
+            .context("Basalt vision is disabled")?;
+        combined.extend(std::fs::read(dir.path().join(IMAGE_EMBEDDINGS))?);
+        ensure!(
+            rows.iter().sum::<usize>() < worker.context as usize,
+            "Basalt images exceed the context size"
+        );
+    }
+    let dir = worker
+        .vision
+        .as_ref()
+        .context("Basalt vision is disabled")?;
+    std::fs::write(dir.path().join(IMAGE_EMBEDDINGS), combined)?;
+    Ok(Ok(rows))
+}
+
+fn encode(worker: &mut Worker, bytes: &[u8]) -> Result<std::result::Result<usize, String>> {
     let dir = worker
         .vision
         .as_ref()
@@ -282,4 +335,32 @@ pub(super) fn send_held_generation(worker: &mut Worker, header: &str, handle: u6
     writeln!(worker.input, "{header} {IMAGE_EMBEDDINGS} #{handle}")?;
     // The worker consumes these commands in order and copies the held IDs during GENI admission.
     free_prompt(worker, handle)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(width, height)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn large_images_shrink_to_their_token_budget_and_small_ones_pass_through() {
+        let small = png(64, 64);
+        assert!(matches!(
+            fit_image(&small, 100).unwrap(),
+            std::borrow::Cow::Borrowed(_)
+        ));
+        let large = png(4000, 3000);
+        let shrunk = fit_image(&large, 1000).unwrap();
+        let image = image::load_from_memory(&shrunk).unwrap();
+        let tokens = f64::from(image.width()) * f64::from(image.height()) / PIXELS_PER_TOKEN;
+        assert!(tokens <= 1000.0);
+        assert!((f64::from(image.width()) / f64::from(image.height()) - 4.0 / 3.0).abs() < 0.02);
+    }
 }
