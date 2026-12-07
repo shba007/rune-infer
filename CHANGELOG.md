@@ -3,6 +3,14 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.24.0](https://github.com/shba007/rune-infer/compare/v0.23.0..v0.24.0) - 2026-12-07
+
+#### 🚀 Features
+- add Qwen4 model support and update API definitions for worker management - ([a2a1f9d](https://github.com/shba007/rune-infer/commit/a2a1f9d36175ea1927a5a2c29f21b5b0a5034e97)) - Shirsendu Bairagi
+- implement embedding pool functionality and enhance worker management - ([b53b8b3](https://github.com/shba007/rune-infer/commit/b53b8b3450ef3aeaae885222ed7076c826925667)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.23.0](https://github.com/shba007/rune-infer/compare/v0.22.0..v0.23.0) - 2026-12-06
 
 #### 🚀 Features
