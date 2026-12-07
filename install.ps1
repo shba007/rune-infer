@@ -3,7 +3,8 @@
 #   irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 #
 # Environment overrides:
-#   RUNE_INSTALL_ROLE   both, master or worker (prompts when unset)
+#   RUNE_INSTALL_ROLE   both, master, worker or pool (prompts when unset)
+#   RUNE_POOL_MASTER, RUNE_POOL_MODEL, RUNE_POOL_INVITE  pool enrollment inputs
 #   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
 #   RUNE_INSTALL_DIR  where to put the binary (default: <user-home>\.rune)
@@ -34,19 +35,22 @@ if (-not $installDir) {
 }
 $installDir = [IO.Path]::GetFullPath($installDir)
 
-$roles = switch (Get-Setting 'RUNE_INSTALL_ROLE' '') {
+$selectedRole = Get-Setting 'RUNE_INSTALL_ROLE' ''
+if (-not $selectedRole) {
+    $selectedRole = switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker [4] pool worker (starts at sign-in)') {
+        '1' { 'both' }
+        '2' { 'master' }
+        '3' { 'worker' }
+        '4' { 'pool' }
+        default { throw 'Choose both, master, worker or pool.' }
+    }
+}
+$roles = switch ($selectedRole) {
     'both' { 'master'; 'worker' }
     'master' { 'master' }
     'worker' { 'worker' }
-    '' {
-        switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker') {
-            '1' { 'master'; 'worker' }
-            '2' { 'master' }
-            '3' { 'worker' }
-            default { throw 'Choose both, master or worker.' }
-        }
-    }
-    default { throw 'RUNE_INSTALL_ROLE must be both, master or worker.' }
+    'pool' { 'worker' }
+    default { throw 'RUNE_INSTALL_ROLE must be both, master, worker or pool.' }
 }
 
 
@@ -167,7 +171,7 @@ try {
 
     if ($roles -contains 'worker' -and (Get-Setting 'RUNE_SKIP_DEPENDENCIES' '0') -ne '1') {
         $dependencies = @()
-        if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
+        if ($selectedRole -ne 'pool' -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
         $worker = $packages | Where-Object { $_.Name -eq 'rune-infer-worker' }
         $cpu = $worker.Platform -replace '^windows-', ''
         $runtime = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$cpu" -ErrorAction SilentlyContinue
@@ -236,7 +240,34 @@ try {
     }
 
     if ($roles -contains 'master') { Write-Host "Start the dashboard with 'rune-infer serve'." }
-    if ($roles -contains 'worker') { Write-Host "Start the worker with 'rune-infer-worker serve'." }
+    if ($selectedRole -eq 'pool') {
+        $workerPath = Join-Path $installDir 'rune-infer-worker.exe'
+        $master = Get-Setting 'RUNE_POOL_MASTER' ''
+        $model = Get-Setting 'RUNE_POOL_MODEL' ''
+        $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
+        if (-not $master) { $master = Read-Host 'Pool master URL' }
+        if (-not $model) { $model = Read-Host 'Embedding model ID from the pool operator' }
+        try {
+            if (-not $previousInvite) {
+                $secret = Read-Host 'One-time pool invitation' -AsSecureString
+                $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+                try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+                finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
+            }
+            Push-Location -LiteralPath $tmp
+            try {
+                & $workerPath pool-setup --master $master --model $model --start-at-sign-in --offer-model-download
+                if ($LASTEXITCODE -ne 0) { throw 'Pool enrollment failed; the worker executable is installed.' }
+                & $workerPath pool-start
+                if ($LASTEXITCODE -ne 0) { throw 'Pool enrollment succeeded but the worker did not start.' }
+            } finally { Pop-Location }
+        } finally {
+            [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
+        }
+        Write-Host "Pause with 'rune-infer-worker pool-stop' and resume with 'rune-infer-worker pool-start'."
+    } elseif ($roles -contains 'worker') {
+        Write-Host "Start the worker with 'rune-infer-worker serve'."
+    }
 }
 catch {
     # iex hides where an error came from, so surface the message and the line.

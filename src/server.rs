@@ -200,7 +200,7 @@ fn spawn_config_watcher(
     })
 }
 
-fn spawn_idle_reaper(
+pub(crate) fn spawn_idle_reaper(
     inference: Arc<InferenceAppState>,
     idle_secs: u64,
 ) -> Option<tokio::task::JoinHandle<()>> {

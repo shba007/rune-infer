@@ -18,12 +18,17 @@ pub mod media;
 pub mod model_management;
 pub mod model_registry;
 mod model_storage;
+mod pool;
 pub mod proxy;
 mod registry_document;
 mod routing;
 pub mod schema;
 pub mod server;
 pub mod worker {
+    pub use crate::pool::{
+        run_worker as run_pool_worker, setup_worker as setup_pool_worker,
+        start_worker as start_pool_worker, stop_worker as stop_pool_worker,
+    };
     pub use crate::server::serve_embedded_with_management as serve_embedded;
 }
 pub mod setup;

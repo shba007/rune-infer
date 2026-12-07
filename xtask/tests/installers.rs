@@ -32,6 +32,7 @@ fn shell_path(path: &Path) -> String {
 struct Case {
     windows: bool,
     master: bool,
+    pool: bool,
     custom: bool,
     bad_checksum: bool,
     conflict: bool,
@@ -114,9 +115,27 @@ fn exercise(case: Case) {
         } else {
             ""
         };
+        let pool = if case.pool {
+            r#"
+case "$1" in
+  pool-setup)
+    [ "$2" = --master ] && [ "$3" = https://pool.example ] &&
+      [ "$4" = --model ] && [ "$5" = fixture-embedding ] &&
+      [ "$6" = --start-at-sign-in ] &&
+      [ "$RUNE_POOL_INVITE" = fixture-invite ] || exit 4
+    printf '%s\n' setup >> "$POOL_FIXTURE_TRACE"
+    exit 0 ;;
+  pool-start)
+    printf '%s\n' start >> "$POOL_FIXTURE_TRACE"
+    exit 0 ;;
+esac
+"#
+        } else {
+            ""
+        };
         fs::write(
             stage.join(&name),
-            format!("#!/bin/sh\n{failure}printf '{bin} {version}\\n'\n"),
+            format!("#!/bin/sh\n{failure}{pool}printf '{bin} {version}\\n'\n"),
         )
         .unwrap();
         let output = Command::new(bash().unwrap())
@@ -221,9 +240,19 @@ fn exercise(case: Case) {
                 },
             )
             .env("RUNE_NO_MODIFY_PATH", if case.windows { "1" } else { "0" })
-            .env("RUNE_INSTALL_ROLE", role)
+            .env("RUNE_INSTALL_ROLE", if case.pool { "pool" } else { role })
             .env("RUNE_SKIP_DEPENDENCIES", "1")
             .env("SHELL", "/bin/bash");
+        if case.pool {
+            command
+                .env("RUNE_POOL_MASTER", "https://pool.example")
+                .env("RUNE_POOL_MODEL", "fixture-embedding")
+                .env("RUNE_POOL_INVITE", "fixture-invite")
+                .env(
+                    "POOL_FIXTURE_TRACE",
+                    shell_path(&temp.path().join("pool-trace")),
+                );
+        }
         if case.custom {
             command.env(
                 "RUNE_INSTALL_DIR",
@@ -242,6 +271,10 @@ fn exercise(case: Case) {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
+        if case.pool {
+            assert!(!String::from_utf8_lossy(&output.stdout).contains("fixture-invite"));
+            assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-invite"));
+        }
         assert_eq!(
             fs::read(shared.join(kit_name)).unwrap(),
             b"kit-owned executable"
@@ -282,6 +315,12 @@ fn exercise(case: Case) {
         assert!(!target.join(&name).exists());
     } else {
         assert!(target.join(&name).is_file());
+        if case.pool {
+            assert_eq!(
+                fs::read_to_string(temp.path().join("pool-trace")).unwrap(),
+                "setup\nstart\nsetup\nstart\n"
+            );
+        }
         let shortcut = if case.windows {
             "rune-infer.cmd"
         } else {
@@ -349,6 +388,16 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
         },
     ] {
         exercise(case);
+    }
+}
+
+#[test]
+fn posix_pool_installer_enrolls_and_starts_the_worker() {
+    if bash().is_some() {
+        exercise(Case {
+            pool: true,
+            ..Case::default()
+        });
     }
 }
 #[test]

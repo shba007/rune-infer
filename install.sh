@@ -15,15 +15,17 @@ have() { command -v "$1" >/dev/null 2>&1; }
 
 ROLE=${RUNE_INSTALL_ROLE:-${1:-}}
 if [ -z "$ROLE" ]; then
-  if ! { printf '%s' 'Install Rune Infer: [1] both, [2] master only, [3] worker only: ' > /dev/tty && IFS= read -r ROLE < /dev/tty; } 2>/dev/null; then
-    die 'set RUNE_INSTALL_ROLE=both, master, or worker for noninteractive installation'
+  if ! { printf '%s' 'Install Rune Infer: [1] both, [2] master only, [3] worker only, [4] pool worker (starts at sign-in): ' > /dev/tty && IFS= read -r ROLE < /dev/tty; } 2>/dev/null; then
+    die 'set RUNE_INSTALL_ROLE=both, master, worker, or pool for noninteractive installation'
   fi
 fi
+POOL=0
 case "$ROLE" in
   both|1) ROLES='master worker' ;;
   master|2) ROLES=master ;;
   worker|3) ROLES=worker ;;
-  *) die 'choose both, master, or worker' ;;
+  pool|4) ROLES=worker; POOL=1 ;;
+  *) die 'choose both, master, worker, or pool' ;;
 esac
 
 detect_platform() {
@@ -108,7 +110,7 @@ as_root() {
 worker_dependencies() {
   [ "${RUNE_SKIP_DEPENDENCIES:-0}" != 1 ] || return 0
   missing_ffmpeg=0
-  have ffmpeg || missing_ffmpeg=1
+  [ "$POOL" = 1 ] || have ffmpeg || missing_ffmpeg=1
   case "$PLATFORM" in
     macos-*)
       [ "$missing_ffmpeg" = 1 ] || return 0
@@ -130,8 +132,47 @@ worker_dependencies() {
       fi
       ;;
   esac
-  have ffmpeg || die 'FFmpeg is still unavailable after installing worker dependencies'
+  [ "$POOL" = 1 ] || have ffmpeg || die 'FFmpeg is still unavailable after installing worker dependencies'
 }
+
+enroll_pool_worker() (
+  master=${RUNE_POOL_MASTER:-}
+  model=${RUNE_POOL_MODEL:-}
+  invite=${RUNE_POOL_INVITE:-}
+  if [ -z "$master" ]; then
+    { printf '%s' 'Pool master URL: ' > /dev/tty && IFS= read -r master < /dev/tty; } 2>/dev/null ||
+      die 'set RUNE_POOL_MASTER for noninteractive setup'
+  fi
+  if [ -z "$model" ]; then
+    { printf '%s' 'Embedding model ID from the pool operator: ' > /dev/tty && IFS= read -r model < /dev/tty; } 2>/dev/null ||
+      die 'set RUNE_POOL_MODEL for noninteractive setup'
+  fi
+  if [ -z "$invite" ]; then
+    invite=$(
+      exec </dev/tty 2>/dev/tty
+      saved_tty=$(stty -g) || exit 1
+      trap 'stty "$saved_tty"' EXIT
+      trap 'exit 1' HUP INT TERM
+      stty -echo || exit 1
+      printf '%s' 'One-time pool invitation: ' >&2
+      IFS= read -r code || exit 1
+      printf '\n' >&2
+      printf '%s' "$code"
+    ) || die 'set RUNE_POOL_INVITE for noninteractive setup'
+  fi
+  [ -n "$master" ] && [ -n "$model" ] && [ -n "$invite" ] || die 'pool enrollment needs a master, model, and invitation'
+  worker="$INSTALL_DIR/rune-infer-worker"
+  if [ -z "${RUNE_HOME:-}" ]; then cd "$TMP"; fi
+  set -- pool-setup --master "$master" --model "$model" --start-at-sign-in
+  if ( : </dev/tty ) 2>/dev/null; then
+    RUNE_POOL_INVITE="$invite" "$worker" "$@" --offer-model-download < /dev/tty ||
+      die 'pool enrollment failed; the worker executable is installed'
+  else
+    RUNE_POOL_INVITE="$invite" "$worker" "$@" ||
+      die 'pool enrollment failed; the worker executable is installed'
+  fi
+  "$worker" pool-start || die 'pool enrollment succeeded but the worker did not start'
+)
 
 prepare_role() {
   bin="rune-infer-$1"
@@ -221,4 +262,9 @@ if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
 fi
 say ""
 case " $ROLES " in *' master '*) say "Start the master TUI with 'rune-infer serve'." ;; esac
-case " $ROLES " in *' worker '*) say "Start the local worker with 'rune-infer-worker serve'." ;; esac
+if [ "$POOL" = 1 ]; then
+  enroll_pool_worker
+  say "Pause with 'rune-infer-worker pool-stop' and resume with 'rune-infer-worker pool-start'."
+else
+  case " $ROLES " in *' worker '*) say "Start the local worker with 'rune-infer-worker serve'." ;; esac
+fi
