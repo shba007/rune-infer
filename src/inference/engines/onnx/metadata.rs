@@ -131,6 +131,7 @@ mod tests {
             Profile::Oriented,
             Profile::Semantic,
             Profile::Matting,
+            Profile::AlphaMatting,
             Profile::Nlu,
             Profile::Vad,
         ];

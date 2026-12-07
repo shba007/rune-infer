@@ -799,6 +799,60 @@
       }
     },
     {
+      "family": "Qwen4",
+      "id": "qwen4-heretic-35b-a3b-iq2-m",
+      "name": "Qwen4 35B A3B Heretic (IQ2_M)",
+      "description": "synthetic0x's Heretic IQ2_M GGUF for text and image input. The n-gram table is mapped from disk to leave room for inference on a 16 GB GPU.",
+      "release_date": "2026-12-04",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF",
+      "param_count": "35B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "synthetic0x/Qwen4-35B-A3B-Heretic-GGUF",
+      "latest": "92d5a6c6dd014ae2b13dfb5a29a1e192dcf483f5",
+      "versions": {
+        "92d5a6c6dd014ae2b13dfb5a29a1e192dcf483f5": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-Heretic-IQ2_M.gguf",
+              "size_bytes": 24055844576,
+              "sha256": "5e1c617864bac1d6fd6c7c605bc0b29fe6739bdf45875a719353ca7bf46e9528",
+              "url": "https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF/resolve/92d5a6c6dd014ae2b13dfb5a29a1e192dcf483f5/Qwen4-35B-A3B-Heretic-IQ2_M.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf",
+              "size_bytes": 902822464,
+              "sha256": "52b5772e3d014de618001015fda403c6ce68738bf244c4ee2f6bee2c2b2ac4d1",
+              "url": "https://huggingface.co/synthetic0x/Qwen4-35B-A3B-Heretic-GGUF/resolve/92d5a6c6dd014ae2b13dfb5a29a1e192dcf483f5/mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision"
+        ],
+        "local": {
+          "params": 35000000000,
+          "gpu_layers": 99,
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128 --parallel 1"
+        }
+      }
+    },
+    {
       "family": "Qwen3.8",
       "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
       "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
@@ -13835,6 +13889,46 @@
       }
     },
     {
+      "family": "BEN3",
+      "id": "ben3-fp32",
+      "name": "BEN3 FP32",
+      "description": "PramaLLC BEN3 foreground extraction. Alpha PNG for images and transparent VP9 WebM for short videos. Built with DINOv3.",
+      "release_date": "2026-12-01",
+      "license": "DINOv3",
+      "source_url": "https://huggingface.co/mohvfx/ben3-onnx",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": ["Portrait Matting"],
+      "hardware_mode": "any",
+      "install_dir": "mohvfx/ben3-onnx",
+      "latest": "65a0694ba2a9ba7795df52b32bdfcd0d58d6b959",
+      "versions": {
+        "65a0694ba2a9ba7795df52b32bdfcd0d58d6b959": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "ben3.onnx",
+              "url": "https://huggingface.co/mohvfx/ben3-onnx/resolve/65a0694ba2a9ba7795df52b32bdfcd0d58d6b959/ben3.onnx",
+              "size_bytes": 477779410,
+              "sha256": "96a68785f07b4122ff4d2c3d6d638386f7db4cd175420c1a4df6454778bf3897"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["image-to-matting", "video-to-video"],
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
+        "engines": ["onnx"],
+        "capabilities": ["Portrait Matting"]
+      }
+    },
+    {
       "family": "BiRefNet",
       "id": "birefnet-matting",
       "name": "BiRefNet Matting",
@@ -16198,6 +16292,7 @@
         "yolo26x-obb": "oriented",
         "yolo26x-sem-ade20k": "semantic",
         "birefnet-matting": "matting",
+        "ben3-fp32": "alpha_matting",
         "mmbert32k-intent-classifier-merged": "nlu",
         "silero-vad": "vad"
       },

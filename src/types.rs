@@ -1608,6 +1608,16 @@ pub struct PortraitMattingResponse {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoMattingResponse {
+    pub model: String,
+    pub execution_provider: String,
+    pub width: u32,
+    pub height: u32,
+    pub frame_count: usize,
+    pub video: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SemanticClass {
     pub id: u8,
     pub label: String,

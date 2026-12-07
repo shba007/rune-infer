@@ -26,12 +26,30 @@ pub struct GgufInfo {
     pub audiocpp_family: Option<String>,
     pub tensor_count: u64,
     pub engram_only: bool,
+    pub engram_bytes: Option<u64>,
     pub tensor_types: BTreeSet<u32>,
     pub has_token_embd: bool,
     pub has_first_block: bool,
     pub diffusion_tensors: bool,
     pub audio_tower: bool,
     pub audio_projector: bool,
+}
+
+const ENGRAM_TENSOR: &str = "per_layer_token_embd.weight";
+// GGML Q4_0 stores 32 four-bit weights and one FP16 scale per block.
+const GGML_TYPE_Q4_0: u32 = 2;
+const Q4_0_BLOCK_WEIGHTS: u64 = 32;
+const Q4_0_BLOCK_BYTES: u64 = 18;
+
+fn q4_0_tensor_bytes(dimensions: &[u64]) -> Option<u64> {
+    let (&width, rows) = dimensions.split_first()?;
+    if width == 0 || !width.is_multiple_of(Q4_0_BLOCK_WEIGHTS) {
+        return None;
+    }
+    rows.iter().try_fold(
+        (width / Q4_0_BLOCK_WEIGHTS).checked_mul(Q4_0_BLOCK_BYTES)?,
+        |bytes, &rows| bytes.checked_mul(rows),
+    )
 }
 
 fn rd<const N: usize>(r: &mut impl Read) -> Result<[u8; N]> {
@@ -165,13 +183,24 @@ pub fn parse_gguf(r: &mut impl Read) -> Result<GgufInfo> {
     info.engram_only = tensor_count == 1;
     for _ in 0..tensor_count.min(500_000) {
         let name = rd_string(r)?;
-        info.engram_only &= name == "per_layer_token_embd.weight";
-        let dims = rd_u32(r)?;
-        anyhow::ensure!(dims <= 8, "implausible tensor rank");
-        skip_bytes(r, u64::from(dims) * 8)?;
+        let is_engram = name == ENGRAM_TENSOR;
+        info.engram_only &= is_engram;
+        let rank = rd_u32(r)? as usize;
+        let mut dimensions = [0; 8];
+        anyhow::ensure!(rank <= dimensions.len(), "implausible tensor rank");
+        if is_engram {
+            for dimension in &mut dimensions[..rank] {
+                *dimension = rd_u64(r)?;
+            }
+        } else {
+            skip_bytes(r, (rank as u64) * 8)?;
+        }
         let tensor_type = rd_u32(r)?;
         info.tensor_types.insert(tensor_type);
         skip_bytes(r, 8)?;
+        if is_engram && tensor_type == GGML_TYPE_Q4_0 {
+            info.engram_bytes = q4_0_tensor_bytes(&dimensions[..rank]);
+        }
         if name == "token_embd.weight" {
             info.has_token_embd = true;
         } else if name.starts_with("blk.0.") {
@@ -1231,7 +1260,7 @@ pub(crate) mod testing {
     #[derive(Default)]
     pub struct Gguf {
         kvs: Vec<(String, u32, Vec<u8>)>,
-        tensors: Vec<String>,
+        tensors: Vec<(String, Vec<u64>, u32)>,
     }
 
     fn s(b: &mut Vec<u8>, v: &str) {
@@ -1267,8 +1296,12 @@ pub(crate) mod testing {
             self.kvs.push((k.into(), 9, b));
             self
         }
-        pub fn tensor(mut self, name: &str) -> Self {
-            self.tensors.push(name.into());
+        pub fn tensor(self, name: &str) -> Self {
+            self.tensor_layout(name, &[8], 0)
+        }
+        pub fn tensor_layout(mut self, name: &str, shape: &[u64], tensor_type: u32) -> Self {
+            self.tensors
+                .push((name.into(), shape.to_vec(), tensor_type));
             self
         }
         pub fn llm(arch: &str, name: &str) -> Self {
@@ -1293,11 +1326,13 @@ pub(crate) mod testing {
                 b.extend(ty.to_le_bytes());
                 b.extend(v);
             }
-            for t in &self.tensors {
+            for (t, shape, tensor_type) in &self.tensors {
                 s(&mut b, t);
-                b.extend(1u32.to_le_bytes());
-                b.extend(8u64.to_le_bytes());
-                b.extend(0u32.to_le_bytes());
+                b.extend((shape.len() as u32).to_le_bytes());
+                for dim in shape {
+                    b.extend(dim.to_le_bytes());
+                }
+                b.extend(tensor_type.to_le_bytes());
                 b.extend(0u64.to_le_bytes());
             }
             b

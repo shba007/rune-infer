@@ -10,6 +10,7 @@
       "image_segmentation": { "equivalent_route": "/v1/images/segmentations", "result": "Segmentation mask and classes" },
       "image_classification": { "equivalent_route": "/v1/images/classifications", "result": "Classification heads or measurements" },
       "portrait_matting": { "equivalent_route": "/v1/images/portrait-mattings", "result": "Alpha matte and image dimensions" },
+      "video_matting": { "input": "Base64 MP4 or WebM data URI in the video field. Up to 16 MiB, 1080p and 60 frames at 1–30 fps.", "result": "Transparent VP9 WebM data URI, dimensions and frame count" },
       "image_embedding": { "equivalent_route": "/v1/images/embeddings", "result": "Numeric vectors and region metadata" },
       "recognize_objects": { "equivalent_route": "/v1/images/recognize", "result": "Recognition matches and similarity scores" },
       "image_grounding": { "equivalent_route": "/v1/images/grounding", "result": "Point, bounding box and confidence" },

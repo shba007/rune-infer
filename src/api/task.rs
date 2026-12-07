@@ -129,6 +129,7 @@ impl Requirements {
             ImageSegmentation { .. } => Self::new(&["image"], "segmentation", "segmentation"),
             ImageClassification { .. } => Self::new(&["image"], "classification", "classification"),
             PortraitMatting { .. } => Self::new(&["image"], "matting", "matting"),
+            VideoMatting { .. } => Self::new(&["video"], "video", "video-matting"),
             ToolCall {
                 prompt,
                 images,
@@ -495,7 +496,7 @@ impl Requirements {
                     );
                 }
                 Onnx => {
-                    matches!(self.operation, "nlu" | "voice-activity")
+                    matches!(self.operation, "nlu" | "voice-activity" | "video-matting")
                         || matches!(
                             self.operation,
                             "detection"

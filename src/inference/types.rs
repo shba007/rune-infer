@@ -8,6 +8,13 @@ use crate::types::{
 };
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MattingVideoFormat {
+    Mp4,
+    Webm,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum InferenceTaskRequest {
@@ -21,6 +28,10 @@ pub enum InferenceTaskRequest {
     PortraitMatting {
         model: Option<String>,
         image_bytes: Vec<u8>,
+    },
+    VideoMatting {
+        video_bytes: Vec<u8>,
+        format: MattingVideoFormat,
     },
     ImageSegmentation {
         model: Option<String>,
@@ -252,6 +263,7 @@ pub enum InferenceTaskResponse {
         glb: Vec<u8>,
     },
     PortraitMatting(crate::types::PortraitMattingResponse),
+    VideoMatting(crate::types::VideoMattingResponse),
     Segmentation(crate::types::ImageSegmentationResponse),
     Classification(crate::types::ImageClassificationResponse),
     Depth(crate::types::ImageDepthResponse),

@@ -54,7 +54,10 @@ pub fn model_weights_bytes(path: &str) -> std::io::Result<u64> {
     Ok(sum)
 }
 
-fn resident_weights_bytes(model: &ModelConfig) -> std::io::Result<u64> {
+fn resident_weights_bytes(
+    model: &ModelConfig,
+    header: Option<&crate::detect::GgufInfo>,
+) -> std::io::Result<u64> {
     let total = model_weights_bytes(&model.model_path)?;
     let args = model
         .runtime
@@ -69,16 +72,27 @@ fn resident_weights_bytes(model: &ModelConfig) -> std::io::Result<u64> {
         return Ok(total);
     }
     let path = std::path::Path::new(&model.model_path);
-    let Some((stem, 1, 2)) = path
+    match path
         .file_name()
         .and_then(|name| name.to_str())
         .and_then(split_gguf_name)
-    else {
-        return Ok(total);
-    };
-    let engram = path.with_file_name(format!("{stem}-00002-of-00002.gguf"));
-    if crate::detect::read_gguf(&engram).is_ok_and(|header| header.engram_only) {
-        return Ok(total.saturating_sub(std::fs::metadata(engram)?.len()));
+    {
+        Some((stem, 1, 2)) => {
+            let engram = path.with_file_name(format!("{stem}-00002-of-00002.gguf"));
+            if crate::detect::read_gguf(&engram).is_ok_and(|header| header.engram_only) {
+                return Ok(total.saturating_sub(std::fs::metadata(engram)?.len()));
+            }
+        }
+        None => {
+            let bytes = match header {
+                Some(header) => header.engram_bytes,
+                None => gguf_header(model).and_then(|header| header.engram_bytes),
+            };
+            if let Some(bytes) = bytes.filter(|&bytes| bytes < total) {
+                return Ok(total - bytes);
+            }
+        }
+        _ => {}
     }
     Ok(total)
 }
@@ -420,12 +434,11 @@ pub fn calculate_budget(model: &ModelConfig, _server: &ServerConfig) -> VramBudg
 }
 
 pub(crate) fn calculate_budget_for_load(model: &ModelConfig, total: Option<u64>) -> VramBudgetPlan {
-    let blocks = model
+    let header = model
         .uses_llama_context()
         .then(|| gguf_header(model))
-        .flatten()
-        .and_then(|header| header.block_count);
-    budget_for_load(model, total, blocks)
+        .flatten();
+    budget_for_load(model, total, header.as_ref())
 }
 
 fn gguf_header(model: &ModelConfig) -> Option<crate::detect::GgufInfo> {
@@ -447,10 +460,15 @@ fn gpu_cache_bytes(bytes: u64, gpu_layers: u32, blocks: u32) -> u64 {
     bytes.saturating_mul(u64::from(gpu_layers.min(blocks))) / u64::from(blocks)
 }
 
-fn budget_for_load(model: &ModelConfig, total: Option<u64>, blocks: Option<u32>) -> VramBudgetPlan {
+fn budget_for_load(
+    model: &ModelConfig,
+    total: Option<u64>,
+    header: Option<&crate::detect::GgufInfo>,
+) -> VramBudgetPlan {
     let total_vram = total.unwrap_or(24 * 1024 * 1024 * 1024);
+    let blocks = header.and_then(|header| header.block_count);
 
-    let total_model_bytes = resident_weights_bytes(model).unwrap_or_else(|_| {
+    let total_model_bytes = resident_weights_bytes(model, header).unwrap_or_else(|_| {
         if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
             ((params as f64 * bpw) / 8.0) as u64
         } else {
@@ -466,10 +484,10 @@ fn budget_for_load(model: &ModelConfig, total: Option<u64>, blocks: Option<u32>)
     let model_vram_on_gpu =
         gpu_weight_bytes(total_model_bytes, gpu_layers, total_layers, full_offload);
 
-    let projector_vram = if let Some(ref mmproj) = model.mmproj_path {
-        std::fs::metadata(mmproj).map(|m| m.len()).unwrap_or(0)
-    } else {
+    let projector_vram = if projector_on_cpu(model) {
         0
+    } else {
+        projector_bytes(model)
     };
 
     let mtp_vram = if let Some(ref mtp) = model.mtp_path {
@@ -497,6 +515,25 @@ fn budget_for_load(model: &ModelConfig, total: Option<u64>, blocks: Option<u32>)
     }
 }
 
+fn projector_bytes(model: &ModelConfig) -> u64 {
+    model
+        .mmproj_path
+        .as_ref()
+        .and_then(|path| std::fs::metadata(path).ok())
+        .map_or(0, |file| file.len())
+}
+
+fn projector_on_cpu(model: &ModelConfig) -> bool {
+    model
+        .runtime
+        .as_ref()
+        .and_then(|runtime| runtime.extra_args.as_deref())
+        .is_some_and(|args| {
+            args.split_whitespace()
+                .any(|arg| arg == "--no-mmproj-offload")
+        })
+}
+
 fn kv_cache_on_cpu(model: &ModelConfig) -> bool {
     model
         .runtime
@@ -518,9 +555,9 @@ pub(crate) fn setup_context(
 ) -> anyhow::Result<ContextSetup> {
     let header = gguf_header(model);
     let native = header.as_ref().and_then(|header| header.context_length);
-    let blocks = header.and_then(|header| header.block_count);
+    let blocks = header.as_ref().and_then(|header| header.block_count);
     let total_vram = detect_total_gpu_vram();
-    let plan = budget_for_load(model, total_vram, blocks);
+    let plan = budget_for_load(model, total_vram, header.as_ref());
     let args = model
         .runtime
         .as_ref()
@@ -549,8 +586,14 @@ pub(crate) fn setup_context(
         .map_or(0, |(total, used)| {
             ((total as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64).saturating_sub(used)
         });
-    let ram =
-        detect_available_system_ram().map(|available| available.min(calculate_ram_budget(server)));
+    let ram = detect_available_system_ram().map(|available| {
+        let available = available.min(calculate_ram_budget(server));
+        if projector_on_cpu(model) {
+            available.saturating_sub(projector_bytes(model))
+        } else {
+            available
+        }
+    });
     let requested = model
         .runtime
         .as_ref()
@@ -867,14 +910,60 @@ mod tests {
         let total = (weights.len() + engram.len()) as u64;
         assert_eq!(model_weights_bytes(&model.model_path).unwrap(), total);
         assert_eq!(
-            resident_weights_bytes(&model).unwrap(),
+            resident_weights_bytes(&model, None).unwrap(),
             weights.len() as u64
         );
         std::fs::write(&second, &weights).unwrap();
         assert_eq!(
-            resident_weights_bytes(&model).unwrap(),
+            resident_weights_bytes(&model, None).unwrap(),
             2 * weights.len() as u64
         );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn lazy_embedded_engram_and_cpu_projector_are_excluded_from_vram() {
+        use crate::detect::testing::Gguf;
+
+        let root = std::env::temp_dir().join(crate::setup::generate_api_key());
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("model.gguf");
+        let projector = root.join("mmproj.gguf");
+        let mut weights = Gguf::llm("qwen4exp", "fixture")
+            .tensor_layout("per_layer_token_embd.weight", &[128, 8], 2)
+            .bytes();
+        let engram_bytes = 576;
+        weights.resize(weights.len() + engram_bytes, 0);
+        std::fs::write(&path, &weights).unwrap();
+        std::fs::write(&projector, b"GGUF").unwrap();
+        let entry = serde_json::from_value::<crate::schema::ModelEntry>(serde_json::json!({
+            "id": "monolithic-engram-fixture",
+            "name": "Monolithic engram fixture",
+            "engine": ["llama-server"],
+            "tasks": ["text-to-text", "text-image-to-text"],
+            "local": {
+                "path": path,
+                "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload"
+            },
+            "extra": { "mmproj_path": projector }
+        }))
+        .unwrap();
+        let mut model = ModelConfig::try_from(entry).unwrap();
+        let header = gguf_header(&model).unwrap();
+        assert!(!header.engram_only);
+        assert_eq!(header.engram_bytes, Some(engram_bytes as u64));
+        let plan = budget_for_load(&model, None, Some(&header));
+        assert_eq!(
+            plan.model_vram_total_bytes,
+            (weights.len() - engram_bytes) as u64
+        );
+        assert_eq!(plan.projector_vram_bytes, 0);
+        assert_eq!(projector_bytes(&model), 4);
+
+        model.runtime.as_mut().unwrap().extra_args = Some("--lazy-mode off".into());
+        let plan = budget_for_load(&model, None, Some(&header));
+        assert_eq!(plan.model_vram_total_bytes, weights.len() as u64);
+        assert_eq!(plan.projector_vram_bytes, 4);
         std::fs::remove_dir_all(root).unwrap();
     }
 
