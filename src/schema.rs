@@ -455,6 +455,7 @@ pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
             "default_steps",
             "default_cfg_scale",
             "default_sample_method",
+            "default_image_size",
             "max_resolution",
             "lora",
         ],
@@ -491,6 +492,7 @@ struct ExtraFields {
     default_steps: Option<u32>,
     default_cfg_scale: Option<f32>,
     default_sample_method: Option<String>,
+    default_image_size: Option<String>,
     max_resolution: Option<String>,
     sha256: Option<String>,
     size_bytes: Option<u64>,
@@ -727,6 +729,18 @@ impl TryFrom<ModelEntry> for ModelConfig {
             );
         }
 
+        let default_image_size = extra
+            .default_image_size
+            .as_deref()
+            .map(|size| {
+                ModelConfig::parse_image_size(size).ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "Model '{id}': extra.default_image_size must be WIDTHxHEIGHT from 64 to 4096 pixels"
+                    )
+                })
+            })
+            .transpose()?;
+
         let sampling = e.sampling;
         let model = ModelConfig {
             id: e.id,
@@ -755,6 +769,7 @@ impl TryFrom<ModelEntry> for ModelConfig {
             default_steps: extra.default_steps,
             default_cfg_scale: extra.default_cfg_scale,
             default_sample_method: extra.default_sample_method,
+            default_image_size,
             description: e.description,
             bits_per_weight: bpw,
             total_params: params,
@@ -777,6 +792,13 @@ impl TryFrom<ModelEntry> for ModelConfig {
             roles: e.roles,
             benchmarks: e.benchmarks,
         };
+        if let Some((width, height)) = model.default_image_size {
+            let (max_width, max_height) = model.max_dimensions();
+            anyhow::ensure!(
+                width <= max_width && height <= max_height,
+                "Model '{id}': extra.default_image_size exceeds its maximum resolution"
+            );
+        }
         model.validate()?;
         model.validate_tool_call_support()?;
         model.validate_structured_output_support()?;

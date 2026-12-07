@@ -7,17 +7,7 @@ pub use generation::*;
 pub use processing::*;
 
 pub(super) fn parse_generation_dimensions(size: &str) -> Option<(u32, u32)> {
-    let parts: Vec<_> = size.split(['x', 'X', '×', '*']).map(str::trim).collect();
-    if parts.len() != 2
-        || parts
-            .iter()
-            .any(|part| part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()))
-    {
-        return None;
-    }
-    let width = parts[0].parse().ok()?;
-    let height = parts[1].parse().ok()?;
-    ((64..=4096).contains(&width) && (64..=4096).contains(&height)).then_some((width, height))
+    crate::config::ModelConfig::parse_image_size(size)
 }
 
 pub fn resolve_image_dimensions(
@@ -61,6 +51,30 @@ pub fn resolve_image_dimensions(
 #[cfg(test)]
 mod dimension_tests {
     use super::*;
+
+    #[test]
+    fn configured_image_size_keeps_explicit_preview_sizes() {
+        let entry = serde_json::from_value::<crate::schema::ModelEntry>(serde_json::json!({
+            "id": "image-model",
+            "name": "Image Model",
+            "tasks": ["text-to-image"],
+            "engine": ["sd-server"],
+            "local": {"path": "weights.gguf"},
+            "extra": {"default_image_size": "2048x2048", "max_resolution": "4096×4096 (Native DiT)"}
+        }))
+        .unwrap();
+        let model = crate::config::ModelConfig::try_from(entry).unwrap();
+        let (width, height) = model.default_image_size.unwrap();
+        let default_size = format!("{width}x{height}");
+        assert_eq!(
+            resolve_image_dimensions(None, None, Some(&default_size)),
+            "2048x2048"
+        );
+        assert_eq!(
+            resolve_image_dimensions(Some("1024x1024"), None, Some(&default_size)),
+            "1024x1024"
+        );
+    }
 
     #[test]
     fn generation_dimensions_accept_hd_and_reject_unsafe_values() {

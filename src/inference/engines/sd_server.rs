@@ -95,12 +95,25 @@ pub(crate) fn companion_path_available(path: &Path) -> bool {
             .any(|marker| path.join(marker).is_file()))
 }
 
+fn engine_model_path(path: &str) -> &str {
+    // sd-server's file policy rejects Windows verbatim paths. Use the ordinary
+    // path when both forms resolve to the same file or directory.
+    #[cfg(windows)]
+    if let Some(ordinary) = path.strip_prefix(r"\\?\")
+        && Path::new(ordinary).is_absolute()
+        && std::fs::canonicalize(ordinary).is_ok_and(|resolved| resolved == Path::new(path))
+    {
+        return ordinary;
+    }
+    path
+}
+
 fn attach_tokenizer(cmd: &mut Command, tokenizer: Option<&str>) -> Result<(), Box<dyn Error>> {
     if let Some(tokenizer) = tokenizer {
         if !Path::new(tokenizer).is_file() {
             return Err(format!("SD-server tokenizer file not found: {tokenizer}").into());
         }
-        cmd.arg("--tokenizer").arg(tokenizer);
+        cmd.arg("--tokenizer").arg(engine_model_path(tokenizer));
     }
     Ok(())
 }
@@ -320,7 +333,7 @@ impl SdServerEngine {
         configure_death_signal(&mut cmd);
 
         cmd.arg("--diffusion-model")
-            .arg(&model.model_path)
+            .arg(engine_model_path(&model.model_path))
             .arg("--listen-ip")
             .arg("127.0.0.1")
             .arg("--listen-port")
@@ -338,7 +351,7 @@ impl SdServerEngine {
                 } else {
                     "--llm"
                 };
-                cmd.arg(flag).arg(llm);
+                cmd.arg(flag).arg(engine_model_path(llm));
             }
         }
 
@@ -347,7 +360,7 @@ impl SdServerEngine {
         if let Some(ref vae) = model.vae_path {
             if Path::new(vae).exists() {
                 tracing::info!("[SdServerEngine] Attaching VAE: {}", vae);
-                cmd.arg("--vae").arg(vae);
+                cmd.arg("--vae").arg(engine_model_path(vae));
             }
         }
 
@@ -363,14 +376,14 @@ impl SdServerEngine {
                 && Path::new(path).exists()
             {
                 tracing::info!("[SdServerEngine] Attaching {label}: {path}");
-                cmd.arg(flag).arg(path);
+                cmd.arg(flag).arg(engine_model_path(path));
             }
         }
 
         if let Some(ref vision) = model.llm_vision_path {
             if Path::new(vision).exists() {
                 tracing::info!("[SdServerEngine] Attaching vision tower: {}", vision);
-                cmd.arg("--llm_vision").arg(vision);
+                cmd.arg("--llm_vision").arg(engine_model_path(vision));
             }
         }
 
@@ -961,6 +974,13 @@ mod tests {
         assert_eq!(args.len(), 2);
         assert_eq!(args[0], "--tokenizer");
         assert_eq!(args[1], path.as_os_str());
+        #[cfg(windows)]
+        {
+            let canonical = path.canonicalize().unwrap();
+            let mut command = Command::new("sd-server");
+            attach_tokenizer(&mut command, canonical.to_str()).unwrap();
+            assert_eq!(command.get_args().nth(1).unwrap(), path.as_os_str());
+        }
         assert!(attach_tokenizer(&mut command, root.join("missing.json").to_str()).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }

@@ -28,6 +28,7 @@
         "default_cfg_scale": 1,
         "default_sample_method": "euler",
         "default_steps": 6,
+        "default_image_size": "2048x2048",
         "lora": [
           {
             "name": "h3-image-sentinel7-3482304",
@@ -900,6 +901,37 @@
       }
     },
     {
+      "id": "ming-image-0.2-design-6b-q8-0",
+      "name": "Ming-Image-0.2-Design Q8_0",
+      "description": "inclusionAI's text-to-image design model with a Q8_0 diffusion transformer and Ling Mini 2.0 Q4_K encoder. Requires a standard sd-cpp build with Ming Image 0.2 support.",
+      "capabilities": [
+        "Image Generation"
+      ],
+      "tasks": [
+        "text-to-image"
+      ],
+      "engine": [
+        "sd-server"
+      ],
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/voltaire321/Ming-Image-0.2-Design-GGUF/ming_image_0.2_design-Q8_0.gguf",
+        "params": 6000000000,
+        "bits_per_weight": 8.5,
+        "gpu_layers": 99,
+        "args": "--backend te=cpu --auto-fit on --flow-shift 6 --flash-attn on --vae-tiling"
+      },
+      "extra": {
+        "default_cfg_scale": 1,
+        "default_sample_method": "euler",
+        "default_steps": 12,
+        "sha256": "0092ee7718e9a727914112d8055b0fd0f7aac06c77b4df9e3163cd9dd5fb1a86",
+        "size_bytes": 6541979936,
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/voltaire321/Ming-Image-0.2-Design-GGUF/ming_image_0.2_ling_mini_2.0-Q4_K.gguf",
+        "tokenizer_path": "D:/Projects/Public/rune/code-models/voltaire321/Ming-Image-0.2-Design-GGUF/tokenizer.json",
+        "vae_path": "D:/Projects/Public/rune/code-models/voltaire321/Ming-Image-0.2-Design-GGUF/ming_image_vae_bf16.safetensors"
+      }
+    },
+    {
       "id": "minimax-h3-image-33.1b-q3-k-m",
       "name": "MiniMax H3-Image",
       "description": "MiniMax H3-Image 33.1B DiT with native 4K rendering, 6-step distilled sampling, and support for up to 16 reference images",
@@ -929,6 +961,7 @@
         "default_cfg_scale": 1,
         "default_sample_method": "euler",
         "default_steps": 6,
+        "default_image_size": "2048x2048",
         "max_resolution": "4096×4096 (Native DiT)",
         "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
         "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/diffusion_pytorch_model.safetensors"
@@ -4708,6 +4741,36 @@
         "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\mmproj-Qwen4-35B-A3B-BF16.gguf",
         "sha256": "8f6eca998b30c253110c9916abcdc6d3ce659e771036feed1d918c92e92beb6e",
         "size_bytes": 16613949728
+      }
+    },
+    {
+      "id": "qwen4-heretic-35b-a3b-iq2-m",
+      "name": "Qwen4 35B A3B Heretic (IQ2_M)",
+      "description": "synthetic0x's Heretic IQ2_M GGUF for text and image input. The n-gram table is mapped from disk to leave room for inference on a 16 GB GPU.",
+      "release_date": "2026-12-04",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\synthetic0x\\Qwen4-35B-A3B-Heretic-GGUF\\Qwen4-35B-A3B-Heretic-IQ2_M.gguf",
+        "params": 35000000000,
+        "bits_per_weight": null,
+        "context_length": 65536,
+        "gpu_layers": 99,
+        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128 --parallel 1"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\synthetic0x\\Qwen4-35B-A3B-Heretic-GGUF\\mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf",
+        "sha256": "5e1c617864bac1d6fd6c7c605bc0b29fe6739bdf45875a719353ca7bf46e9528",
+        "size_bytes": 24055844576
       }
     }
   ]
