@@ -1,0 +1,7 @@
+$kind: collection
+auth:
+  - id: bfeb8fec-5ff3-4087-bc06-8333b87e201c
+    type: bearer
+    name: Bearer Token
+    credentials:
+      token: "{{worker_api_key}}"

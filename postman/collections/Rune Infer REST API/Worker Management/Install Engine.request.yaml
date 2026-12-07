@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Set worker_engine_id to the engine shown in List Engines.
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/installation"
+method: POST
+headers:
+  Accept: application/json
+order: 6000

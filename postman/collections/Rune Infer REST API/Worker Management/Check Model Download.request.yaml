@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Check the current model download and installation status.
+url: "{{worker_url}}/v1/management/model-download"
+method: GET
+headers:
+  Accept: application/json
+order: 3000

@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Use the selected entry to fill worker_model_id, worker_model_revision, and worker_model_manifest.
+url: "{{worker_url}}/v1/management/model-candidates"
+method: GET
+headers:
+  Accept: application/json
+order: 1000

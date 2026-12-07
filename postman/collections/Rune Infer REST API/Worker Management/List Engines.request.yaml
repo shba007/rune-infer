@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Use the selected engine ID as worker_engine_id.
+url: "{{worker_url}}/v1/management/engines"
+method: GET
+headers:
+  Accept: application/json
+order: 5000

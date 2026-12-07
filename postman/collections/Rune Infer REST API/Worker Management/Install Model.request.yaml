@@ -1,0 +1,17 @@
+$kind: http-request
+description: >-
+  Copy the id, revision, and manifest from one entry in List Installable Models into the matching worker_model variables.
+url: "{{worker_url}}/v1/management/model-download"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "id": "{{worker_model_id}}",
+      "revision": "{{worker_model_revision}}",
+      "manifest": "{{worker_model_manifest}}"
+    }
+order: 2000

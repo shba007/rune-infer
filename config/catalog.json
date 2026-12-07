@@ -2434,6 +2434,10 @@
         "gpu_layers": 99,
         "args": ""
       },
+      "extra": {
+        "sha256": "03132cef1def4bb172b586e662ffc3c30f76034411fc21cd309dd8f1b627c466",
+        "size_bytes": 833938108
+      },
       "benchmarks": {
         "index_name": "ToxicChat / BeaverTails Guardrail F1",
         "score": 89.2,
@@ -2469,10 +2473,6 @@
             "notes": "Paper Table 2, macro F1 over four response sets; the model card prints the same 82.7"
           }
         ]
-      },
-      "extra": {
-        "sha256": "03132cef1def4bb172b586e662ffc3c30f76034411fc21cd309dd8f1b627c466",
-        "size_bytes": 833938108
       }
     },
     {
@@ -4119,6 +4119,10 @@
       "local": {
         "path": "D:/Projects/Public/rune/code-models/custom/aesthetic-score-mlp/aesthetic_score_mlp.onnx"
       },
+      "extra": {
+        "sha256": "cf90c78f235796692ed7f2ef9c4ed6a07f2052ff8d1be578760d8e30067c708d",
+        "size_bytes": 3713097
+      },
       "benchmarks": {
         "results": [
           {
@@ -4132,10 +4136,6 @@
             "notes": "768-input MLP matches the LAION improved-aesthetic-predictor; Q-Align Table 6 lists 'Aesthetic Predictor (2023)' at AVA SRCC 0.721 / PLCC 0.723, but trained on the AVA train split with no version named, so it is not shown to be these weights"
           }
         ]
-      },
-      "extra": {
-        "sha256": "cf90c78f235796692ed7f2ef9c4ed6a07f2052ff8d1be578760d8e30067c708d",
-        "size_bytes": 3713097
       }
     },
     {
@@ -4898,7 +4898,7 @@
         "gpu_layers": 0,
         "args": "--kv int8"
       },
-      "tool_call_support": {
+      "structured_output_support": {
         "status": "supported",
         "verified_with": [
           {
@@ -4907,7 +4907,7 @@
           }
         ]
       },
-      "structured_output_support": {
+      "tool_call_support": {
         "status": "supported",
         "verified_with": [
           {
@@ -4939,9 +4939,9 @@
         "path": "D:/Projects/Public/rune/code-models/Interchained/bison-1-GGUF/bison-1-q2_k.gguf",
         "params": 31000000000,
         "bits_per_weight": 2,
+        "context_length": 8192,
         "gpu_layers": 99,
-        "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false",
-        "context_length": 8192
+        "args": "-fa on -ub 2048 -b 2048 --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 --override-kv gemma4.decision.type=str:baselabs-bison,gemma4.attention.causal=bool:false"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-models/Interchained/bison-1-GGUF/mmproj-bison-1-f16.gguf"
@@ -4980,9 +4980,9 @@
         "path": "D:/Projects/Public/rune/code-models/ornith-ai/ornith-1.5-9b/Ornith-1.5-9B-Q8_0.gguf",
         "params": 9400000000,
         "bits_per_weight": 8.5,
+        "context_length": 32768,
         "gpu_layers": 99,
-        "args": "",
-        "context_length": 32768
+        "args": ""
       },
       "extra": {
         "max_resolution": "3840×2160 (4K UHD)",
@@ -5014,12 +5014,42 @@
         "path": "D:/Projects/Public/rune/code-models/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.Q4_K_M.gguf",
         "params": 9000000000,
         "bits_per_weight": 5.6,
+        "context_length": 32768,
         "gpu_layers": 99,
-        "args": "-fa on",
-        "context_length": 32768
+        "args": "-fa on"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-models/prithivMLmods/Holo-3.1-9B-GGUF/Holo-3.1-9B.mmproj-f16.gguf"
+      }
+    },
+    {
+      "id": "qwen4-35b-a3b-gsq-rco-iq3-s",
+      "name": "Qwen4 35B A3B (GSQ-RCO IQ3_S)",
+      "description": "ISTA-DASLab's mixed-precision IQ3_S GGUF for text and image input, with the shared Q8_0 n-gram table.",
+      "release_date": "2026-12-05",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+        "params": 35000000000,
+        "bits_per_weight": 3.5,
+        "context_length": 159402,
+        "gpu_layers": 21,
+        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\mmproj-Qwen4-35B-A3B-BF16.gguf",
+        "sha256": "8f6eca998b30c253110c9916abcdc6d3ce659e771036feed1d918c92e92beb6e",
+        "size_bytes": 16613949728
       }
     }
   ]
