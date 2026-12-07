@@ -913,6 +913,7 @@ pub struct ModelConfig {
     pub default_steps: Option<u32>,
     pub default_cfg_scale: Option<f32>,
     pub default_sample_method: Option<String>,
+    pub default_image_size: Option<(u32, u32)>,
     pub description: String,
     pub bits_per_weight: Option<f64>,
     pub total_params: Option<u64>,
@@ -1527,6 +1528,20 @@ impl ModelConfig {
             );
         }
         Ok(())
+    }
+
+    pub(crate) fn parse_image_size(size: &str) -> Option<(u32, u32)> {
+        let parse = |part: &str| {
+            part.bytes()
+                .all(|byte| byte.is_ascii_digit())
+                .then(|| part.parse::<u32>().ok())
+                .flatten()
+        };
+        let mut parts = size.split(['x', 'X', '×', '*']).map(str::trim);
+        let width = parse(parts.next()?)?;
+        let height = parse(parts.next()?)?;
+        (parts.next().is_none() && (64..=4096).contains(&width) && (64..=4096).contains(&height))
+            .then_some((width, height))
     }
 
     pub fn max_dimensions(&self) -> (u32, u32) {

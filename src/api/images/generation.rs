@@ -72,8 +72,11 @@ pub async fn image_generation_handler(
         Err(resp) => return resp,
     };
 
-    let (max_w, max_h) = gate.model_config.max_dimensions();
-    let default_size = format!("{}x{}", max_w.clamp(64, 1024), max_h.clamp(64, 1024));
+    let (width, height) = gate.model_config.default_image_size.unwrap_or_else(|| {
+        let (max_w, max_h) = gate.model_config.max_dimensions();
+        (max_w.clamp(64, 1024), max_h.clamp(64, 1024))
+    });
+    let default_size = format!("{width}x{height}");
     let resolved_size = resolve_image_dimensions(
         request.size.as_deref(),
         request.aspect_ratio.as_deref(),
