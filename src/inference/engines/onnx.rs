@@ -4,6 +4,7 @@ mod nlu;
 mod recipe;
 pub(crate) mod runtime;
 pub(crate) mod vad;
+pub(crate) mod video_matting;
 use crate::{
     config::ModelConfig,
     inference::{
@@ -59,6 +60,7 @@ enum Profile {
     Oriented,
     Semantic,
     Matting,
+    AlphaMatting,
     Nlu,
     Vad,
     /// Catalog-declared model (`extra.onnx_recipe`), not a reviewed export.
@@ -75,7 +77,7 @@ impl Profile {
     fn height(self) -> u32 {
         if self == Self::Recipe {
             0
-        } else if self == Self::Matting {
+        } else if self.is_matting() {
             MATTING_SIDE
         } else if matches!(self, Self::Pose | Self::Segmentation | Self::Oriented) {
             POSE_HEIGHT
@@ -90,11 +92,14 @@ impl Profile {
             Self::Segmentation => 116 * POSE_ANCHORS + 32 * 120 * 160,
             Self::Oriented => 20 * POSE_ANCHORS,
             Self::Semantic => (SIDE * SIDE) as usize,
-            Self::Matting => (MATTING_SIDE * MATTING_SIDE) as usize,
+            Self::Matting | Self::AlphaMatting => (MATTING_SIDE * MATTING_SIDE) as usize,
             Self::Nlu => metadata::data().nlu_labels.len(),
             Self::Vad => vad::OUTPUT_VALUES,
             Self::Recipe => 0,
         }
+    }
+    fn is_matting(self) -> bool {
+        matches!(self, Self::Matting | Self::AlphaMatting)
     }
 }
 
@@ -177,7 +182,7 @@ impl OnnxEngine {
             if (profile == Profile::Vad) != declares_vad {
                 return Err("ONNX model profile conflicts with its voice activity task".into());
             }
-            if (profile == Profile::Matting) != declares_matting(model) {
+            if profile.is_matting() != declares_matting(model) {
                 return Err(
                     "ONNX model profile conflicts with its declared portrait matting capability"
                         .into(),
@@ -233,9 +238,11 @@ impl OnnxEngine {
             std::env::current_exe()?
         };
         if crate::embedding::root().is_none()
-            && !helper.file_stem().is_some_and(|v| v == "rune-infer")
+            && !helper
+                .file_stem()
+                .is_some_and(|name| name == "rune-infer-worker" || name == "rune-infer")
         {
-            return Err("ONNX detection requires the rune-infer worker executable".into());
+            return Err("ONNX inference requires the rune-infer-worker executable".into());
         }
         Ok(Self {
             id: model.id.clone(),
@@ -719,7 +726,6 @@ fn verify_runtime(runtime: &Path, cuda: bool) -> Result<(), Box<dyn Error>> {
 }
 
 type Preprocessed = (Vec<u8>, u32, u32, f32, u32, u32);
-type PreprocessedMatting = (Vec<u8>, u32, u32, bool);
 
 pub(crate) fn validate_matting_image(bytes: &[u8]) -> Result<(u32, u32), Box<dyn Error>> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
@@ -735,7 +741,7 @@ pub(crate) fn validate_matting_image(bytes: &[u8]) -> Result<(u32, u32), Box<dyn
     Ok((w, h))
 }
 
-fn preprocess_matting(bytes: &[u8]) -> Result<PreprocessedMatting, Box<dyn Error>> {
+fn decode_matting_image(bytes: &[u8]) -> Result<(image::RgbImage, bool), Box<dyn Error>> {
     use image::ImageDecoder;
     validate_matting_image(bytes)?;
     let mut reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format()?;
@@ -749,10 +755,12 @@ fn preprocess_matting(bytes: &[u8]) -> Result<PreprocessedMatting, Box<dyn Error
     let applied = orientation != image::metadata::Orientation::NoTransforms;
     let mut image = image::DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
-    let image = image.to_rgb8();
-    let (w, h) = image.dimensions();
+    Ok((image.to_rgb8(), applied))
+}
+
+fn matting_tensor(image: &image::RgbImage, profile: Profile) -> Vec<u8> {
     let resized = image::imageops::resize(
-        &image,
+        image,
         MATTING_SIDE,
         MATTING_SIDE,
         image::imageops::FilterType::Triangle,
@@ -762,14 +770,24 @@ fn preprocess_matting(bytes: &[u8]) -> Result<PreprocessedMatting, Box<dyn Error
     let mut input = Vec::with_capacity((MATTING_SIDE * MATTING_SIDE * 3 * 4) as usize);
     for c in 0..3 {
         for pixel in resized.pixels() {
-            input.extend_from_slice(&((pixel[c] as f32 / 255.0 - mean[c]) / std[c]).to_le_bytes());
+            let unit = f32::from(pixel[c]) / 255.0;
+            let value = if profile == Profile::AlphaMatting {
+                unit
+            } else {
+                (unit - mean[c]) / std[c]
+            };
+            input.extend_from_slice(&value.to_le_bytes());
         }
     }
-    Ok((input, w, h, applied))
+    input
 }
 
-fn decode_matte(values: &[f32], w: u32, h: u32) -> Result<String, Box<dyn Error>> {
-    use base64::Engine as _;
+fn matte_pixels(
+    values: &[f32],
+    w: u32,
+    h: u32,
+    profile: Profile,
+) -> Result<image::GrayImage, Box<dyn Error>> {
     if values.len() != (MATTING_SIDE * MATTING_SIDE) as usize
         || !values.iter().all(|v| v.is_finite())
     {
@@ -779,15 +797,28 @@ fn decode_matte(values: &[f32], w: u32, h: u32) -> Result<String, Box<dyn Error>
     let mut max_alpha = 0u8;
     let mut min_alpha = u8::MAX;
     for (pixel, value) in matte.pixels_mut().zip(values) {
-        let alpha = (255.0 / (1.0 + (-value).exp())).round() as u8;
+        let alpha = if profile == Profile::AlphaMatting {
+            (255.0 * value.clamp(0.0, 1.0)).round() as u8
+        } else {
+            (255.0 / (1.0 + (-value).exp())).round() as u8
+        };
         pixel.0[0] = alpha;
         max_alpha = max_alpha.max(alpha);
         min_alpha = min_alpha.min(alpha);
     }
-    if max_alpha == min_alpha {
+    if profile == Profile::Matting && max_alpha == min_alpha {
         return Err("Matting model produced a uniform alpha matte without a usable subject".into());
     }
-    let matte = image::imageops::resize(&matte, w, h, image::imageops::FilterType::CatmullRom);
+    Ok(image::imageops::resize(
+        &matte,
+        w,
+        h,
+        image::imageops::FilterType::CatmullRom,
+    ))
+}
+
+fn encode_matte(matte: image::GrayImage) -> Result<String, Box<dyn Error>> {
+    use base64::Engine as _;
     let mut png = std::io::Cursor::new(Vec::new());
     image::DynamicImage::ImageLuma8(matte).write_to(&mut png, image::ImageFormat::Png)?;
     Ok(format!(
@@ -1507,12 +1538,14 @@ impl InferenceEngine for OnnxEngine {
             return Err("ONNX model does not support image classification".into());
         }
         if let InferenceTaskRequest::PortraitMatting { image_bytes, .. } = task {
-            if self.profile != Profile::Matting {
+            if !self.profile.is_matting() {
                 return Err("ONNX model does not support portrait matting".into());
             }
-            let (input, w, h, orientation_applied) = preprocess_matting(image_bytes)?;
+            let (image, orientation_applied) = decode_matting_image(image_bytes)?;
+            let (w, h) = image.dimensions();
+            let input = matting_tensor(&image, self.profile);
             let (values, provider) = self.infer_preprocessed(&input)?;
-            let alpha_matte = decode_matte(&values, w, h)?;
+            let alpha_matte = encode_matte(matte_pixels(&values, w, h, self.profile)?)?;
             return Ok(InferenceOutput {
                 response: InferenceTaskResponse::PortraitMatting(
                     crate::types::PortraitMattingResponse {
@@ -1531,7 +1564,22 @@ impl InferenceEngine for OnnxEngine {
                 usage: Usage::new(0, 0),
             });
         }
-        if self.profile == Profile::Matting {
+        if let InferenceTaskRequest::VideoMatting {
+            video_bytes,
+            format,
+            ..
+        } = task
+        {
+            if self.profile != Profile::AlphaMatting {
+                return Err("ONNX model does not support video matting".into());
+            }
+            let response = video_matting::execute(self, video_bytes, *format)?;
+            return Ok(InferenceOutput {
+                response: InferenceTaskResponse::VideoMatting(response),
+                usage: Usage::new(0, 0),
+            });
+        }
+        if self.profile.is_matting() {
             return Err("Portrait matting model requires a matting request".into());
         }
         if let InferenceTaskRequest::ImageSegmentation { image_bytes, .. } = task {
@@ -1606,7 +1654,11 @@ impl InferenceEngine for OnnxEngine {
             Profile::Semantic => {
                 return Err("Semantic segmentation model requires a segmentation request".into());
             }
-            Profile::Matting | Profile::Recipe | Profile::Nlu | Profile::Vad => {
+            Profile::Matting
+            | Profile::AlphaMatting
+            | Profile::Recipe
+            | Profile::Nlu
+            | Profile::Vad => {
                 unreachable!()
             }
         };
@@ -1712,7 +1764,7 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
         return vad::worker(&mut session, &mut stdin, &mut stdout);
     }
     loop {
-        let width = if profile == Profile::Matting {
+        let width = if profile.is_matting() {
             MATTING_SIDE
         } else {
             SIDE
@@ -1760,7 +1812,9 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
             Profile::Semantic | Profile::Recipe | Profile::Nlu | Profile::Vad => {
                 unreachable!()
             }
-            Profile::Matting => &[1, 1, 1024, 1024],
+            Profile::Matting | Profile::AlphaMatting => {
+                &[1, 1, MATTING_SIDE as i64, MATTING_SIDE as i64]
+            }
         };
         anyhow::ensure!(
             shape.as_ref() == expected,
@@ -1795,6 +1849,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn alpha_matting_uses_unit_rgb_and_preserves_alpha_without_sigmoid() {
+        let image = image::RgbImage::from_pixel(1, 1, image::Rgb([255, 128, 0]));
+        let tensor = matting_tensor(&image, Profile::AlphaMatting);
+        let plane = MATTING_SIDE as usize * MATTING_SIDE as usize;
+        let sample = |channel| {
+            let index = channel * plane * size_of::<f32>();
+            f32::from_le_bytes(tensor[index..index + size_of::<f32>()].try_into().unwrap())
+        };
+        assert_eq!([sample(0), sample(1), sample(2)], [1.0, 128.0 / 255.0, 0.0]);
+        let transparent = matte_pixels(&vec![0.0; plane], 8, 8, Profile::AlphaMatting).unwrap();
+        assert!(transparent.pixels().all(|pixel| pixel.0 == [0]));
+        let foreground = matte_pixels(&vec![0.75; plane], 8, 8, Profile::AlphaMatting).unwrap();
+        assert!(foreground.pixels().all(|pixel| pixel.0 == [191]));
+    }
+
+    #[test]
     fn portrait_matte_is_soft_and_matches_source_dimensions() {
         use base64::Engine as _;
         let mut values = vec![-4.0; (MATTING_SIDE * MATTING_SIDE) as usize];
@@ -1803,7 +1873,7 @@ mod tests {
                 values[y * MATTING_SIDE as usize + x] = 1.0;
             }
         }
-        let uri = decode_matte(&values, 400, 300).unwrap();
+        let uri = encode_matte(matte_pixels(&values, 400, 300, Profile::Matting).unwrap()).unwrap();
         let png = base64::engine::general_purpose::STANDARD
             .decode(uri.strip_prefix("data:image/png;base64,").unwrap())
             .unwrap();
@@ -1812,7 +1882,7 @@ mod tests {
         assert!((1..128).contains(&image.get_pixel(10, 150)[0]));
         assert!((128..255).contains(&image.get_pixel(390, 150)[0]));
         values[0] = f32::NAN;
-        assert!(decode_matte(&values, 400, 300).is_err());
+        assert!(matte_pixels(&values, 400, 300, Profile::Matting).is_err());
     }
 
     #[test]
@@ -1822,11 +1892,13 @@ mod tests {
         image::DynamicImage::ImageRgb8(image)
             .write_to(&mut png, image::ImageFormat::Png)
             .unwrap();
-        let (tensor, width, height, applied) = preprocess_matting(png.get_ref()).unwrap();
+        let (image, applied) = decode_matting_image(png.get_ref()).unwrap();
+        let (width, height) = image.dimensions();
+        let tensor = matting_tensor(&image, Profile::Matting);
         assert_eq!((width, height), (120, 80));
         assert!(!applied);
         assert_eq!(tensor.len(), (MATTING_SIDE * MATTING_SIDE * 3 * 4) as usize);
-        assert!(preprocess_matting(b"invalid image").is_err());
+        assert!(decode_matting_image(b"invalid image").is_err());
     }
 
     #[test]
@@ -1842,7 +1914,8 @@ mod tests {
         oriented.extend_from_slice(&((payload.len() + 2) as u16).to_be_bytes());
         oriented.extend_from_slice(payload);
         oriented.extend_from_slice(&jpeg.get_ref()[2..]);
-        let (_, width, height, applied) = preprocess_matting(&oriented).unwrap();
+        let (image, applied) = decode_matting_image(&oriented).unwrap();
+        let (width, height) = image.dimensions();
         assert_eq!((width, height), (80, 120));
         assert!(applied);
     }

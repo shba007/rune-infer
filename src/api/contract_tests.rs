@@ -573,6 +573,15 @@ async fn specialist_inference_preserves_route_validation() {
             .encode(include_bytes!("../../tests/fixtures/studio/off-center.png"))
     );
     for (task, description) in tasks {
+        let Some(route) = description["equivalent_route"].as_str() else {
+            assert_eq!(task, "video_matting");
+            let invalid = json!({"type": task, "model": "unknown", "video": "not a data URI"});
+            let (status, body) = specialist_test_response(&router, "/v1/inference", &invalid).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST);
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body["error"]["code"], "invalid_video");
+            continue;
+        };
         let mut body = match task.as_str() {
             "video_generation" => json!({"model":"unknown", "prompt":"A red rectangle"}),
             "mesh_generation" => json!({"model":"unknown", "parameters":{}}),
@@ -584,12 +593,7 @@ async fn specialist_inference_preserves_route_validation() {
             "recognize_objects" => json!({"model":"unknown", "image":image, "targets":[]}),
             _ => json!({"model":"unknown", "image":image}),
         };
-        let original = specialist_test_response(
-            &router,
-            description["equivalent_route"].as_str().unwrap(),
-            &body,
-        )
-        .await;
+        let original = specialist_test_response(&router, route, &body).await;
         body["type"] = json!(task);
         let typed = specialist_test_response(&router, "/v1/inference", &body).await;
         assert_eq!(typed, original, "{task}");

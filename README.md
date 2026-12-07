@@ -6,7 +6,7 @@
 
 # Rune Infer
 
-**A standalone, config-driven AI gateway and OpenAI/Anthropic-compatible model server written in Rust.**
+**An OpenAI-compatible inference gateway and local model server written in Rust.**
 
 [![Rust CI](https://github.com/shba007/rune-infer/actions/workflows/integrate.yml/badge.svg)](https://github.com/shba007/rune-infer/actions/workflows/integrate.yml)
 [![GitHub Release](https://img.shields.io/github/v/release/shba007/rune-infer?color=blue)](https://github.com/shba007/rune-infer/releases)
@@ -22,7 +22,7 @@
 
 </div>
 
-Rune Infer is an OpenAI-compatible inference gateway written in Rust. The master routes requests to cloud providers and registered workers. The worker loads local models on demand and manages engine processes, memory budgets, and idle unloading. Use the master dashboard for local operations or embed each role in a Rust application.
+The master routes requests to cloud providers and registered workers. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master dashboard to manage workers, or embed either role in a Rust application.
 
 ## Goal
 
@@ -34,34 +34,19 @@ See the [system design](system-design.excalidraw) for the request flow, project 
 
 ### Features
 
-- 🌐 **Unified API Gateway**: Drop-in compatible with standard OpenAI SDK endpoints (`/v1/chat/completions`, `/v1/embeddings`, `/v1/audio/*`, `/v1/images/*`, `/v1/moderations`) alongside direct task execution (`/v1/inference`), intent classification (`/v1/nlu/intents`), and document OCR (`/v1/ocr`).
-- 🛡️ **Host-Safe Context & Token Budgeting**: Pre-flight validation computes exact text tokens, visual patch tokens ($28 \times 28$), 3D spatiotemporal video tubelets, and output reserves before execution—rejecting out-of-bounds requests with HTTP 400 before native GGML aborts (`SIGABRT`).
-- ⚡ **Orchestrated Engine Backends**: Seamlessly drives 8 managed subprocesses and native Rust engines (`llama-server`, `llama-server-prism`, `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, native safetensors `encoder`, and Cactus `needle`) across 15 modalities with automatic binary discovery and runtime fallback order.
-- 🔄 **Cloud Routing & Proxy Resilience**: Unified cloud adapters for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints featuring token-bucket rate limiting, concurrency gates, queue timeouts, and automatic retries.
-- 🖥️ **Live Master Dashboard**: Built-in Ratatui terminal UI displays real-time VRAM usage, generation speeds (tok/s), latency sparklines, and structured audit logs; automatically falls back to headless mode in non-TTY, daemon, or container environments.
-- 📦 **Zero-Code Configuration**: Schema 3 JSON server settings and model catalog with strict model validation, environment variable interpolation (`{{ENV_VAR}}`), and LoRA adapter specifications.
+- **Inference API** for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
+- **Managed local engines** with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
+- **Cloud routing** for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
+- **Master dashboard** for model and engine management on registered workers, request latency, token throughput, and GPU memory usage.
+- **JSON configuration** with schema validation and environment variable interpolation.
 
 ---
 
 ## Architecture
 
 ```text
- clap CLI (main.rs) ── dotenvy ── config.rs (server.json, catalog.json, {{ENV}} templating)
-        │
-   axum router (api.rs) ── auth middleware (Bearer / x-api-key)
-        │   /v1/chat/completions  /v1/responses  /v1/messages (+ /anthropic/*)
-        │   /v1/images/*  /v1/audio/*  /v1/embeddings  /v1/moderations
-        │   /v1/nlu/intents  /v1/ocr  /v1/inference  /v1/models  /health
-        │
-   ┌────┴────────────────────────┐
-   │ local model                 │ remote model
-   │ inference/registry.rs       │ proxy/ (controller + adapters:
-   │ lazy load, VRAM budget,     │  openai, anthropic, gemini, openrouter)
-   │ LRU eviction                │ rate limit, queue, retries
-   └────┬────────────────────────┘
-        │ InferenceEngine trait (inference/traits.rs)
-   engines/: llama-server (subprocess, auto-install), sd-server, crispasr,
-             nemo-speech, audio-cpp, needle (cact), encoder (safetensors)
+Client → Master API ─┬→ Registered worker → Local engine → Model
+                     └→ Cloud adapter → Provider
 ```
 
 See [AGENTS.md](AGENTS.md) for architectural guidelines, design philosophy, and engine details.
@@ -69,6 +54,9 @@ See [AGENTS.md](AGENTS.md) for architectural guidelines, design philosophy, and 
 ---
 
 ## Benchmarks & VRAM Protection
+
+<details>
+<summary>Gateway overhead and model residency results</summary>
 
 ### 1. Gateway Overhead (Rust Routing & Pre-flight Budgeting)
 
@@ -92,6 +80,8 @@ Tested with **`qwen3.8-27b`** (~13.8 GiB) and **`ternary-bonsai-2-27b-pq2-0`** (
 |:---|:---|:---:|:---|
 | **Standard Unmanaged Runners**<br>*(e.g. raw scripts, concurrent engine instances)* | Attempts to allocate both models into GPU memory simultaneously | **~22.3 GiB**<br>*(exceeds 16 GiB ceiling)* | ❌ **OOM Crash**<br>`CUDA error: out of memory`<br>`SIGABRT` |
 | **Rune Infer**<br>*(Host-Safe VRAM Budgeting + LRU Swapping)* | Enforces `max_loaded_models = 1`, intercepts memory pressure, drains in-flight requests, LRU-evicts idle models, and swaps gracefully | **Bounded ≤ 16 GiB** | ✅ **Zero Host Crashes**<br>Smooth request completion |
+
+</details>
 
 ---
 
@@ -126,19 +116,29 @@ cargo build --release --locked --bin rune-infer-worker
 cargo build --release --locked --no-default-features --features master-tui --bin rune-infer-master
 ```
 
+### Self-update
+
+```sh
+rune-infer-worker self-update --check
+rune-infer-worker self-update
+```
+
+The updater verifies the release checksum and executable version before replacing the worker binary. It preserves configuration and models. `--check` verifies the archive without installing it. Use `--version <release>` to select a release, then restart the worker after updating. See [installation](docs/INSTALLATION.md).
+
 ## Quick Start
 
 In separate terminals, run:
 
 ```sh
 rune-infer-worker serve
-rune-infer serve
+rune-infer-master serve
 ```
 
-The first command starts the headless worker on loopback port 8080. The second
-opens the master TUI on loopback port 8081. In a source checkout, `cargo serve`
-also opens the master dashboard. Use `rune-infer-master serve --headless` for a
-background service. Each executable lists its own commands with `--help`.
+The worker listens on loopback port 8080. The master opens its dashboard and
+listens on port 8081. The native installer also provides `rune-infer serve`, and
+`cargo serve` opens the dashboard from a source checkout. Use `serve --headless`
+on the master for a background service. Run either binary with `setup` to
+initialize its configuration or `--config` to select an existing configuration.
 
 Configure cloud providers in the master's `catalog.json`. To register a worker,
 give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
@@ -148,9 +148,112 @@ select the worker, press `m` for models or `e` for engines, and press `i`
 then Enter to start the selected installation. Use `p` for progress or `c`
 to cancel.
 
-Embedding hosts can start independent listeners with
-`rune_infer::master::serve_embedded` (feature `master`) and
-`rune_infer::worker::serve_embedded`.
+## Docker Compose
+
+Deploy both roles from GitHub Container Registry on Linux amd64 or arm64. Save
+this as `compose.yaml`. The master listens on host port 8081, and the worker
+registers over the private Compose network. [Release tags](https://github.com/shba007/rune-infer/releases)
+
+```yaml
+services:
+  master:
+    image: ghcr.io/shba007/rune-infer-master:${RUNE_VERSION:-v0.23.0}
+    restart: unless-stopped
+    ports: ["127.0.0.1:${RUNE_MASTER_PUBLISH_PORT:-8081}:8080"]
+    environment:
+      RUNE_API_KEY: ${RUNE_MASTER_API_KEY:?Set RUNE_MASTER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
+  worker:
+    image: ghcr.io/shba007/rune-infer-worker:${RUNE_VERSION:-v0.23.0}
+    restart: unless-stopped
+    depends_on:
+      master:
+        condition: service_healthy
+    environment:
+      RUNE_API_KEY: ${RUNE_WORKER_API_KEY:?Set RUNE_WORKER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
+      RUNE_MASTER_URL: http://master:8080
+      RUNE_WORKER_URL: http://worker:8080
+    volumes: ["worker-config:/app/config", "worker-engines:/app/bin", "worker-models:/app/models"]
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+```
+
+Set `RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY`, and `RUNE_REGISTRATION_KEY`
+to three distinct secrets in your shell or a local `.env` file. Set `RUNE_VERSION`
+to select another published release for both images. If port 8081 is in use,
+set `RUNE_MASTER_PUBLISH_PORT` and use that port in the client URL and health check.
+
+```sh
+docker compose up -d --wait
+curl -fsS http://127.0.0.1:8081/health
+docker compose exec worker rune-infer-worker download
+```
+
+The last command lists installable models. Run it again with a model ID to
+install that model. Clients use the master API key at `http://127.0.0.1:8081/v1`.
+Use `docker compose logs -f` to follow both services.
+
+For source builds and existing data mounts, use the repository's
+[Compose file](docker-compose.yml) with `docker compose up --build -d --wait`.
+Add the [NVIDIA GPU override](docker-compose.cuda.yml) with the host's NVIDIA
+container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
+directory. Add the [FFmpeg override](docker-compose.ffmpeg.yml) with
+`RUNE_FFMPEG_MOUNT` set to a Linux FFmpeg executable for media workflows.
+
+## Works out of the box with
+
+Start the Rune Infer master with a registered worker and an installed chat model. These recipes use the master API key (`RUNE_API_KEY`) and the example model ID `qwen3.5-4b-q4-k-m`. To use another model, copy its ID from `GET /v1/models`.
+
+### Claude Code
+
+Connect Rune Infer to Open WebUI using the recipe below. Open WebUI bridges Claude Code's Anthropic Messages requests to Rune Infer's Chat Completions API. In `~/.claude/settings.json`, use an **Open WebUI API key** for the bridge and then start `claude`. [Open WebUI's Claude Code setup](https://docs.openwebui.com/reference/api-endpoints/#anthropic-messages-api)
+
+```json
+{
+  "model": "qwen3.5-4b-q4-k-m",
+  "env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:3000/api",
+          "ANTHROPIC_AUTH_TOKEN": "<Open WebUI API key>", "ANTHROPIC_DEFAULT_HAIKU_MODEL": "qwen3.5-4b-q4-k-m"}
+}
+```
+
+### Open WebUI
+
+Use a URL that the Open WebUI server can reach. The loopback URL below assumes Open WebUI and the master share a network namespace. [Open WebUI connection settings](https://docs.openwebui.com/getting-started/quick-start/connect-a-provider/starting-with-openai-compatible/)
+
+```text
+Admin Settings → Connections → OpenAI API → Add Connection
+URL: http://127.0.0.1:8081/v1
+API Key: <Rune Infer master API key>
+Save the connection.
+Select qwen3.5-4b-q4-k-m in Chat.
+```
+
+### Cursor
+
+Cursor sends custom-model requests through its servers. Replace `infer.example.com` with your master's authenticated public HTTPS endpoint that supports streaming. [Cursor's endpoint requirements](https://forum.cursor.com/t/using-local-model-with-cursor/149366/3)
+
+```text
+Cursor Settings → Models
+Use OpenAI API Key: On · Key: <Rune Infer master API key>
+Override OpenAI Base URL: On · URL: https://infer.example.com/v1
+Add Model: qwen3.5-4b-q4-k-m
+Select qwen3.5-4b-q4-k-m in Chat.
+```
+
+### Continue
+
+Save as `~/.continue/config.yaml` and set `RUNE_API_KEY` in `~/.continue/.env`. [Continue's OpenAI-compatible setup](https://docs.continue.dev/customize/model-providers/top-level/openai), [Continue's local secrets](https://docs.continue.dev/faqs#managing-local-secrets-and-environment-variables)
+
+```yaml
+name: Rune Infer
+version: 1.0.0
+schema: v1
+models:
+  - {name: Rune Infer, provider: openai, model: qwen3.5-4b-q4-k-m, apiBase: 'http://127.0.0.1:8081/v1', apiKey: '${{ secrets.RUNE_API_KEY }}'}
+```
 
 ## Programmatic Usage (Rust Library API)
 
@@ -172,37 +275,6 @@ Rune Infer loads two schema 3 files from the selected role's config directory.
 
 Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Model entries reject unknown fields. Installation uses the separate v2 model and engine registries. See the [installation guide](docs/INSTALLATION.md) for home selection.
 
-## Docker Compose
-
-Set `RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY`, and a shared
-`RUNE_REGISTRATION_KEY` in the shell or a local Compose `.env` file, then run:
-
-```sh
-docker compose up --build --wait -d
-```
-
-Clients connect to `http://127.0.0.1:8081` with the master API key. The worker
-registers over the private Compose network. The master stays a gateway and
-the worker persists its config, engines, models, and logs in named volumes.
-The worker ships with an empty local catalog ready for model installation.
-Use `RUNE_MASTER_CONFIG_MOUNT` for a custom master config directory. Use
-`RUNE_WORKER_CONFIG_MOUNT`, `RUNE_WORKER_ENGINES_MOUNT`, and
-`RUNE_WORKER_MODELS_MOUNT` to mount existing worker data writable by UID 10001.
-
-For NVIDIA GPU access, install the NVIDIA container runtime on the host, set
-`RUNE_CUDA_LIB_MOUNT` to a directory containing the Linux CUDA runtime libraries
-required by the selected engine, and include
-`-f docker-compose.yml -f docker-compose.cuda.yml`. For example, the CUDA 13.3
-Prism engine uses CUDA Runtime and cuBLAS 13. Both images stay independent of the
-CUDA runtime version. See the [NVIDIA Linux installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-linux/index.html) for runtime packages.
-
-For workflows that use FFmpeg, set `RUNE_FFMPEG_MOUNT` to a Linux FFmpeg executable
-and include `-f docker-compose.ffmpeg.yml` after the base Compose file.
-
-Authenticated `GET /v1/workers` reports active workers and model IDs.
-Run `bash scripts/smoke-docker.sh` to build both images and test a chat
-request through the master and worker using the bundled test engine.
-
 ## API Endpoints
 
 All endpoints except `/health` require authentication when `server.api_key` or `RUNE_API_KEY` is configured (`Authorization: Bearer <token>` or `x-api-key: <token>`).
@@ -213,6 +285,7 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/capabilities` | `GET` | Discover execution constraints and operation schemas for text embeddings, reranking, and image captions. |
 | `/v1/models` | `GET` | List configured models with capability flags and MTP draft headers (`x-mtp-available`). |
 | `/v1/models/{model}` | `GET` | Retrieve metadata and capabilities for a specific model ID. |
+| `/v1/workers` | `GET` | List registered workers and their model IDs on the master. |
 | `/v1/chat/completions` | `POST` | OpenAI-compatible chat completion. Supports SSE streaming (`stream: true`), multimodal inputs, tools, and JSON schema. |
 | `/v1/embeddings` | `POST` | Text embeddings generation (supported by native `encoder` or remote providers). |
 | `/v1/moderations` | `POST` | Content safety moderation checks. |
@@ -252,6 +325,8 @@ in the query and send the existing multipart form. Read the result in the
 dedicated route's format, including raw WAV, OBJ, and GLB when applicable.
 `GET /v1/capabilities` lists the supported task names under `operations.specialist_inference`.
 The typed requests and dedicated routes share validation, model selection, and provenance.
+
+See the [Screen Insight integration](docs/SCREEN-INSIGHT.md) for the tested image API.
 
 ### Multimodal & Media Ingestion
 
@@ -322,6 +397,9 @@ cargo clippy --all-targets -- -D warnings
 # Format code with Rust Edition 2024
 cargo fmt --all
 
+# Build and smoke-test the Docker master and worker
+bash scripts/smoke-docker.sh
+
 # Verify commit messages with cocogitto
 cog verify --file <commit-message-file>
 
@@ -360,49 +438,8 @@ The repository uses `.cargo-husky` to enforce:
 
 ### License & Contributors
 
-Published under the [MIT](https://github.com/shba007/rune-infer/blob/main/LICENSE) license.
-
-<br>
+Published under the [MIT license](LICENSE).
 
 <a href="https://github.com/shba007/rune-infer/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=shba007/rune-infer" alt="Contributors">
 </a>
-
-### Explicit server startup
-
-`rune-infer-master serve` opens the master dashboard in an interactive
-terminal. The native installer provides `rune-infer serve` as a shortcut.
-`rune-infer-worker serve` starts the headless worker. Use the corresponding
-`setup` command to initialize configuration or `--config` to select it.
-
-### Self-update
-
-```sh
-rune-infer-worker self-update --check
-rune-infer-worker self-update
-rune-infer-worker self-update --version 0.9.1
-```
-
-Self-update replaces the executable being invoked, including custom installation
-locations. It downloads the platform archive and SHA-256 file, verifies the
-checksum and executable version, and restores the previous binary if installation
-validation fails. Equal or older versions leave the installation unchanged.
-Configuration, models, Kit, plugins and PATH are untouched; restart an existing
-server to use the update. Stable releases on Windows, Linux and macOS x64/arm64
-are supported when the corresponding release asset is available.
-
-`--check` downloads and verifies the archive without replacing the executable.
-Both commands need write access to the executable directory and the system `tar`
-utility (included with current Windows). No Rust toolchain is needed by users.
-`RUNE_VERSION`, `RUNE_REPO` and `RUNE_BASE_URL` retain the installer's meanings;
-the latter accepts a mirror URL or local asset directory. `--version` takes
-precedence over `RUNE_VERSION`. Checksums cannot be disabled for self-update.
-`RUNE_INSTALL_DIR` does not redirect self-update: invoke the installation you want
-to update. Trusted mirrors provide executable code, just like the release source.
-
-Concurrent updates are refused. After an interrupted update, confirm no updater
-is running before removing `.rune-infer-self-update.lock` beside the executable;
-if replacement was interrupted, restore the retained `.rune-infer-previous-*`
-backup first. Windows may retain that backup while the old executable is running;
-the command reports its path so it can be removed after exit.
-See [Screen Insight integration](docs/SCREEN-INSIGHT.md) for the tested image API.

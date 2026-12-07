@@ -2,7 +2,7 @@ use super::{
     AppState, MeshRequest, ModelExecutionGate, audio, images, local_execution,
     mesh_generation_handler, nlu, videos,
 };
-use crate::inference::types::InferenceTaskRequest;
+use crate::inference::types::{InferenceTaskRequest, InferenceTaskResponse, MattingVideoFormat};
 use crate::types::{
     DetectObjectsRequest, ImageClassificationRequest, ImageEmbeddingsRequest,
     ImageGroundingRequest, ImageRestorationRequest, ImageSegmentationRequest,
@@ -23,6 +23,7 @@ enum SpecialistRequest {
     ImageSegmentation(ImageSegmentationRequest),
     ImageClassification(ImageClassificationRequest),
     PortraitMatting(ImageSegmentationRequest),
+    VideoMatting(VideoMattingRequest),
     ImageEmbedding(ImageEmbeddingsRequest),
     RecognizeObjects(RecognizeObjectsRequest),
     ImageGrounding(ImageGroundingRequest),
@@ -50,6 +51,7 @@ impl SpecialistRequest {
             Self::PortraitMatting(body) => {
                 images::portrait_matting_handler(state, headers, Json(body)).await
             }
+            Self::VideoMatting(body) => body.execute(state.0, headers).await,
             Self::ImageEmbedding(body) => {
                 images::image_embeddings_handler(state, headers, Json(body)).await
             }
@@ -73,6 +75,72 @@ impl SpecialistRequest {
             }
             Self::MeshGeneration(body) => mesh_generation_handler(state, headers, Json(body)).await,
             Self::NluIntent(body) => nlu::nlu_intents_handler(state, headers, Json(body)).await,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct VideoMattingRequest {
+    model: String,
+    video: String,
+}
+
+impl VideoMattingRequest {
+    async fn execute(self, state: Arc<AppState>, headers: HeaderMap) -> Response {
+        use crate::inference::engines::onnx::video_matting::MAX_INPUT_BYTES;
+        use base64::Engine as _;
+
+        let invalid = || {
+            local_execution::error(
+                StatusCode::BAD_REQUEST,
+                "invalid_video",
+                "Provide a base64 MP4 or WebM data URI up to 16 MiB",
+            )
+        };
+        let (format, payload) = match self.video.split_once(',') {
+            Some(("data:video/mp4;base64", payload)) => (MattingVideoFormat::Mp4, payload),
+            Some(("data:video/webm;base64", payload)) => (MattingVideoFormat::Webm, payload),
+            _ => return invalid(),
+        };
+        if payload.len() > MAX_INPUT_BYTES.div_ceil(3) * 4 {
+            return invalid();
+        }
+        let video_bytes = match base64::engine::general_purpose::STANDARD.decode(payload) {
+            Ok(bytes) if !bytes.is_empty() && bytes.len() <= MAX_INPUT_BYTES => bytes,
+            _ => return invalid(),
+        };
+        let model = self.model.trim();
+        if model.is_empty() {
+            return local_execution::error(
+                StatusCode::BAD_REQUEST,
+                "model_required",
+                "A model ID is required",
+            );
+        }
+        let task = InferenceTaskRequest::VideoMatting {
+            video_bytes,
+            format,
+        };
+        let gate = match ModelExecutionGate::enter(&state, &headers, model) {
+            Ok(gate) => gate,
+            Err(response) => return response,
+        };
+        let engine = match gate.load_task_engine(&state, &task).await {
+            Ok(engine) => engine,
+            Err(response) => return response,
+        };
+        match gate.execute_task(&state, engine, task).await {
+            Ok(output) => match output.response {
+                InferenceTaskResponse::VideoMatting(result) => {
+                    gate.attach_headers(&state, Json(result).into_response())
+                }
+                _ => local_execution::error(
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "invalid_matte",
+                    "Model did not produce a transparent video",
+                ),
+            },
+            Err(response) => response,
         }
     }
 }

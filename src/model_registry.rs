@@ -1570,7 +1570,8 @@ fn install_with(
                     defaults.tasks == [crate::inference::engines::gnm::TASK]
                 }
                 [a] if a == "Portrait Matting" => {
-                    defaults.tasks == ["image-to-matting"]
+                    (defaults.tasks == ["image-to-matting"]
+                        || defaults.tasks == ["image-to-matting", "video-to-video"])
                         && defaults.capabilities.as_deref()
                             == Some(&["Portrait Matting".to_string()][..])
                 }
@@ -3263,6 +3264,7 @@ mod tests {
             "h3-image-sentinel7-3482304",
             "qwen4-35b-a3b-ud-iq4-xs",
             "qwen4-35b-a3b-gsq-rco-iq3-s",
+            "qwen4-heretic-35b-a3b-iq2-m",
             "qwen3.5-4b-q4-k-m",
             "qwen4-35b-a3b-nvfp4",
             "krea-2-raw-12b-q4-k-m",
