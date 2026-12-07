@@ -23,6 +23,7 @@ use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
 #[cfg(feature = "master-tui")]
 mod dashboard;
 mod live;
+mod pool;
 
 struct Worker {
     url: Url,
@@ -62,7 +63,12 @@ pub async fn serve(
     let registration_key = std::env::var(REGISTRATION_KEY)
         .ok()
         .filter(|key| !key.trim().is_empty());
-    serve_embedded(cloud, registration_key, listener, shutdown).await
+    let state = create_master(cloud, registration_key)?;
+    let app = pool::attach(router(state.clone()), &state.api_key)?;
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown)
+        .await?;
+    Ok(())
 }
 
 pub async fn serve_embedded(
@@ -122,7 +128,7 @@ pub async fn serve_with_dashboard(
     let address = listener.local_addr()?;
     let (stop, stopped) = tokio::sync::oneshot::channel();
     let (events, updates) = tokio::sync::mpsc::channel(512);
-    let app = dashboard_router(router(state.clone()), events);
+    let app = dashboard_router(pool::attach(router(state.clone()), &state.api_key)?, events);
     let mut server = tokio::spawn(async move {
         axum::serve(listener, app)
             .with_graceful_shutdown(async {
