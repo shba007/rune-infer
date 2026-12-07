@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Set worker_engine_id to the installed engine ID. This can delete engine files from the worker.
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}"
+method: DELETE
+headers:
+  Accept: application/json
+order: 8000

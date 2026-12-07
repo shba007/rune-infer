@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Check installation status for worker_engine_id.
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/installation"
+method: GET
+headers:
+  Accept: application/json
+order: 7000

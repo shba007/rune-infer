@@ -1,0 +1,8 @@
+$kind: http-request
+description: >-
+  Set worker_model_id to the installed model ID. This can delete model files from the worker.
+url: "{{worker_url}}/v1/management/models/{{worker_model_id}}"
+method: DELETE
+headers:
+  Accept: application/json
+order: 4000

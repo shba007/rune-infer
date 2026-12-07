@@ -1,6 +1,12 @@
 $kind: collection
 description: Comprehensive API collection for Rune Infer — an OpenAI-compatible standalone model server in Rust.
 variables:
+  worker_url: ""
+  worker_api_key: ""
+  worker_model_id: ""
+  worker_model_revision: ""
+  worker_model_manifest: ""
+  worker_engine_id: ""
   base_url: http://127.0.0.1:8080
   api_key: sk-rune-local-test-key
   chat_model: qwen3.8-27b
@@ -25,3 +31,9 @@ variables:
   nlu_model: mmbert32k-intent-classifier-merged
   s2st_model: seamless-m4t-v2-large
   diarization_model: nemotron-3-diarization
+auth:
+  - id: ad303bc1-ebd6-4950-8235-be16d474ac3d
+    type: bearer
+    name: Bearer Token
+    credentials:
+      token: "{{api_key}}"

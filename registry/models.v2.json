@@ -737,6 +737,68 @@
       }
     },
     {
+      "family": "Qwen4",
+      "id": "qwen4-35b-a3b-gsq-rco-iq3-s",
+      "name": "Qwen4 35B A3B (GSQ-RCO IQ3_S)",
+      "description": "ISTA-DASLab's mixed-precision IQ3_S GGUF for text and image input, with the shared Q8_0 n-gram table.",
+      "release_date": "2026-12-05",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+      "param_count": "35B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
+      "latest": "0742705378427bf2655f4cfbbfa4cc1a03d37a97",
+      "versions": {
+        "0742705378427bf2655f4cfbbfa4cc1a03d37a97": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+              "size_bytes": 16613949728,
+              "sha256": "8f6eca998b30c253110c9916abcdc6d3ce659e771036feed1d918c92e92beb6e",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/0742705378427bf2655f4cfbbfa4cc1a03d37a97/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+              "size_bytes": 21760487616,
+              "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/0742705378427bf2655f4cfbbfa4cc1a03d37a97/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Qwen4-35B-A3B-BF16.gguf",
+              "size_bytes": 902822048,
+              "sha256": "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/0742705378427bf2655f4cfbbfa4cc1a03d37a97/mmproj-Qwen4-35B-A3B-BF16.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision"
+        ],
+        "local": {
+          "params": 35000000000,
+          "bits_per_weight": 3.5,
+          "gpu_layers": 99,
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+        }
+      }
+    },
+    {
       "family": "Qwen3.8",
       "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
       "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
