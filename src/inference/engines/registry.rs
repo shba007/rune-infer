@@ -1563,11 +1563,12 @@ mod tests {
             assert_eq!(selected["assets"][0]["browser_download_url"], package.url);
         }
         let release = preferred_llama_release(&preferred, gpu).unwrap();
-        assert_eq!(release["rune_build_tag"], "b12966");
+        assert_eq!(release["rune_build_tag"], "b13029");
         assert!(release["rune_registry_versions"]["12603"].is_null());
         assert_eq!(release["rune_registry_versions"]["12651"], 4);
         assert_eq!(release["rune_registry_versions"]["12776"], 5);
         assert_eq!(release["rune_registry_versions"]["12966"], 6);
+        assert_eq!(release["rune_registry_versions"]["13029"], 7);
         assert_eq!(
             release["rune_preselected_asset"],
             release["assets"][0]["name"]
@@ -1578,7 +1579,7 @@ mod tests {
         let release = parse_llama_engine(SEED, "llama-server-prism").unwrap();
         let versions: BTreeMap<String, u64> =
             serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
-        let latest = "prism-b12303-ba8becb";
+        let latest = "prism-b12368-cefef7c";
         assert_eq!(
             compare_prism_revision(&versions, 10831, "9d9efea11", latest),
             Some(std::cmp::Ordering::Less)
@@ -1592,7 +1593,7 @@ mod tests {
             Some(std::cmp::Ordering::Less)
         );
         assert_eq!(
-            compare_prism_revision(&versions, 12303, "ba8becb", latest),
+            compare_prism_revision(&versions, 12368, "cefef7c", latest),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
@@ -1612,7 +1613,7 @@ mod tests {
     #[test]
     fn sd_registry_contains_verified_bundles_and_ordered_commits() {
         let release = parse_sd(SEED).unwrap();
-        let latest = "master-1202-825c96f";
+        let latest = "master-1221-9e2415c";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["c6dfa9d"], 1);
         assert_eq!(release["rune_registry_revisions"]["3be2378"], 2);
@@ -1620,6 +1621,7 @@ mod tests {
         assert_eq!(release["rune_registry_revisions"]["e637c7b"], 4);
         assert_eq!(release["rune_registry_revisions"]["5fdf590"], 5);
         assert_eq!(release["rune_registry_revisions"]["825c96f"], 6);
+        assert_eq!(release["rune_registry_revisions"]["9e2415c"], 7);
         {
             let revisions =
                 serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
@@ -1632,7 +1634,7 @@ mod tests {
                 Some(std::cmp::Ordering::Less)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit 825c96f", latest),
+                compare_sd_registry(&revisions, "commit 9e2415c", latest),
                 Some(std::cmp::Ordering::Equal)
             );
             assert_eq!(
@@ -1657,11 +1659,12 @@ mod tests {
     #[test]
     fn crispasr_registry_validates_artifacts_and_release_order() {
         let release = parse_crispasr(SEED).unwrap();
-        assert_eq!(release["tag_name"], "v0.8.56");
+        assert_eq!(release["tag_name"], "v0.8.59");
         assert_eq!(release["rune_registry_revisions"]["0.8.48"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.8.49"], 2);
         assert_eq!(release["rune_registry_revisions"]["0.8.55"], 3);
         assert_eq!(release["rune_registry_revisions"]["0.8.56"], 4);
+        assert_eq!(release["rune_registry_revisions"]["0.8.59"], 5);
         assert_eq!(release["assets"].as_array().unwrap().len(), 12);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1670,17 +1673,18 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "crispasr")
             .unwrap();
-        engine["versions"]["v0.8.56"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["v0.8.59"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_crispasr(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
     #[test]
     fn audio_registry_requires_complete_verified_bundles() {
         let release = parse_audio(SEED).unwrap();
-        let latest = "v0.9.7";
+        let latest = "v0.9.8";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.9.3"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.9.6"], 2);
         assert_eq!(release["rune_registry_revisions"]["0.9.7"], 3);
+        assert_eq!(release["rune_registry_revisions"]["0.9.8"], 4);
         assert_eq!(release["assets"].as_array().unwrap().len(), 8);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1768,16 +1772,16 @@ mod tests {
     #[test]
     fn seed_is_valid_and_pinned() {
         let r = parse_llama(SEED).unwrap();
-        assert_eq!(r["tag_name"], "b13024");
-        assert_eq!(r["published_at"], "2026-12-06");
+        assert_eq!(r["tag_name"], "b13146");
+        assert_eq!(r["published_at"], "2026-12-10");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 13024, 13024),
+            compare_llama_build(&order, 13146, 13146),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 12973, 13024),
+            compare_llama_build(&order, 13024, 13146),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1802,7 +1806,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b13024"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["b13146"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
         v["schema_version"] = 9.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());

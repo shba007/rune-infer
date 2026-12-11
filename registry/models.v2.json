@@ -565,7 +565,7 @@
         "Vision"
       ],
       "install_dir": "jesdga/Qwen4-35B-A3B-Basalt",
-      "latest": "6c7102b35b5ab96076652f771ad25fb6df8d5062",
+      "latest": "4fb875b2d5464e9e0db9071a43d78f9786720b03",
       "versions": {
         "6c7102b35b5ab96076652f771ad25fb6df8d5062": {
           "release_number": 1,
@@ -576,6 +576,18 @@
               "size_bytes": 34384266479,
               "sha256": "bf3508be2b110236fe6142182821ef774a7dce3fa18f0c5dc94cd7c49d2531fb",
               "url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt/resolve/6c7102b35b5ab96076652f771ad25fb6df8d5062/Qwen4-35B-A3B-NVFP4.basalt"
+            }
+          ]
+        },
+        "4fb875b2d5464e9e0db9071a43d78f9786720b03": {
+          "release_number": 2,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-NVFP4.basalt",
+              "size_bytes": 34384266513,
+              "sha256": "09bc931b1a7b8e2544fcc2b9d8c567f72e778fd4b4cbad0d7c21f7a74e3d07c0",
+              "url": "https://huggingface.co/jesdga/Qwen4-35B-A3B-Basalt/resolve/4fb875b2d5464e9e0db9071a43d78f9786720b03/Qwen4-35B-A3B-NVFP4.basalt"
             }
           ]
         }
@@ -631,7 +643,7 @@
         "Vision"
       ],
       "install_dir": "unsloth/Qwen4-35B-A3B-GGUF",
-      "latest": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "latest": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
       "versions": {
         "85a51187d937d87d799be9a10fa30732ee31432c": {
           "release_number": 1,
@@ -656,6 +668,32 @@
               "size_bytes": 902822144,
               "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
               "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf"
+            }
+          ]
+        },
+        "3260a77d6f04ad2a5b227b1915b6a1d148140fad": {
+          "release_number": 2,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf",
+              "size_bytes": 12954108000,
+              "sha256": "790e2aa968be66f52fd0a0c0d34d41f7f4c1695e63bdb6e72212027076a2b155",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf",
+              "size_bytes": 11520258240,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ2_XS/Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-BF16.gguf",
+              "size_bytes": 902822144,
+              "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf"
             }
           ]
         }
@@ -692,7 +730,7 @@
         "Vision"
       ],
       "install_dir": "unsloth/Qwen4-35B-A3B-GGUF",
-      "latest": "85a51187d937d87d799be9a10fa30732ee31432c",
+      "latest": "3260a77d6f04ad2a5b227b1915b6a1d148140fad",
       "versions": {
         "85a51187d937d87d799be9a10fa30732ee31432c": {
           "release_number": 1,
@@ -717,6 +755,32 @@
               "size_bytes": 902822144,
               "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
               "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/85a51187d937d87d799be9a10fa30732ee31432c/mmproj-BF16.gguf"
+            }
+          ]
+        },
+        "3260a77d6f04ad2a5b227b1915b6a1d148140fad": {
+          "release_number": 2,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+              "size_bytes": 20516282464,
+              "sha256": "9ac1d6d207656af457571f7acd06896f0af1a71c40cd14ea1c99d2c1d2bd1832",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+              "size_bytes": 11520258240,
+              "sha256": "419b93856e79a6f2338160d98d3b6b75042c57786af92c3010405b7b808dc4b4",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-BF16.gguf",
+              "size_bytes": 902822144,
+              "sha256": "db3ccef727493272bd338ca87a3e186caaf5fe442118de1c561f7e07ac15a70e",
+              "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/3260a77d6f04ad2a5b227b1915b6a1d148140fad/mmproj-BF16.gguf"
             }
           ]
         }
@@ -752,7 +816,7 @@
         "Vision"
       ],
       "install_dir": "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF",
-      "latest": "0742705378427bf2655f4cfbbfa4cc1a03d37a97",
+      "latest": "5ad37d0645bfce69cab202c1077fad1243e25bed",
       "versions": {
         "0742705378427bf2655f4cfbbfa4cc1a03d37a97": {
           "release_number": 1,
@@ -777,6 +841,32 @@
               "size_bytes": 902822048,
               "sha256": "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a",
               "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/0742705378427bf2655f4cfbbfa4cc1a03d37a97/mmproj-Qwen4-35B-A3B-BF16.gguf"
+            }
+          ]
+        },
+        "5ad37d0645bfce69cab202c1077fad1243e25bed": {
+          "release_number": 2,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+              "size_bytes": 16613949728,
+              "sha256": "4177fa7433d4f4d98a079d2520ae85316151ed883b2a2f2fd1ab05d18c2d73c6",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf"
+            },
+            {
+              "id": "model_shard_002",
+              "filename": "Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00002-of-00002.gguf",
+              "size_bytes": 21760487616,
+              "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Qwen4-35B-A3B-BF16.gguf",
+              "size_bytes": 902822048,
+              "sha256": "93d26db1c905ea7fe0635cd85ff7622c477b94dc5d6fbe3f9926a14ad123d69a",
+              "url": "https://huggingface.co/ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/5ad37d0645bfce69cab202c1077fad1243e25bed/mmproj-Qwen4-35B-A3B-BF16.gguf"
             }
           ]
         }
@@ -13971,7 +14061,9 @@
       "source_url": "https://huggingface.co/mohvfx/ben3-onnx",
       "engine": "onnx",
       "format": "onnx",
-      "capabilities": ["Portrait Matting"],
+      "capabilities": [
+        "Portrait Matting"
+      ],
       "hardware_mode": "any",
       "install_dir": "mohvfx/ben3-onnx",
       "latest": "65a0694ba2a9ba7795df52b32bdfcd0d58d6b959",
@@ -13990,15 +14082,22 @@
         }
       },
       "catalog": {
-        "tasks": ["image-to-matting", "video-to-video"],
+        "tasks": [
+          "image-to-matting",
+          "video-to-video"
+        ],
         "local": {
           "params": null,
           "bits_per_weight": 32,
           "gpu_layers": 99,
           "args": ""
         },
-        "engines": ["onnx"],
-        "capabilities": ["Portrait Matting"]
+        "engines": [
+          "onnx"
+        ],
+        "capabilities": [
+          "Portrait Matting"
+        ]
       }
     },
     {
