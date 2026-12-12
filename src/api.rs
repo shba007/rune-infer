@@ -354,6 +354,14 @@ async fn health_handler(
     Json(response).into_response()
 }
 
+pub(crate) fn local_model_files_present(model: &crate::config::ModelConfig) -> bool {
+    std::path::Path::new(&model.model_path).exists()
+        && model
+            .mmproj_path
+            .as_ref()
+            .is_none_or(|path| std::path::Path::new(path).is_file())
+}
+
 pub(crate) fn model_config_to_info(
     m: &crate::config::ModelConfig,
     loaded_models: &[String],
@@ -390,12 +398,7 @@ pub(crate) fn model_config_to_info(
 
     let mut info = ModelInfo::new(&m.id);
     info.tasks = m.tasks.clone();
-    info.installed = m.is_local().then(|| {
-        std::path::Path::new(&m.model_path).exists()
-            && m.mmproj_path
-                .as_ref()
-                .is_none_or(|path| std::path::Path::new(path).is_file())
-    });
+    info.installed = m.is_local().then(|| local_model_files_present(m));
     info.live_speech_to_speech = live::supports_model(m).then_some(true);
     if m.id == "birefnet-matting"
         && engine == Some(crate::config::EngineKind::Onnx)
@@ -551,7 +554,7 @@ async fn models_handler(
         .config()
         .models
         .iter()
-        .filter(|m| filters.matches(m))
+        .filter(|m| filters.matches(m) && (!m.is_local() || local_model_files_present(m)))
         .map(|m| {
             if m.has_mtp() {
                 mtp_models.push(m.id.clone());

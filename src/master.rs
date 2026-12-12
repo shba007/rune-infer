@@ -233,7 +233,7 @@ async fn register(
     {
         return unauthorized();
     }
-    let Ok(Json(registration)) = Json::<Registration>::from_request(request, &()).await else {
+    let Ok(Json(mut registration)) = Json::<Registration>::from_request(request, &()).await else {
         return api_error(
             StatusCode::BAD_REQUEST,
             "invalid_registration",
@@ -259,6 +259,9 @@ async fn register(
             "Worker API key and model IDs must be nonempty",
         );
     }
+    registration
+        .models
+        .retain(|model| model.installed != Some(false));
     if registration
         .models
         .iter()
@@ -641,6 +644,8 @@ mod tests {
     }
 
     fn registration(url: &str, key: &str) -> Request {
+        let mut missing = ModelInfo::new("missing-model");
+        missing.installed = Some(false);
         Request::post(REGISTRATION_PATH)
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::AUTHORIZATION, format!("Bearer {key}"))
@@ -648,7 +653,7 @@ mod tests {
                 serde_json::to_vec(&Registration {
                     url: url.into(),
                     api_key: "worker-key".into(),
-                    models: vec![ModelInfo::new("shared-model")],
+                    models: vec![ModelInfo::new("shared-model"), missing],
                 })
                 .unwrap(),
             ))
@@ -684,6 +689,8 @@ mod tests {
         let first_request = select_worker(&state, "shared-model").unwrap();
         let second_request = select_worker(&state, "shared-model").unwrap();
         assert_ne!(first_request.url, second_request.url);
+        assert!(!available_models(&state).contains_key("missing-model"));
+        assert!(select_worker(&state, "missing-model").is_none());
         assert!(select_worker(&state, "unknown").is_none());
         drop(first_request);
         assert_eq!(

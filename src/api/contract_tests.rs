@@ -1732,6 +1732,32 @@ fn portrait_matting_discovery_is_specific_to_reviewed_model_and_engine() {
 }
 
 #[tokio::test]
+async fn models_list_excludes_missing_local_assets() {
+    let (router, state) = app(None);
+    let mut config = state.config().clone();
+    let mut missing_weights = config.models[0].clone();
+    missing_weights.id = "missing-weights".into();
+    missing_weights.model_path = "missing-weights-fixture.onnx".into();
+    let mut missing_projector = config.models[0].clone();
+    missing_projector.id = "missing-projector".into();
+    missing_projector.mmproj_path = Some("missing-projector-fixture.gguf".into());
+    config.models.extend([missing_weights, missing_projector]);
+    state.reload_catalog(config);
+
+    let response = router
+        .oneshot(Request::get("/v1/models").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let result: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+    let models = result["data"].as_array().unwrap();
+    assert_eq!(models.len(), 1);
+    assert_eq!(models[0]["id"], "fixture");
+    assert_eq!(models[0]["installed"], true);
+}
+
+#[tokio::test]
 async fn models_filter_matches_explicit_metadata_and_rejects_invalid_bounds() {
     let (router, state) = app(None);
     let mut model = state.config().models[0].clone();
