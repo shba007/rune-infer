@@ -26,9 +26,9 @@
       },
       "extra": {
         "default_cfg_scale": 1,
+        "default_image_size": "2048x2048",
         "default_sample_method": "euler",
         "default_steps": 6,
-        "default_image_size": "2048x2048",
         "lora": [
           {
             "name": "h3-image-sentinel7-3482304",
@@ -959,9 +959,9 @@
       },
       "extra": {
         "default_cfg_scale": 1,
+        "default_image_size": "2048x2048",
         "default_sample_method": "euler",
         "default_steps": 6,
-        "default_image_size": "2048x2048",
         "max_resolution": "4096×4096 (Native DiT)",
         "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
         "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/diffusion_pytorch_model.safetensors"
@@ -4059,7 +4059,7 @@
         "bits_per_weight": 4.5,
         "context_length": 32768,
         "gpu_layers": 99,
-        "args": ""
+        "args": "--special"
       },
       "extra": {
         "mmproj_path": "D:/Projects/Public/rune/code-models/IDEA-Research/Rex-Omni/mmproj-Rex-Omni-Q8_0.gguf"
@@ -4610,35 +4610,6 @@
         "bits_per_weight": null,
         "gpu_layers": 0,
         "args": ""
-      }
-    },
-    {
-      "id": "qwen3.8-heretic-uncensored-27b-iq4-xs",
-      "name": "Qwen3.8 27B Heretic Abliterated (IQ4_XS)",
-      "description": "0bserverx Heretic multimodal text & vision model, multilingual imatrix IQ4_XS GGUF.",
-      "release_date": "2026-11-22",
-      "capabilities": [
-        "Chat",
-        "Vision",
-        "Uncensored"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\0bserverx\\Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF\\RVN-IQ4_XS-multilingual.gguf",
-        "params": 27000000000,
-        "bits_per_weight": null,
-        "context_length": 65536,
-        "gpu_layers": 57,
-        "args": "-fa on --no-mmproj-offload -ub 128 --fit off"
-      },
-      "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\0bserverx\\Qwen3.8-27B-Heretic-Abliterated-Uncensored-GGUF\\mmproj-Qwen3.8-27B-Q8_0.gguf"
       }
     },
     {

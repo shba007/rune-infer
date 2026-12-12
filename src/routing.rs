@@ -5,7 +5,7 @@ use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::api::{AppState, model_config_to_info};
+use crate::api::{AppState, local_model_files_present, model_config_to_info};
 use crate::config::defaults;
 use crate::types::ModelInfo;
 
@@ -80,7 +80,7 @@ pub(crate) fn spawn_worker_registration(
                         models: config
                             .models
                             .iter()
-                            .filter(|model| std::path::Path::new(&model.model_path).exists())
+                            .filter(|model| local_model_files_present(model))
                             .map(|model| model_config_to_info(model, &[], &[], None, None))
                             .collect(),
                     })

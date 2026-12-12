@@ -33,7 +33,9 @@ fn sample_qwen_model_config() -> ModelConfig {
         "extra": {}
     }"#;
     let entry: ModelEntry = serde_json::from_str(raw).expect("valid json");
-    ModelConfig::try_from(entry).expect("valid model config")
+    let mut model = ModelConfig::try_from(entry).expect("valid model config");
+    model.model_path = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml").into();
+    model
 }
 
 fn sample_cloud_model_config() -> ModelConfig {
