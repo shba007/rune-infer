@@ -701,6 +701,7 @@ impl InferenceEngine for LlamaServerEngine {
                                 if let Some(usage) = upstream_usage(&v) {
                                     stream_usage = Some(usage);
                                 }
+                                crate::telemetry::record_model_trace(v.get("rune_model_trace"));
 
                                 let choice = &v["choices"][0];
                                 if let Some(reason) = choice["finish_reason"].as_str() {
@@ -861,6 +862,7 @@ impl InferenceEngine for LlamaServerEngine {
                 }
 
                 let result: serde_json::Value = resp.json()?;
+                crate::telemetry::record_model_trace(result.get("rune_model_trace"));
                 if has_tools {
                     record_tool_diagnostic(&tool_diagnostic(&result));
                 }

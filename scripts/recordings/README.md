@@ -7,7 +7,7 @@ This directory contains automated terminal screencast recordings and background 
 ## Directory Structure
 
 ```text
-demos/
+scripts/recordings/
 ├── README.md                  # This guide and demo catalog
 ├── record.sh                  # Master orchestrator script
 ├── common/
@@ -24,7 +24,7 @@ demos/
 
 | Demo | Tape File | Output Asset | Description |
 | :--- | :--- | :--- | :--- |
-| **Overview** | [`demos/overview/overview.tape`](overview/overview.tape) | [`public/demo.gif`](../public/demo.gif) | Live master dashboard (Workers, Overview, Catalog + Benchmarks, Engines), seamlessly running Chat (`qwen3.5-4b-q4-k-m` / `llama-cpp`), Embeddings (`embeddinggemma-2-text-740m-ud-q6-k-xl` / `llama-cpp`), Text-to-Speech (`kokoro-82m-q8-0` / `audio-cpp`), and Speech-to-Text (`whisper-large-v3` / `crispasr`) with LRU eviction, tok/s throughput, and latency sparkline. Embedded in main README. |
+| **Overview** | [`scripts/recordings/overview/overview.tape`](overview/overview.tape) | [`public/demo.gif`](../../public/demo.gif) | Live master dashboard (Workers, Overview, Catalog + Benchmarks, Engines), seamlessly running Chat (`qwen3.5-4b-q4-k-m` / `llama-cpp`), Embeddings (`embeddinggemma-2-text-740m-ud-q6-k-xl` / `llama-cpp`), Text-to-Speech (`kokoro-82m-q8-0` / `audio-cpp`), and Speech-to-Text (`whisper-large-v3` / `crispasr`) with LRU eviction, tok/s throughput, and latency sparkline. Embedded in main README. |
 
 ---
 
@@ -44,22 +44,22 @@ demos/
 
 ## Recording Demos
 
-Use the included orchestrator script `demos/record.sh`:
+Use the included orchestrator script `scripts/recordings/record.sh`:
 
 ```bash
 # Validate all tapes without rendering
-bash demos/record.sh --validate-only
+bash scripts/recordings/record.sh --validate-only
 
 # Record a specific demo
-bash demos/record.sh overview
-bash demos/record.sh tts
+bash scripts/recordings/record.sh overview
+bash scripts/recordings/record.sh tts
 
 # Compile release binary and record all demos
-bash demos/record.sh --build
+bash scripts/recordings/record.sh --build
 
 # Or run VHS directly from the repository root
-vhs demos/overview/overview.tape
-vhs demos/tts/tts.tape
+vhs scripts/recordings/overview/overview.tape
+vhs scripts/recordings/tts/tts.tape
 ```
 
 ---
@@ -70,15 +70,15 @@ To add a new recording for another feature or modality:
 
 1. **Create the folder**:
    ```bash
-   mkdir -p demos/<feature>
+   mkdir -p scripts/recordings/<feature>
    ```
 2. **Create the tape script**:
-   Copy [`demos/common/template.tape`](common/template.tape) into `demos/<feature>/<feature>.tape` and customize:
+   Copy [`scripts/recordings/common/template.tape`](common/template.tape) into `scripts/recordings/<feature>/<feature>.tape` and customize:
    - Output path: `Output docs/demo_<feature>.gif`
-   - Background driver path: `demos/<feature>/driver.sh`
+   - Background driver path: `scripts/recordings/<feature>/driver.sh`
    - Sleep durations matching the expected request runtime.
 3. **Create the background driver**:
-   Create `demos/<feature>/driver.sh`:
+   Create `scripts/recordings/<feature>/driver.sh`:
    ```bash
    #!/usr/bin/env bash
    # Import shared helper utilities
@@ -93,8 +93,8 @@ To add a new recording for another feature or modality:
    ```
 4. **Validate and record**:
    ```bash
-   bash demos/record.sh <feature> --validate-only
-   bash demos/record.sh <feature>
+   bash scripts/recordings/record.sh <feature> --validate-only
+   bash scripts/recordings/record.sh <feature>
    ```
 5. **Update documentation**:
    Add the new demo to the table above and document the output in [`docs/README.md`](../docs/README.md).

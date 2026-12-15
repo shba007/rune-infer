@@ -229,6 +229,11 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
             "Cannot resolve Infer engine storage",
         )
     })?;
+    let checked_versions = state
+        .checked_engine_versions
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .clone();
     let engines = tokio::task::spawn_blocking(move || {
         crate::engine_inventory::discover_engines(&root)
             .into_iter()
@@ -240,7 +245,11 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
                 installed: row.installed,
                 managed: row.managed,
                 installed_display_version: row.displayed_installed_version(),
-                available_display_version: row.displayed_available_version(),
+                available_display_version: checked_versions
+                    .get(row.name)
+                    .filter(|_| row.managed || !row.installed)
+                    .cloned()
+                    .unwrap_or_else(|| row.displayed_available_version()),
                 version: row.version,
                 release_check_available: can_check_engine_release(row.name)
                     && (!row.installed || row.managed),
@@ -724,6 +733,7 @@ pub(super) async fn check_engine_release(
             "An engine release check is already running",
         )
     })?;
+    let checked_name = name.clone();
     let (release, display_version) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         crate::engine_releases::check_latest_release(&name).map(|release| {
@@ -748,6 +758,11 @@ pub(super) async fn check_engine_release(
             "Engine release check failed; retry later",
         )
     })?;
+    state
+        .checked_engine_versions
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .insert(checked_name, display_version.clone());
     Ok(Json(EngineRelease {
         latest: release.tag,
         display_version,
@@ -1640,6 +1655,7 @@ mod tests {
             "unused-catalog".into(),
         )));
         let jobs = state.engine_installation.clone();
+        let checked_versions = state.checked_engine_versions.clone();
         let router = crate::api::create_router(state);
         let request = |authorized| {
             let builder = Request::builder().uri("/v1/management/engines");
@@ -1664,6 +1680,15 @@ mod tests {
         let body: serde_json::Value =
             serde_json::from_slice(&to_bytes(inventory.into_body(), 65536).await.unwrap()).unwrap();
         let engines = body["engines"].as_array().unwrap();
+        assert!(
+            engines
+                .iter()
+                .all(|row| row["available_display_version"] != "Checking…")
+        );
+        if let Ok(runtime) = crate::inference::engines::registry::needle_runtime() {
+            let needle = engines.iter().find(|row| row["name"] == "needle").unwrap();
+            assert_eq!(needle["available_display_version"], runtime.version);
+        }
         for (id, name) in [
             ("llama-server", "llama-cpp"),
             (UNSLOTH_NAME, "llama-cpp-unsloth"),
@@ -1710,6 +1735,18 @@ mod tests {
                 .status(),
             StatusCode::BAD_REQUEST
         );
+        if let Ok(runtime) = crate::inference::engines::registry::needle_runtime() {
+            let checked = router
+                .clone()
+                .oneshot(release_request(true, "needle"))
+                .await
+                .unwrap();
+            assert_eq!(checked.status(), StatusCode::OK);
+            assert_eq!(
+                checked_versions.lock().unwrap().get("needle"),
+                Some(&runtime.version)
+            );
+        }
         let installation_request = |method: &str, authorized: bool, name: &str| {
             let builder = Request::builder()
                 .method(method)

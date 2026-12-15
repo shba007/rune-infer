@@ -191,6 +191,100 @@ pub(crate) fn bundled_release_dates(engine: &str) -> Option<&'static BTreeMap<St
         .get(engine)
 }
 
+pub(crate) fn inventory_versions() -> BTreeMap<String, (String, Option<String>)> {
+    let read = |body: &[u8]| {
+        serde_json::from_slice::<Registry>(body)
+            .ok()
+            .filter(|registry| crate::registry_document::supports_version(registry.schema_version))
+    };
+    let mut versions = read(crate::registry_document::ENGINES.as_bytes())
+        .map(inventory_versions_from)
+        .unwrap_or_default();
+    if crate::embedding::root().is_none()
+        && let Some(path) = local_registry_path()
+        && let Ok(body) = read_local_document(&path)
+        && let Some(registry) = read(&body)
+    {
+        versions.extend(
+            inventory_versions_from(registry)
+                .into_iter()
+                .filter(|(name, _)| {
+                    matches!(
+                        name.as_str(),
+                        "llama-server"
+                            | super::llama_server::install::UNSLOTH_NAME
+                            | "llama-server-prism"
+                            | "nemo-speech"
+                            | "audio-cpp"
+                            | "crispasr"
+                            | "sd-server"
+                    )
+                }),
+        );
+    }
+    versions
+}
+
+fn inventory_versions_from(registry: Registry) -> BTreeMap<String, (String, Option<String>)> {
+    let dates = &registry.extensions.release_dates;
+    let mut versions = BTreeMap::new();
+    let mut insert = |id: &str, tag: &str, date: Option<&str>| {
+        versions.insert(
+            id.to_owned(),
+            (
+                tag.to_owned(),
+                dates
+                    .get(id)
+                    .and_then(|tags| tags.get(tag))
+                    .cloned()
+                    .or_else(|| date.map(str::to_owned)),
+            ),
+        );
+    };
+    for entry in &registry.engines {
+        if entry.kind == "managed"
+            && entry.versions.get(&entry.latest).is_some_and(|release| {
+                release.artifacts.iter().any(|artifact| {
+                    artifact.platform.os == std::env::consts::OS
+                        && artifact.platform.arch == std::env::consts::ARCH
+                })
+            })
+        {
+            insert(&entry.id, &entry.latest, None);
+        }
+    }
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        use super::{
+            audio, llama_server::install::UNSLOTH_NAME, sd_server, speech, trellis, whisper,
+        };
+        let extensions = &registry.extensions;
+        if let Some(pin) = &extensions.llama_windows_x64 {
+            insert(UNSLOTH_NAME, &pin.tag, None);
+        }
+        for (name, pin) in [
+            (speech::NAME, &extensions.speech_windows_x64),
+            (trellis::NAME, &extensions.trellis_windows_x64),
+        ] {
+            if let Some(pin) = pin {
+                insert(name, &pin.version, Some(&pin.published_at));
+            }
+        }
+        if let Some(pin) = &extensions.basalt_windows_x64 {
+            insert("basalt", &pin.tag, Some(&pin.published_at));
+        }
+        if let Some(pin) = &extensions.audio_windows_x64 {
+            insert(audio::unsloth::NAME, &pin.version, Some(&pin.published_at));
+        }
+        if let Some(pin) = &extensions.sd_windows_x64 {
+            insert(sd_server::unsloth::NAME, &pin.tag, Some(&pin.published_at));
+        }
+        if let Some(pin) = &extensions.whisper_windows_x64 {
+            insert(whisper::unsloth::NAME, &pin.version, None);
+        }
+    }
+    versions
+}
+
 impl EngineExtensions {
     fn add_publication_date(&self, engine: &str, release: &mut serde_json::Value) {
         if let Some(date) = release["tag_name"]
@@ -549,23 +643,31 @@ pub(crate) fn prism_release(
     parse_llama_engine(&fetch_document(client)?, "llama-server-prism")
 }
 
-fn fetch_document(client: &reqwest::blocking::Client) -> Result<Vec<u8>, Box<dyn Error>> {
-    let registry = &crate::config::defaults().registry;
-    let local = LOCAL_REGISTRY
+fn local_registry_path() -> Option<std::path::PathBuf> {
+    LOCAL_REGISTRY
         .get()
         .cloned()
-        .or_else(|| std::env::var_os(ENGINE_REGISTRY_ENV).map(std::path::PathBuf::from));
-    if let Some(path) = local {
-        let mut body = Vec::new();
-        std::fs::File::open(&path)
-            .map_err(|e| format!("Cannot open engine registry {}: {e}", path.display()))?
-            .take(registry.max_bytes + 1)
-            .read_to_end(&mut body)?;
-        if body.len() as u64 > registry.max_bytes {
-            return Err("Engine registry exceeds size limit".into());
-        }
-        return Ok(body);
+        .or_else(|| std::env::var_os(ENGINE_REGISTRY_ENV).map(std::path::PathBuf::from))
+}
+
+fn read_local_document(path: &std::path::Path) -> Result<Vec<u8>, Box<dyn Error>> {
+    let max_bytes = crate::config::defaults().registry.max_bytes;
+    let mut body = Vec::new();
+    std::fs::File::open(path)
+        .map_err(|e| format!("Cannot open engine registry {}: {e}", path.display()))?
+        .take(max_bytes + 1)
+        .read_to_end(&mut body)?;
+    if body.len() as u64 > max_bytes {
+        return Err("Engine registry exceeds size limit".into());
     }
+    Ok(body)
+}
+
+fn fetch_document(client: &reqwest::blocking::Client) -> Result<Vec<u8>, Box<dyn Error>> {
+    if let Some(path) = local_registry_path() {
+        return read_local_document(&path);
+    }
+    let registry = &crate::config::defaults().registry;
     Ok(crate::registry_document::fetch(
         client,
         &registry.engines_url,

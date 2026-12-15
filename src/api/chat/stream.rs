@@ -341,6 +341,10 @@ pub fn handle_chat_stream(
                 if let Some(metrics) = crate::telemetry::relay_metrics() {
                     let _ = tx.blocking_send(Event::default().comment(metrics));
                 }
+                if let Some(trace) = crate::telemetry::relay_model_trace() {
+                    let comment = format!("{}{trace}", crate::telemetry::MODEL_TRACE_COMMENT);
+                    let _ = tx.blocking_send(Event::default().comment(comment));
+                }
                 let usage_to_send = if include_usage {
                     Some(output.usage)
                 } else {

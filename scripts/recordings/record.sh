@@ -18,7 +18,7 @@ done
 cyan=$'\033[36m' gray=$'\033[90m' yellow=$'\033[33m' green=$'\033[32m' red=$'\033[31m' plain=$'\033[0m'
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-repo_root="$(cd "$here/.." && pwd)"
+repo_root="$(cd "$here/../.." && pwd)"
 cd "$repo_root" || exit 1
 
 echo "${cyan}=== Rune Infer Demo Recording Orchestrator ===${plain}"
@@ -31,14 +31,14 @@ if ! command -v vhs >/dev/null 2>&1; then
 fi
 
 tapes=()
-for tape in demos/*/*.tape; do
+for tape in scripts/recordings/*/*.tape; do
   [ -f "$tape" ] || continue
   case "$(basename "$(dirname "$tape")")" in common) continue ;; esac
   case "$(basename "$tape")" in *template*) continue ;; esac
   tapes+=("$tape")
 done
 if [ ${#tapes[@]} -eq 0 ]; then
-  echo "warning: No active .tape files found in demos/*/" >&2
+  echo "warning: No active .tape files found in scripts/recordings/*/" >&2
   exit 0
 fi
 demo_of() { basename "$(dirname "$1")"; }

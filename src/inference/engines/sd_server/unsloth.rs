@@ -65,6 +65,28 @@ pub(crate) fn verified_binary(binary: &Path) -> bool {
     })
 }
 
+pub(crate) fn reported_tag(output: &str) -> Option<&str> {
+    let (tag, commit) = output
+        .trim()
+        .strip_prefix("stable-diffusion.cpp version ")?
+        .split_once(", commit ")?;
+    let (_, revision) = tag.rsplit_once("-u")?;
+    (super::valid_commit(revision) && super::valid_commit(commit) && commit.starts_with(revision))
+        .then_some(tag)
+}
+
+pub(crate) fn installed_build_date(binary: &Path, reported_tag: &str) -> Option<String> {
+    let info = std::fs::read_to_string(binary.parent()?.join("UNSLOTH_BUILD.txt")).ok()?;
+    let field = |label: &str| {
+        info.lines()
+            .find_map(|line| line.strip_prefix(label).map(str::trim))
+    };
+    if field("tag:")? != reported_tag {
+        return None;
+    }
+    field("built_at:").map(str::to_owned)
+}
+
 pub(crate) fn cuda_ready(binary: &Path) -> bool {
     crate::engine_inventory::probe_engine_command(binary, &["--list-devices"]).is_some_and(
         |(stdout, stderr)| {
@@ -107,4 +129,34 @@ pub(crate) fn install(destination: &Path) -> Result<PathBuf> {
     .map_err(|error| anyhow::anyhow!("{error}"))?;
     download::find_executable_recursive(destination, EXECUTABLE)
         .context("Unsloth archive does not contain sd-server.exe")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_build_date_requires_the_reported_fork_tag() {
+        let root = std::env::temp_dir().join(format!(
+            "rune-sd-version-{}",
+            crate::setup::generate_api_key()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        let tag = "master-982-0518b34-ue027360";
+        let binary = root.join(EXECUTABLE);
+        let report = format!("stable-diffusion.cpp version {tag}, commit e0273601680bb786a");
+        std::fs::write(
+            root.join("UNSLOTH_BUILD.txt"),
+            format!("tag: {tag}\nbuilt_at: 2026-12-03T05:00:34Z\n"),
+        )
+        .unwrap();
+        assert_eq!(reported_tag(&report), Some(tag));
+        assert_eq!(
+            installed_build_date(&binary, tag).as_deref(),
+            Some("2026-12-03T05:00:34Z")
+        );
+        assert!(installed_build_date(&binary, "master-982-0518b34-u1234567").is_none());
+        assert!(reported_tag(&report.replace(", commit e027360", ", commit 0123456")).is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }

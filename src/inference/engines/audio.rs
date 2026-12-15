@@ -501,15 +501,16 @@ impl AudioEngine {
 
         let out_wav = temp_dir.join(format!("converted_16k_{}.wav", req_id));
 
-        let ffmpeg_status = crate::embedding::system_command("ffmpeg").and_then(|mut command| {
-            command
-                .arg("-y")
-                .arg("-i")
-                .arg(&raw_input)
-                .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
-                .arg(&out_wav)
-                .output()
-        });
+        let ffmpeg_status =
+            crate::embedding::media_command("ffmpeg", temp_dir).and_then(|mut command| {
+                command
+                    .arg("-y")
+                    .arg("-i")
+                    .arg(&raw_input)
+                    .args(["-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le"])
+                    .arg(&out_wav)
+                    .output()
+            });
 
         let _ = std::fs::remove_file(&raw_input);
 

@@ -9,24 +9,74 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::middleware::Next;
 use axum::response::Response;
+use base64::Engine;
 use tokio_stream::StreamExt;
 
 pub(crate) type DashboardEvents = tokio::sync::mpsc::Sender<super::UiEvent>;
 pub(crate) const RELAY_HEADER: &str = "x-rune-master-relay";
 pub(crate) const RELAY_METRICS_HEADER: &str = "x-rune-relay-metrics";
+pub(crate) const RELAY_MODEL_TRACE_HEADER: &str = "x-rune-relay-model-trace";
+pub(crate) const TRACE_REQUEST_HEADER: &str = "x-rune-trace-model";
+pub(crate) const MODEL_TRACE_COMMENT: &str = "rune-model-trace ";
+pub(super) const CAPTURED_MODEL_BYTES: usize = 32 * 1024;
 const METRICS_COMMENT: &str = "rune-metrics ";
 type Context = Arc<RequestContext>;
+
+#[cfg(feature = "master")]
+#[derive(Clone, Default)]
+pub(crate) struct RequestHistory(Arc<Mutex<std::collections::BTreeMap<u64, RequestRecord>>>);
+
+#[cfg(feature = "master")]
+impl RequestHistory {
+    pub(crate) const LIMIT: usize = 512;
+
+    fn observe(&self, record: &RequestRecord) {
+        let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        records.insert(record.id, record.clone());
+        if records.len() > Self::LIMIT {
+            records.pop_first();
+        }
+    }
+
+    pub(crate) fn snapshot(&self) -> Vec<RequestRecord> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .rev()
+            .cloned()
+            .collect()
+    }
+}
 
 struct RequestContext {
     record: Mutex<RequestRecord>,
     dashboard: Option<DashboardEvents>,
+    #[cfg(feature = "master")]
+    history: Option<RequestHistory>,
     relay: bool,
+    model_trace: Mutex<Option<String>>,
+    trace_requested: bool,
+    #[cfg(feature = "master")]
+    capture_model_trace: bool,
 }
 
 impl RequestContext {
+    fn tracks_metrics(&self) -> bool {
+        #[cfg(feature = "master")]
+        if self.history.is_some() {
+            return true;
+        }
+        self.dashboard.is_some()
+    }
+
     fn emit(&self, record: &RequestRecord) {
         if let Some(events) = &self.dashboard {
             let _ = events.try_send(super::UiEvent::Request(record.clone()));
+        }
+        #[cfg(feature = "master")]
+        if let Some(history) = &self.history {
+            history.observe(record);
         }
         emit(record);
     }
@@ -99,14 +149,14 @@ fn emit(r: &RequestRecord) {
         RequestPhase::Failed => "failed",
     };
     tracing::info!(target: "audit", event = "request_state", request_id = r.id,
-        phase, model = %r.model, status = r.status, latency_ms = r.latency_ms,
+        phase, endpoint = %r.endpoint, model = %r.model, status = r.status, latency_ms = r.latency_ms,
         prompt_tokens = r.prompt_tokens, completion_tokens = r.completion_tokens,
         generation_ms = r.generation_ms, error = r.error.as_deref().unwrap_or(""),
         "Request state changed");
 }
 
 fn observe_usage(context: &RequestContext, value: &serde_json::Value) {
-    if context.dashboard.is_none() {
+    if !context.tracks_metrics() {
         return;
     }
     let Some(usage) = value.get("usage") else {
@@ -152,8 +202,61 @@ pub(crate) fn relay_metrics() -> Option<String> {
     Some(format!("{METRICS_COMMENT}{}", record_metrics(&record)))
 }
 
+pub(crate) fn record_model_trace(value: Option<&serde_json::Value>) {
+    let _ = CURRENT.try_with(|context| {
+        if !context.relay || !context.trace_requested {
+            return;
+        }
+        let encoded = value
+            .and_then(|value| serde_json::to_vec(value).ok())
+            .filter(|bytes| bytes.len() <= CAPTURED_MODEL_BYTES)
+            .map(|bytes| base64::engine::general_purpose::STANDARD.encode(bytes));
+        if let Some(encoded) = encoded {
+            *context
+                .model_trace
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(encoded);
+        }
+    });
+}
+
+pub(crate) fn relay_model_trace() -> Option<String> {
+    CURRENT
+        .try_with(|context| {
+            if context.relay && context.trace_requested {
+                return context
+                    .model_trace
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
+            }
+            None
+        })
+        .ok()
+        .flatten()
+}
+
+#[cfg(feature = "master")]
+pub(crate) fn wants_model_trace() -> bool {
+    CURRENT
+        .try_with(|context| context.capture_model_trace)
+        .unwrap_or(false)
+}
+
+#[cfg(feature = "master")]
+pub(crate) fn observe_model_trace(encoded: &str) {
+    let _ = CURRENT.try_with(|context| {
+        if context.capture_model_trace {
+            *context
+                .model_trace
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(encoded.to_owned());
+        }
+    });
+}
+
 fn read_relay_metrics(context: &RequestContext, bytes: &[u8]) {
-    if context.dashboard.is_some()
+    if context.tracks_metrics()
         && let Ok((prompt, output, generation)) = serde_json::from_slice::<(u32, u32, u64)>(bytes)
     {
         let mut record = context.record.lock().unwrap_or_else(|e| e.into_inner());
@@ -224,6 +327,7 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         phase: RequestPhase::Incoming,
         ts: super::now_ts(),
+        endpoint: req.uri().path().to_owned(),
         model: req.uri().path().to_string(),
         status: 0,
         latency_ms: 0,
@@ -233,8 +337,17 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         error: None,
     };
     let context = Arc::new(RequestContext {
+        model_trace: Mutex::new(None),
+        #[cfg(feature = "master")]
+        capture_model_trace: req.extensions().get::<super::TraceHistory>().is_some(),
+        trace_requested: req
+            .headers()
+            .get(TRACE_REQUEST_HEADER)
+            .is_some_and(|value| value == "1"),
         record: Mutex::new(record),
         dashboard: req.extensions().get::<DashboardEvents>().cloned(),
+        #[cfg(feature = "master")]
+        history: req.extensions().get::<RequestHistory>().cloned(),
         relay: req
             .headers()
             .get(RELAY_HEADER)
@@ -252,6 +365,18 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         r.phase = RequestPhase::Processing;
         context.emit(&r);
     }
+    #[cfg(feature = "master")]
+    let trace = req.extensions().get::<super::TraceHistory>().cloned();
+    #[cfg(feature = "master")]
+    let trace_id = context.record.lock().unwrap_or_else(|e| e.into_inner()).id;
+    #[cfg(feature = "master")]
+    let req = if let Some(trace) = &trace {
+        let (parts, body) = req.into_parts();
+        let body = trace.request(trace_id, &parts.headers, body);
+        Request::from_parts(parts, body)
+    } else {
+        req
+    };
     let response = CURRENT.scope(context.clone(), next.run(req)).await;
     lifecycle.status = response.status().as_u16();
     if let Some(model) = response
@@ -270,13 +395,23 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         .and_then(|h| h.to_str().ok())
         .unwrap_or_default();
     let is_sse = content_type.starts_with("text/event-stream");
-    let observe_json = context.dashboard.is_some()
+    let observe_json = context.tracks_metrics()
         && parts.status.is_success()
         && content_type.starts_with("application/json");
     if context.relay && parts.status.is_success() && !is_sse {
         let record = context.record.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(value) = record_metrics(&record).parse() {
             parts.headers.insert(RELAY_METRICS_HEADER, value);
+        }
+        if context.trace_requested
+            && let Some(value) = context
+                .model_trace
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .as_deref()
+                .and_then(|value| value.parse().ok())
+        {
+            parts.headers.insert(RELAY_MODEL_TRACE_HEADER, value);
         }
     }
     if !is_sse && lifecycle.status >= 400 {
@@ -286,6 +421,10 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
             .unwrap_or_else(|e| e.into_inner())
             .status = lifecycle.status;
     }
+    #[cfg(feature = "master")]
+    let response_headers_ms = lifecycle.started.elapsed().as_millis() as u64;
+    #[cfg(feature = "master")]
+    let model_trace = context.clone();
     let stream = async_stream::stream! {
         let mut lifecycle = lifecycle;
         let mut body = body.into_data_stream();
@@ -340,7 +479,27 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         }
         lifecycle.finish(lifecycle.status);
     };
-    Response::from_parts(parts, Body::from_stream(stream))
+    let body = Body::from_stream(stream);
+    #[cfg(feature = "master")]
+    let body = if let Some(trace) = trace {
+        if let Some(encoded) = model_trace
+            .model_trace
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_deref()
+        {
+            trace.observe_model(trace_id, encoded.as_bytes());
+        }
+        let body = if is_sse {
+            trace.strip_model_comments(trace_id, body)
+        } else {
+            body
+        };
+        trace.response(trace_id, &parts.headers, response_headers_ms, body)
+    } else {
+        body
+    };
+    Response::from_parts(parts, body)
 }
 
 #[cfg(test)]

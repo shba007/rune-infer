@@ -20,6 +20,30 @@ const SERVER_EXE: &str = "whisper-server.exe";
 struct Bundle {
     packaging_tag: String,
     requires_llama_tag: String,
+    upstream_tag: Option<String>,
+}
+
+fn read_bundle(executable: &Path) -> Result<Bundle> {
+    let directory = executable
+        .parent()
+        .context("Missing Whisper binary directory")?;
+    ensure!(
+        directory.join("whisper.dll").is_file(),
+        "Whisper bundle is missing whisper.dll"
+    );
+    Ok(serde_json::from_slice(&std::fs::read(
+        directory.join("UNSLOTH_WHISPER_PREBUILT_INFO.json"),
+    )?)?)
+}
+
+pub(crate) fn installed_version(executable: &Path) -> Option<String> {
+    let bundle = read_bundle(executable).ok()?;
+    let upstream = bundle.upstream_tag?;
+    bundle
+        .packaging_tag
+        .strip_prefix(&upstream)
+        .filter(|suffix| suffix.starts_with("-unsloth."))?;
+    Some(upstream)
 }
 
 pub(crate) fn paired_llama(bin: &Path) -> Option<PathBuf> {
@@ -46,16 +70,9 @@ pub(crate) fn bundled_server(root: &Path) -> Result<PathBuf> {
     let pin = preferred_whisper().context("Unsloth Whisper is unsupported on this platform")?;
     let executable = download::find_executable_recursive(root, SERVER_EXE)
         .context("Whisper archive does not contain whisper-server.exe")?;
-    let directory = executable
-        .parent()
-        .context("Missing Whisper binary directory")?;
-    let info: Bundle = serde_json::from_slice(&std::fs::read(
-        directory.join("UNSLOTH_WHISPER_PREBUILT_INFO.json"),
-    )?)?;
+    let info = read_bundle(&executable)?;
     ensure!(
-        directory.join("whisper.dll").is_file()
-            && info.packaging_tag == pin.tag
-            && info.requires_llama_tag == pin.llama_tag,
+        info.packaging_tag == pin.tag && info.requires_llama_tag == pin.llama_tag,
         "Unsloth Whisper bundle does not match its approved llama.cpp dependency"
     );
     Ok(executable.canonicalize()?)
@@ -277,6 +294,16 @@ mod tests {
             .unwrap();
         };
         manifest("different-build");
+        assert!(bundled_server(&whisper).is_err());
+        std::fs::write(
+            whisper.join("UNSLOTH_WHISPER_PREBUILT_INFO.json"),
+            r#"{"packaging_tag":"v1.9.5-unsloth.1","requires_llama_tag":"different-build","upstream_tag":"v1.9.5"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            installed_version(&whisper.join(SERVER_EXE)).as_deref(),
+            Some("v1.9.5")
+        );
         assert!(bundled_server(&whisper).is_err());
         manifest(&pin.llama_tag);
         assert!(bundled_server(&whisper).is_ok());

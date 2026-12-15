@@ -606,7 +606,7 @@ pub async fn chat_completions_handler(
     let engine_for_yield = engine.clone();
     let cancel_flag_for_yield = cancel_flag.clone();
 
-    let exec_handle = tokio::task::spawn_blocking(move || {
+    let exec_handle = crate::telemetry::spawn_blocking(move || {
         let gen_started = std::time::Instant::now();
         let mut on_token =
             |_: &str| -> bool { !cancel_flag_clone.load(std::sync::atomic::Ordering::Relaxed) };

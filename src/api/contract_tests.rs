@@ -1870,7 +1870,7 @@ fn catalog_vision_models_do_not_match_unrelated_filters() {
     for id in [
         "qwen3.5-4b-q4-k-m",
         "minicpm-o-4.5-8.2b-q8-0",
-        "holo4-27b-q4-k-m",
+        "qwen4-35b-a3b-gsq-rco-iq2-s",
     ] {
         let entry = catalog
             .models

@@ -292,15 +292,21 @@ pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static 
             return Err("Basalt accepts images only in user messages");
         }
     }
-    if reasoning_effort
-        .as_deref()
-        .is_some_and(|effort| effort != "none")
-        || thinking.is_some()
-        || chat_template_kwargs.is_some()
-    {
-        return Err("Basalt pilot supports reasoning_effort none");
+    qwen4_reasoning_level(reasoning_effort.as_deref())?;
+    if thinking.is_some() || chat_template_kwargs.is_some() {
+        return Err("Basalt uses reasoning_effort for reasoning control");
     }
     Ok(())
+}
+
+fn qwen4_reasoning_level(effort: Option<&str>) -> Result<Option<&'static str>, &'static str> {
+    match effort {
+        None | Some("none" | "off") => Ok(None),
+        Some("low") => Ok(Some("low")),
+        Some("medium" | "high") => Ok(Some("high")),
+        Some("xhigh" | "max") => Ok(Some("xhigh")),
+        _ => Err("Basalt reasoning_effort must be none, low, medium, high, or xhigh"),
+    }
 }
 
 fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, text: &str) {
@@ -352,12 +358,26 @@ fn qwen4_prompt(
     messages: &[crate::types::ChatMessage],
     tools: Option<&[Value]>,
     image_rows: Option<&[usize]>,
+    reasoning_level: Option<&str>,
 ) -> Result<(String, Vec<std::ops::Range<usize>>)> {
     use crate::types::MessageContent;
 
     let mut prompt = String::new();
     let mut plain = Vec::new();
     let mut tools_pending = tools;
+    if let Some(level) = reasoning_level {
+        prompt.push_str("<|im_start|>system\n");
+        append_plain(
+            &mut prompt,
+            &mut plain,
+            &format!("Reasoning effort is set to {level}."),
+        );
+        if let Some(tools) = tools_pending.take() {
+            prompt.push_str("\n\n");
+            qwen4_tools_block(&mut prompt, &mut plain, tools)?;
+        }
+        prompt.push_str("<|im_end|>\n");
+    }
     let mut rows_left = image_rows.unwrap_or_default().iter();
     for (index, message) in messages.iter().enumerate() {
         if index == 0
@@ -435,7 +455,10 @@ fn qwen4_prompt(
         }
         prompt.push_str("<|im_end|>\n");
     }
-    prompt.push_str("<|im_start|>assistant\n<think></think>");
+    prompt.push_str("<|im_start|>assistant\n<think>");
+    if reasoning_level.is_none() {
+        prompt.push_str("</think>");
+    }
     Ok((prompt, plain))
 }
 
@@ -823,6 +846,7 @@ impl BasaltEngine {
             schema,
             tool_choice,
             images,
+            reasoning_effort,
             ..
         } = task
         else {
@@ -834,12 +858,20 @@ impl BasaltEngine {
         });
         let structured = schema.as_object().is_some_and(|object| !object.is_empty());
         let qwen4 = matches!(&self.protocol, ChatProtocol::Qwen4);
+        let reasoning_level =
+            qwen4_reasoning_level(reasoning_effort.as_deref()).map_err(anyhow::Error::msg)?;
+        if !qwen4 && reasoning_level.is_some() {
+            return Ok(Err(
+                "This Basalt model supports reasoning_effort none".into()
+            ));
+        }
+        let thinking = reasoning_level.is_some();
         let grammar = if let Some(tools) = tools {
             Some(
-                json!({"kind":"tools","tools":tools,"tool_choice":tool_choice.clone().unwrap_or(json!("auto")),"think":false}),
+                json!({"kind":"tools","tools":tools,"tool_choice":tool_choice.clone().unwrap_or(json!("auto")),"think":thinking}),
             )
         } else if structured {
-            Some(json!({"kind":"json_schema","schema":schema,"think":false}))
+            Some(json!({"kind":"json_schema","schema":schema,"think":thinking}))
         } else {
             None
         };
@@ -912,7 +944,12 @@ impl BasaltEngine {
                 !images.is_empty(),
             )?,
             ChatProtocol::Qwen4 => {
-                match qwen4_prompt(messages, tools.map(Vec::as_slice), image_rows.as_deref()) {
+                match qwen4_prompt(
+                    messages,
+                    tools.map(Vec::as_slice),
+                    image_rows.as_deref(),
+                    reasoning_level,
+                ) {
                     Ok(prompt) => prompt,
                     Err(error) => return Ok(Err(error.to_string())),
                 }
@@ -961,7 +998,7 @@ impl BasaltEngine {
         }
         let mut text = opening;
         let mut pending = Vec::new();
-        let mut hidden = false;
+        let mut hidden = thinking;
         let mut prompt_tokens = None;
         let mut deadline = Instant::now() + Duration::from_secs(120);
         let mut stopping = false;
@@ -1058,7 +1095,8 @@ impl BasaltEngine {
                         .vocab
                         .get(id.trim().parse::<usize>()?)
                         .context("Invalid Basalt token ID")?;
-                    if tools.is_some() && token.starts_with("<|") && token.ends_with("|>") {
+                    if !qwen4 && tools.is_some() && token.starts_with("<|") && token.ends_with("|>")
+                    {
                         text.push_str(token);
                     } else if token == "<|content_thinking|>" || (qwen4 && token == "<think>") {
                         hidden = true;
@@ -1228,7 +1266,7 @@ mod tests {
             {"role":"assistant","content":"  Hello.  "}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, None, None).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None, None, None).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -1243,6 +1281,21 @@ mod tests {
     }
 
     #[test]
+    fn qwen4_low_effort_opens_thinking_and_keeps_tools_in_the_system_turn() {
+        let messages = serde_json::from_value::<Vec<crate::types::ChatMessage>>(json!([
+            {"role":"user","content":"What is 2+2?"}
+        ]))
+        .unwrap();
+        let tools = [json!({"type":"function","function":{"name":"calculate"}})];
+        let effort = qwen4_reasoning_level(Some("low")).unwrap();
+        let (prompt, plain) = qwen4_prompt(&messages, Some(&tools), None, effort).unwrap();
+        assert!(prompt.starts_with("<|im_start|>system\nReasoning effort is set to low.\n\n"));
+        assert!(prompt.contains("calculate"));
+        assert!(prompt.ends_with("<|im_start|>assistant\n<think>"));
+        assert_eq!(&prompt[plain[0].clone()], "Reasoning effort is set to low.");
+    }
+
+    #[test]
     fn qwen4_image_prompt_preserves_part_order_and_keeps_user_tokens_literal() {
         let messages = serde_json::from_value::<Vec<crate::types::ChatMessage>>(json!([
             {"role":"user","content":[
@@ -1252,7 +1305,7 @@ mod tests {
             ]}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, None, Some(&[2])).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, None, Some(&[2]), None).unwrap();
         assert_eq!(
             prompt,
             concat!(
@@ -1297,7 +1350,7 @@ mod tests {
             {"role":"tool","tool_call_id":"c1","content":"3"}
         ]))
         .unwrap();
-        let (prompt, spans) = qwen4_prompt(&messages, Some(&tools), None).unwrap();
+        let (prompt, spans) = qwen4_prompt(&messages, Some(&tools), None, None).unwrap();
         assert!(prompt.starts_with(
             "<|im_start|>system
 Be brief.
@@ -1336,7 +1389,7 @@ x
                 .iter()
                 .any(|span| prompt[span.clone()].starts_with("<function=add>"))
         );
-        let (without_system, _) = qwen4_prompt(&messages[1..2], Some(&tools), None).unwrap();
+        let (without_system, _) = qwen4_prompt(&messages[1..2], Some(&tools), None, None).unwrap();
         assert!(without_system.starts_with(
             "<|im_start|>system
 # Tools"
@@ -1399,12 +1452,12 @@ x
             ]}
         ]))
         .unwrap();
-        let (prompt, _) = qwen4_prompt(&messages, None, Some(&[1, 3])).unwrap();
+        let (prompt, _) = qwen4_prompt(&messages, None, Some(&[1, 3]), None).unwrap();
         assert!(prompt.contains(concat!(
             "<|vision_start|><|image_pad|><|vision_end|>versus",
             "<|vision_start|><|image_pad|><|image_pad|><|image_pad|><|vision_end|>"
         )));
-        assert!(qwen4_prompt(&messages, None, Some(&[1])).is_err());
+        assert!(qwen4_prompt(&messages, None, Some(&[1]), None).is_err());
     }
 
     #[test]

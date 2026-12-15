@@ -296,6 +296,13 @@ impl EngineRow {
                 }
                 calendar_version(date)
             })
+            .or_else(|| {
+                use crate::inference::engines::sd_server::unsloth;
+                if self.name != unsloth::NAME {
+                    return None;
+                }
+                calendar_version(&unsloth::installed_build_date(&self.path, &self.version)?)
+            })
             .unwrap_or_else(|| "Unknown".into())
     }
 
@@ -314,6 +321,12 @@ pub(crate) fn display_release_version(name: &str, tag: &str, published_at: Optio
     }
     if let Some(version) = semantic_version(tag).or_else(|| pinned_needle_version(name, tag)) {
         return version.into();
+    }
+    if name == crate::inference::engines::whisper::unsloth::NAME
+        && let Some(pin) = crate::inference::engines::registry::preferred_whisper()
+        && pin.tag == tag
+    {
+        return pin.version.clone();
     }
     published_at
         .and_then(calendar_version)
@@ -346,6 +359,11 @@ fn calendar_version(time: &str) -> Option<String> {
             chrono::DateTime::parse_from_rfc3339(time)
                 .ok()
                 .map(|time| time.with_timezone(&chrono::Utc).date_naive())
+        })
+        .or_else(|| {
+            chrono::NaiveDateTime::parse_from_str(time, "%d-%m-%Y %I.%M.%S %p")
+                .ok()
+                .map(|time| time.date())
         })?;
     Some(date.format("%y.%m.%d").to_string())
 }
