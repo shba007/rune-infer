@@ -1,8 +1,18 @@
 pub mod payload;
 mod request;
 #[cfg(feature = "master")]
-pub(crate) use request::{RELAY_HEADER, RELAY_METRICS_HEADER, observe_relay_metrics};
+mod trace;
+#[cfg(feature = "master")]
+pub(crate) use request::RequestHistory;
+pub(crate) use request::{MODEL_TRACE_COMMENT, record_model_trace, relay_model_trace};
+#[cfg(feature = "master")]
+pub(crate) use request::{
+    RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_MODEL_TRACE_HEADER, TRACE_REQUEST_HEADER,
+    observe_model_trace, observe_relay_metrics, wants_model_trace,
+};
 pub(crate) use request::{relay_metrics, request_lifecycle, set_request_model, spawn_blocking};
+#[cfg(feature = "master")]
+pub(crate) use trace::TraceHistory;
 
 use std::collections::HashMap;
 
@@ -40,6 +50,7 @@ impl RequestPhase {
 #[derive(Debug, Clone)]
 pub struct RequestRecord {
     pub id: u64,
+    pub endpoint: String,
     pub phase: RequestPhase,
     pub ts: String,
     pub model: String,
@@ -255,6 +266,7 @@ impl<S: Subscriber> Layer<S> for EventLayer {
                         .filter(|e| !e.is_empty());
                     let _ = self.tx.send(UiEvent::Request(RequestRecord {
                         id: f.num("request_id"),
+                        endpoint: f.text("endpoint"),
                         phase: match f.text("phase").as_str() {
                             "incoming" => RequestPhase::Incoming,
                             "processing" => RequestPhase::Processing,

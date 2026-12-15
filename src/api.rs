@@ -75,6 +75,8 @@ pub struct AppState {
     pub(crate) management: Option<Arc<management::CatalogStore>>,
     pub(crate) require_api_key: bool,
     pub(crate) engine_installation: Arc<std::sync::Mutex<Option<management::EngineInstallation>>>,
+    pub(crate) checked_engine_versions:
+        Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
     pub(crate) model_downloads: Arc<crate::model_management::Downloads>,
     pub(crate) management_operation: Arc<std::sync::Mutex<()>>,
 }
@@ -99,6 +101,7 @@ impl AppState {
             management: None,
             require_api_key: false,
             engine_installation: Arc::new(std::sync::Mutex::new(None)),
+            checked_engine_versions: Arc::default(),
             model_downloads: Arc::new(crate::model_management::Downloads::default()),
             management_operation: Arc::new(std::sync::Mutex::new(())),
         }

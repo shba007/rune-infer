@@ -17,13 +17,14 @@ use tokio_stream::StreamExt;
 use crate::config::{ModelRegistry, defaults};
 use crate::proxy::ProxyService;
 use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, endpoint};
-use crate::telemetry::{RELAY_HEADER, RELAY_METRICS_HEADER};
+use crate::telemetry::{RELAY_HEADER, RELAY_METRICS_HEADER, RequestHistory, TraceHistory};
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
 
 #[cfg(feature = "master-tui")]
 mod dashboard;
 mod live;
 mod pool;
+mod resolve;
 
 struct Worker {
     url: Url,
@@ -41,6 +42,8 @@ struct Master {
     client: reqwest::Client,
     workers: Mutex<HashMap<String, Worker>>,
     next: AtomicUsize,
+    request_history: RequestHistory,
+    traces: Option<(String, TraceHistory)>,
 }
 
 struct Relay {
@@ -99,6 +102,15 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
             .is_none_or(|key| !key.trim().is_empty() && key != &api_key),
         "Use separate, non-empty master client and worker registration keys"
     );
+    let trace_key = std::env::var("RUNE_DASHBOARD_TRACE_KEY")
+        .ok()
+        .filter(|key| !key.trim().is_empty());
+    ensure!(
+        trace_key
+            .as_ref()
+            .is_none_or(|key| { key != &api_key && registration_key.as_ref() != Some(key) }),
+        "RUNE_DASHBOARD_TRACE_KEY must differ from client and registration keys"
+    );
     Ok(Arc::new(Master {
         api_key,
         registration_key,
@@ -113,6 +125,8 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
             .build()?,
         workers: Mutex::new(HashMap::new()),
         next: AtomicUsize::new(0),
+        request_history: RequestHistory::default(),
+        traces: trace_key.map(|key| (key, TraceHistory::default())),
     }))
 }
 
@@ -164,7 +178,6 @@ fn dashboard_router(
                     .is_some_and(worker_operation)
                 {
                     request.extensions_mut().insert(events);
-                    return crate::telemetry::request_lifecycle(request, next).await;
                 }
                 next.run(request).await
             }
@@ -180,13 +193,109 @@ fn router(state: Arc<Master>) -> Router {
         )
         .route(REGISTRATION_PATH, post(register))
         .route("/v1/workers", get(workers))
+        .route("/v1/telemetry", get(telemetry))
+        .route("/v1/telemetry/{id}/trace", get(request_trace))
         .route("/v1/models", get(models))
         .route("/v1/models/{*id}", get(model))
+        .route("/v1/routes/resolve", post(resolve::handler))
         .route("/v1/live/sessions", get(live::upgrade))
         .route("/v1/{*operation}", any(inference))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            track_requests,
+        ))
         .layer(DefaultBodyLimit::max(defaults().relay_max_body_bytes.get()))
         .layer(tower_http::cors::CorsLayer::permissive())
         .with_state(state)
+}
+
+async fn track_requests(
+    State(master): State<Arc<Master>>,
+    mut request: Request,
+    next: axum::middleware::Next,
+) -> Response {
+    if request
+        .uri()
+        .path()
+        .strip_prefix("/v1/")
+        .is_some_and(worker_operation)
+        && has_key(request.headers(), &master.api_key)
+    {
+        request
+            .extensions_mut()
+            .insert(master.request_history.clone());
+        if let Some((_, traces)) = &master.traces {
+            request.extensions_mut().insert(traces.clone());
+        }
+        return crate::telemetry::request_lifecycle(request, next).await;
+    }
+    next.run(request).await
+}
+
+async fn request_trace(
+    State(master): State<Arc<Master>>,
+    Path(id): Path<u64>,
+    headers: HeaderMap,
+) -> Response {
+    let Some((key, traces)) = &master.traces else {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "trace_disabled",
+            "Payload capture is disabled on this master",
+        );
+    };
+    if !has_key(&headers, key) {
+        return unauthorized();
+    }
+    match traces.view(id) {
+        Some(trace) => ([(header::CACHE_CONTROL, "no-store")], Json(trace)).into_response(),
+        None => api_error(
+            StatusCode::NOT_FOUND,
+            "trace_unavailable",
+            "This request is outside the payload capture window",
+        ),
+    }
+}
+
+async fn telemetry(State(master): State<Arc<Master>>, headers: HeaderMap) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let data: Vec<_> = master
+        .request_history
+        .snapshot()
+        .into_iter()
+        .map(|record| {
+            let phase = if record.status == 499 {
+                "cancelled"
+            } else {
+                match record.phase {
+                    crate::telemetry::RequestPhase::Incoming
+                    | crate::telemetry::RequestPhase::Processing => "in_flight",
+                    crate::telemetry::RequestPhase::Succeeded => "completed",
+                    crate::telemetry::RequestPhase::Failed => "failed",
+                }
+            };
+            json!({
+                "id": record.id,
+                "endpoint": record.endpoint,
+                "model": (record.model != record.endpoint).then_some(&record.model),
+                "phase": phase,
+                "started_at": record.ts,
+                "status": (record.status != 0).then_some(record.status),
+                "latency_ms": record.phase.is_finished().then_some(record.latency_ms),
+                "prompt_tokens": (record.prompt_tokens > 0).then_some(record.prompt_tokens),
+                "completion_tokens": (record.completion_tokens > 0).then_some(record.completion_tokens),
+                "generation_ms": (record.generation_ms > 0).then_some(record.generation_ms),
+                "tokens_per_second": record.tokens_per_second(),
+            })
+        })
+        .collect();
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({"data": data, "limit": RequestHistory::LIMIT})),
+    )
+        .into_response()
 }
 
 fn api_error(status: StatusCode, code: &str, message: &str) -> Response {
@@ -493,6 +602,7 @@ async fn inference(
             "A master cannot run models on this device",
         );
     }
+    let worker_only = request.headers().contains_key(resolve::WORKER_ONLY_HEADER);
     let (parts, body) = request.into_parts();
     let Ok(body) = to_bytes(body, defaults().relay_max_body_bytes.get()).await else {
         return api_error(
@@ -520,7 +630,7 @@ async fn inference(
         )
         .await;
     }
-    if operation == "chat/completions" {
+    if !worker_only && operation == "chat/completions" {
         if let Some(cloud) = master.cloud.models.iter().find(|entry| entry.id == model) {
             let Ok(request) = serde_json::from_slice::<ChatCompletionRequest>(&body) else {
                 return api_error(
@@ -585,6 +695,9 @@ async fn forward(
             request = request.header(name, value);
         }
     }
+    if crate::telemetry::wants_model_trace() {
+        request = request.header(crate::telemetry::TRACE_REQUEST_HEADER, "1");
+    }
     let Ok(upstream) = request.send().await else {
         return api_error(
             StatusCode::BAD_GATEWAY,
@@ -596,6 +709,12 @@ async fn forward(
     let upstream_headers = upstream.headers().clone();
     if let Some(metrics) = upstream_headers.get(RELAY_METRICS_HEADER) {
         crate::telemetry::observe_relay_metrics(metrics.as_bytes());
+    }
+    if let Some(trace) = upstream_headers
+        .get(crate::telemetry::RELAY_MODEL_TRACE_HEADER)
+        .and_then(|value| value.to_str().ok())
+    {
+        crate::telemetry::observe_model_trace(trace);
     }
     let stream = async_stream::stream! {
         let _lease = worker;
@@ -640,6 +759,8 @@ mod tests {
             client: reqwest::Client::new(),
             workers: Mutex::new(HashMap::new()),
             next: AtomicUsize::new(0),
+            request_history: RequestHistory::default(),
+            traces: Some(("trace-key".into(), TraceHistory::default())),
         })
     }
 
@@ -658,6 +779,72 @@ mod tests {
                 .unwrap(),
             ))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn route_resolver_requires_reviewed_advertised_models_and_honors_latency_bound() {
+        let state = fixture();
+        let mut model = ModelInfo::new("qwen4-35b-a3b-gsq-rco-iq2-s");
+        model.tasks = vec!["text-image-to-text".into()];
+        model.engine = Some("llama-cpp".into());
+        model.installed = Some(true);
+        let url = Url::parse("http://127.0.0.1:8001").unwrap();
+        state.workers.lock().unwrap().insert(
+            "test-worker".into(),
+            Worker {
+                url,
+                api_key: "worker-key".into(),
+                models: vec![model],
+                active: Arc::new(AtomicUsize::new(0)),
+                expires: Instant::now() + Duration::from_secs(30),
+            },
+        );
+        let app = router(state.clone());
+        let resolve = |key: &str, body: &str| {
+            app.clone().oneshot(
+                Request::post("/v1/routes/resolve")
+                    .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(body.to_owned()))
+                    .unwrap(),
+            )
+        };
+        let vision = r#"{"operation":"image_chat"}"#;
+        assert_eq!(
+            resolve("wrong", vision).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            resolve(
+                "master-key",
+                r#"{"operation":"image_chat","max_estimated_latency_ms":1}"#
+            )
+            .await
+            .unwrap()
+            .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        assert_eq!(
+            resolve("master-key", r#"{"operation":"text_chat"}"#)
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
+        let response = resolve("master-key", vision).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let response: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+        assert_eq!(
+            response["call"]["headers"][resolve::WORKER_ONLY_HEADER],
+            "true"
+        );
+        assert_eq!(response["call"]["path"], "/v1/chat/completions");
+        state.workers.lock().unwrap().clear();
+        assert_eq!(
+            resolve("master-key", vision).await.unwrap().status(),
+            StatusCode::SERVICE_UNAVAILABLE
+        );
     }
 
     #[tokio::test]
@@ -832,6 +1019,64 @@ mod tests {
             assert_eq!(completed.prompt_tokens, 4);
             assert_eq!(completed.tokens_per_second(), Some(30.0));
         }
+        let denied = router(state.clone())
+            .oneshot(Request::get("/v1/telemetry").body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+
+        let snapshot = router(state.clone())
+            .oneshot(
+                Request::get("/v1/telemetry")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(snapshot.status(), StatusCode::OK);
+        assert_eq!(snapshot.headers()[header::CACHE_CONTROL], "no-store");
+        let snapshot: serde_json::Value =
+            serde_json::from_slice(&to_bytes(snapshot.into_body(), 4096).await.unwrap()).unwrap();
+        let records = snapshot["data"].as_array().unwrap();
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0]["endpoint"], "/v1/chat/completions");
+        assert_eq!(records[0]["prompt_tokens"], 4);
+        assert_eq!(records[1]["phase"], "completed");
+        assert_eq!(records[1]["tokens_per_second"], 30.0);
+
+        let route = format!("/v1/telemetry/{}/trace", records[1]["id"]);
+        let restricted = router(state.clone())
+            .oneshot(
+                Request::get(&route)
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(restricted.status(), StatusCode::UNAUTHORIZED);
+        let capture = router(state)
+            .oneshot(
+                Request::get(&route)
+                    .header(header::AUTHORIZATION, "Bearer trace-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(capture.status(), StatusCode::OK);
+        assert_eq!(capture.headers()[header::CACHE_CONTROL], "no-store");
+        let capture: serde_json::Value =
+            serde_json::from_slice(&to_bytes(capture.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(capture["request"]["complete"], true);
+        assert_eq!(capture["response"]["complete"], true);
+        assert_eq!(capture["response"]["data"], STREAM);
+        let request: serde_json::Value =
+            serde_json::from_str(capture["request"]["data"].as_str().unwrap()).unwrap();
+        assert_eq!(request["model"], "shared-model");
+        assert_eq!(request["stream"], true);
+
         task.abort();
     }
 
@@ -876,6 +1121,21 @@ mod tests {
             String::from_utf8_lossy(&to_bytes(response.into_body(), 1024).await.unwrap())
                 .contains("cloud result")
         );
+        let worker_only = app
+            .clone()
+            .oneshot(
+                Request::post("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .header(resolve::WORKER_ONLY_HEADER, "true")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"model":"cloud-model","messages":[{"role":"user","content":"Test"}]}"#,
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(worker_only.status(), StatusCode::NOT_FOUND);
         let response = app
             .oneshot(
                 Request::post("/v1/management/model-download")

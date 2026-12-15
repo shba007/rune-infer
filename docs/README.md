@@ -5,9 +5,6 @@ This directory contains maintained guides and demo assets for Rune Infer.
 - [Studio integration contract](STUDIO-CONTRACT.md): scheduling, attribution, audio and grounding limitations, and development checks.
 - [TUI review harness](../scripts/tui-review/README.md): regenerate synthetic terminal review frames.
 
-- `demo.gif`: Unified interactive terminal screencast (master dashboard pages, multi-engine chat/embeddings/TTS/STT, LRU model swap) generated via `demos/overview/overview.tape`. Embedded in the main project README.
-
-To record or re-render this screencast, see [`demos/README.md`](../demos/README.md) or run:
-```bash
-bash demos/record.sh overview
-```
+- `demo.gif`: Terminal screencast embedded in the main README. See the [recording scripts](../scripts/recordings/README.md) to regenerate it.
+- [Playground](../playground/README.md): Try chat and multimodal inference in a browser.
+- [Dashboard](../dashboard/README.md): Inspect API telemetry and individual request traces.

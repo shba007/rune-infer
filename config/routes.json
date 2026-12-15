@@ -1,0 +1,179 @@
+{
+  "text_chat": {
+    "task": "text-to-text",
+    "path": "/v1/chat/completions",
+    "request_schema": {
+      "type": "object",
+      "required": ["model", "messages"],
+      "properties": {
+        "model": { "type": "string" },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["role", "content"],
+            "properties": { "role": { "const": "user" }, "content": { "type": "string" } }
+          }
+        }
+      }
+    },
+    "response_content_type": "application/json",
+    "profiles": [
+      {
+        "model": "qwen4-35b-a3b-gsq-rco-iq2-s",
+        "engine": "llama-cpp",
+        "evidence": "Passed the live text, tool-call, and structured-output checks through master."
+      }
+    ]
+  },
+  "image_chat": {
+    "task": "text-image-to-text",
+    "path": "/v1/chat/completions",
+    "request_schema": {
+      "type": "object",
+      "required": ["model", "messages"],
+      "properties": {
+        "model": { "type": "string" },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["role", "content"],
+            "properties": {
+              "role": { "const": "user" },
+              "content": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    { "type": "object", "required": ["type", "text"], "properties": { "type": { "const": "text" }, "text": { "type": "string" } } },
+                    { "type": "object", "required": ["type", "image_url"], "properties": { "type": { "const": "image_url" }, "image_url": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string" } } } } }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "response_content_type": "application/json",
+    "profiles": [
+      {
+        "model": "qwen4-35b-a3b-gsq-rco-iq2-s",
+        "engine": "llama-cpp",
+        "evidence": "Passed all three live two-image pilot fixtures. Latency is from that local pilot.",
+        "warm_ms": 4757,
+        "cold_ms": 33743
+      }
+    ]
+  },
+  "text_draft": {
+    "task": "text-to-text",
+    "path": "/v1/chat/completions",
+    "request_schema": {
+      "type": "object",
+      "required": ["model", "messages"],
+      "properties": {
+        "model": { "type": "string" },
+        "messages": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["role", "content"], "properties": { "role": { "const": "user" }, "content": { "type": "string" } } } }
+      }
+    },
+    "response_content_type": "application/json",
+    "profiles": [
+      { "model": "qwen3.5-4b-q4-k-m", "engine": "llama-cpp", "evidence": "Reviewed local text-chat model for first drafts and formatting." }
+    ]
+  },
+  "text_embedding": {
+    "task": "text-to-embedding",
+    "path": "/v1/embeddings",
+    "request_schema": {
+      "type": "object",
+      "required": ["model", "input"],
+      "properties": {
+        "model": { "type": "string" },
+        "input": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+      }
+    },
+    "response_content_type": "application/json",
+    "profiles": [
+      { "model": "qwen3-embedding-4b-q4-k-m", "engine": "llama-cpp", "evidence": "Reviewed local dense embedding model for text retrieval." }
+    ]
+  },
+  "object_detection": {
+    "task": "text-image-to-detection",
+    "path": "/v1/images/detections",
+    "request_schema": {"type":"object","required":["model","image","categories"],"properties":{"model":{"type":"string"},"image":{"type":"string"},"categories":{"type":"array","items":{"type":"string"}}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"rex-omni-3b-ud-iq4-xs","engine":"llama-cpp","evidence":"Reviewed open-vocabulary detector for requested object labels."}]
+  },
+  "image_segmentation": {
+    "task": "image-to-segmentation",
+    "path": "/v1/images/segmentations",
+    "request_schema": {"type":"object","required":["model","image"],"properties":{"model":{"type":"string"},"image":{"type":"string"}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"yolo26x-sem-ade20k","engine":"onnx","evidence":"Reviewed semantic segmentation profile that returns a class map and names."}]
+  },
+  "portrait_matting": {
+    "task": "image-to-matting",
+    "path": "/v1/images/portrait-mattings",
+    "request_schema": {"type":"object","required":["model","image"],"properties":{"model":{"type":"string"},"image":{"type":"string"}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"birefnet-matting","engine":"onnx","evidence":"Reviewed portrait matting profile that returns a soft alpha matte."}]
+  },
+  "document_read": {
+    "task": "text-image-to-text",
+    "path": "/v1/chat/completions",
+    "request_schema": {"type":"object","required":["model","messages"],"properties":{"model":{"type":"string"},"messages":{"type":"array","minItems":1,"description":"A user message with the OCR prompt and one image_url content part."}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"paddleocr-vl-1.6-0.9b-bf16","engine":"llama-cpp","evidence":"Reviewed PaddleOCR visual-language profile that reads documents through chat completions."}]
+  },
+  "image_generation": {
+    "task": "text-to-image",
+    "path": "/v1/images/generations",
+    "request_schema": {"type":"object","required":["model","prompt"],"properties":{"model":{"type":"string"},"prompt":{"type":"string"},"response_format":{"const":"b64_json"}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"qwen-image-2.1-uncensored-7b-q8-0","engine":"sd-cpp","evidence":"Reviewed Qwen Image 2.1 text-to-image profile."}]
+  },
+  "speech_generation": {
+    "task": "text-to-audio",
+    "path": "/v1/audio/speech",
+    "request_schema": {"type":"object","required":["model","input"],"properties":{"model":{"type":"string"},"input":{"type":"string"},"response_format":{"const":"wav"}}},
+    "response_content_type": "audio/wav",
+    "profiles": [{"model":"fish-audio-s2-pro","engine":"audio-cpp","evidence":"Live-verified native Fish Audio S2 Pro WAV speech profile."}]
+  },
+  "video_generation": {
+    "task": "text-to-video",
+    "path": "/v1/videos/generations",
+    "request_schema": {"type":"object","required":["model","prompt"],"properties":{"model":{"type":"string"},"prompt":{"type":"string"}}},
+    "response_content_type": "application/json",
+    "profiles": [{"model":"wan2.2-ti2v-5b-q8-0","engine":"sd-cpp","evidence":"Reviewed Wan 2.2 text-to-video profile."}]
+  },
+  "head_mesh": {
+    "task": "parameters-to-mesh",
+    "path": "/v1/meshes/generations",
+    "request_schema": {
+      "type": "object",
+      "required": ["model"],
+      "properties": {
+        "model": { "type": "string" },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "identity": { "type": "array", "minItems": 253, "maxItems": 253, "items": { "type": "number" } },
+            "expression": { "type": "array", "minItems": 383, "maxItems": 383, "items": { "type": "number" } }
+          }
+        }
+      }
+    },
+    "response_content_type": "model/obj",
+    "profiles": [
+      {
+        "model": "gnm-head-v3",
+        "engine": "gnm",
+        "evidence": "Reviewed native GNM profile for bind-pose head meshes from coefficients."
+      }
+    ]
+  }
+}

@@ -2,9 +2,9 @@
 # Requirements: https://github.com/charmbracelet/vhs
 #
 # To render this tape into public/demo.gif:
-#   vhs demos/overview/overview.tape
+#   vhs scripts/recordings/overview/overview.tape
 # Or run:
-#   bash demos/record.sh overview
+#   bash scripts/recordings/record.sh overview
 
 Output public/demo.gif
 
@@ -21,7 +21,7 @@ Set Theme { "name": "Rune", "black": "#111111", "red": "#ef5555", "green": "#52d
 Hide
 Type "$env:RUNE_API_KEY = 'rune-demo-secure-key'"
 Enter
-Type "Start-Process bash -ArgumentList 'demos/overview/driver.sh' -WindowStyle Hidden"
+Type "Start-Process bash -ArgumentList 'scripts/recordings/overview/driver.sh' -WindowStyle Hidden"
 Enter
 Type "$env:RUNE_REGISTRATION_KEY = [guid]::NewGuid().ToString('N'); $env:RUNE_MASTER_HOME = Join-Path $PWD 'target/demo-master'"
 Enter
@@ -63,7 +63,7 @@ Type "q"
 Sleep 500ms
 Type "$masterHeadless = Start-Process .\target\release\rune-infer-master.exe -ArgumentList 'serve --port 18081 --headless' -WindowStyle Hidden -PassThru"
 Enter
-Type "try { .\demos\overview\cli_qa.ps1 } finally { Stop-Process -Id $masterHeadless.Id -ErrorAction SilentlyContinue; Stop-Process -Id $worker.Id -ErrorAction SilentlyContinue }"
+Type "try { .\scripts\recordings\overview\cli_qa.ps1 } finally { Stop-Process -Id $masterHeadless.Id -ErrorAction SilentlyContinue; Stop-Process -Id $worker.Id -ErrorAction SilentlyContinue }"
 Enter
 Sleep 1500ms
 Show

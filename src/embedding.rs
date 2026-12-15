@@ -84,6 +84,17 @@ pub(crate) fn system_command(name: &str) -> std::io::Result<std::process::Comman
     Ok(command)
 }
 
+pub(crate) fn media_command(name: &str, scratch: &Path) -> std::io::Result<std::process::Command> {
+    let mut command = system_command(name)?;
+    let scratch = std::path::absolute(scratch)?;
+    // FFmpeg builds can create temporary files in the working directory.
+    command.current_dir(&scratch);
+    for key in ["TEMP", "TMP", "TMPDIR"] {
+        command.env(key, &scratch);
+    }
+    Ok(command)
+}
+
 pub(crate) fn worker_executable(
     override_name: &str,
 ) -> Result<PathBuf, Box<dyn std::error::Error>> {

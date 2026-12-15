@@ -2,9 +2,9 @@
 # Requirements: https://github.com/charmbracelet/vhs
 #
 # To render this tape:
-#   vhs demos/<feature>/<feature>.tape
+#   vhs scripts/recordings/<feature>/<feature>.tape
 # Or using the orchestrator:
-#   bash demos/record.sh <feature>
+#   bash scripts/recordings/record.sh <feature>
 
 Output docs/demo_feature.gif
 
@@ -21,7 +21,7 @@ Set Theme { "name": "Rune", "black": "#111111", "red": "#ef5555", "green": "#52d
 Hide
 Type "$env:RUNE_API_KEY = 'rune-demo-secure-key'"
 Enter
-Type "Start-Process bash -ArgumentList 'demos/feature/driver.sh' -WindowStyle Hidden"
+Type "Start-Process bash -ArgumentList 'scripts/recordings/feature/driver.sh' -WindowStyle Hidden"
 Enter
 Type "$env:RUNE_REGISTRATION_KEY = [guid]::NewGuid().ToString('N'); $env:RUNE_MASTER_HOME = Join-Path $PWD 'target/demo-master'"
 Enter

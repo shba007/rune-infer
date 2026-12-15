@@ -1338,7 +1338,8 @@ mod tests {
                     Json(json!({"phase":"downloading"}))
                 }
                 (Method::GET, ENGINES) => Json(json!({
-                    "engines":[{"name":"llama-cpp","installation_available":true, "installed":true, "managed":true}]
+                    "engines":[{"name":"llama-cpp","installation_available":true, "installed":true, "managed":true,
+                        "available_display_version":"26.12.12"}]
                 })),
                 (Method::POST, "/v1/management/engines/llama-cpp/installation") =>
                     Json(json!({"message":"installing"})),
@@ -1386,6 +1387,7 @@ mod tests {
         );
         let rows = read_engines(&master, &origin).await.unwrap();
         assert!(rows[0].installed);
+        assert_eq!(rows[0].available.as_deref(), Some("26.12.12"));
         let path = rows[0].operation.clone().unwrap();
         let started = perform(
             &master,

@@ -4715,6 +4715,119 @@
       }
     },
     {
+      "id": "qwen4-35b-a3b-gsq-rco-iq2-s",
+      "name": "Qwen4 35B A3B (GSQ-RCO IQ2_S)",
+      "description": "ISTA-DASLab's mixed-precision IQ2_S GGUF for text and image input, using the shared Q8_0 n-gram table.",
+      "capabilities": [
+        "Chat",
+        "Vision",
+        "Reasoning",
+        "Tool Call"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "sampling": {
+        "reasoning_effort": "low"
+      },
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf",
+        "params": 35000000000,
+        "bits_per_weight": 2.75,
+        "context_length": 49152,
+        "gpu_layers": 99,
+        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --n-cpu-moe 2 --no-mmproj-offload -fa on -ctk q8_0 -ctv q8_0 -ub 128 --no-warmup --cache-ram 0"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\mmproj-Qwen4-35B-A3B-BF16.gguf",
+        "mtp_heads": 2,
+        "sha256": "d7d93422aa6c6dc9b98aec2e641f4d623c01345e51a7252056694c794e09af11",
+        "size_bytes": 13386391840
+      },
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "version: 1.1.1-dev (build 13029, commit 19c1e868c)"
+          }
+        ]
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "version: 1.1.1-dev (build 13029, commit 19c1e868c)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "qwen4-kvark-sparkle-2.1-35b-a3b-iq3-s",
+      "name": "Kvark Sparkle 2.1 35B A3B (GSQ-RCO IQ3_S)",
+      "description": "Egzakta's Sparkle 2.1 LoRA on the installed ISTA-DASLab GSQ-RCO IQ3_S weights, tuned for text and tool calls.",
+      "capabilities": [
+        "Chat",
+        "Reasoning",
+        "Tool Call"
+      ],
+      "tasks": [
+        "text-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "sampling": {
+        "reasoning_effort": "low"
+      },
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
+        "params": 35000000000,
+        "bits_per_weight": 3.5,
+        "context_length": 49152,
+        "gpu_layers": 99,
+        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --n-cpu-moe 9 -fa on -ctk q8_0 -ctv q8_0 -ub 128 --no-warmup --lora D:/Projects/Public/rune/code-models/Egzakta/Kvark-Sparkle-2.1-35B-A3B-LoRA/Kvark-Sparkle-2.1-35B-A3B-LoRA-BF16.gguf"
+      },
+      "extra": {
+        "mtp_heads": 3
+      }
+    },
+    {
+      "id": "qwen4-unbound-35b-a3b-nvfp4",
+      "name": "Qwen4 35B A3B Unbound 1.4 (Basalt NVFP4)",
+      "description": "Preferred local model for uncensored chat. Includes NVFP4 experts, vision, MTP, and DFlash 2.",
+      "capabilities": ["Chat", "Vision"],
+      "tasks": ["text-to-text", "text-image-to-text"],
+      "engine": ["basalt"],
+      "sampling": {
+        "reasoning_effort": "high"
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "basalt",
+            "version": "0.7.3"
+          }
+        ]
+      },
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/nokeepai/Qwen4-35B-A3B-Unbound-Basalt/Qwen4-35B-A3B-Unbound-NVFP4.basalt",
+        "params": 35000000000,
+        "context_length": 65536,
+        "args": "--kv int8"
+      },
+      "extra": {
+        "sha256": "5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec",
+        "size_bytes": 34384265959
+      }
+    },
+    {
       "id": "qwen4-heretic-35b-a3b-iq2-m",
       "name": "Qwen4 35B A3B Heretic (IQ2_M)",
       "description": "synthetic0x's Heretic IQ2_M GGUF for text and image input. The n-gram table is mapped from disk to leave room for inference on a 16 GB GPU.",
@@ -4730,6 +4843,9 @@
       "engine": [
         "llama-server"
       ],
+      "sampling": {
+        "reasoning_effort": "low"
+      },
       "local": {
         "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\synthetic0x\\Qwen4-35B-A3B-Heretic-GGUF\\Qwen4-35B-A3B-Heretic-IQ2_M.gguf",
         "params": 35000000000,

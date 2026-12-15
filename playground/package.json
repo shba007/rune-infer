@@ -1,0 +1,10 @@
+{
+  "name": "rune-infer-playground",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "bun run --filter @rune-demo/web build",
+    "check": "bun run --filter @rune-demo/web check",
+    "start": "bun run build && bun run packages/server/index.ts"
+  }
+}

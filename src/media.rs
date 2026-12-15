@@ -439,6 +439,8 @@ pub fn extract_video_frames(
     if crate::embedding::root().is_some() && !video_path.is_absolute() {
         return Err("Video paths must be absolute when Infer is embedded".into());
     }
+    let video_path = std::path::absolute(video_path)
+        .map_err(|e| format!("Failed to resolve video path: {e}"))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -451,11 +453,11 @@ pub fn extract_video_frames(
     std::fs::create_dir_all(&temp_dir).map_err(|e| format!("Failed to create temp dir: {e}"))?;
 
     let out_pattern = temp_dir.join("frame_%04d.jpg");
-    let output = crate::embedding::system_command("ffmpeg").and_then(|mut command| {
+    let output = crate::embedding::media_command("ffmpeg", &temp_dir).and_then(|mut command| {
         command
             .arg("-y")
             .arg("-i")
-            .arg(video_path)
+            .arg(&video_path)
             .arg("-vf")
             .arg("fps=2,scale='min(768,iw)':-2")
             .arg("-vframes")
@@ -468,7 +470,17 @@ pub fn extract_video_frames(
         Ok(out) if out.status.success() => {
             let mut frames = Vec::new();
             if let Ok(entries) = std::fs::read_dir(&temp_dir) {
-                let mut paths: Vec<_> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                let mut paths: Vec<_> = entries
+                    .filter_map(Result::ok)
+                    .map(|entry| entry.path())
+                    .filter(|path| {
+                        path.file_name()
+                            .and_then(|name| name.to_str())
+                            .is_some_and(|name| {
+                                name.starts_with("frame_") && name.ends_with(".jpg")
+                            })
+                    })
+                    .collect();
                 paths.sort();
                 for p in paths {
                     if let Ok(bytes) = std::fs::read(&p) {

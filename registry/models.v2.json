@@ -629,6 +629,54 @@
     },
     {
       "family": "Qwen4",
+      "id": "qwen4-unbound-35b-a3b-nvfp4",
+      "name": "Qwen4 35B A3B Unbound 1.4 (Basalt NVFP4)",
+      "description": "Unbound 1.4 with NVFP4 experts, an IQ4_NL n-gram table, and integrated vision, MTP, and DFlash 2.",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt",
+      "param_count": "35B",
+      "engine": "basalt",
+      "format": "basalt",
+      "capabilities": ["Chat", "Vision"],
+      "install_dir": "nokeepai/Qwen4-35B-A3B-Unbound-Basalt",
+      "latest": "379b092470d8424b25ec62049c96654acb3dac1f",
+      "versions": {
+        "379b092470d8424b25ec62049c96654acb3dac1f": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Qwen4-35B-A3B-Unbound-NVFP4.basalt",
+              "size_bytes": 34384265959,
+              "sha256": "5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec",
+              "url": "https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt/resolve/379b092470d8424b25ec62049c96654acb3dac1f/Qwen4-35B-A3B-Unbound-NVFP4.basalt"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": ["text-to-text", "text-image-to-text"],
+        "engines": ["basalt"],
+        "local": {
+          "params": 35000000000,
+          "args": "--kv int8"
+        },
+        "sampling": {
+          "reasoning_effort": "high"
+        },
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "0.7.3"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "family": "Qwen4",
       "id": "qwen4-35b-a3b-ud-iq2-xs",
       "name": "Qwen4 35B A3B (UD-IQ2_XS)",
       "description": "Unsloth's dynamic GGUF for text and image input. The second shard holds the Engram table and is read from disk on demand.",
@@ -11363,7 +11411,7 @@
               "params": 3000000000,
               "bits_per_weight": 4.5,
               "gpu_layers": 99,
-              "args": ""
+              "args": "--special"
             },
             "engines": [
               "llama-server"
@@ -11407,7 +11455,7 @@
           "params": 3000000000,
           "bits_per_weight": 4.5,
           "gpu_layers": 99,
-          "args": ""
+          "args": "--special"
         },
         "engines": [
           "llama-server"

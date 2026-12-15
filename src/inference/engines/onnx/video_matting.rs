@@ -87,7 +87,8 @@ fn frame_rate(value: &str) -> Option<(u32, u32)> {
 }
 
 fn probe(path: &Path, format: MattingVideoFormat) -> Result<(u32, u32), Box<dyn Error>> {
-    let mut command = crate::embedding::system_command("ffprobe")?;
+    let scratch = path.parent().ok_or("Video scratch directory is missing")?;
+    let mut command = crate::embedding::media_command("ffprobe", scratch)?;
     command.args([
         "-v",
         "error",
@@ -150,7 +151,7 @@ fn render(
     fs::write(&path, bytes)?;
     let (fps_num, fps_den) = probe(&path, format)?;
 
-    let mut decode = crate::embedding::system_command("ffmpeg")?;
+    let mut decode = crate::embedding::media_command("ffmpeg", &scratch.0)?;
     decode
         .args(["-nostdin", "-v", "error", "-xerror", "-max_pixels"])
         .arg(MAX_PIXELS.to_string());
@@ -209,7 +210,7 @@ fn render(
     let duration = frame_count as f64 * f64::from(fps_den) / f64::from(fps_num);
 
     let output = scratch.0.join("foreground.webm");
-    let mut encode = crate::embedding::system_command("ffmpeg")?;
+    let mut encode = crate::embedding::media_command("ffmpeg", &scratch.0)?;
     encode
         .args(["-nostdin", "-v", "error", "-xerror", "-framerate"])
         .arg(format!("{fps_num}/{fps_den}"))
@@ -266,7 +267,7 @@ mod tests {
     fn preserves_every_video_frame_alpha_and_audio() {
         let scratch = Scratch::create().unwrap();
         let clip = scratch.0.join("input.mp4");
-        let mut generate = crate::embedding::system_command("ffmpeg").unwrap();
+        let mut generate = crate::embedding::media_command("ffmpeg", &scratch.0).unwrap();
         generate
             .args([
                 "-nostdin",
@@ -287,6 +288,8 @@ mod tests {
             ])
             .arg(&clip);
         run(generate, "Test clip generation").unwrap();
+        let frames = crate::media::extract_video_frames(&clip, (64, 48)).unwrap();
+        assert_eq!(frames.len(), 2);
         let mut inference_calls = 0;
         let output = render(
             "test",
@@ -319,7 +322,7 @@ mod tests {
         )
         .unwrap();
 
-        let mut decode = crate::embedding::system_command("ffmpeg").unwrap();
+        let mut decode = crate::embedding::media_command("ffmpeg", &scratch.0).unwrap();
         decode
             .args(["-nostdin", "-v", "error", "-c:v", "libvpx-vp9", "-i"])
             .arg(&path)
@@ -339,7 +342,7 @@ mod tests {
             assert!(frame[56] > 239);
         }
 
-        let mut audio = crate::embedding::system_command("ffprobe").unwrap();
+        let mut audio = crate::embedding::media_command("ffprobe", &scratch.0).unwrap();
         audio
             .args([
                 "-v",

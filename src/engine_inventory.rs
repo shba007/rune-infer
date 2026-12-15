@@ -149,6 +149,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
     let legacy_unsloth = is_legacy_unsloth(&upstream);
     let litert_directory = crate::inference::engines::litert::directory_name();
     let onnx_directory = crate::inference::engines::onnx::runtime::directory_name();
+    let available = crate::inference::engines::registry::inventory_versions();
     let definitions = [
         (
             "llama-server",
@@ -245,14 +246,9 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                     .filter(|_| audio_unsloth::verified_binary(&path))
                     .map(|pin| pin.version.clone())
             } else if name == sd_unsloth::NAME && installed {
-                crate::inference::engines::registry::preferred_sd()
-                    .filter(|_| sd_unsloth::verified_binary(&path))
-                    .map(|pin| pin.tag.clone())
+                inventory_version(&path).and_then(|version| sd_unsloth::reported_tag(&version).map(str::to_owned))
             } else if name == whisper_unsloth::NAME && installed {
-                whisper_unsloth::bundled_server(&base).ok().and_then(|_| {
-                    crate::inference::engines::registry::preferred_whisper()
-                        .map(|pin| pin.version.clone())
-                })
+                whisper_unsloth::installed_version(&path)
             } else if installed && version_supported && (managed || name == UNSLOTH_NAME) {
                 inventory_version(&path).and_then(|version| {
                     if name == "sd-server" {
@@ -273,32 +269,26 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                     "Not installed".into()
                 }
             });
-            let sd_pin = (name == sd_unsloth::NAME)
-                .then(crate::inference::engines::registry::preferred_sd)
-                .flatten();
+            let (latest, published_at) = if name == "onnx" {
+                (format!("{} · pinned", crate::inference::engines::onnx::runtime::version()), None)
+            } else if name == "litert" {
+                (format!("{} · pinned", crate::inference::engines::litert::version()), None)
+            } else if installed && !managed {
+                ("External".into(), None)
+            } else {
+                available.get(name).cloned().unwrap_or_else(|| ("Not checked".into(), None))
+            };
             EngineRow {
                 name,
                 path,
                 managed,
                 installed,
                 version,
-                latest: if name == "onnx" {
-                    format!("{} · pinned", crate::inference::engines::onnx::runtime::version())
-                } else if name == "litert" {
-                    format!("{} · pinned", crate::inference::engines::litert::version())
-                } else if let Some(pin) = sd_pin {
-                    pin.tag.clone()
-                } else if name == sd_unsloth::NAME {
-                    "Not checked".into()
-                } else if managed || !installed {
-                    "Checking…".into()
-                } else {
-                    "External".into()
-                },
+                latest,
                 build_tag: None,
                 registry_versions: None,
 registry_revisions: None,
-                published_at: sd_pin.map(|pin| pin.published_at.clone()),
+                published_at,
                 gpu_upgrade: false,
                 check_detail: match name {
                     "litert" => Some("Pinned Windows x64 CPU + WebGPU/DXC runtime · GPU requires a parity-verified model export".into()),
