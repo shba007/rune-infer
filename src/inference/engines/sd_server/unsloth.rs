@@ -25,31 +25,43 @@ pub(crate) fn supported_host() -> bool {
     })
 }
 
+pub(super) fn installed_binary() -> Result<PathBuf> {
+    ensure!(
+        supported_host(),
+        "Unsloth sd-server requires a supported NVIDIA GPU and CUDA driver"
+    );
+    let directory = download::engine_bin()
+        .map_err(anyhow::Error::msg)?
+        .join(NAME);
+    let binary = download::find_executable_recursive(&directory, EXECUTABLE)
+        .with_context(|| download::engine_unavailable(NAME))?;
+    ensure!(
+        installed_binary_valid(&binary),
+        "Unsloth sd-server does not report a valid Unsloth release"
+    );
+    ensure!(
+        cuda_ready(&binary),
+        "Unsloth sd-server could not initialize its CUDA backend"
+    );
+    Ok(binary)
+}
+
 pub(super) fn preferred_binary(model: &ModelConfig) -> Option<Result<PathBuf>> {
     let pin = preferred_sd()?;
     if std::env::var_os("SD_SERVER_PATH").is_some() || !pin.preferred_models.contains(&model.id) {
         return None;
     }
-    Some((|| {
-        ensure!(
-            supported_host(),
-            "Unsloth sd-server requires a supported NVIDIA GPU and CUDA driver"
-        );
-        let directory = download::engine_bin()
-            .map_err(anyhow::Error::msg)?
-            .join(NAME);
-        let binary = download::find_executable_recursive(&directory, EXECUTABLE)
-            .with_context(|| download::engine_unavailable(NAME))?;
-        ensure!(
-            verified_binary(&binary),
-            "Unsloth sd-server does not report the pinned release"
-        );
-        ensure!(
-            cuda_ready(&binary),
-            "Unsloth sd-server could not initialize its CUDA backend"
-        );
-        Ok(binary)
-    })())
+    Some(installed_binary())
+}
+
+pub(crate) fn installed_binary_valid(binary: &Path) -> bool {
+    crate::engine_inventory::probe_engine_version(binary)
+        .is_some_and(|version| version_is_unsloth(&version))
+        || verified_binary(binary)
+}
+
+fn version_is_unsloth(version: &str) -> bool {
+    reported_tag(version).is_some()
 }
 
 pub(crate) fn verified_binary(binary: &Path) -> bool {
@@ -157,6 +169,10 @@ mod tests {
         );
         assert!(installed_build_date(&binary, "master-982-0518b34-u1234567").is_none());
         assert!(reported_tag(&report.replace(", commit e027360", ", commit 0123456")).is_none());
+        assert!(version_is_unsloth(&report));
+        assert!(!version_is_unsloth(
+            "stable-diffusion.cpp version master-1247-bb5af6a, commit bb5af6a123"
+        ));
         std::fs::remove_dir_all(root).unwrap();
     }
 }

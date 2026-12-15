@@ -484,7 +484,22 @@ impl SdServerEngine {
                 }
             }
         }
-        Self::start_standard(model)
+        match Self::start_standard(model) {
+            Ok(engine) => Ok(engine),
+            Err(standard_err) if std::env::var_os("SD_SERVER_PATH").is_none() => {
+                if Self::resolve_binary(false).is_err()
+                    && let Ok(binary) = unsloth::installed_binary()
+                {
+                    tracing::info!(
+                        model = %model.id,
+                        "Standard sd-server is not installed; using installed Unsloth sd-server"
+                    );
+                    return Self::start(model, binary, Some(unsloth::NAME));
+                }
+                Err(standard_err)
+            }
+            Err(standard_err) => Err(standard_err),
+        }
     }
 
     fn start_standard(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
