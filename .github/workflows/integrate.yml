@@ -44,9 +44,9 @@ jobs:
           workspaces: |
             . -> target
             xtask -> target
-      - run: cargo build --locked --features master-tui --bins
-      - run: cargo test --all-targets --locked --features master-tui
-      - run: cargo clippy --all-targets --locked --features master-tui -- -D warnings
+      - run: cargo build --locked --features master --bins
+      - run: cargo test --all-targets --locked --features master
+      - run: cargo clippy --all-targets --locked --features master -- -D warnings
       - run: cargo fmt --check
       - run: cargo test --locked --manifest-path xtask/Cargo.toml
       - run: cargo clippy --locked --manifest-path xtask/Cargo.toml --all-targets -- -D warnings
@@ -99,10 +99,10 @@ jobs:
         run: |
           cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
           cargo metadata --locked --no-deps --format-version 1 > /dev/null
-          cargo build --locked --features master-tui --bins
-          cargo test --all-targets --locked --features master-tui
+          cargo build --locked --features master --bins
+          cargo test --all-targets --locked --features master
           cargo test --locked --manifest-path xtask/Cargo.toml
-          cargo clippy --all-targets --locked --features master-tui -- -D warnings
+          cargo clippy --all-targets --locked --features master -- -D warnings
           cargo fmt --check
           git diff --check
           git fetch origin develop

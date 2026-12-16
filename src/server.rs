@@ -45,10 +45,11 @@ pub async fn serve_embedded_with_management(
     let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
     let mut state = AppState::worker(inference, config);
     state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
-        server_path,
+        server_path.clone(),
         catalog_path,
     )));
-    let registration = crate::routing::spawn_worker_registration(state.clone())?;
+    let registration =
+        crate::routing::spawn_worker_registration(state.clone(), Some(&server_path))?;
     let app = create_router(state)
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
@@ -126,7 +127,8 @@ pub async fn serve_with_inference_and_auth(
         )));
     }
 
-    let registration = crate::routing::spawn_worker_registration(state.clone())?;
+    let registration =
+        crate::routing::spawn_worker_registration(state.clone(), server_path.as_deref())?;
     let watcher = match (server_path, catalog_path) {
         (Some(srv), Some(cat)) => Some(spawn_config_watcher(state.clone(), srv, cat)),
         _ => None,

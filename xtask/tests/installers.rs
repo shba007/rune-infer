@@ -93,7 +93,7 @@ fn exercise(case: Case) {
         let binary = root().join("target/debug").join(&name);
         assert!(
             binary.is_file(),
-            "Run cargo build --locked --features master-tui --bins before installer acceptance"
+            "Run cargo build --locked --features master --bins before installer acceptance"
         );
         fs::copy(binary, stage.join(&name)).unwrap();
         let mut pack = Command::new("powershell.exe");
@@ -118,14 +118,14 @@ fn exercise(case: Case) {
         let pool = if case.pool {
             r#"
 case "$1" in
-  pool-setup)
+  worker-setup)
     [ "$2" = --master ] && [ "$3" = https://pool.example ] &&
       [ "$4" = --model ] && [ "$5" = fixture-embedding ] &&
       [ "$6" = --start-at-sign-in ] &&
       [ "$RUNE_POOL_INVITE" = fixture-invite ] || exit 4
     printf '%s\n' setup >> "$POOL_FIXTURE_TRACE"
     exit 0 ;;
-  pool-start)
+  worker-start)
     printf '%s\n' start >> "$POOL_FIXTURE_TRACE"
     exit 0 ;;
 esac
@@ -240,7 +240,7 @@ esac
                 },
             )
             .env("RUNE_NO_MODIFY_PATH", if case.windows { "1" } else { "0" })
-            .env("RUNE_INSTALL_ROLE", if case.pool { "pool" } else { role })
+            .env("RUNE_INSTALL_ROLE", role)
             .env("RUNE_SKIP_DEPENDENCIES", "1")
             .env("SHELL", "/bin/bash");
         if case.pool {
@@ -392,7 +392,7 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
 }
 
 #[test]
-fn posix_pool_installer_enrolls_and_starts_the_worker() {
+fn posix_worker_installer_enrolls_and_starts_the_worker() {
     if bash().is_some() {
         exercise(Case {
             pool: true,

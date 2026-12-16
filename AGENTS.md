@@ -129,7 +129,7 @@ Key modules:
 - `setup.rs` — UI-agnostic first-run logic: prerequisite detection, GGUF header
   sniffing, local model discovery, cloud provider presets + key validation,
   config/`.env` merge-writing.
-- `tui/` and `master/dashboard.rs` (feature `master-tui`) render model load state, engine management, recent requests, and logs.
+- `master/web.rs` and `master/dashboard.html` (feature `master`) serve the web dashboard rendering model load state, warm placement, engine management, disk usage, recent requests, and logs.
 - `config.rs` — `ModelRegistry`, `ModelConfig`, `Modality`, `ProviderType`,
   validation, capability resolution, token budgets. `{{VAR}}` placeholders are
   resolved from the environment (`.env` via dotenvy) at load time.
@@ -408,8 +408,7 @@ Deferred: per-model request concurrency / parallel slots.
 - Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
 - **Ask before adding new features or new dependencies/libraries.**
-- Targets: Windows + Linux + macOS. TUI stack is `ratatui` + `crossterm` +
-  `tui-input` (approved); anything else new needs approval first.
+- Targets: Windows + Linux + macOS. Web dashboard is served directly by `rune-infer-master`; anything new needs approval first.
 - Conventional commits (enforced by `.cargo-husky` hooks; changelog via
   pinned Cocogitto via Rust `xtask`). Edition 2024, `rustfmt.toml` respected.
 - Audit log goes to `logs/rune-infer.log`; payload bodies are never logged.

@@ -3,8 +3,8 @@
 #   irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 #
 # Environment overrides:
-#   RUNE_INSTALL_ROLE   both, master, worker or pool (prompts when unset)
-#   RUNE_POOL_MASTER, RUNE_POOL_MODEL, RUNE_POOL_INVITE  pool enrollment inputs
+#   RUNE_INSTALL_ROLE   both, master, or worker (prompts when unset)
+#   RUNE_POOL_INVITE    one-time invitation (or set invite in config.json); RUNE_POOL_MASTER / RUNE_POOL_MODEL override config.json
 #   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
 #   RUNE_INSTALL_DIR  where to put the binary (default: <user-home>\.rune)
@@ -37,20 +37,18 @@ $installDir = [IO.Path]::GetFullPath($installDir)
 
 $selectedRole = Get-Setting 'RUNE_INSTALL_ROLE' ''
 if (-not $selectedRole) {
-    $selectedRole = switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker [4] pool worker (starts at sign-in)') {
+    $selectedRole = switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker (starts at sign-in)') {
         '1' { 'both' }
         '2' { 'master' }
         '3' { 'worker' }
-        '4' { 'pool' }
-        default { throw 'Choose both, master, worker or pool.' }
+        default { throw 'Choose both, master or worker.' }
     }
 }
 $roles = switch ($selectedRole) {
     'both' { 'master'; 'worker' }
     'master' { 'master' }
     'worker' { 'worker' }
-    'pool' { 'worker' }
-    default { throw 'RUNE_INSTALL_ROLE must be both, master, worker or pool.' }
+    default { throw 'RUNE_INSTALL_ROLE must be both, master or worker.' }
 }
 
 
@@ -171,7 +169,7 @@ try {
 
     if ($roles -contains 'worker' -and (Get-Setting 'RUNE_SKIP_DEPENDENCIES' '0') -ne '1') {
         $dependencies = @()
-        if ($selectedRole -ne 'pool' -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
+        if ($selectedRole -ne 'worker' -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
         $worker = $packages | Where-Object { $_.Name -eq 'rune-infer-worker' }
         $cpu = $worker.Platform -replace '^windows-', ''
         $runtime = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$cpu" -ErrorAction SilentlyContinue
@@ -240,31 +238,45 @@ try {
     }
 
     if ($roles -contains 'master') { Write-Host "Start the dashboard with 'rune-infer serve'." }
-    if ($selectedRole -eq 'pool') {
+    if ($selectedRole -eq 'worker') {
         $workerPath = Join-Path $installDir 'rune-infer-worker.exe'
         $master = Get-Setting 'RUNE_POOL_MASTER' ''
         $model = Get-Setting 'RUNE_POOL_MODEL' ''
-        $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
-        if (-not $master) { $master = Read-Host 'Pool master URL' }
-        if (-not $model) { $model = Read-Host 'Embedding model ID from the pool operator' }
-        try {
-            if (-not $previousInvite) {
-                $secret = Read-Host 'One-time pool invitation' -AsSecureString
-                $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-                try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
-                finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
-            }
-            Push-Location -LiteralPath $tmp
-            try {
-                & $workerPath pool-setup --master $master --model $model --start-at-sign-in --offer-model-download
-                if ($LASTEXITCODE -ne 0) { throw 'Pool enrollment failed; the worker executable is installed.' }
-                & $workerPath pool-start
-                if ($LASTEXITCODE -ne 0) { throw 'Pool enrollment succeeded but the worker did not start.' }
-            } finally { Pop-Location }
-        } finally {
-            [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
+        $configHome = if ($env:RUNE_HOME) { $env:RUNE_HOME } else { Join-Path $installDir 'infer' }
+        $configJsonPath = Join-Path (Join-Path $configHome 'config') 'config.json'
+        $fileConfig = $null
+        if (Test-Path -LiteralPath $configJsonPath) {
+            try { $fileConfig = Get-Content -LiteralPath $configJsonPath -Raw | ConvertFrom-Json } catch {}
         }
-        Write-Host "Pause with 'rune-infer-worker pool-stop' and resume with 'rune-infer-worker pool-start'."
+        $hasInviteInFile = $fileConfig -and ($fileConfig.PSObject.Properties.Name -contains 'invite') -and -not [string]::IsNullOrWhiteSpace([string]$fileConfig.invite)
+        $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
+        $hasConfigJson = Test-Path -LiteralPath $configJsonPath
+        if (-not ($master -and $model) -and -not $hasConfigJson) {
+            Write-Host "Next: create $configJsonPath with {`"master`": `"https://...`", `"model`": `"<model-id>`"} next to server.json, then run 'rune-infer-worker worker-setup --start-at-sign-in --offer-model-download' and 'rune-infer-worker worker-start'."
+        } else {
+            try {
+                if (-not $previousInvite -and -not $hasInviteInFile) {
+                    $secret = Read-Host 'One-time worker invitation' -AsSecureString
+                    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+                    try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+                    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
+                }
+                $setupArgs = @('worker-setup')
+                if ($master) { $setupArgs += @('--master', $master) }
+                if ($model) { $setupArgs += @('--model', $model) }
+                $setupArgs += @('--start-at-sign-in', '--offer-model-download')
+                Push-Location -LiteralPath $tmp
+                try {
+                    & $workerPath @setupArgs
+                    if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment failed; the worker executable is installed.' }
+                    & $workerPath worker-start
+                    if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment succeeded but the worker did not start.' }
+                } finally { Pop-Location }
+            } finally {
+                [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
+            }
+            Write-Host "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
+        }
     } elseif ($roles -contains 'worker') {
         Write-Host "Start the worker with 'rune-infer-worker serve'."
     }

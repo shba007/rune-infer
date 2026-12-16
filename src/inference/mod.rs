@@ -13,6 +13,7 @@ use types::{InferenceOutput, InferenceTaskRequest};
 pub struct AppState {
     pub registry: Mutex<registry::ModelRegistry>,
     pub load_slot_condvar: Condvar,
+    pub residency_changed: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -20,7 +21,12 @@ impl AppState {
         Self {
             registry: Mutex::new(registry::ModelRegistry::new(config.clone())),
             load_slot_condvar: Condvar::new(),
+            residency_changed: Arc::new(tokio::sync::Notify::new()),
         }
+    }
+
+    pub fn notify_residency_changed(&self) {
+        self.residency_changed.notify_waiters();
     }
 
     pub fn get_engine(&self, id: &str) -> Result<Arc<dyn InferenceEngine>, String> {
@@ -80,6 +86,7 @@ impl AppState {
         if unloaded {
             crate::telemetry::model_evicted(id, "manually unloaded");
             self.load_slot_condvar.notify_all();
+            self.notify_residency_changed();
         }
         Ok(unloaded)
     }
@@ -179,6 +186,7 @@ impl AppState {
             }
 
             let (model_config, server_config, vram_before, barrier) = registry.prepare_load(id)?;
+            self.notify_residency_changed();
 
             let canonical_id = model_config.id.clone();
 
@@ -207,6 +215,7 @@ impl AppState {
                         *st = registry::LoadState::Ready(Err(err_msg));
                         self.barrier.condvar.notify_all();
                         self.state.load_slot_condvar.notify_all();
+                        self.state.notify_residency_changed();
                     }
                 }
             }
@@ -242,6 +251,7 @@ impl AppState {
                     *st = registry::LoadState::Ready(Ok(engine.clone()));
                     barrier.condvar.notify_all();
                     self.load_slot_condvar.notify_all();
+                    self.notify_residency_changed();
                     return Ok(engine);
                 }
                 Err(e) => {
@@ -251,6 +261,7 @@ impl AppState {
                     *st = registry::LoadState::Ready(Err(err_msg.clone()));
                     barrier.condvar.notify_all();
                     self.load_slot_condvar.notify_all();
+                    self.notify_residency_changed();
                     return Err(err_msg);
                 }
             }
@@ -289,6 +300,7 @@ impl AppState {
         let evicted = registry.evict_idle(idle);
         if !evicted.is_empty() {
             self.load_slot_condvar.notify_all();
+            self.notify_residency_changed();
         }
         evicted
     }

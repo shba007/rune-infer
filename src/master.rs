@@ -16,21 +16,23 @@ use tokio_stream::StreamExt;
 
 use crate::config::{ModelRegistry, defaults};
 use crate::proxy::ProxyService;
-use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, endpoint};
+use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, WorkerCapacity, endpoint};
 use crate::telemetry::{RELAY_HEADER, RELAY_METRICS_HEADER, RequestHistory, TraceHistory};
 use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
 
-#[cfg(feature = "master-tui")]
-mod dashboard;
 mod live;
 mod pool;
 mod resolve;
+pub mod web;
 
 struct Worker {
     url: Url,
     api_key: String,
     models: Vec<ModelInfo>,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    capacity: Option<WorkerCapacity>,
     active: Arc<AtomicUsize>,
+    dispatched: HashMap<String, Instant>,
     expires: Instant,
 }
 
@@ -44,6 +46,7 @@ struct Master {
     next: AtomicUsize,
     request_history: RequestHistory,
     traces: Option<(String, TraceHistory)>,
+    pub(crate) logs: web::LogHistory,
 }
 
 struct Relay {
@@ -111,6 +114,8 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
             .is_none_or(|key| { key != &api_key && registration_key.as_ref() != Some(key) }),
         "RUNE_DASHBOARD_TRACE_KEY must differ from client and registration keys"
     );
+    let logs = web::LogHistory::default();
+    logs.register_global();
     Ok(Arc::new(Master {
         api_key,
         registration_key,
@@ -127,62 +132,8 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
         next: AtomicUsize::new(0),
         request_history: RequestHistory::default(),
         traces: trace_key.map(|key| (key, TraceHistory::default())),
+        logs,
     }))
-}
-
-#[cfg(feature = "master-tui")]
-pub async fn serve_with_dashboard(
-    cloud: ModelRegistry,
-    listener: tokio::net::TcpListener,
-) -> Result<()> {
-    let registration_key = std::env::var(REGISTRATION_KEY)
-        .ok()
-        .filter(|key| !key.trim().is_empty());
-    let state = create_master(cloud, registration_key)?;
-    let address = listener.local_addr()?;
-    let (stop, stopped) = tokio::sync::oneshot::channel();
-    let (events, updates) = tokio::sync::mpsc::channel(512);
-    let app = dashboard_router(pool::attach(router(state.clone()), &state.api_key)?, events);
-    let mut server = tokio::spawn(async move {
-        axum::serve(listener, app)
-            .with_graceful_shutdown(async {
-                let _ = stopped.await;
-            })
-            .await
-    });
-    tokio::select! {
-        result = &mut server => { result??; Ok(()) }
-        result = dashboard::run(state, address, updates) => {
-            let _ = stop.send(());
-            if tokio::time::timeout(Duration::from_secs(10), &mut server).await.is_err() {
-                server.abort();
-            }
-            result
-        }
-    }
-}
-
-#[cfg(feature = "master-tui")]
-fn dashboard_router(
-    app: Router,
-    events: tokio::sync::mpsc::Sender<crate::telemetry::UiEvent>,
-) -> Router {
-    app.layer(axum::middleware::from_fn(
-        move |mut request: Request, next: axum::middleware::Next| {
-            let events = events.clone();
-            async move {
-                if request
-                    .uri()
-                    .path()
-                    .strip_prefix("/v1/")
-                    .is_some_and(worker_operation)
-                {
-                    request.extensions_mut().insert(events);
-                }
-                next.run(request).await
-            }
-        },
-    ))
 }
 
 fn router(state: Arc<Master>) -> Router {
@@ -200,6 +151,7 @@ fn router(state: Arc<Master>) -> Router {
         .route("/v1/routes/resolve", post(resolve::handler))
         .route("/v1/live/sessions", get(live::upgrade))
         .route("/v1/{*operation}", any(inference))
+        .merge(web::router(state.clone()))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             track_requests,
@@ -388,17 +340,61 @@ async fn register(
         .unwrap_or_else(|poison| poison.into_inner());
     remove_expired(&mut workers);
     let id = url.to_string();
-    let active = workers
+    let now = Instant::now();
+    let prev_summary = workers.get(&id).map(|w| {
+        let warm: Vec<&str> = w
+            .models
+            .iter()
+            .filter(|m| m.resident == Some(true))
+            .map(|m| m.id.as_str())
+            .collect();
+        (w.models.len(), warm.join(","))
+    });
+    let next_warm: String = registration
+        .models
+        .iter()
+        .filter(|m| m.resident == Some(true))
+        .map(|m| m.id.as_str())
+        .collect::<Vec<_>>()
+        .join(",");
+    let next_summary = (registration.models.len(), next_warm.clone());
+    if prev_summary.as_ref() != Some(&next_summary) {
+        let msg = if next_warm.is_empty() {
+            format!(
+                "Worker {} synced ({} models)",
+                id,
+                registration.models.len()
+            )
+        } else {
+            format!(
+                "Worker {} synced ({} models, warm: {})",
+                id,
+                registration.models.len(),
+                next_warm
+            )
+        };
+        master.logs.push("INFO", "master::workers", msg);
+    }
+    let (active, mut dispatched) = workers
         .get(&id)
-        .map(|worker| worker.active.clone())
+        .map(|worker| (worker.active.clone(), worker.dispatched.clone()))
         .unwrap_or_default();
+    dispatched.retain(|model_id, ts| {
+        now.duration_since(*ts) < Duration::from_secs(10)
+            && !registration.models.iter().any(|m| {
+                m.id == *model_id
+                    && (m.resident == Some(true) || m.status.as_deref() == Some("loading"))
+            })
+    });
     workers.insert(
         id,
         Worker {
             url,
             api_key: registration.api_key,
             models: registration.models,
+            capacity: registration.capacity,
             active,
+            dispatched,
             expires: Instant::now() + Duration::from_secs(defaults().worker_lease_seconds.get()),
         },
     );
@@ -417,9 +413,25 @@ async fn workers(State(master): State<Arc<Master>>, headers: HeaderMap) -> Respo
     let data: Vec<_> = workers
         .values()
         .map(|worker| {
+            let warm_model_ids: Vec<_> = worker
+                .models
+                .iter()
+                .filter(|model| model.resident == Some(true))
+                .map(|model| &model.id)
+                .collect();
+            let loading_model_ids: Vec<_> = worker
+                .models
+                .iter()
+                .filter(|model| model.status.as_deref() == Some("loading"))
+                .map(|model| &model.id)
+                .collect();
             json!({
                 "url": worker.url.as_str(),
                 "model_ids": worker.models.iter().map(|model| &model.id).collect::<Vec<_>>(),
+                "warm_model_ids": warm_model_ids,
+                "loading_model_ids": loading_model_ids,
+                "locality": locality_label(locality_rank(worker)),
+                "capacity": &worker.capacity,
                 "active_requests": worker.active.load(Ordering::Relaxed)
             })
         })
@@ -479,6 +491,179 @@ async fn model(
     }
 }
 
+const OPTIMISTIC_DISPATCH_WINDOW: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct PlacementRank {
+    would_evict: bool,
+    active_requests: usize,
+    warm_tier: u8,
+    secondary_pressure: usize,
+    stalest_victim_inv_ms: u64,
+    locality_rank: u8,
+}
+
+fn locality_rank(worker: &Worker) -> u8 {
+    if let Some(hint) = worker
+        .capacity
+        .as_ref()
+        .and_then(|c| c.locality_hint.as_deref())
+    {
+        match hint.to_ascii_lowercase().as_str() {
+            "local" | "loopback" | "docker" => return 0,
+            "lan" | "ethernet" | "private" => return 1,
+            "vpn" | "remote" | "wan" => return 2,
+            _ => {}
+        }
+    }
+    let Some(host) = worker.url.host_str() else {
+        return 2;
+    };
+    if host.eq_ignore_ascii_case("localhost") || !host.contains('.') {
+        return 0;
+    }
+    if let Ok(ip) = host.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(v4) => {
+                if v4.is_loopback() {
+                    0
+                } else {
+                    let octets = v4.octets();
+                    let is_cgnat = octets[0] == 100 && (64..=127).contains(&octets[1]);
+                    if !is_cgnat && (v4.is_private() || v4.is_link_local()) {
+                        1
+                    } else {
+                        2
+                    }
+                }
+            }
+            std::net::IpAddr::V6(v6) => {
+                if v6.is_loopback() {
+                    0
+                } else if v6.is_unique_local() {
+                    1
+                } else {
+                    2
+                }
+            }
+        };
+    }
+    2
+}
+
+fn locality_label(rank: u8) -> &'static str {
+    match rank {
+        0 => "local",
+        1 => "lan",
+        _ => "remote",
+    }
+}
+
+fn effective_occupied_slots(worker: &Worker, now: Instant) -> usize {
+    let mut active_ids = std::collections::HashSet::<&str>::new();
+    for m in &worker.models {
+        if m.resident == Some(true) || m.status.as_deref() == Some("loading") {
+            active_ids.insert(m.id.as_str());
+        }
+    }
+    for (id, ts) in &worker.dispatched {
+        if now.duration_since(*ts) < OPTIMISTIC_DISPATCH_WINDOW {
+            active_ids.insert(id.as_str());
+        }
+    }
+    let reported_from_capacity = worker
+        .capacity
+        .as_ref()
+        .map_or(0, |c| c.loaded_count.saturating_add(c.loading_count));
+    active_ids.len().max(reported_from_capacity)
+}
+
+fn cold_load_would_evict(worker: &Worker, info: &ModelInfo, occupied: usize) -> bool {
+    if occupied == 0 {
+        return false;
+    }
+    let Some(cap) = worker.capacity.as_ref() else {
+        return false;
+    };
+    if cap.max_loaded_models > 0 && occupied >= cap.max_loaded_models {
+        return true;
+    }
+    if let (Some(total), Some(used), Some(vram_mb)) = (
+        cap.vram_total_bytes,
+        cap.vram_used_bytes,
+        info.vram_mb_estimate,
+    ) && total > 0
+        && vram_mb > 0
+    {
+        let budget_ratio = if (0.05..=1.0).contains(&cap.vram_budget_ratio) {
+            cap.vram_budget_ratio
+        } else {
+            0.95
+        };
+        let budget_bytes = ((total as f64) * budget_ratio) as u64;
+        let remaining = budget_bytes.saturating_sub(used);
+        let needed = vram_mb.saturating_mul(1024 * 1024);
+        if needed > remaining {
+            return true;
+        }
+    }
+    false
+}
+
+fn placement_rank(worker: &Worker, model: &str, live: bool, now: Instant) -> Option<PlacementRank> {
+    let info = worker
+        .models
+        .iter()
+        .find(|m| m.id == model && (!live || m.live_speech_to_speech == Some(true)))?;
+    let active_requests = worker.active.load(Ordering::Relaxed);
+    let occupied = effective_occupied_slots(worker, now);
+    let loc = locality_rank(worker);
+    let is_resident = info.resident == Some(true);
+    let is_loading = info.status.as_deref() == Some("loading");
+    let is_dispatched = worker
+        .dispatched
+        .get(model)
+        .is_some_and(|ts| now.duration_since(*ts) < OPTIMISTIC_DISPATCH_WINDOW);
+
+    let would_evict = !is_resident
+        && !is_loading
+        && !is_dispatched
+        && cold_load_would_evict(worker, info, occupied);
+
+    let warm_tier = if is_resident {
+        0
+    } else if is_loading {
+        1
+    } else {
+        2
+    };
+
+    let secondary_pressure = if warm_tier == 2 && !would_evict {
+        occupied
+    } else {
+        0
+    };
+    let stalest_victim_inv_ms = if would_evict {
+        u64::MAX
+            - worker
+                .capacity
+                .as_ref()
+                .and_then(|c| c.max_idle_ms)
+                .unwrap_or(0)
+    } else {
+        0
+    };
+
+    Some(PlacementRank {
+        would_evict,
+        active_requests,
+        warm_tier,
+        secondary_pressure,
+        stalest_victim_inv_ms,
+        locality_rank: loc,
+    })
+}
+
 fn select_worker(master: &Master, model: &str) -> Option<Relay> {
     worker_for(master, model, false)
 }
@@ -489,23 +674,39 @@ fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
     remove_expired(&mut workers);
-    let mut eligible: Vec<_> = workers
-        .values()
-        .filter(|worker| {
+    let now = Instant::now();
+    let mut ranked: Vec<(&mut Worker, PlacementRank)> = workers
+        .values_mut()
+        .filter_map(|worker| {
             worker
-                .models
-                .iter()
-                .any(|m| m.id == model && (!live || m.live_speech_to_speech == Some(true)))
+                .dispatched
+                .retain(|_, ts| now.duration_since(*ts) < OPTIMISTIC_DISPATCH_WINDOW);
+            let rank = placement_rank(worker, model, live, now)?;
+            Some((worker, rank))
         })
         .collect();
-    let min = eligible
-        .iter()
-        .map(|worker| worker.active.load(Ordering::Relaxed))
-        .min()?;
-    eligible.retain(|worker| worker.active.load(Ordering::Relaxed) <= min);
-    eligible.sort_unstable_by(|a, b| a.url.as_str().cmp(b.url.as_str()));
-    let worker = eligible[master.next.fetch_add(1, Ordering::Relaxed) % eligible.len()];
+    let best = ranked.iter().map(|(_, rank)| *rank).min()?;
+    ranked.retain(|(_, rank)| *rank == best);
+    ranked.sort_unstable_by(|(a, _), (b, _)| a.url.as_str().cmp(b.url.as_str()));
+    let idx = master.next.fetch_add(1, Ordering::Relaxed) % ranked.len();
+    let (worker, rank) = &mut ranked[idx];
+    let rank = *rank;
+    let url_str = worker.url.to_string();
     worker.active.fetch_add(1, Ordering::Relaxed);
+    worker.dispatched.insert(model.to_string(), now);
+    if rank.warm_tier != 0 || rank.would_evict {
+        master.logs.push(
+            "INFO",
+            "master::router",
+            format!(
+                "Placed {model} -> {url_str} (locality={}, warm_tier={}, would_evict={}, active={})",
+                locality_label(rank.locality_rank),
+                rank.warm_tier,
+                rank.would_evict,
+                rank.active_requests
+            ),
+        );
+    }
     Some(Relay {
         url: worker.url.clone(),
         api_key: worker.api_key.clone(),
@@ -761,6 +962,7 @@ mod tests {
             next: AtomicUsize::new(0),
             request_history: RequestHistory::default(),
             traces: Some(("trace-key".into(), TraceHistory::default())),
+            logs: web::LogHistory::default(),
         })
     }
 
@@ -775,6 +977,7 @@ mod tests {
                     url: url.into(),
                     api_key: "worker-key".into(),
                     models: vec![ModelInfo::new("shared-model"), missing],
+                    capacity: None,
                 })
                 .unwrap(),
             ))
@@ -795,7 +998,9 @@ mod tests {
                 url,
                 api_key: "worker-key".into(),
                 models: vec![model],
+                capacity: None,
                 active: Arc::new(AtomicUsize::new(0)),
+                dispatched: HashMap::new(),
                 expires: Instant::now() + Duration::from_secs(30),
             },
         );
@@ -895,11 +1100,6 @@ mod tests {
     async fn master_forwards_stream_and_uses_worker_credentials() {
         let state = fixture();
         let app = router(state.clone());
-        #[cfg(feature = "master-tui")]
-        let (app, mut events) = {
-            let (send, receive) = tokio::sync::mpsc::channel(32);
-            (dashboard_router(app, send), receive)
-        };
         const STREAM: &str =
             "data: worker response\n\n: rune-metrics [6,12,400]\n\ndata: [DONE]\n\n";
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -978,21 +1178,6 @@ mod tests {
                 .load(Ordering::Relaxed),
             0
         );
-        #[cfg(feature = "master-tui")]
-        {
-            let completed = std::iter::from_fn(|| events.try_recv().ok())
-                .find_map(|event| match event {
-                    crate::telemetry::UiEvent::Request(record) if record.phase.is_finished() => {
-                        Some(record)
-                    }
-                    _ => None,
-                })
-                .expect("the dashboard receives the finished request");
-            assert_eq!(completed.model, "shared-model");
-            assert_eq!(completed.status, 200);
-            assert_eq!(completed.prompt_tokens, 6);
-            assert_eq!(completed.tokens_per_second(), Some(30.0));
-        }
         let response = app
             .oneshot(
                 Request::post("/v1/chat/completions")
@@ -1006,19 +1191,6 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(!response.headers().contains_key(RELAY_METRICS_HEADER));
         to_bytes(response.into_body(), 1024).await.unwrap();
-        #[cfg(feature = "master-tui")]
-        {
-            let completed = std::iter::from_fn(|| events.try_recv().ok())
-                .find_map(|event| match event {
-                    crate::telemetry::UiEvent::Request(record) if record.phase.is_finished() => {
-                        Some(record)
-                    }
-                    _ => None,
-                })
-                .unwrap();
-            assert_eq!(completed.prompt_tokens, 4);
-            assert_eq!(completed.tokens_per_second(), Some(30.0));
-        }
         let denied = router(state.clone())
             .oneshot(Request::get("/v1/telemetry").body(Body::empty()).unwrap())
             .await
@@ -1221,5 +1393,218 @@ mod tests {
         assert_eq!(socket.next().await.unwrap().unwrap().into_data(), "audio");
         worker_task.abort();
         master_task.abort();
+    }
+
+    fn worker_entry(url: &str, models: Vec<ModelInfo>, capacity: Option<WorkerCapacity>) -> Worker {
+        Worker {
+            url: Url::parse(url).unwrap(),
+            api_key: "worker-key".into(),
+            models,
+            capacity,
+            active: Arc::new(AtomicUsize::new(0)),
+            dispatched: HashMap::new(),
+            expires: Instant::now() + Duration::from_secs(60),
+        }
+    }
+
+    #[test]
+    fn placement_keeps_both_models_warm_across_workers() {
+        let state = fixture();
+        let make_model = |id: &str, resident: bool| {
+            let mut m = ModelInfo::new(id);
+            m.installed = Some(true);
+            m.resident = Some(resident);
+            m.status = Some(if resident { "loaded" } else { "available" }.into());
+            m
+        };
+        let cap = |loaded: usize, max: usize, locality: &str, max_idle_ms: Option<u64>| {
+            Some(WorkerCapacity {
+                max_loaded_models: max,
+                loaded_count: loaded,
+                loading_count: 0,
+                vram_total_bytes: None,
+                vram_free_bytes: None,
+                vram_used_bytes: None,
+                vram_budget_ratio: 0.95,
+                max_idle_ms,
+                locality_hint: Some(locality.into()),
+            })
+        };
+
+        {
+            let mut workers = state.workers.lock().unwrap();
+            // Even when worker-a has a higher locality priority or alphabetical precedence,
+            // once A is dispatched/warm on worker-a (1 slot), B must go to worker-b (0/1 slots)!
+            workers.insert(
+                "http://worker-a:8080/".into(),
+                worker_entry(
+                    "http://worker-a:8080/",
+                    vec![make_model("model-a", false), make_model("model-b", false)],
+                    cap(0, 1, "local", None),
+                ),
+            );
+            workers.insert(
+                "http://worker-b:8080/".into(),
+                worker_entry(
+                    "http://worker-b:8080/",
+                    vec![make_model("model-b", false), make_model("model-c", false)],
+                    cap(0, 1, "lan", None),
+                ),
+            );
+        }
+
+        // 1) Request model-a -> only worker-a has it.
+        let req_a = select_worker(&state, "model-a").unwrap();
+        assert_eq!(req_a.url.host_str(), Some("worker-a"));
+        drop(req_a);
+
+        // 2) Immediately request model-b (even BEFORE worker-a's next heartbeat arrives!)
+        // worker-a is optimistically occupying its 1/1 slot with model-a -> B routes to worker-b!
+        let req_b = select_worker(&state, "model-b").unwrap();
+        assert_eq!(req_b.url.host_str(), Some("worker-b"));
+        drop(req_b);
+
+        // 3) Simulate heartbeats confirming A is warm on worker-a and B is warm on worker-b.
+        {
+            let mut workers = state.workers.lock().unwrap();
+            workers.insert(
+                "http://worker-a:8080/".into(),
+                worker_entry(
+                    "http://worker-a:8080/",
+                    vec![make_model("model-a", true), make_model("model-b", false)],
+                    cap(1, 1, "local", Some(1000)),
+                ),
+            );
+            workers.insert(
+                "http://worker-b:8080/".into(),
+                worker_entry(
+                    "http://worker-b:8080/",
+                    vec![make_model("model-b", true), make_model("model-c", false)],
+                    cap(1, 1, "lan", Some(200)),
+                ),
+            );
+        }
+
+        // Repeated calls keep hitting warm instances without evicting either A or B.
+        for _ in 0..3 {
+            assert_eq!(
+                select_worker(&state, "model-a").unwrap().url.host_str(),
+                Some("worker-a")
+            );
+            assert_eq!(
+                select_worker(&state, "model-b").unwrap().url.host_str(),
+                Some("worker-b")
+            );
+        }
+    }
+
+    #[test]
+    fn placement_evicts_stalest_worker_when_all_eligible_workers_are_full() {
+        let state = fixture();
+        let make_model = |id: &str, resident: bool| {
+            let mut m = ModelInfo::new(id);
+            m.installed = Some(true);
+            m.resident = Some(resident);
+            m.status = Some(if resident { "loaded" } else { "available" }.into());
+            m
+        };
+        let cap = |idle_ms: u64, locality: &str| {
+            Some(WorkerCapacity {
+                max_loaded_models: 1,
+                loaded_count: 1,
+                loading_count: 0,
+                vram_total_bytes: None,
+                vram_free_bytes: None,
+                vram_used_bytes: None,
+                vram_budget_ratio: 0.95,
+                max_idle_ms: Some(idle_ms),
+                locality_hint: Some(locality.into()),
+            })
+        };
+
+        {
+            let mut workers = state.workers.lock().unwrap();
+            workers.insert(
+                "http://hot-worker:8080/".into(),
+                worker_entry(
+                    "http://hot-worker:8080/",
+                    vec![make_model("model-a", true), make_model("model-b", false)],
+                    cap(1_500, "local"),
+                ),
+            );
+            workers.insert(
+                "http://stale-worker:8080/".into(),
+                worker_entry(
+                    "http://stale-worker:8080/",
+                    vec![make_model("model-c", true), make_model("model-b", false)],
+                    cap(600_000, "lan"),
+                ),
+            );
+        }
+
+        // Request model-b: both full, so choose stale-worker (600s idle) over hot-worker (1.5s idle).
+        let chosen = select_worker(&state, "model-b").unwrap();
+        assert_eq!(chosen.url.host_str(), Some("stale-worker"));
+    }
+
+    #[test]
+    fn placement_prefers_free_vram_over_evicting_when_slot_count_is_unlimited() {
+        let state = fixture();
+        let make_model = |id: &str, resident: bool, vram_mb: u64| {
+            let mut m = ModelInfo::new(id);
+            m.installed = Some(true);
+            m.resident = Some(resident);
+            m.vram_mb_estimate = Some(vram_mb);
+            m.status = Some(if resident { "loaded" } else { "available" }.into());
+            m
+        };
+        let gi = 1024 * 1024 * 1024u64;
+        {
+            let mut workers = state.workers.lock().unwrap();
+            // Worker 1 has 12 GiB total, 10 GiB used by A, unlimited slots: loading 8 GiB B would evict A.
+            workers.insert(
+                "http://worker-1:8080/".into(),
+                worker_entry(
+                    "http://worker-1:8080/",
+                    vec![
+                        make_model("model-a", true, 10240),
+                        make_model("model-b", false, 8192),
+                    ],
+                    Some(WorkerCapacity {
+                        max_loaded_models: 0,
+                        loaded_count: 1,
+                        loading_count: 0,
+                        vram_total_bytes: Some(12 * gi),
+                        vram_used_bytes: Some(10 * gi),
+                        vram_free_bytes: Some(2 * gi),
+                        vram_budget_ratio: 0.95,
+                        max_idle_ms: Some(1000),
+                        locality_hint: Some("local".into()),
+                    }),
+                ),
+            );
+            // Worker 2 has 24 GiB total, 0 GiB used: 8 GiB B fits without eviction.
+            workers.insert(
+                "http://worker-2:8080/".into(),
+                worker_entry(
+                    "http://worker-2:8080/",
+                    vec![make_model("model-b", false, 8192)],
+                    Some(WorkerCapacity {
+                        max_loaded_models: 0,
+                        loaded_count: 0,
+                        loading_count: 0,
+                        vram_total_bytes: Some(24 * gi),
+                        vram_used_bytes: Some(0),
+                        vram_free_bytes: Some(24 * gi),
+                        vram_budget_ratio: 0.95,
+                        max_idle_ms: None,
+                        locality_hint: Some("lan".into()),
+                    }),
+                ),
+            );
+        }
+
+        let chosen = select_worker(&state, "model-b").unwrap();
+        assert_eq!(chosen.url.host_str(), Some("worker-2"));
     }
 }

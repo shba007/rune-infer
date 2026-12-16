@@ -19,13 +19,13 @@ struct Args {
     host: Option<String>,
     #[arg(short, long, global = true)]
     port: Option<u16>,
-    #[arg(long, global = true)]
+    #[arg(long, global = true, hide = true)]
     headless: bool,
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Start the gateway and open the dashboard on an interactive terminal.
+    /// Start the gateway and serve the master web dashboard.
     Serve,
     /// Initialize the native master configuration.
     Setup,
@@ -64,15 +64,21 @@ async fn main() -> Result<()> {
     let host = args.host.as_deref().unwrap_or(&registry.server.host);
     let port = args.port.unwrap_or(registry.server.port);
     let listener = rune_infer::server::bind(host, port).await?;
-    #[cfg(feature = "master-tui")]
     {
+        use tracing_subscriber::prelude::*;
+        tracing_subscriber::registry()
+            .with(tracing_subscriber::fmt::layer())
+            .with(rune_infer::master::web::DashboardLogLayer)
+            .init();
+    }
+    let bound = listener.local_addr()?;
+    if !args.headless {
         use std::io::IsTerminal;
-        if !args.headless && std::io::stdin().is_terminal() && std::io::stdout().is_terminal() {
-            return rune_infer::master::serve_with_dashboard(registry, listener).await;
+        if std::io::stdout().is_terminal() {
+            println!("Rune Infer master dashboard available at http://{bound}/");
         }
     }
-    tracing_subscriber::fmt::init();
-    tracing::info!(address = %listener.local_addr()?, "Rune Infer master listening");
+    tracing::info!(address = %bound, dashboard = %format!("http://{bound}/"), "Rune Infer master listening");
     rune_infer::master::serve(registry, listener, async {
         let _ = tokio::signal::ctrl_c().await;
     })

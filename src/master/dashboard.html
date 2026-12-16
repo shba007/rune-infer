@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rune Infer — Master Dashboard</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-alt: #161c29;
+    --border: #252e40;
+    --text: #e6edf3;
+    --dim: #8b949e;
+    --accent: #38bdf8;
+    --ok: #3fb950;
+    --warn: #d29922;
+    --err: #f85149;
+    --installed: #7ee787;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 13px; line-height: 1.45; }
+  button, input, select { font: inherit; color: inherit; }
+  button {
+    background: #1c2333; border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px;
+    cursor: pointer; transition: border-color .15s, background .15s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); background: #222b3d; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: rgba(56,189,248,0.16); border-color: var(--accent); color: #bae6fd; }
+  button.danger { background: rgba(248,81,73,0.15); border-color: rgba(248,81,73,0.6); color: #fecaca; }
+  input, select {
+    background: #0e131c; border: 1px solid var(--border); border-radius: 6px; padding: 5px 9px; outline: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  .app { display: flex; flex-direction: column; min-height: 100vh; max-width: 1520px; margin: 0 auto; padding: 12px 16px; gap: 12px; }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .badge {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 999px;
+    font-size: 11px; font-weight: 600; font-family: var(--mono); background: #1c2333; border: 1px solid var(--border); color: var(--dim);
+  }
+  .badge.ok { color: var(--ok); border-color: rgba(63,185,80,0.4); background: rgba(63,185,80,0.1); }
+  .badge.accent { color: var(--accent); border-color: rgba(56,189,248,0.4); background: rgba(56,189,248,0.1); }
+  .badge.warn { color: var(--warn); border-color: rgba(210,153,34,0.4); background: rgba(210,153,34,0.1); }
+  .badge.err { color: var(--err); border-color: rgba(248,81,73,0.4); background: rgba(248,81,73,0.1); }
+  .badge.installed { color: var(--installed); border-color: rgba(126,231,135,0.4); background: rgba(126,231,135,0.08); }
+  .hdr-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--dim); font-family: var(--mono); font-size: 12px; }
+  nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  nav button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-weight: 500; }
+  nav button.active { background: rgba(56,189,248,0.18); border-color: var(--accent); color: var(--text); }
+  .kbd { font-family: var(--mono); font-size: 10px; color: var(--dim); border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+  .grid-2 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
+  .grid-bottom { display: grid; grid-template-columns: 1fr 1.6fr; gap: 12px; }
+  @media (max-width: 1024px) { .grid-2, .grid-bottom { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .panel-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; font-size: 13px; color: var(--text); }
+  .panel-sub { font-weight: 400; color: var(--dim); font-size: 12px; font-family: var(--mono); }
+  .table-wrap { overflow-x: auto; max-height: 460px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid #1d2433; white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel-alt); color: var(--dim); font-weight: 600; z-index: 1; }
+  tbody tr { cursor: pointer; transition: background .1s; }
+  tbody tr:hover { background: rgba(56,189,248,0.06); }
+  tbody tr.selected { background: rgba(56,189,248,0.14); }
+  .mono { font-family: var(--mono); }
+  .dim { color: var(--dim); }
+  .ok { color: var(--ok); }
+  .warn { color: var(--warn); }
+  .err { color: var(--err); }
+  .accent { color: var(--accent); }
+  .vram-bar { width: 100%; height: 8px; background: #1c2333; border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .vram-fill { height: 100%; background: var(--accent); transition: width .3s; }
+  .vram-fill.high { background: var(--err); }
+  .spark-box { background: #0e131c; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .spark-title { font-size: 11px; color: var(--dim); font-family: var(--mono); margin-bottom: 4px; display: flex; justify-content: space-between; }
+  svg.spark { width: 100%; height: 52px; display: block; }
+  .controls-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .inspector { background: #0e131c; border: 1px solid var(--border); border-radius: 6px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .log-list { font-family: var(--mono); font-size: 12px; background: #0e131c; border: 1px solid var(--border); border-radius: 6px; padding: 8px; max-height: 460px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; }
+  .log-row { display: flex; gap: 8px; word-break: break-word; white-space: pre-wrap; }
+  .worker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+  .worker-card { background: #0e131c; border: 1px solid var(--border); border-radius: 8px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .worker-card.focused { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 5px; }
+  .status-bar {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 8px 14px;
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-family: var(--mono); font-size: 12px;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(6,8,13,0.82); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 50;
+  }
+  .modal { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; width: 100%; max-width: 480px; display: flex; flex-direction: column; gap: 12px; }
+  .hidden { display: none !important; }
+  .cap-dots { font-family: var(--mono); font-size: 11px; letter-spacing: 0.3px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <div class="brand">
+        <span>Rune Infer</span>
+        <span class="badge accent" id="hdr-version">v—</span>
+        <span class="badge" id="hdr-mode">Master Dashboard</span>
+      </div>
+      <div class="hdr-meta" id="hdr-meta">Connecting…</div>
+    </div>
+    <nav id="nav-tabs">
+      <button data-tab="overview" class="active">Overview <span class="kbd">o</span></button>
+      <button data-tab="workers">Workers <span class="kbd">w</span></button>
+      <button data-tab="catalog">Models <span class="kbd">m</span></button>
+      <button data-tab="engines">Engines <span class="kbd">e</span></button>
+      <button data-tab="storage">Disk Usage <span class="kbd">d</span></button>
+      <button data-tab="logs">Logs <span class="kbd">l</span></button>
+    </nav>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <select id="worker-select" title="Focused Worker"></select>
+      <button id="btn-help" title="Keyboard shortcuts">? <span class="kbd">?</span></button>
+      <button id="btn-signout" class="hidden">Sign out</button>
+    </div>
+  </header>
+
+  <main id="view-overview" class="tab-view" style="display:flex;flex-direction:column;gap:12px;">
+    <div class="grid-2">
+      <section class="panel">
+        <div class="panel-hdr">
+          <span>Models</span>
+          <span class="panel-sub" id="ov-models-sub">0 configured · 0 loaded</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th></th><th>Model</th><th>Type</th><th>Source</th><th>Reqs</th><th>Err</th><th>tok/s</th></tr>
+            </thead>
+            <tbody id="ov-models-body"></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-hdr">
+          <span>Performance</span>
+          <span class="panel-sub" id="ov-perf-sub"></span>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;" class="mono">
+            <span class="dim">VRAM</span>
+            <span id="ov-vram-label">no GPU detected</span>
+          </div>
+          <div class="vram-bar"><div class="vram-fill" id="ov-vram-fill" style="width:0%"></div></div>
+        </div>
+        <div class="mono" style="display:flex;gap:16px;flex-wrap:wrap;font-size:12px;" id="ov-perf-counts"></div>
+        <div class="spark-box">
+          <div class="spark-title"><span>Generation speed</span><span id="ov-tps-last">— tok/s</span></div>
+          <svg class="spark" id="spark-tps" viewBox="0 0 320 52" preserveAspectRatio="none"></svg>
+        </div>
+        <div class="spark-box">
+          <div class="spark-title"><span>Latency (ms)</span><span id="ov-lat-last">—</span></div>
+          <svg class="spark" id="spark-lat" viewBox="0 0 320 52" preserveAspectRatio="none"></svg>
+        </div>
+      </section>
+    </div>
+    <div class="grid-bottom">
+      <div style="display:flex;flex-direction:column;gap:12px;">
+        <section class="panel">
+          <div class="panel-hdr"><span>Engines</span><span class="panel-sub" id="ov-engines-sub"></span></div>
+          <div id="ov-engines-list" class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:4px;"></div>
+        </section>
+        <section class="panel">
+          <div class="panel-hdr"><span>Activity</span><span class="panel-sub">recent events</span></div>
+          <div class="log-list" style="max-height:200px;" id="ov-activity"></div>
+        </section>
+      </div>
+      <section class="panel">
+        <div class="panel-hdr"><span>Recent requests</span><span class="panel-sub" id="ov-req-sub"></span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Time</th><th>Model</th><th>Status</th><th>Latency</th><th>In</th><th>Out</th><th>tok/s</th></tr>
+            </thead>
+            <tbody id="ov-req-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <main id="view-workers" class="tab-view hidden">
+    <section class="panel">
+      <div class="panel-hdr">
+        <span>Registered workers</span>
+        <span class="panel-sub">Placement: avoid eviction → fewest active → warm hit → spread capacity → stalest victim → locality</span>
+      </div>
+      <div class="worker-grid" id="workers-grid"></div>
+    </section>
+  </main>
+
+  <main id="view-catalog" class="tab-view hidden">
+    <section class="panel">
+      <div class="panel-hdr">
+        <span id="cat-title">Models Catalog</span>
+        <div class="controls-bar">
+          <input id="cat-search" type="search" placeholder="Search models…" style="min-width:170px;">
+          <button id="cat-view-btn" title="Shortcut: b">View: Capabilities <span class="kbd">b</span></button>
+          <select id="cat-sort" title="Shortcut: s">
+            <option value="default">Sort: Default</option>
+            <option value="intel">Sort: Intel Index ↓</option>
+            <option value="finance">Sort: Finance Index ↓</option>
+            <option value="cost">Sort: Cost / Task ↑</option>
+            <option value="latency">Sort: Time / Task ↑</option>
+            <option value="task">Sort: Task Group</option>
+            <option value="size">Sort: AA Size Tier ↓</option>
+          </select>
+          <select id="cat-task" title="Shortcut: g">
+            <option value="all">Task: All Tasks</option>
+            <option value="Image Editing">Image Edit</option>
+            <option value="Video &amp; Motion">Video</option>
+            <option value="3D Modeling &amp; Depth">3D &amp; Depth</option>
+            <option value="Code &amp; CAD">Code</option>
+            <option value="Computer Use &amp; Tools">Agent/Tools</option>
+            <option value="Audio &amp; Voice">Audio</option>
+            <option value="Image Generation">Image Gen</option>
+            <option value="Vision &amp; Multimodal">Vision</option>
+            <option value="Detection &amp; Seg">Detection</option>
+            <option value="Embeddings &amp; Search">Embedding</option>
+          </select>
+          <select id="cat-size" title="Shortcut: z">
+            <option value="all">Size: All Sizes</option>
+            <option value="LARGE">Large (&gt;150B)</option>
+            <option value="MEDIUM">Medium (40B-150B)</option>
+            <option value="SMALL">Small (4B-40B)</option>
+            <option value="TINY">Tiny (≤4B)</option>
+          </select>
+          <button id="cat-refresh">Refresh <span class="kbd">r</span></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead id="cat-head"></thead>
+          <tbody id="cat-body"></tbody>
+        </table>
+      </div>
+      <div class="inspector" id="cat-inspector">
+        <div class="dim">Select a model row to inspect capabilities, benchmarks, warm workers, and controls.</div>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-engines" class="tab-view hidden">
+    <section class="panel">
+      <div class="panel-hdr">
+        <span id="eng-title">Worker engines</span>
+        <div class="controls-bar">
+          <button id="eng-refresh">Refresh <span class="kbd">r</span></button>
+          <button id="eng-cancel" class="danger hidden">Cancel transfer</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Engine</th><th>Installed version</th><th>Available version</th><th>Managed</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="eng-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <main id="view-storage" class="tab-view hidden">
+    <section class="panel">
+      <div class="panel-hdr">
+        <span id="sto-title">Model storage</span>
+        <div class="controls-bar">
+          <button id="sto-back">← Back</button>
+          <button id="sto-rescan">Rescan <span class="kbd">r</span></button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th style="width:130px;">Size</th><th>Model / file</th></tr></thead>
+          <tbody id="sto-body"></tbody>
+        </table>
+      </div>
+      <div class="mono dim" id="sto-status" style="font-size:12px;"></div>
+    </section>
+  </main>
+
+  <main id="view-logs" class="tab-view hidden">
+    <section class="panel">
+      <div class="panel-hdr">
+        <span id="logs-title">Logs</span>
+        <div class="controls-bar">
+          <input id="logs-filter" type="search" placeholder="Filter logs…">
+          <button id="logs-follow" class="primary">Follow: ON <span class="kbd">f</span></button>
+          <button id="logs-warn">Warnings/Errors: OFF <span class="kbd">w</span></button>
+          <button id="logs-clear" class="danger">Clear <span class="kbd">c</span></button>
+        </div>
+      </div>
+      <div class="log-list" id="logs-list"></div>
+    </section>
+  </main>
+
+  <footer class="status-bar">
+    <span id="status-note" class="accent">Ready</span>
+    <span id="status-transfer" class="dim"></span>
+  </footer>
+</div>
+
+<div class="modal-backdrop hidden" id="auth-modal">
+  <form class="modal" id="auth-form">
+    <div style="font-size:16px;font-weight:600;">Sign in to Rune Infer Master</div>
+    <div class="dim">Enter the master <span class="mono">RUNE_API_KEY</span> to view workers, models, metrics, and controls.</div>
+    <input id="auth-key" type="password" placeholder="Master API key" autocomplete="current-password" required>
+    <label style="display:flex;align-items:center;gap:6px;font-size:12px;" class="dim">
+      <input id="auth-remember" type="checkbox"> Remember in this browser
+    </label>
+    <div class="err hidden" id="auth-err"></div>
+    <button type="submit" class="primary">Connect</button>
+  </form>
+</div>
+
+<div class="modal-backdrop hidden" id="confirm-modal">
+  <div class="modal">
+    <div style="font-size:15px;font-weight:600;" id="confirm-title">Confirm action</div>
+    <div id="confirm-body" class="dim"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button id="confirm-cancel">Cancel <span class="kbd">Esc</span></button>
+      <button id="confirm-ok" class="primary">Confirm <span class="kbd">Enter</span></button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="help-modal">
+  <div class="modal" style="max-width:560px;">
+    <div style="font-size:16px;font-weight:600;">Dashboard Shortcuts &amp; Controls</div>
+    <div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:5px;">
+      <div><span class="kbd">o</span> Overview &nbsp; <span class="kbd">w</span> Workers &nbsp; <span class="kbd">m</span> Model catalog &nbsp; <span class="kbd">e</span> Worker engines</div>
+      <div><span class="kbd">d</span> Model disk usage &nbsp; <span class="kbd">l</span> Activity logs &nbsp; <span class="kbd">?</span> Help</div>
+      <div class="dim" style="margin-top:6px;">Select a worker on the Workers tab or top selector before managing its models or engines.</div>
+      <div class="dim">Models tab: <span class="kbd">b</span> toggles Benchmarks view, <span class="kbd">s</span> cycles Sort, <span class="kbd">g</span> Task filter, <span class="kbd">z</span> Size filter, <span class="kbd">r</span> refresh.</div>
+      <div class="dim">Disk usage: click any folder row (ending in /) to open its bundle, ← Back to go up, <span class="kbd">r</span> to rescan.</div>
+      <div class="dim">Logs: <span class="kbd">w</span> toggles warnings/errors only, <span class="kbd">f</span> toggles follow, <span class="kbd">c</span> clears.</div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button id="help-close" class="primary">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SESSION_KEY = 'rune_master_api_key';
+  const STORAGE_KEY = 'rune_master_api_key_persist';
+  const state = {
+    tab: 'overview',
+    focusedWorker: null,
+    data: null,
+    engines: [],
+    storageEntries: [],
+    storageSkipped: 0,
+    storagePath: [],
+    selectedModelId: null,
+    catView: 'capabilities',
+    catSort: 'default',
+    catTask: 'all',
+    catSize: 'all',
+    catSearch: '',
+    showIdleOverview: false,
+    logFollow: true,
+    logWarnOnly: false,
+    logSearch: '',
+    transfer: null,
+    pendingConfirm: null,
+    note: 'Ready',
+  };
+
+  function getApiKey() {
+    return sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(STORAGE_KEY) || '';
+  }
+
+  function setApiKey(key, persist) {
+    sessionStorage.setItem(SESSION_KEY, key);
+    if (persist) localStorage.setItem(STORAGE_KEY, key);
+    else localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('btn-signout').classList.toggle('hidden', !key);
+  }
+
+  function clearApiKey() {
+    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(STORAGE_KEY);
+    document.getElementById('btn-signout').classList.add('hidden');
+  }
+
+  function showAuth(message) {
+    const modal = document.getElementById('auth-modal');
+    const err = document.getElementById('auth-err');
+    modal.classList.remove('hidden');
+    if (message) {
+      err.textContent = message;
+      err.classList.remove('hidden');
+    } else {
+      err.classList.add('hidden');
+    }
+    document.getElementById('auth-key').focus();
+  }
+
+  async function api(path, options = {}) {
+    const key = getApiKey();
+    if (!key) {
+      showAuth();
+      throw new Error('Unauthorized');
+    }
+    const headers = Object.assign({ 'Authorization': `Bearer ${key}` }, options.headers || {});
+    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const res = await fetch(path, Object.assign({}, options, { headers }));
+    if (res.status === 401) {
+      clearApiKey();
+      showAuth('Invalid or expired API key.');
+      throw new Error('Unauthorized');
+    }
+    if (res.status === 204) return null;
+    const text = await res.text();
+    let json = null;
+    try { json = text ? JSON.parse(text) : null; } catch {}
+    if (!res.ok) {
+      const msg = json?.error?.message || text || `HTTP ${res.status}`;
+      throw new Error(msg);
+    }
+    return json;
+  }
+
+  function humanBytes(b) {
+    if (b == null || isNaN(b)) return '—';
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
+    let v = Number(b), i = 0;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return `${v >= 10 || i === 0 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
+  }
+
+  function workerQuery() {
+    return state.focusedWorker ? `?worker=${encodeURIComponent(state.focusedWorker)}` : '';
+  }
+
+  function el(tag, attrs = {}, ...children) {
+    const node = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') node.className = v;
+      else if (k === 'style') node.style.cssText = v;
+      else if (k === 'title') node.title = v;
+      else if (k === 'disabled') node.disabled = Boolean(v);
+      else if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+      else node.setAttribute(k, v);
+    }
+    for (const ch of children.flat()) {
+      if (ch == null || ch === false) continue;
+      node.appendChild(typeof ch === 'string' || typeof ch === 'number' ? document.createTextNode(String(ch)) : ch);
+    }
+    return node;
+  }
+
+  function switchTab(tab) {
+    state.tab = tab;
+    document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
+    document.getElementById(`view-${tab}`)?.classList.remove('hidden');
+    document.querySelectorAll('#nav-tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+    if (tab === 'engines') fetchEngines();
+    if (tab === 'storage') fetchStorage();
+    render();
+  }
+
+  function setNote(msg, isError = false) {
+    state.note = msg;
+    const node = document.getElementById('status-note');
+    node.textContent = msg;
+    node.className = isError ? 'err' : 'accent';
+  }
+
+  function askConfirm(title, body, danger, onOk) {
+    state.pendingConfirm = onOk;
+    document.getElementById('confirm-title').textContent = title;
+    document.getElementById('confirm-body').textContent = body;
+    const okBtn = document.getElementById('confirm-ok');
+    okBtn.className = danger ? 'danger' : 'primary';
+    document.getElementById('confirm-modal').classList.remove('hidden');
+  }
+
+  function closeConfirm() {
+    state.pendingConfirm = null;
+    document.getElementById('confirm-modal').classList.add('hidden');
+  }
+
+  function renderSparkline(svgId, values, stroke) {
+    const svg = document.getElementById(svgId);
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    if (!values || values.length === 0) return;
+    const w = 320, h = 52, pad = 4;
+    const max = Math.max(...values, 1);
+    const min = Math.min(...values, 0);
+    const span = Math.max(max - min, 1);
+    const pts = values.map((v, i) => {
+      const x = values.length === 1 ? w / 2 : (i / (values.length - 1)) * (w - pad * 2) + pad;
+      const y = h - pad - ((v - min) / span) * (h - pad * 2);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+    const poly = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+    poly.setAttribute('fill', 'none');
+    poly.setAttribute('stroke', stroke);
+    poly.setAttribute('stroke-width', '2');
+    poly.setAttribute('points', pts);
+    svg.appendChild(poly);
+  }
+
+  function renderOverview(d) {
+    const perf = d.performance || {};
+    const models = d.models || [];
+    const loadedCount = models.filter(m => m.resident === true).length;
+    document.getElementById('ov-models-sub').textContent = `${models.length} configured · ${loadedCount} loaded`;
+
+    const statusRank = m => m.loading ? 0 : m.resident ? 1 : (m.requests > 0 ? 3 : 4);
+    const sorted = [...models].sort((a, b) => statusRank(a) - statusRank(b) || b.requests - a.requests || a.id.localeCompare(b.id));
+    const active = sorted.filter(m => m.loading || m.resident || m.requests > 0);
+    const idle = sorted.filter(m => !m.loading && !m.resident && m.requests === 0);
+
+    const tbody = document.getElementById('ov-models-body');
+    tbody.replaceChildren();
+    if (models.length === 0) {
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 7, class: 'warn' }, 'No models configured yet. Register a Rune Infer worker or configure cloud models.')));
+    } else {
+      const appendRow = m => {
+        const icon = m.loading ? '◐' : m.resident ? '●' : '·';
+        const iconCls = m.loading ? 'accent' : m.resident ? 'ok' : 'dim';
+        const extra = m.loading ? ' · loading' : m.resident ? ` · loaded${m.load_ms ? ` in ${(m.load_ms / 1000).toFixed(1)}s` : ''}` : '';
+        tbody.appendChild(el('tr', { onclick: () => { state.selectedModelId = m.id; switchTab('catalog'); } },
+          el('td', { class: iconCls }, icon),
+          el('td', { class: 'mono' }, `${m.id}${extra}`),
+          el('td', { class: 'dim' }, m.modality || '—'),
+          el('td', { class: 'dim' }, m.provider || m.engine_display || m.locality.toLowerCase()),
+          el('td', { class: 'mono' }, m.requests || 0),
+          el('td', { class: `mono ${(m.errors || 0) > 0 ? 'err' : 'dim'}` }, m.errors || 0),
+          el('td', { class: 'mono' }, m.avg_tps != null ? m.avg_tps.toFixed(1) : '–'),
+        ));
+      };
+      active.forEach(appendRow);
+      if (idle.length > 1 && !state.showIdleOverview) {
+        tbody.appendChild(el('tr', { onclick: () => { state.showIdleOverview = true; renderOverview(d); } },
+          el('td', { class: 'dim' }, '·'),
+          el('td', { class: 'dim mono' }, `+ ${idle.length} MORE · NO TRAFFIC (click to expand)`),
+          el('td', { class: 'dim' }, '–'),
+          el('td', { class: 'dim' }, 'Models tab'),
+          el('td', { class: 'dim mono' }, '0'),
+          el('td', { class: 'dim mono' }, '0'),
+          el('td', { class: 'dim mono' }, '–'),
+        ));
+      } else {
+        idle.forEach(appendRow);
+      }
+    }
+
+    const fill = document.getElementById('ov-vram-fill');
+    const vramLabel = document.getElementById('ov-vram-label');
+    if (perf.vram_used_bytes != null && perf.vram_total_bytes > 0) {
+      const pct = Math.min(100, Math.max(0, (perf.vram_used_bytes / perf.vram_total_bytes) * 100));
+      vramLabel.textContent = `${humanBytes(perf.vram_used_bytes)} / ${humanBytes(perf.vram_total_bytes)} (${pct.toFixed(0)}%)`;
+      fill.style.width = `${pct.toFixed(1)}%`;
+      fill.className = `vram-fill${pct > 95 ? ' high' : ''}`;
+    } else {
+      vramLabel.textContent = 'no GPU detected';
+      fill.style.width = '0%';
+    }
+    const counts = document.getElementById('ov-perf-counts');
+    counts.replaceChildren(
+      el('span', {}, `Requests ${perf.total_requests || 0}`),
+      el('span', { class: (perf.total_errors || 0) > 0 ? 'err' : 'dim' }, `Errors ${perf.total_errors || 0}`),
+      el('span', { class: 'dim' }, `Avg ${((perf.avg_latency_ms || 0) / 1000).toFixed(2)}s`),
+    );
+    document.getElementById('ov-tps-last').textContent = perf.latest_tps != null ? `${perf.latest_tps.toFixed(1)} tok/s` : '– tok/s';
+    const lats = perf.latency_history || [];
+    document.getElementById('ov-lat-last').textContent = lats.length ? `${lats[lats.length - 1]} ms` : '—';
+    renderSparkline('spark-tps', perf.tps_history || [], '#38bdf8');
+    renderSparkline('spark-lat', lats, '#8b949e');
+
+    const engList = document.getElementById('ov-engines-list');
+    engList.replaceChildren();
+    document.getElementById('ov-engines-sub').textContent = state.focusedWorker ? 'focused worker' : '';
+    if (state.engines.length === 0) {
+      engList.appendChild(el('span', { class: 'dim' }, d.workers?.length ? 'Open Engines tab or wait for refresh…' : 'No worker connected'));
+    } else {
+      state.engines.forEach(e => {
+        engList.appendChild(el('div', {},
+          el('span', { class: e.installed ? 'ok' : 'dim' }, e.installed ? '● ' : '· '),
+          el('span', {}, `${e.label} · ${e.version || 'unknown'}`),
+        ));
+      });
+    }
+
+    const act = document.getElementById('ov-activity');
+    act.replaceChildren();
+    const recentLogs = (d.logs || []).filter(l => l.target !== 'llama_server' && !l.target.startsWith('tower_http')).slice(-25);
+    if (recentLogs.length === 0) {
+      act.appendChild(el('div', { class: 'dim' }, 'Waiting for activity…'));
+    } else {
+      recentLogs.forEach(l => act.appendChild(renderLogLine(l)));
+      act.scrollTop = act.scrollHeight;
+    }
+
+    const reqBody = document.getElementById('ov-req-body');
+    reqBody.replaceChildren();
+    const reqs = d.requests || [];
+    document.getElementById('ov-req-sub').textContent = `${reqs.length} recorded`;
+    if (reqs.length === 0) {
+      reqBody.appendChild(el('tr', {}, el('td', { colspan: 7, class: 'dim' }, 'Waiting for requests… point an OpenAI client at this master.')));
+    } else {
+      reqs.forEach(r => {
+        const finished = r.phase === 'completed' || r.phase === 'failed' || r.phase === 'cancelled';
+        const ok = r.phase === 'completed' && (!r.error);
+        const stCls = !finished ? 'accent' : ok ? 'ok' : 'err';
+        const stText = r.phase === 'incoming' ? 'INCOMING' : r.phase === 'processing' ? 'PROCESSING' : ok ? `${r.status} SUCCEEDED` : `${r.status || 'ERR'} FAILED`;
+        reqBody.appendChild(el('tr', {},
+          el('td', { class: 'mono dim' }, r.ts),
+          el('td', { class: 'mono' }, r.model || r.endpoint),
+          el('td', { class: `mono ${stCls}` }, stText),
+          el('td', { class: 'mono' }, finished ? `${(r.latency_ms / 1000).toFixed(2)}s` : '–'),
+          el('td', { class: 'mono dim' }, finished && r.prompt_tokens > 0 ? r.prompt_tokens : '–'),
+          el('td', { class: 'mono dim' }, finished && r.completion_tokens > 0 ? r.completion_tokens : '–'),
+          el('td', { class: 'mono' }, finished && r.tokens_per_second != null ? r.tokens_per_second.toFixed(1) : '–'),
+        ));
+      });
+    }
+  }
+
+  function renderWorkers(d) {
+    const grid = document.getElementById('workers-grid');
+    grid.replaceChildren();
+    const workers = d.workers || [];
+    if (workers.length === 0) {
+      grid.appendChild(el('div', { class: 'warn' }, 'No workers registered with this master yet.'));
+      return;
+    }
+    workers.forEach(w => {
+      const isFocused = state.focusedWorker === w.url;
+      const cap = w.capacity || {};
+      const slotsText = cap.max_loaded_models ? `${cap.loaded_count ?? w.warm_model_ids.length} / ${cap.max_loaded_models} slots` : `${cap.loaded_count ?? w.warm_model_ids.length} loaded (∞)`;
+      const vramText = cap.vram_total_bytes ? `${humanBytes(cap.vram_used_bytes || 0)} / ${humanBytes(cap.vram_total_bytes)}` : 'n/a';
+      const card = el('div', { class: `worker-card${isFocused ? ' focused' : ''}` },
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;' },
+          el('span', { class: 'mono', style: 'font-weight:600;' }, `${isFocused ? '● ' : ''}${w.url}`),
+          el('span', { class: `badge ${w.locality === 'local' ? 'ok' : w.locality === 'lan' ? 'accent' : ''}` }, w.locality.toUpperCase()),
+        ),
+        el('div', { class: 'mono dim', style: 'font-size:12px;' }, `${w.model_ids.length} models · ${w.active_requests} active · ${slotsText} · VRAM ${vramText}`),
+        el('div', { class: 'pill-row' },
+          w.warm_model_ids.length === 0
+            ? el('span', { class: 'badge' }, 'No warm models')
+            : w.warm_model_ids.map(id => el('span', { class: 'badge ok' }, `warm: ${id}`)),
+          w.loading_model_ids.map(id => el('span', { class: 'badge accent' }, `loading: ${id}`)),
+        ),
+        el('div', { style: 'display:flex;justify-content:flex-end;gap:6px;margin-top:auto;' },
+          el('button', {
+            class: isFocused ? 'primary' : '',
+            onclick: () => {
+              state.focusedWorker = w.url;
+              state.engines = [];
+              state.storageEntries = [];
+              refreshAll();
+              switchTab('overview');
+            }
+          }, isFocused ? 'Focused' : 'Focus worker'),
+        ),
+      );
+      grid.appendChild(card);
+    });
+  }
+
+  function filteredSortedModels(d) {
+    const q = state.catSearch.trim().toLowerCase();
+    let list = (d.models || []).filter(m => {
+      if (state.catSize !== 'all' && m.size?.badge !== state.catSize) return false;
+      if (state.catTask !== 'all' && !(m.real_life_tasks || []).includes(state.catTask)) return false;
+      if (q && !m.id.toLowerCase().includes(q) && !(m.name || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    const bm = m => m.benchmarks || {};
+    switch (state.catSort) {
+      case 'intel': list.sort((a, b) => (bm(b).score ?? 0) - (bm(a).score ?? 0)); break;
+      case 'finance': list.sort((a, b) => (bm(b).domains?.finance_and_accounting ?? 0) - (bm(a).domains?.finance_and_accounting ?? 0)); break;
+      case 'cost': list.sort((a, b) => (bm(a).cost_per_task_usd ?? 999) - (bm(b).cost_per_task_usd ?? 999)); break;
+      case 'latency': list.sort((a, b) => (bm(a).time_per_task_minutes ?? 999) - (bm(b).time_per_task_minutes ?? 999)); break;
+      case 'task': list.sort((a, b) => (a.primary_task?.priority ?? 99) - (b.primary_task?.priority ?? 99)); break;
+      case 'size': list.sort((a, b) => (b.size?.rank ?? 0) - (a.size?.rank ?? 0) || (b.size?.params ?? 0) - (a.size?.params ?? 0)); break;
+    }
+    return list;
+  }
+
+  function renderCatalog(d) {
+    const total = (d.models || []).length;
+    const rows = filteredSortedModels(d);
+    document.getElementById('cat-title').textContent = `Models Catalog · ${rows.length}/${total} shown`;
+    document.getElementById('cat-view-btn').innerHTML = `View: ${state.catView === 'benchmarks' ? 'Benchmarks' : 'Capabilities'} <span class="kbd">b</span>`;
+
+    const thead = document.getElementById('cat-head');
+    const tbody = document.getElementById('cat-body');
+    tbody.replaceChildren();
+
+    if (state.catView === 'benchmarks') {
+      thead.replaceChildren(el('tr', {},
+        ['', 'Model ID / Name', 'Locality', 'AA Size', 'Primary Task', 'Benchmark Index', 'Mode (Effort)', 'Cost / Task', 'Time / Task', 'Status']
+          .map(h => el('th', {}, h))
+      ));
+    } else {
+      thead.replaceChildren(el('tr', {},
+        ['', 'Model ID / Name', 'Locality', 'AA Size', 'Primary Task', 'Capabilities', 'Provider / Engine', 'Reqs', 'Status']
+          .map(h => el('th', {}, h))
+      ));
+    }
+
+    if (!state.selectedModelId && rows.length) state.selectedModelId = rows[0].id;
+    let selected = rows.find(m => m.id === state.selectedModelId) || rows[0] || null;
+    if (selected) state.selectedModelId = selected.id;
+
+    rows.forEach(m => {
+      const st = !m.installed && m.download_bytes != null
+        ? { icon: '·', cls: 'dim', text: 'INSTALL' }
+        : m.requires_live_session
+        ? { icon: '·', cls: 'accent', text: 'LIVE' }
+        : m.loading
+        ? { icon: '◐', cls: 'accent', text: 'LOADING' }
+        : m.resident
+        ? { icon: '●', cls: 'ok', text: 'LOADED' }
+        : { icon: '·', cls: 'dim', text: 'IDLE' };
+      const sizeCls = { LARGE: 'err', MEDIUM: 'warn', SMALL: 'accent', TINY: 'ok' }[m.size?.badge] || 'dim';
+      const isSel = selected && selected.id === m.id;
+
+      const commonPrefix = [
+        el('td', { class: st.cls }, isSel ? '>' : st.icon),
+        el('td', { class: `mono ${m.installed ? 'installed' : ''}` }, `${m.id} (${m.name})`),
+        el('td', { class: m.locality === 'LOCAL' || m.locality === 'WORKER' ? 'ok mono' : 'accent mono' }, m.locality),
+        el('td', { class: `${sizeCls} mono` }, m.size?.badge || '-'),
+        el('td', { class: 'accent' }, m.primary_task?.short || 'Reasoning'),
+      ];
+
+      let mid;
+      if (state.catView === 'benchmarks') {
+        const b = m.benchmarks;
+        const benchStr = b?.score != null ? `${b.score.toFixed(1)} ${b.unit || `(${b.index_name || 'Index'})`}` : '-';
+        const eff = b?.reasoning_effort && b.reasoning_effort !== '-' && b.reasoning_effort !== 'none' ? ` (${b.reasoning_effort})` : '';
+        const modeStr = b?.mode ? `${b.mode}${eff}` : '-';
+        const costStr = b?.cost_per_task_usd != null ? `$${b.cost_per_task_usd.toFixed(2)}` : '-';
+        const timeStr = b?.time_per_task_minutes != null ? `${b.time_per_task_minutes.toFixed(2)}m` : '-';
+        mid = [
+          el('td', { class: 'accent mono' }, benchStr),
+          el('td', { class: 'dim mono' }, modeStr),
+          el('td', { class: 'mono' }, costStr),
+          el('td', { class: 'mono' }, timeStr),
+        ];
+      } else {
+        const caps = (m.capabilities || []).map(c => c.toLowerCase());
+        const has = p => caps.some(c => c.includes(p));
+        const capStr = `C:${has('chat') || has('text') ? '●' : '○'} V:${has('vision') ? '●' : '○'} T:${has('tool') ? '●' : '○'} A:${m.requires_live_session || has('audio') || has('speech') ? '●' : '○'} I:${has('image') ? '●' : '○'}`;
+        mid = [
+          el('td', { class: 'cap-dots dim' }, capStr),
+          el('td', { class: 'dim' }, m.provider || m.engine_display || 'local'),
+          el('td', { class: 'mono' }, m.requests || 0),
+        ];
+      }
+
+      tbody.appendChild(el('tr', {
+        class: isSel ? 'selected' : '',
+        onclick: () => { state.selectedModelId = m.id; renderCatalog(d); }
+      }, ...commonPrefix, ...mid, el('td', { class: `mono ${st.cls}` }, st.text)));
+    });
+
+    const insp = document.getElementById('cat-inspector');
+    insp.replaceChildren();
+    if (!selected) {
+      insp.appendChild(el('div', { class: 'dim' }, 'No models matching current filters'));
+      return;
+    }
+    const paramsText = selected.size?.params
+      ? (selected.size.params >= 1e9 ? ` (${(selected.size.params / 1e9).toFixed(1)}B params)` : ` (${(selected.size.params / 1e6).toFixed(0)}M params)`)
+      : '';
+    const b = selected.benchmarks;
+    const benchDetail = b
+      ? `${b.index_name || 'Index'}: ${b.score != null ? b.score.toFixed(1) : 'n/a'} ${b.unit || ''} · Mode: ${b.mode || 'default'} (${b.reasoning_effort || 'none'}) · Cost: $${(b.cost_per_task_usd ?? 0).toFixed(2)} · Latency: ${(b.time_per_task_minutes ?? 0).toFixed(2)}m · Tokens: ${b.output_tokens_per_task ?? 0}${b.domains ? ` | Fin: ${(b.domains.finance_and_accounting ?? 0).toFixed(0)}, Ops: ${(b.domains.strategy_and_ops ?? 0).toFixed(0)}, Legal: ${(b.domains.legal ?? 0).toFixed(0)}, Eng: ${(b.domains.engineering ?? 0).toFixed(0)}, Med: ${(b.domains.healthcare_and_medical ?? 0).toFixed(0)}` : ''}`
+      : 'No benchmark metrics recorded';
+
+    const btnBar = [];
+    if (selected.locality !== 'CLOUD') {
+      if (selected.installed) {
+        if (!selected.requires_live_session) {
+          btnBar.push(el('button', {
+            class: 'primary',
+            onclick: () => toggleResidency(selected)
+          }, selected.resident ? 'Unload from worker' : 'Load on worker'));
+        }
+        btnBar.push(el('button', {
+          class: 'danger',
+          onclick: () => askConfirm(
+            `Uninstall ${selected.id}`,
+            `Remove ${selected.id} from worker ${state.focusedWorker || ''}?`,
+            true,
+            () => removeModel(selected.id)
+          )
+        }, 'Uninstall'));
+      } else if (selected.candidate) {
+        btnBar.push(el('button', {
+          class: 'primary',
+          onclick: () => askConfirm(
+            `Install ${selected.name}`,
+            `Download and configure ${selected.name} (${humanBytes(selected.download_bytes)}) on ${state.focusedWorker || ''}?`,
+            false,
+            () => installModel(selected.candidate)
+          )
+        }, `Install (${humanBytes(selected.download_bytes)})`));
+      }
+    }
+    if (state.transfer?.active) {
+      btnBar.push(el('button', { class: 'danger', onclick: cancelTransfer }, 'Cancel transfer'));
+    }
+
+    insp.appendChild(el('div', { style: 'display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;align-items:center;' },
+      el('div', { class: 'mono', style: 'font-weight:600;' }, `${selected.id} · ${selected.name}`),
+      el('div', { class: 'controls-bar' }, btnBar),
+    ));
+    insp.appendChild(el('div', { class: 'dim mono', style: 'font-size:12px;' }, `AA Size Tier: ${selected.size?.display || 'Unknown'}${paramsText} · Real-Life Tasks: ${(selected.real_life_tasks || []).join(', ')}`));
+    insp.appendChild(el('div', { class: 'dim mono', style: 'font-size:12px;' }, benchDetail));
+    if (selected.warm_on?.length || selected.available_on?.length) {
+      insp.appendChild(el('div', { class: 'pill-row' },
+        (selected.warm_on || []).map(u => el('span', { class: 'badge ok' }, `warm on ${u}`)),
+        (selected.available_on || []).filter(u => !(selected.warm_on || []).includes(u)).map(u => el('span', { class: 'badge' }, `ready on ${u}`)),
+      ));
+    }
+  }
+
+  function renderEngines() {
+    document.getElementById('eng-title').textContent = `Worker engines · ${state.focusedWorker || 'No worker'}`;
+    document.getElementById('eng-cancel').classList.toggle('hidden', !state.transfer?.active);
+    const tbody = document.getElementById('eng-body');
+    tbody.replaceChildren();
+    if (!state.focusedWorker) {
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 5, class: 'dim' }, 'Select a registered worker first.')));
+      return;
+    }
+    if (state.engines.length === 0) {
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 5, class: 'dim' }, 'Loading engines…')));
+      return;
+    }
+    state.engines.forEach(row => {
+      const actions = [];
+      if (row.action) {
+        const verb = row.action === 'update' ? 'Update' : 'Install';
+        actions.push(el('button', {
+          class: 'primary',
+          onclick: () => askConfirm(`${verb} ${row.label}`, `${verb} ${row.label} on ${state.focusedWorker}?`, false, () => engineAction(row.id, row.action, row.label))
+        }, verb));
+      }
+      if (row.release) {
+        actions.push(el('button', { onclick: () => engineAction(row.id, 'release-check', row.label) }, 'Check release'));
+      }
+      if (row.remove) {
+        actions.push(el('button', {
+          class: 'danger',
+          onclick: () => askConfirm(`Uninstall ${row.label}`, `Remove ${row.label} from ${state.focusedWorker}?`, true, () => removeEngine(row.id, row.label))
+        }, 'Uninstall'));
+      }
+      tbody.appendChild(el('tr', {},
+        el('td', { class: row.installed ? 'installed' : '' }, row.label),
+        el('td', { class: 'mono' }, row.version || '—'),
+        el('td', { class: 'mono dim' }, row.available || '—'),
+        el('td', { class: 'mono dim' }, row.managed ? 'managed' : 'external'),
+        el('td', {}, el('div', { class: 'controls-bar' }, actions)),
+      ));
+    });
+  }
+
+  function currentStorageLevel() {
+    let entries = state.storageEntries;
+    let folder = null;
+    for (const idx of state.storagePath) {
+      folder = entries[idx];
+      entries = folder?.children || [];
+    }
+    return { entries, folder };
+  }
+
+  function renderStorage() {
+    const { entries, folder } = currentStorageLevel();
+    document.getElementById('sto-title').textContent = folder ? `Model storage · ${folder.label}` : 'Model storage';
+    document.getElementById('sto-back').disabled = state.storagePath.length === 0;
+    const tbody = document.getElementById('sto-body');
+    tbody.replaceChildren();
+    if (!entries.length) {
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 2, class: 'dim' }, state.focusedWorker ? 'No local model files found' : 'Select a registered worker first')));
+    } else {
+      entries.forEach((entry, idx) => {
+        const hasChildren = entry.children && entry.children.length > 0;
+        tbody.appendChild(el('tr', {
+          onclick: () => { if (hasChildren) { state.storagePath.push(idx); renderStorage(); } }
+        },
+          el('td', { class: 'mono' }, humanBytes(entry.bytes)),
+          el('td', { class: `mono ${hasChildren ? 'accent' : ''}` }, hasChildren ? `${entry.label}/` : entry.label),
+        ));
+      });
+    }
+    const total = entries.reduce((sum, e) => sum + (e.bytes || 0), 0);
+    let summary = entries.length ? `${humanBytes(total)} in files · ${entries.length} entries` : '0 entries';
+    if (state.storageSkipped > 0) summary += ` · ${state.storageSkipped} unreadable paths`;
+    document.getElementById('sto-status').textContent = summary;
+  }
+
+  function renderLogLine(l) {
+    const isIdle = (l.message || '').toLowerCase().includes('idle');
+    const cls = isIdle ? 'dim' : l.level === 'ERROR' ? 'err' : l.level === 'WARN' ? 'warn' : '';
+    return el('div', { class: 'log-row' },
+      el('span', { class: 'dim' }, l.ts),
+      el('span', { class: cls, style: 'min-width:46px;' }, l.level),
+      el('span', { class: cls }, l.message),
+    );
+  }
+
+  function renderLogs(d) {
+    const box = document.getElementById('logs-list');
+    const q = state.logSearch.trim().toLowerCase();
+    const filtered = (d.logs || []).filter(l => {
+      if (state.logWarnOnly && l.level !== 'WARN' && l.level !== 'ERROR') return false;
+      if (q && !(l.message || '').toLowerCase().includes(q) && !(l.target || '').toLowerCase().includes(q)) return false;
+      return true;
+    });
+    document.getElementById('logs-title').textContent = `Logs · ${filtered.length} lines${state.logWarnOnly ? ' · warnings/errors only' : ''}${state.logFollow ? ' · following' : ' · paused'}`;
+    document.getElementById('logs-follow').textContent = `Follow: ${state.logFollow ? 'ON' : 'OFF'}`;
+    document.getElementById('logs-follow').className = state.logFollow ? 'primary' : '';
+    document.getElementById('logs-warn').textContent = `Warnings/Errors: ${state.logWarnOnly ? 'ON' : 'OFF'}`;
+    document.getElementById('logs-warn').className = state.logWarnOnly ? 'primary' : '';
+    box.replaceChildren(...filtered.map(renderLogLine));
+    if (state.logFollow) box.scrollTop = box.scrollHeight;
+  }
+
+  function renderTransferBanner() {
+    const node = document.getElementById('status-transfer');
+    if (!state.transfer) { node.textContent = ''; return; }
+    const s = state.transfer.status || {};
+    const phase = s.error || s.message || s.phase || s.status || 'Preparing';
+    let msg = `${state.transfer.label} · ${phase}`;
+    if (s.downloaded != null) {
+      msg += ` · ${humanBytes(s.downloaded)}`;
+      if (s.total > 0) msg += ` / ${humanBytes(s.total)} (${Math.round((Math.min(s.downloaded, s.total) / s.total) * 100)}%)`;
+    }
+    if (s.filename) msg += ` · ${s.filename}`;
+    node.textContent = msg;
+    node.className = state.transfer.active ? 'accent' : s.error ? 'err' : 'ok';
+  }
+
+  function render() {
+    const d = state.data;
+    if (!d) return;
+    document.getElementById('hdr-version').textContent = `v${d.server.version}`;
+    document.getElementById('hdr-meta').textContent = `${window.location.origin} · API key required · ${d.server.worker_count} workers · ${state.focusedWorker || 'No registered worker'}`;
+
+    const select = document.getElementById('worker-select');
+    const prev = state.focusedWorker || d.server.focused_worker || '';
+    select.replaceChildren();
+    if (!d.workers.length) {
+      select.appendChild(el('option', { value: '' }, 'No workers'));
+      state.focusedWorker = null;
+    } else {
+      d.workers.forEach(w => select.appendChild(el('option', { value: w.url }, `${w.url} (${w.locality})`)));
+      state.focusedWorker = d.workers.some(w => w.url === prev) ? prev : d.workers[0].url;
+      select.value = state.focusedWorker;
+    }
+
+    if (state.tab === 'overview') renderOverview(d);
+    if (state.tab === 'workers') renderWorkers(d);
+    if (state.tab === 'catalog') renderCatalog(d);
+    if (state.tab === 'engines') renderEngines();
+    if (state.tab === 'storage') renderStorage();
+    if (state.tab === 'logs') renderLogs(d);
+    renderTransferBanner();
+  }
+
+  async function refreshState() {
+    try {
+      const data = await api(`/v1/dashboard/state${workerQuery()}`);
+      state.data = data;
+      render();
+    } catch (e) {
+      if (e.message !== 'Unauthorized') setNote(e.message, true);
+    }
+  }
+
+  async function fetchEngines() {
+    if (!state.focusedWorker) { state.engines = []; renderEngines(); return; }
+    try {
+      const data = await api(`/v1/dashboard/worker/engines${workerQuery()}`);
+      state.engines = data.engines || [];
+      render();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function fetchStorage() {
+    if (!state.focusedWorker) { state.storageEntries = []; renderStorage(); return; }
+    try {
+      const data = await api(`/v1/dashboard/worker/storage${workerQuery()}`);
+      state.storageEntries = data.entries || [];
+      state.storageSkipped = data.skipped || 0;
+      state.storagePath = [];
+      renderStorage();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function toggleResidency(model) {
+    const action = model.resident ? 'unload' : 'load';
+    setNote(`${model.resident ? 'Unloading' : 'Loading'} ${model.id}…`);
+    try {
+      const res = await api(`/v1/dashboard/worker/models/${encodeURIComponent(model.id)}/${action}${workerQuery()}`, { method: 'POST' });
+      setNote(res.note || 'Updated');
+      await refreshAll();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function installModel(candidate) {
+    setNote(`Starting install of ${candidate.name}…`);
+    try {
+      const res = await api(`/v1/dashboard/worker/models/install${workerQuery()}`, {
+        method: 'POST',
+        body: JSON.stringify({ id: candidate.id, revision: candidate.revision, manifest: candidate.manifest }),
+      });
+      trackTransfer(res.path, candidate.name, res.status);
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function removeModel(id) {
+    setNote(`Uninstalling ${id}…`);
+    try {
+      const res = await api(`/v1/dashboard/worker/models/${encodeURIComponent(id)}${workerQuery()}`, { method: 'DELETE' });
+      setNote(res.note || `Uninstalled ${id}`);
+      await refreshAll();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function engineAction(name, action, label) {
+    setNote(`Running ${action} for ${label}…`);
+    try {
+      const res = await api(`/v1/dashboard/worker/engines/${encodeURIComponent(name)}/${encodeURIComponent(action)}${workerQuery()}`, { method: 'POST' });
+      if (action === 'release-check') {
+        setNote(res.note || 'Release checked');
+        await fetchEngines();
+      } else {
+        trackTransfer(res.path, label, res.status);
+      }
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function removeEngine(name, label) {
+    setNote(`Uninstalling ${label}…`);
+    try {
+      const res = await api(`/v1/dashboard/worker/engines/${encodeURIComponent(name)}${workerQuery()}`, { method: 'DELETE' });
+      setNote(res.note || `Uninstalled ${label}`);
+      await fetchEngines();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  function isTransferActive(status) {
+    const p = status?.phase || status?.status;
+    return p === 'preparing' || p === 'downloading' || p === 'engine' || p === 'running';
+  }
+
+  function trackTransfer(path, label, status) {
+    state.transfer = { path, label, status, active: isTransferActive(status) };
+    renderTransferBanner();
+  }
+
+  async function cancelTransfer() {
+    if (!state.transfer) return;
+    try {
+      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.focusedWorker || '')}&path=${encodeURIComponent(state.transfer.path)}`, { method: 'DELETE' });
+      state.transfer = { path: state.transfer.path, label: state.transfer.label, status: res.status, active: isTransferActive(res.status) };
+      renderTransferBanner();
+    } catch (e) { setNote(e.message, true); }
+  }
+
+  async function pollTransfer() {
+    if (!state.transfer?.active || !state.focusedWorker) return;
+    try {
+      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.focusedWorker)}&path=${encodeURIComponent(state.transfer.path)}`);
+      state.transfer.status = res.status;
+      state.transfer.active = isTransferActive(res.status);
+      renderTransferBanner();
+      if (!state.transfer.active) await refreshAll();
+    } catch {}
+  }
+
+  async function refreshAll() {
+    await refreshState();
+    await fetchEngines();
+  }
+
+  document.querySelectorAll('#nav-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+  });
+  document.getElementById('worker-select').addEventListener('change', e => {
+    state.focusedWorker = e.target.value;
+    state.engines = [];
+    state.storageEntries = [];
+    refreshAll();
+  });
+  document.getElementById('cat-search').addEventListener('input', e => { state.catSearch = e.target.value; render(); });
+  document.getElementById('cat-view-btn').addEventListener('click', () => { state.catView = state.catView === 'capabilities' ? 'benchmarks' : 'capabilities'; render(); });
+  document.getElementById('cat-sort').addEventListener('change', e => { state.catSort = e.target.value; render(); });
+  document.getElementById('cat-task').addEventListener('change', e => { state.catTask = e.target.value; render(); });
+  document.getElementById('cat-size').addEventListener('change', e => { state.catSize = e.target.value; render(); });
+  document.getElementById('cat-refresh').addEventListener('click', refreshAll);
+  document.getElementById('eng-refresh').addEventListener('click', fetchEngines);
+  document.getElementById('eng-cancel').addEventListener('click', cancelTransfer);
+  document.getElementById('sto-rescan').addEventListener('click', fetchStorage);
+  document.getElementById('sto-back').addEventListener('click', () => { state.storagePath.pop(); renderStorage(); });
+  document.getElementById('logs-filter').addEventListener('input', e => { state.logSearch = e.target.value; render(); });
+  document.getElementById('logs-follow').addEventListener('click', () => { state.logFollow = !state.logFollow; render(); });
+  document.getElementById('logs-warn').addEventListener('click', () => { state.logWarnOnly = !state.logWarnOnly; render(); });
+  document.getElementById('logs-clear').addEventListener('click', async () => {
+    await api('/v1/dashboard/logs/clear', { method: 'POST' });
+    await refreshState();
+  });
+
+  document.getElementById('btn-help').addEventListener('click', () => document.getElementById('help-modal').classList.remove('hidden'));
+  document.getElementById('help-close').addEventListener('click', () => document.getElementById('help-modal').classList.add('hidden'));
+  document.getElementById('confirm-cancel').addEventListener('click', closeConfirm);
+  document.getElementById('confirm-ok').addEventListener('click', async () => {
+    const fn = state.pendingConfirm;
+    closeConfirm();
+    if (fn) await fn();
+  });
+  document.getElementById('btn-signout').addEventListener('click', () => {
+    clearApiKey();
+    state.data = null;
+    showAuth();
+  });
+
+  document.getElementById('auth-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const key = document.getElementById('auth-key').value.trim();
+    const persist = document.getElementById('auth-remember').checked;
+    setApiKey(key, persist);
+    try {
+      await api('/v1/dashboard/state');
+      document.getElementById('auth-modal').classList.add('hidden');
+      document.getElementById('auth-key').value = '';
+      await refreshAll();
+    } catch (err) {
+      if (err.message !== 'Unauthorized') showAuth(err.message);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    const activeTag = document.activeElement?.tagName;
+    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+    if (!document.getElementById('auth-modal').classList.contains('hidden')) return;
+    if (!document.getElementById('confirm-modal').classList.contains('hidden')) {
+      if (e.key === 'Escape') closeConfirm();
+      if (e.key === 'Enter') document.getElementById('confirm-ok').click();
+      return;
+    }
+    const helpOpen = !document.getElementById('help-modal').classList.contains('hidden');
+    if (helpOpen) { document.getElementById('help-modal').classList.add('hidden'); return; }
+    if (e.key === '?') document.getElementById('help-modal').classList.remove('hidden');
+    else if (e.key === 'o') switchTab('overview');
+    else if (e.key === 'w') {
+      if (state.tab === 'logs') { state.logWarnOnly = !state.logWarnOnly; render(); }
+      else switchTab('workers');
+    }
+    else if (e.key === 'm') switchTab('catalog');
+    else if (e.key === 'e') switchTab('engines');
+    else if (e.key === 'd') switchTab('storage');
+    else if (e.key === 'l') switchTab('logs');
+    else if (e.key === 'Escape') {
+      if (state.tab === 'storage' && state.storagePath.length) { state.storagePath.pop(); renderStorage(); }
+      else switchTab('overview');
+    } else if (state.tab === 'catalog') {
+      if (e.key === 'b') document.getElementById('cat-view-btn').click();
+      else if (e.key === 's') { const s = document.getElementById('cat-sort'); s.selectedIndex = (s.selectedIndex + 1) % s.options.length; state.catSort = s.value; render(); }
+      else if (e.key === 'g') { const t = document.getElementById('cat-task'); t.selectedIndex = (t.selectedIndex + 1) % t.options.length; state.catTask = t.value; render(); }
+      else if (e.key === 'z') { const z = document.getElementById('cat-size'); z.selectedIndex = (z.selectedIndex + 1) % z.options.length; state.catSize = z.value; render(); }
+      else if (e.key === 'r') refreshAll();
+    } else if (state.tab === 'logs') {
+      if (e.key === 'f') { state.logFollow = !state.logFollow; render(); }
+      else if (e.key === 'c') document.getElementById('logs-clear').click();
+    } else if (e.key === 'r' && state.tab === 'storage') fetchStorage();
+    else if (e.key === 'r' && state.tab === 'engines') fetchEngines();
+  });
+
+  if (getApiKey()) {
+    document.getElementById('btn-signout').classList.remove('hidden');
+    refreshAll();
+  } else {
+    showAuth();
+  }
+  setInterval(() => { if (getApiKey()) refreshState(); }, 2000);
+  setInterval(() => { if (getApiKey() && state.transfer?.active) pollTransfer(); }, 600);
+})();
+</script>
+</body>
+</html>

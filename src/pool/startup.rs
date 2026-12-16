@@ -8,11 +8,11 @@ use std::{
     process::{Command, Stdio},
 };
 
-const PAUSE_FILE: &str = "pool-paused";
-const LOG_FILE: &str = "pool-worker.log";
+const PAUSE_FILE: &str = "worker-paused";
+const LOG_FILE: &str = "worker.log";
 
 pub(super) fn paused(root: &Path) -> Result<bool> {
-    Ok(root.join(PAUSE_FILE).try_exists()?)
+    Ok(root.join(PAUSE_FILE).try_exists()? || root.join("pool-paused").try_exists()?)
 }
 
 pub(super) fn lock(root: &Path) -> Result<File> {
@@ -21,9 +21,9 @@ pub(super) fn lock(root: &Path) -> Result<File> {
         .truncate(false)
         .read(true)
         .write(true)
-        .open(root.join("pool-worker.lock"))?;
+        .open(root.join("worker.lock"))?;
     lock.try_lock()
-        .map_err(|error| anyhow::anyhow!("Could not lock the pool worker workspace: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("Could not lock the worker workspace: {error}"))?;
     Ok(lock)
 }
 
@@ -34,7 +34,7 @@ pub fn stop_worker(root: &Path) -> Result<()> {
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
         Err(error) => return Err(error.into()),
     }
-    println!("Pool worker paused. It will finish any current job and stop.");
+    println!("Worker paused. It will finish any current job and stop.");
     Ok(())
 }
 
@@ -42,17 +42,19 @@ pub fn stop_worker(root: &Path) -> Result<()> {
 pub fn start_worker(workspace: &Workspace, sign_in: bool) -> Result<()> {
     let root = &workspace.root;
     ensure!(
-        super::profile_path(root).is_file(),
-        "Run 'rune-infer-worker pool-setup' first"
+        super::has_worker_config(root, &workspace.server_path),
+        "Configure config.json next to server.json or run 'rune-infer-worker worker-setup' first"
     );
     if paused(root)? {
         if sign_in {
             return Ok(());
         }
-        match std::fs::remove_file(root.join(PAUSE_FILE)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+        for flag in [PAUSE_FILE, "pool-paused"] {
+            match std::fs::remove_file(root.join(flag)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error.into()),
+            }
         }
     }
     let log_path = root.join(LOG_FILE);
@@ -62,7 +64,7 @@ pub fn start_worker(workspace: &Workspace, sign_in: bool) -> Result<()> {
         .open(&log_path)?;
     let mut command = Command::new(std::env::current_exe()?);
     command
-        .arg("pool-run")
+        .arg("worker-run")
         .arg("--config")
         .arg(&workspace.server_path)
         .current_dir(root)
@@ -93,9 +95,9 @@ pub fn start_worker(workspace: &Workspace, sign_in: bool) -> Result<()> {
             });
         }
     }
-    command.spawn().context("Could not start the pool worker")?;
+    command.spawn().context("Could not start the worker")?;
     println!(
-        "Started the pool worker in the background. Log: {}",
+        "Started the worker in the background. Log: {}",
         log_path.display()
     );
     Ok(())
@@ -107,7 +109,7 @@ pub(super) fn register(workspace: &Workspace) -> Result<()> {
         &workspace.server_path,
         &workspace.root,
     )?;
-    println!("The pool worker is enabled at user sign-in.");
+    println!("The worker is enabled at user sign-in.");
     Ok(())
 }
 
@@ -124,16 +126,16 @@ fn register_platform(exe: &Path, config: &Path, _: &Path) -> Result<()> {
     let key: Vec<u16> = "Software\\Microsoft\\Windows\\CurrentVersion\\Run\0"
         .encode_utf16()
         .collect();
-    let name: Vec<u16> = "RuneInferPoolWorker\0".encode_utf16().collect();
+    let name: Vec<u16> = "RuneInferWorker\0".encode_utf16().collect();
     let mut command = vec![b'"' as u16];
     command.extend(exe.as_os_str().encode_wide());
-    command.extend("\" pool-start --sign-in --config \"".encode_utf16());
+    command.extend("\" worker-start --sign-in --config \"".encode_utf16());
     command.extend(config.as_os_str().encode_wide());
     command.extend("\"\0".encode_utf16());
     // Windows limits Run commands to 260 characters.
     ensure!(
         command.len() <= 261,
-        "The pool executable and config paths exceed the Windows Run command limit"
+        "The worker executable and config paths exceed the Windows Run command limit"
     );
     let mut current = [0_u16; 261];
     let mut bytes = std::mem::size_of_val(&current) as u32;
@@ -152,13 +154,13 @@ fn register_platform(exe: &Path, config: &Path, _: &Path) -> Result<()> {
     if code == ERROR_SUCCESS {
         ensure!(
             current.get(..bytes as usize / 2) == Some(command.as_slice()),
-            "A different Rune Infer pool worker is already registered at sign-in"
+            "A different Rune Infer worker is already registered at sign-in"
         );
         return Ok(());
     }
     ensure!(
         code == ERROR_FILE_NOT_FOUND,
-        "Could not inspect the current user's pool sign-in entry (Windows error {code})"
+        "Could not inspect the current user's worker sign-in entry (Windows error {code})"
     );
     let code = unsafe {
         RegSetKeyValueW(
@@ -172,7 +174,7 @@ fn register_platform(exe: &Path, config: &Path, _: &Path) -> Result<()> {
     };
     ensure!(
         code == ERROR_SUCCESS,
-        "Could not register the current user's pool sign-in entry (Windows error {code})"
+        "Could not register the current user's worker sign-in entry (Windows error {code})"
     );
     Ok(())
 }
@@ -215,7 +217,7 @@ fn register_platform(exe: &Path, config: &Path, _: &Path) -> Result<()> {
         Some(directory) => directory,
         None => unix_home()?.join(".config"),
     };
-    let path = directory.join("autostart/rune-infer-pool.desktop");
+    let path = directory.join("autostart/rune-infer-worker.desktop");
     write_startup(&path, &desktop_entry(exe, config)?)
 }
 
@@ -242,7 +244,7 @@ fn desktop_entry(exe: &Path, config: &Path) -> Result<String> {
         Ok(value)
     }
     Ok(format!(
-        "[Desktop Entry]\nType=Application\nName=Rune Infer Pool Worker\nTerminal=false\nExec={} pool-start --sign-in --config {}\n",
+        "[Desktop Entry]\nType=Application\nName=Rune Infer Worker\nTerminal=false\nExec={} worker-start --sign-in --config {}\n",
         argument(exe)?,
         argument(config)?
     ))
@@ -250,7 +252,7 @@ fn desktop_entry(exe: &Path, config: &Path) -> Result<String> {
 
 #[cfg(target_os = "macos")]
 fn register_platform(exe: &Path, config: &Path, root: &Path) -> Result<()> {
-    let path = unix_home()?.join("Library/LaunchAgents/dev.rune.infer.pool.plist");
+    let path = unix_home()?.join("Library/LaunchAgents/dev.rune.infer.worker.plist");
     write_startup(&path, &launch_agent(exe, config, root)?)
 }
 
@@ -279,9 +281,9 @@ fn launch_agent(exe: &Path, config: &Path, root: &Path) -> Result<String> {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
          <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
          <plist version=\"1.0\"><dict>\n\
-         <key>Label</key><string>dev.rune.infer.pool</string>\n\
+         <key>Label</key><string>dev.rune.infer.worker</string>\n\
          <key>RunAtLoad</key><true/>\n\
-         <key>ProgramArguments</key><array><string>{exe}</string><string>pool-run</string><string>--config</string><string>{config}</string></array>\n\
+         <key>ProgramArguments</key><array><string>{exe}</string><string>worker-run</string><string>--config</string><string>{config}</string></array>\n\
          <key>StandardOutPath</key><string>{log}</string>\n\
          <key>StandardErrorPath</key><string>{log}</string>\n\
          </dict></plist>\n"
@@ -290,7 +292,7 @@ fn launch_agent(exe: &Path, config: &Path, root: &Path) -> Result<String> {
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 fn register_platform(_: &Path, _: &Path, _: &Path) -> Result<()> {
-    anyhow::bail!("Automatic pool sign-in is unavailable on this platform")
+    anyhow::bail!("Automatic worker sign-in is unavailable on this platform")
 }
 
 #[cfg(test)]
@@ -303,7 +305,7 @@ mod tests {
         let cfg = Path::new("/home/a & b/.rune/infer/config/server.json");
         let entry = desktop_entry(exe, cfg).unwrap();
         assert!(entry.contains(&format!(
-            "Exec=\"{}\" pool-start --sign-in --config \"{}\"",
+            "Exec=\"{}\" worker-start --sign-in --config \"{}\"",
             exe.display(),
             cfg.display()
         )));
@@ -319,7 +321,7 @@ mod tests {
     #[test]
     fn registration_keeps_existing_entries_and_explicit_stop_survives() {
         let root = std::env::temp_dir().join(crate::setup::generate_api_key());
-        let entry = root.join("rune-infer-pool.desktop");
+        let entry = root.join("rune-infer-worker.desktop");
         write_startup(&entry, "owned").unwrap();
         write_startup(&entry, "owned").unwrap();
         assert!(write_startup(&entry, "different").is_err());

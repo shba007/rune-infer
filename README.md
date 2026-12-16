@@ -22,7 +22,7 @@
 
 </div>
 
-The master routes requests to cloud providers and registered workers. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master dashboard to manage workers, or embed either role in a Rust application.
+The master routes requests to cloud providers and registered workers while serving an embedded web dashboard. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master web dashboard to manage workers, or embed either role in a Rust application.
 
 ## Goal
 
@@ -37,7 +37,8 @@ See the [system design](system-design.excalidraw) for the request flow, project 
 - **Inference API** for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
 - **Managed local engines** with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
 - **Cloud routing** for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
-- **Master dashboard** for model and engine management on registered workers, request latency, token throughput, and GPU memory usage.
+- **Master web dashboard** served at `/` and `/dashboard` for worker inspection, model/engine management, disk usage, request latency, token throughput, activity logs, and GPU memory usage.
+- **Multi-master registration & warm-preserving placement** letting one worker connect to multiple masters with per-master advertise URLs and locality hints while avoiding unnecessary evictions across workers.
 - **JSON configuration** with schema validation and environment variable interpolation.
 
 ---
@@ -103,8 +104,12 @@ curl -fsSL https://raw.githubusercontent.com/shba007/rune-infer/main/install.sh 
 irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 ```
 
-The installers prompt for both roles, master only, or worker only. Use
-`RUNE_INSTALL_ROLE=both|master|worker` for unattended installation. The selected
+The installers prompt for `[1] both`, `[2] master`, or `[3] worker`. Use
+`RUNE_INSTALL_ROLE=both|master|worker` for unattended installation. For the
+`worker` role, place a `config.json` file next to `server.json` (`<home>/config/config.json`)
+containing `{"master": "https://master.example.com", "model": "<model-id>"}`
+(supporting chat and embedding models), then run `rune-infer-worker worker-setup`
+and `rune-infer-worker worker-start` (`worker-stop` pauses). The selected
 binaries go in `~/.rune` beside Kit after checksum verification. Workers use
 native runtime prerequisites for inference and media decoding.
 See [installation](docs/INSTALLATION.md).
@@ -113,7 +118,7 @@ See [installation](docs/INSTALLATION.md).
 
 ```sh
 cargo build --release --locked --bin rune-infer-worker
-cargo build --release --locked --no-default-features --features master-tui --bin rune-infer-master
+cargo build --release --locked --no-default-features --features master --bin rune-infer-master
 ```
 
 ### Self-update
@@ -134,19 +139,34 @@ rune-infer-worker serve
 rune-infer-master serve
 ```
 
-The worker listens on loopback port 8080. The master opens its dashboard and
-listens on port 8081. The native installer also provides `rune-infer serve`, and
-`cargo serve` opens the dashboard from a source checkout. Use `serve --headless`
-on the master for a background service. Run either binary with `setup` to
-initialize its configuration or `--config` to select an existing configuration.
+The worker listens on loopback port 8080. The master listens on port 8081 and
+serves its web dashboard at `http://127.0.0.1:8081/` (`/dashboard`). The native
+installer also provides `rune-infer serve`, and `cargo serve` starts the
+master from a source checkout. Run either binary with `setup` to initialize its
+configuration or `--config` to select an existing configuration.
 
 Configure cloud providers in the master's `catalog.json`. To register a worker,
 give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
-`RUNE_WORKER_URL` in the worker environment to the reachable origins. Supply
-the worker's own `RUNE_API_KEY` or `server.api_key`. In the master dashboard,
-select the worker, press `m` for models or `e` for engines, and press `i`
-then Enter to start the selected installation. Use `p` for progress or `c`
-to cancel.
+`RUNE_WORKER_URL` in the worker environment to the reachable origins. To attach
+one worker to multiple masters (e.g., a local master and a remote master), set
+comma-separated values in `RUNE_MASTER_URL`, `RUNE_WORKER_URL`, and `RUNE_LOCALITY`,
+or configure `"masters"` in `<home>/config/config.json` / `RUNE_MASTERS` JSON:
+
+```json
+{
+  "masters": [
+    { "master": "http://local-master:8080", "worker_url": "http://local-worker:8080", "locality": "local" },
+    { "master": "https://remote-master.example.com", "worker_url": "https://worker.example.com", "locality": "vpn" }
+  ]
+}
+```
+
+Masters prefer keeping models warm across workers rather than evicting another
+model on an already-occupied worker (avoiding eviction first, then fewest active
+requests, warm/loading affinity, least-occupied capacity spread, stalest eviction
+victim, and locality). Sign in to the web dashboard using the master `RUNE_API_KEY`
+to inspect workers, install/load/unload models, manage engines, browse storage, and
+follow live logs.
 
 ## Docker Compose
 
@@ -341,7 +361,7 @@ Rune Infer accepts media inputs in messages through:
 ## Logging & Auditing
 
 Rune Infer writes dual output:
-- **Console (`stdout`)**: Real-time diagnostic traces. Hidden when the interactive dashboard is active.
+- **Console (`stdout`)**: Real-time diagnostic traces.
 - **Audit Log (`<home>/logs/rune-infer.log`)**: Compact, structured audit trail containing HTTP status, latency, media count, and token usage. Request/response payload bodies are omitted to protect privacy and prevent disk bloat.
 
 ```text
@@ -372,7 +392,7 @@ rune-infer/
 │   ├── schema.rs          # Schema 3 types and per-engine extra key validation
 │   ├── server.rs          # Server binding, Axum runner, and idle model reaper
 │   ├── setup.rs           # Hardware detection and worker setup
-│   ├── tui/               # Ratatui master dashboard panels
+│   ├── master/            # Master gateway routing, pool queue, and embedded web dashboard
 │   ├── types.rs           # OpenAI/Anthropic wire types and schema definitions
 │   ├── inference/         # Subprocess lifecycle, LRU cache, VRAM tracking, engines/
 │   └── proxy/             # Cloud provider adapters, rate limiting, retry queues
@@ -424,6 +444,11 @@ The repository uses `.cargo-husky` to enforce:
 |---|---|---|
 | `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
 | `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
+| `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
+| `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
+| `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration | — |
+| `RUNE_MASTERS` | JSON array of `{master, worker_url, registration_key, locality}` overrides | — |
+| `RUNE_LOCALITY` | Worker locality hint (`local`, `lan`, or `vpn`, optionally comma-separated) | Auto-detected |
 | `LLAMA_SERVER_PATH` | Path to upstream `llama-server` binary override | `<home>/bin/llama-server` |
 | `SD_SERVER_PATH` | Path to `sd-server` binary override | `<home>/bin/sd-server` |
 | `CRISPASR_PATH` | Path to `crispasr` binary override | `<home>/bin/crispasr` |
