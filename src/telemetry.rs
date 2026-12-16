@@ -2,9 +2,9 @@ pub mod payload;
 mod request;
 #[cfg(feature = "master")]
 mod trace;
-#[cfg(feature = "master")]
-pub(crate) use request::RequestHistory;
 pub(crate) use request::{MODEL_TRACE_COMMENT, record_model_trace, relay_model_trace};
+#[cfg(feature = "master")]
+pub(crate) use request::{ModelTelemetryStats, RequestHistory};
 #[cfg(feature = "master")]
 pub(crate) use request::{
     RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_MODEL_TRACE_HEADER, TRACE_REQUEST_HEADER,

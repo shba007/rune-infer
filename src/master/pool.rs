@@ -1,7 +1,7 @@
 use super::has_key;
 use crate::pool::{
-    Assignment, Claim, Completion, Enrollment, JobInput, MAX_ATTEMPTS, MAX_DIMENSIONS, PATH,
-    VALID_LEASE,
+    Assignment, Claim, Completion, Enrollment, JobInput, MAX_ATTEMPTS, MAX_CONTENT_BYTES,
+    MAX_DIMENSIONS, PATH, VALID_LEASE,
 };
 use anyhow::{Context, Result, ensure};
 use axum::{
@@ -48,6 +48,14 @@ struct Job {
     attempts: u32,
     lease: Option<Lease>,
     result: Option<Vec<f32>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
+}
+
+impl Job {
+    fn is_completed(&self) -> bool {
+        self.result.is_some() || self.content.is_some()
+    }
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -324,7 +332,7 @@ async fn revoke(
             return Err(StatusCode::NOT_FOUND);
         }
         for job in &mut queue.jobs {
-            if job.result.is_none() && job.lease.as_ref().is_some_and(|lease| lease.device == id) {
+            if !job.is_completed() && job.lease.as_ref().is_some_and(|lease| lease.device == id) {
                 job.lease = None;
             }
         }
@@ -353,6 +361,7 @@ async fn submit(
             attempts: 0,
             lease: None,
             result: None,
+            content: None,
         });
         Ok((
             (StatusCode::ACCEPTED, Json(serde_json::json!({"id": id}))),
@@ -377,7 +386,7 @@ async fn status(
         .iter()
         .find(|job| job.id == id)
         .ok_or(StatusCode::NOT_FOUND)?;
-    let state = if job.result.is_some() {
+    let state = if job.is_completed() {
         "completed"
     } else if job
         .lease
@@ -390,9 +399,14 @@ async fn status(
     } else {
         "queued"
     };
-    Ok(Json(
-        serde_json::json!({ "id": id, "status": state, "attempts": job.attempts, "model": job.input.model, "embedding": job.result }),
-    ))
+    Ok(Json(serde_json::json!({
+        "id": id,
+        "status": state,
+        "attempts": job.attempts,
+        "model": job.input.model,
+        "embedding": job.result,
+        "content": job.content
+    })))
 }
 
 async fn remove(
@@ -423,7 +437,7 @@ async fn claim(
     pool.change(move |queue| {
         enrolled(queue, &device)?;
         if let Some(job) = queue.jobs.iter().find(|job| {
-            job.result.is_none()
+            !job.is_completed()
                 && job
                     .lease
                     .as_ref()
@@ -436,7 +450,7 @@ async fn claim(
         }
         let Some(job) = queue.jobs.iter_mut().find(|job| {
             job.input.model == body.model
-                && job.result.is_none()
+                && !job.is_completed()
                 && job.attempts < MAX_ATTEMPTS
                 && job.lease.as_ref().is_none_or(|lease| lease.expires <= now)
         }) else {
@@ -474,9 +488,21 @@ async fn complete(
     Json(body): Json<Completion>,
 ) -> ApiResult<StatusCode> {
     let device = device(&headers)?;
-    if body.embedding.is_empty()
-        || body.embedding.len() > MAX_DIMENSIONS
-        || body.embedding.iter().any(|value| !value.is_finite())
+    let has_embedding = !body.embedding.is_empty();
+    let has_content = body.content.is_some();
+    if has_embedding == has_content {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if has_embedding
+        && (body.embedding.len() > MAX_DIMENSIONS
+            || body.embedding.iter().any(|value| !value.is_finite()))
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    if body
+        .content
+        .as_ref()
+        .is_some_and(|c| c.len() > MAX_CONTENT_BYTES)
     {
         return Err(StatusCode::BAD_REQUEST);
     }
@@ -487,12 +513,23 @@ async fn complete(
             .iter_mut()
             .find(|job| job.id == id)
             .ok_or(StatusCode::NOT_FOUND)?;
+        if job.input.is_chat() != has_content {
+            return Err(StatusCode::BAD_REQUEST);
+        }
         let lease = job
             .lease
             .as_ref()
             .filter(|lease| lease.device == device && lease.secret == body.lease)
             .ok_or(StatusCode::CONFLICT)?;
-        if let Some(accepted) = &job.result {
+        if job.input.is_chat() {
+            if let Some(accepted) = &job.content {
+                return if body.content.as_deref() == Some(accepted.as_str()) {
+                    Ok((StatusCode::NO_CONTENT, false))
+                } else {
+                    Err(StatusCode::CONFLICT)
+                };
+            }
+        } else if let Some(accepted) = &job.result {
             return if *accepted == body.embedding {
                 Ok((StatusCode::NO_CONTENT, false))
             } else {
@@ -502,9 +539,14 @@ async fn complete(
         if lease.expires <= unix_now() {
             return Err(StatusCode::CONFLICT);
         }
-        job.result = Some(body.embedding);
+        if job.input.is_chat() {
+            job.content = body.content;
+        } else {
+            job.result = Some(body.embedding);
+        }
         // The input is no longer needed once the result is durable.
         job.input.text.clear();
+        job.input.messages.clear();
         Ok((StatusCode::NO_CONTENT, true))
     })
     .await
@@ -560,7 +602,11 @@ mod tests {
                         id: job_id,
                         input: JobInput {
                             model: model.into(),
+                            task: None,
                             text: "Public example".into(),
+                            messages: Vec::new(),
+                            max_tokens: None,
+                            temperature: None,
                             shareable: true,
                         },
                         attempts: 1,
@@ -570,6 +616,7 @@ mod tests {
                             expires: 0,
                         }),
                         result: None,
+                        content: None,
                     });
                     Ok(((), true))
                 }
@@ -602,6 +649,7 @@ mod tests {
                 Json(Completion {
                     lease: expired,
                     embedding: vec![0.0],
+                    content: None,
                 })
             )
             .await,
@@ -616,6 +664,7 @@ mod tests {
                     Json(Completion {
                         lease: assignment.lease.clone(),
                         embedding: vec![0.5],
+                        content: None,
                     })
                 )
                 .await,
@@ -632,6 +681,76 @@ mod tests {
             assert_eq!(job.result.as_deref(), Some([0.5].as_slice()));
             assert!(job.input.text.is_empty());
         }
+        drop(restarted);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[tokio::test]
+    async fn chat_job_completes_and_persists_content() {
+        let directory = std::env::temp_dir().join(new_secret());
+        let path = directory.join("queue.json");
+        let admin = new_secret();
+        let device_key = new_secret();
+        let pool = Arc::new(Pool::open(path.clone(), admin.clone()).unwrap());
+        pool.clone()
+            .change({
+                let device_key = device_key.clone();
+                move |queue| {
+                    queue.devices.insert(hash(&device_key));
+                    queue.jobs.push(Job {
+                        id: "chat-job".into(),
+                        input: JobInput {
+                            model: "qwen4-unbound-35b-a3b-nvfp4".into(),
+                            task: Some("chat".into()),
+                            text: "Hello".into(),
+                            messages: Vec::new(),
+                            max_tokens: Some(64),
+                            temperature: None,
+                            shareable: true,
+                        },
+                        attempts: 0,
+                        lease: None,
+                        result: None,
+                        content: None,
+                    });
+                    Ok(((), true))
+                }
+            })
+            .await
+            .unwrap();
+        let response = claim(
+            State(pool.clone()),
+            bearer(&device_key),
+            Json(Claim {
+                model: "qwen4-unbound-35b-a3b-nvfp4".into(),
+            }),
+        )
+        .await
+        .unwrap();
+        let bytes = axum::body::to_bytes(response.into_body(), MAX_REQUEST_BYTES)
+            .await
+            .unwrap();
+        let assignment: Assignment = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(
+            complete(
+                State(pool.clone()),
+                bearer(&device_key),
+                RoutePath(assignment.id),
+                Json(Completion {
+                    lease: assignment.lease,
+                    embedding: Vec::new(),
+                    content: Some("Hi!".into()),
+                })
+            )
+            .await,
+            Ok(StatusCode::NO_CONTENT)
+        );
+        drop(pool);
+        let restarted = Pool::open(path, admin).unwrap();
+        let queue = restarted.queue.lock().unwrap();
+        assert_eq!(queue.jobs[0].content.as_deref(), Some("Hi!"));
+        assert!(queue.jobs[0].input.text.is_empty());
+        drop(queue);
         drop(restarted);
         std::fs::remove_dir_all(directory).unwrap();
     }

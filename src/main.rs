@@ -105,13 +105,13 @@ enum Command {
     },
     /// Initialize the native worker configuration
     Setup,
-    /// Enroll in a pool and save a local worker profile
-    PoolSetup {
+    /// Enroll with the master and save a local worker profile (reads config.json when flags are omitted)
+    WorkerSetup {
         #[arg(long)]
-        master: String,
+        master: Option<String>,
         #[arg(long)]
-        model: String,
-        /// Start this pool worker automatically at the next user sign-in
+        model: Option<String>,
+        /// Start this worker automatically at the next user sign-in
         #[arg(long)]
         start_at_sign_in: bool,
         /// Offer to install a missing model after displaying its files and sizes
@@ -119,19 +119,19 @@ enum Command {
         offer_model_download: bool,
     },
     /// Run the enrolled worker in this terminal
-    PoolRun {
+    WorkerRun {
         #[arg(long, requires = "model")]
         master: Option<String>,
         #[arg(long, requires = "master")]
         model: Option<String>,
     },
     /// Start or resume the enrolled worker in the background
-    PoolStart {
+    WorkerStart {
         #[arg(long, hide = true)]
         sign_in: bool,
     },
     /// Stop accepting work after the current job and pause future starts
-    PoolStop,
+    WorkerStop,
     /// Download a reviewed model from the registry (omit the id to list them)
     Download {
         /// Registry model id, e.g. wan2.2-ti2v-5b
@@ -212,32 +212,32 @@ async fn main() -> Result<()> {
         .with_context(|| format!("Cannot use folder {}", ws.root.display()))?;
     let env_result = dotenvy::from_path(ws.env_file()).map(|_| ws.env_file());
 
-    if let Some(Command::PoolSetup {
+    if let Some(Command::WorkerSetup {
         master,
         model,
         start_at_sign_in,
         offer_model_download,
     }) = &args.command
     {
-        return rune_infer::worker::setup_pool_worker(
+        return rune_infer::worker::setup_worker(
             &ws,
-            master,
-            model,
+            master.as_deref(),
+            model.as_deref(),
             *start_at_sign_in,
             *offer_model_download,
         )
         .await;
     }
-    if let Some(Command::PoolStart { sign_in }) = &args.command {
-        return rune_infer::worker::start_pool_worker(&ws, *sign_in);
+    if let Some(Command::WorkerStart { sign_in }) = &args.command {
+        return rune_infer::worker::start_worker(&ws, *sign_in);
     }
-    if matches!(&args.command, Some(Command::PoolStop)) {
-        return rune_infer::worker::stop_pool_worker(&ws.root);
+    if matches!(&args.command, Some(Command::WorkerStop)) {
+        return rune_infer::worker::stop_worker(&ws.root);
     }
-    if let Some(Command::PoolRun { master, model }) = &args.command {
+    if let Some(Command::WorkerRun { master, model }) = &args.command {
         let config = ModelRegistry::from_worker_files(&ws.server_path, &ws.catalog_path)?;
         return tokio::select! {
-            result = rune_infer::worker::run_pool_worker(config, &ws.root, master.as_deref(), model.as_deref()) => result,
+            result = rune_infer::worker::run_worker(config, &ws.root, &ws.server_path, master.as_deref(), model.as_deref()) => result,
             _ = wait_for_shutdown_signal() => Ok(()),
         };
     }

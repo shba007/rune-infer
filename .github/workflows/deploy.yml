@@ -81,7 +81,7 @@ jobs:
 
       - name: ⚙️ Build Artifact
         run: |
-          cargo build --release --locked --target ${{ matrix.target }} --no-default-features --features master-tui --bin rune-infer-master
+          cargo build --release --locked --target ${{ matrix.target }} --no-default-features --features master --bin rune-infer-master
           cargo build --release --locked --target ${{ matrix.target }} --bin rune-infer-worker
 
       - name: Verify release tag and exact prepared body

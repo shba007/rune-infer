@@ -119,6 +119,7 @@ impl AppState {
         if let Ok(mut cfg) = self.config.write() {
             *cfg = new_config;
         }
+        self.inference.notify_residency_changed();
     }
 }
 

@@ -25,16 +25,11 @@ mod routing;
 pub mod schema;
 pub mod server;
 pub mod worker {
-    pub use crate::pool::{
-        run_worker as run_pool_worker, setup_worker as setup_pool_worker,
-        start_worker as start_pool_worker, stop_worker as stop_pool_worker,
-    };
+    pub use crate::pool::{run_worker, setup_worker, start_worker, stop_worker};
     pub use crate::server::serve_embedded_with_management as serve_embedded;
 }
 pub mod setup;
 pub mod telemetry;
-#[cfg(feature = "master-tui")]
-mod tui;
 pub mod types;
 
 pub use api::{AppState, create_router};

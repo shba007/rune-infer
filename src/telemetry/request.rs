@@ -24,17 +24,82 @@ type Context = Arc<RequestContext>;
 
 #[cfg(feature = "master")]
 #[derive(Clone, Default)]
-pub(crate) struct RequestHistory(Arc<Mutex<std::collections::BTreeMap<u64, RequestRecord>>>);
+pub(crate) struct ModelTelemetryStats {
+    pub(crate) requests: u64,
+    pub(crate) errors: u64,
+    pub(crate) tps_sum: f64,
+    pub(crate) tps_n: u64,
+}
+
+#[cfg(feature = "master")]
+#[derive(Clone, Default)]
+pub(crate) struct TelemetryMetricsSnapshot {
+    pub(crate) total_requests: u64,
+    pub(crate) total_errors: u64,
+    pub(crate) tps_history: Vec<f64>,
+    pub(crate) latency_history: Vec<u64>,
+    pub(crate) per_model: std::collections::HashMap<String, ModelTelemetryStats>,
+}
+
+#[cfg(feature = "master")]
+#[derive(Default)]
+struct RequestHistoryInner {
+    records: std::collections::BTreeMap<u64, RequestRecord>,
+    total_requests: u64,
+    total_errors: u64,
+    tps_history: std::collections::VecDeque<f64>,
+    latency_history: std::collections::VecDeque<u64>,
+    per_model: std::collections::HashMap<String, ModelTelemetryStats>,
+}
+
+#[cfg(feature = "master")]
+#[derive(Clone, Default)]
+pub(crate) struct RequestHistory(Arc<Mutex<RequestHistoryInner>>);
 
 #[cfg(feature = "master")]
 impl RequestHistory {
     pub(crate) const LIMIT: usize = 512;
+    const SPARKLINE_LIMIT: usize = 80;
 
     fn observe(&self, record: &RequestRecord) {
-        let mut records = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        records.insert(record.id, record.clone());
-        if records.len() > Self::LIMIT {
-            records.pop_first();
+        let mut inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let already_finished = inner
+            .records
+            .get(&record.id)
+            .is_some_and(|existing| existing.phase.is_finished());
+        if record.phase.is_finished() && !already_finished {
+            inner.total_requests += 1;
+            let failed = record.status >= 400 || record.error.is_some();
+            if failed {
+                inner.total_errors += 1;
+            } else {
+                if inner.latency_history.len() >= Self::SPARKLINE_LIMIT {
+                    inner.latency_history.pop_front();
+                }
+                inner.latency_history.push_back(record.latency_ms);
+            }
+            let tps = record.tokens_per_second();
+            if let Some(t) = tps {
+                if inner.tps_history.len() >= Self::SPARKLINE_LIMIT {
+                    inner.tps_history.pop_front();
+                }
+                inner.tps_history.push_back(t);
+            }
+            if !record.model.is_empty() {
+                let stats = inner.per_model.entry(record.model.clone()).or_default();
+                stats.requests += 1;
+                if failed {
+                    stats.errors += 1;
+                }
+                if let Some(t) = tps {
+                    stats.tps_sum += t;
+                    stats.tps_n += 1;
+                }
+            }
+        }
+        inner.records.insert(record.id, record.clone());
+        if inner.records.len() > Self::LIMIT {
+            inner.records.pop_first();
         }
     }
 
@@ -42,10 +107,22 @@ impl RequestHistory {
         self.0
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .records
             .values()
             .rev()
             .cloned()
             .collect()
+    }
+
+    pub(crate) fn metrics(&self) -> TelemetryMetricsSnapshot {
+        let inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        TelemetryMetricsSnapshot {
+            total_requests: inner.total_requests,
+            total_errors: inner.total_errors,
+            tps_history: inner.tps_history.iter().copied().collect(),
+            latency_history: inner.latency_history.iter().copied().collect(),
+            per_model: inner.per_model.clone(),
+        }
     }
 }
 
