@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.25.1](https://github.com/shba007/rune-infer/compare/v0.25.0..v0.25.1) - 2026-12-16
+
+#### 🐛 Bug Fixes
+- model installation issue - ([35bfc3e](https://github.com/shba007/rune-infer/commit/35bfc3e82675cf91cd8e8876c495b32394d2cf88)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.25.0](https://github.com/shba007/rune-infer/compare/v0.24.0..v0.25.0) - 2026-12-16
 
 #### 🚀 Features
