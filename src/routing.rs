@@ -345,8 +345,11 @@ pub(crate) fn spawn_worker_registration(
         reqwest::Client::builder()
             .redirect(reqwest::redirect::Policy::none())
             .no_proxy()
-            .timeout(Duration::from_secs(
+            .connect_timeout(Duration::from_secs(
                 defaults().registry.connect_timeout_seconds,
+            ))
+            .timeout(Duration::from_secs(
+                defaults().registry.request_timeout_seconds,
             ))
             .build()?,
     );
@@ -410,9 +413,10 @@ pub(crate) fn spawn_worker_registration(
                                     "Master rejected worker registration"
                                 );
                             }
-                            Err(_) => {
+                            Err(error) => {
                                 tracing::warn!(
                                     master = %target.master_url,
+                                    %error,
                                     "Could not reach configured Rune Infer master"
                                 );
                             }

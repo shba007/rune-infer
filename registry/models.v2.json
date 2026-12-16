@@ -2701,7 +2701,7 @@
                   "filename": "MOSS-Image-SFT-Q8_0.gguf",
                   "size_bytes": 5482213536,
                   "sha256": "f18beeb8c6101a3edaff379acce2bdf9fcc1272dfb4c40530c9070f7a0650458",
-                  "url": "https://huggingface.co/unsloth/MOSS-Image-SFT-GGUF/resolve/a013f7442e672e67b21f485b4b4f369df5500847/MOSS-Image-SFT-Q8_0.gguf"
+                  "url": "https://huggingface.co/unsloth/MOSS-Image-SFT-GGUF/resolve/40d3b35cea314e6069cd09bd5ac9a4005760b3b1/MOSS-Image-SFT-Q8_0.gguf"
                 },
                 {
                   "id": "text_encoder",
@@ -2759,7 +2759,7 @@
               "filename": "MOSS-Image-SFT-Q8_0.gguf",
               "size_bytes": 5482213536,
               "sha256": "f18beeb8c6101a3edaff379acce2bdf9fcc1272dfb4c40530c9070f7a0650458",
-              "url": "https://huggingface.co/unsloth/MOSS-Image-SFT-GGUF/resolve/a013f7442e672e67b21f485b4b4f369df5500847/MOSS-Image-SFT-Q8_0.gguf"
+              "url": "https://huggingface.co/unsloth/MOSS-Image-SFT-GGUF/resolve/40d3b35cea314e6069cd09bd5ac9a4005760b3b1/MOSS-Image-SFT-Q8_0.gguf"
             },
             {
               "id": "text_encoder",
@@ -3541,9 +3541,9 @@
                 {
                   "id": "model",
                   "filename": "nemotron-3-diarization-q8_0.gguf",
-                  "size_bytes": 106675136,
-                  "sha256": "9a737455bd10123bcf1e036d9a0b07b6e8c42e7d0dd1a5ee4141dc386db46d0b",
-                  "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/f667ed73aee57d40cc39428eb768b4fd87a0a29e/nemotron-3-diarization-q8_0.gguf"
+                  "size_bytes": 107012128,
+                  "sha256": "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1",
+                  "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/52a432672732425e4c19765b9fec9b5810e6f4ba/Nemotron-3-Diarization.q8_0.gguf"
                 }
               ]
             }
@@ -3579,9 +3579,9 @@
             {
               "id": "model",
               "filename": "nemotron-3-diarization-q8_0.gguf",
-              "size_bytes": 106675136,
-              "sha256": "9a737455bd10123bcf1e036d9a0b07b6e8c42e7d0dd1a5ee4141dc386db46d0b",
-              "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/f667ed73aee57d40cc39428eb768b4fd87a0a29e/nemotron-3-diarization-q8_0.gguf"
+              "size_bytes": 107012128,
+              "sha256": "08456d9e22cd9a323c0364d98375f3746d6e68507ebb705cd46438c534c7a3a1",
+              "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/52a432672732425e4c19765b9fec9b5810e6f4ba/Nemotron-3-Diarization.q8_0.gguf"
             }
           ]
         }
@@ -7876,9 +7876,9 @@
                 {
                   "id": "model",
                   "filename": "vevo2-q8_0.gguf",
-                  "size_bytes": 3242124800,
-                  "sha256": "f80a70facaaecfcf1aa417ef16ef091318c5e789b24c16a741233c64a72fcee8",
-                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/73ce4162f6cce370dd533c6782b772135c1b2a8e/vevo2-q8_0.gguf"
+                  "size_bytes": 3242129792,
+                  "sha256": "881434e73b98e2d3ac94951f26488b5dc5d60f365d9980324a70055dfbffd1ef",
+                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Vevo2-GGUF/vevo2-q8_0.gguf"
                 }
               ]
             }
@@ -7909,9 +7909,9 @@
             {
               "id": "model",
               "filename": "vevo2-q8_0.gguf",
-              "size_bytes": 3242124800,
-              "sha256": "f80a70facaaecfcf1aa417ef16ef091318c5e789b24c16a741233c64a72fcee8",
-              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/73ce4162f6cce370dd533c6782b772135c1b2a8e/vevo2-q8_0.gguf"
+              "size_bytes": 3242129792,
+              "sha256": "881434e73b98e2d3ac94951f26488b5dc5d60f365d9980324a70055dfbffd1ef",
+              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Vevo2-GGUF/vevo2-q8_0.gguf"
             }
           ]
         }
@@ -9713,16 +9713,16 @@
                 {
                   "id": "vae",
                   "filename": "ace_1.5_vae.safetensors",
-                  "size_bytes": 337431732,
-                  "sha256": "6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb",
-                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace_1.5_vae.safetensors"
+                  "size_bytes": 337431388,
+                  "sha256": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0",
+                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/vae/diffusion_pytorch_model.safetensors"
                 },
                 {
                   "id": "model",
                   "filename": "ace-step-1.5-turbo-q8_0.gguf",
                   "size_bytes": 6185468096,
                   "sha256": "1f0015f81c10a1182531e6207c7aeaa060b8cad3470a2f88daa3cb74ed636e63",
-                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace-step-1.5-turbo-q8_0.gguf"
+                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"
                 }
               ]
             }
@@ -9778,16 +9778,16 @@
                 {
                   "id": "vae",
                   "filename": "ace_1.5_vae.safetensors",
-                  "size_bytes": 337431732,
-                  "sha256": "6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb",
-                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace_1.5_vae.safetensors"
+                  "size_bytes": 337431388,
+                  "sha256": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0",
+                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/vae/diffusion_pytorch_model.safetensors"
                 },
                 {
                   "id": "model",
                   "filename": "ace-step-1.5-turbo-q8_0.gguf",
                   "size_bytes": 6185468096,
                   "sha256": "",
-                  "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace-step-1.5-turbo-q8_0.gguf"
+                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"
                 }
               ]
             }
@@ -9814,16 +9814,16 @@
             {
               "id": "vae",
               "filename": "ace_1.5_vae.safetensors",
-              "size_bytes": 337431732,
-              "sha256": "6de92e3a862acd287e08b024ac90f0783a8635451b728721a33ff03565bcb2bb",
-              "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace_1.5_vae.safetensors"
+              "size_bytes": 337431388,
+              "sha256": "da17edb604c40deaf09e9b24974e590d1ca83a374070e5d0884cfa4bed9a99b0",
+              "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/vae/diffusion_pytorch_model.safetensors"
             },
             {
               "id": "model",
               "filename": "ace-step-1.5-turbo-q8_0.gguf",
               "size_bytes": 6185468096,
               "sha256": "1f0015f81c10a1182531e6207c7aeaa060b8cad3470a2f88daa3cb74ed636e63",
-              "url": "https://huggingface.co/ACE-Step/Ace-Step1.5/resolve/19671f406d603126926c1b7e2adc169acbcade22/ace-step-1.5-turbo-q8_0.gguf"
+              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"
             }
           ]
         }
@@ -13031,7 +13031,7 @@
                   "filename": "ggml-large-v3-turbo.bin",
                   "size_bytes": 1624555275,
                   "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-                  "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/ggml-large-v3-turbo.bin"
+                  "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin"
                 }
               ]
             }
@@ -13136,7 +13136,7 @@
                   "filename": "ggml-large-v3-turbo.bin",
                   "size_bytes": 1624555275,
                   "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-                  "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/ggml-large-v3-turbo.bin"
+                  "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin"
                 }
               ]
             }
@@ -13361,7 +13361,7 @@
               "filename": "ggml-large-v3-turbo.bin",
               "size_bytes": 1624555275,
               "sha256": "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69",
-              "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/ggml-large-v3-turbo.bin"
+              "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo.bin"
             }
           ]
         }
@@ -14284,7 +14284,7 @@
                   "filename": "BiRefNet-matting-epoch_100.onnx",
                   "size_bytes": 972667742,
                   "sha256": "6065d27c615ea27308f5b88598dd8db116eb07436c7a323ca40d13b2866c309e",
-                  "url": "https://huggingface.co/ZhengPeng7/BiRefNet-matting/resolve/v1/BiRefNet-matting-epoch_100.onnx"
+                  "url": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-matting-epoch_100.onnx"
                 }
               ]
             }
@@ -14313,7 +14313,7 @@
               "filename": "BiRefNet-matting-epoch_100.onnx",
               "size_bytes": 972667742,
               "sha256": "6065d27c615ea27308f5b88598dd8db116eb07436c7a323ca40d13b2866c309e",
-              "url": "https://huggingface.co/ZhengPeng7/BiRefNet-matting/resolve/v1/BiRefNet-matting-epoch_100.onnx"
+              "url": "https://github.com/ZhengPeng7/BiRefNet/releases/download/v1/BiRefNet-matting-epoch_100.onnx"
             }
           ]
         }
