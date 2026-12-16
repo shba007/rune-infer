@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.25.0](https://github.com/shba007/rune-infer/compare/v0.24.0..v0.25.0) - 2026-12-16
+
+#### 🚀 Features
+- add multi-master routing, warm placement, and web dashboard - ([c4d4579](https://github.com/shba007/rune-infer/commit/c4d4579837dd35c32bac686d7e6dfd22dc57d428)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.24.0](https://github.com/shba007/rune-infer/compare/v0.23.0..v0.24.0) - 2026-12-16
 
 #### 🚀 Features
