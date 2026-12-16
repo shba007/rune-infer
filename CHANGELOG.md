@@ -3,6 +3,25 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.24.0](https://github.com/shba007/rune-infer/compare/v0.23.0..v0.24.0) - 2026-12-16
+
+#### 🚀 Features
+- add Qwen4 model support and update API definitions for worker management - ([a2a1f9d](https://github.com/shba007/rune-infer/commit/a2a1f9d36175ea1927a5a2c29f21b5b0a5034e97)) - Shirsendu Bairagi
+- implement embedding pool functionality and enhance worker management - ([b53b8b3](https://github.com/shba007/rune-infer/commit/b53b8b3450ef3aeaae885222ed7076c826925667)) - Shirsendu Bairagi
+- add video matting support to inference engine - ([6895a7c](https://github.com/shba007/rune-infer/commit/6895a7cc7b69858486e69333f44489630fb785d0)) - Shirsendu Bairagi
+- add default image size support and new models to configuration - ([87f6e19](https://github.com/shba007/rune-infer/commit/87f6e1951c3e4ed159df1a07dd8f3d3939b90756)) - Shirsendu Bairagi
+- enhance model management by excluding missing local assets and updating model path handling - ([43a4d65](https://github.com/shba007/rune-infer/commit/43a4d65f996fe9c0a070f03db76d5100a4cfa2f1)) - Shirsendu Bairagi
+- enhance telemetry and request tracing capabilities - ([f912b64](https://github.com/shba007/rune-infer/commit/f912b64aae66de9f87d34b273486f853b82f0209)) - Shirsendu Bairagi
+- enhance unsloth sd-server integration with improved binary validation and error handling - ([97c9a40](https://github.com/shba007/rune-infer/commit/97c9a40616a2756aba28b5b6003c6e121c36b935)) - Shirsendu Bairagi
+
+#### 🐛 Bug Fixes
+- ci pipeline - ([42107d2](https://github.com/shba007/rune-infer/commit/42107d26af002d7c85b020a953e6ab755e1e372b)) - Shirsendu Bairagi
+
+#### ⚙️ Miscellaneous
+- update model versions and release tags in registry - ([50ed170](https://github.com/shba007/rune-infer/commit/50ed170b9a2a5cf39f6cf38772ff1445cd70f2db)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.23.0](https://github.com/shba007/rune-infer/compare/v0.22.0..v0.23.0) - 2026-12-06
 
 #### 🚀 Features
