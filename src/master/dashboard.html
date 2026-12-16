@@ -724,6 +724,8 @@
     rows.forEach(m => {
       const st = !m.installed && m.download_bytes != null
         ? { icon: '·', cls: 'dim', text: 'INSTALL' }
+        : !m.installed && m.locality !== 'CLOUD'
+        ? { icon: '·', cls: 'dim', text: m.available_on?.length ? 'REMOTE' : 'MANUAL' }
         : m.requires_live_session
         ? { icon: '·', cls: 'accent', text: 'LIVE' }
         : m.loading
@@ -815,6 +817,11 @@
             () => installModel(selected.candidate)
           )
         }, `Install (${humanBytes(selected.download_bytes)})`));
+      } else {
+        const reason = selected.available_on?.length
+          ? 'On another worker · not in installable registry'
+          : 'Not in installable registry';
+        btnBar.push(el('span', { class: 'badge' }, reason));
       }
     }
     if (state.transfer?.active) {
