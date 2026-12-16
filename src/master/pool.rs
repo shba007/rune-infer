@@ -64,6 +64,16 @@ struct Pool {
     _lock: File,
 }
 
+impl Drop for Pool {
+    fn drop(&mut self) {
+        // Closing the file is not enough: a child process forked elsewhere in this
+        // process shares the lock until it execs.
+        if let Err(error) = self._lock.unlock() {
+            tracing::warn!(%error, "Could not release the pool state lock");
+        }
+    }
+}
+
 type ApiResult<T> = std::result::Result<T, StatusCode>;
 
 fn unix_now() -> u64 {
@@ -511,6 +521,20 @@ mod tests {
             format!("Bearer {key}").parse().unwrap(),
         );
         headers
+    }
+
+    #[test]
+    fn dropping_the_pool_releases_its_lock_while_a_duplicate_handle_is_open() {
+        let directory = std::env::temp_dir().join(new_secret());
+        let path = directory.join("queue.json");
+        let pool = Pool::open(path.clone(), new_secret()).unwrap();
+        // Stands in for the copy a child process holds between fork and exec.
+        let inherited = pool._lock.try_clone().unwrap();
+        drop(pool);
+        let reopened = Pool::open(path, new_secret());
+        drop(inherited);
+        drop(reopened.unwrap());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[tokio::test]
