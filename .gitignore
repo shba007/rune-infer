@@ -30,3 +30,4 @@ static
 
 .env
 *.bak
+/src/master/assets/

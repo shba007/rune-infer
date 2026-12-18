@@ -102,9 +102,9 @@
       <input aria-label="Diagram angle" type="range" min="-24" max="24" bind:value={tilt} />
     </label>
   </div>
-  <div class="flow-nodes" style:--tilt={`${tilt}deg`}>
+  <div class="flow-nodes grid grid-cols-3 gap-[22px] px-[20px] pt-[15px] pb-[21px]" style:--tilt={`${tilt}deg`}>
     {#each nodes as node (node.id)}
-      <button class="flow-node" class:active={stage === node.id} aria-pressed={stage === node.id} onclick={() => stage = node.id}>
+      <button class="flow-node relative grid min-w-0 content-center gap-[4px] rounded-[9px] p-[15px] text-start" class:active={stage === node.id} aria-pressed={stage === node.id} onclick={() => stage = node.id}>
         <span>{node.title}</span><strong>{node.label}</strong><small>{node.detail}</small>
       </button>
     {/each}
@@ -185,10 +185,10 @@
 </section>
 
 <style>
-  .flow-nodes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; perspective: 850px; padding: 15px 20px 21px; }
+  .flow-nodes { perspective: 850px; }
   .trace-flow { background: radial-gradient(ellipse at 46% 84%, #39324c, #232329 68%); }
-  .flow-node { position: relative; min-width: 0; display: grid; align-content: center; gap: 4px; transform: rotateX(var(--tilt));
-    text-align: start; padding: 15px; border: 1px solid #625778; border-radius: 9px; background: #292737;
+  .flow-node { transform: rotateX(var(--tilt));
+    border: 1px solid #625778; background: #292737;
     box-shadow: 2px 4px #181720; overflow-wrap: anywhere; }
   .flow-node.active { background: #403650; border-color: var(--accent); }
   .flow-node:not(:last-child)::after { content: '→'; position: absolute; right: -20px; top: calc(50% - .75em); color: var(--accent); pointer-events: none; }

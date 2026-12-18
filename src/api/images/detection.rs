@@ -72,11 +72,7 @@ pub async fn portrait_matting_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -128,11 +124,7 @@ pub async fn image_segmentation_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -188,11 +180,7 @@ pub async fn image_classification_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -261,12 +249,7 @@ pub async fn detect_objects_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -343,12 +326,7 @@ pub async fn image_embeddings_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -394,12 +372,7 @@ pub async fn recognize_objects_handler(
         Ok(gate) => gate,
         Err(resp) => return resp,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };
@@ -502,12 +475,7 @@ pub async fn image_grounding_handler(
         height: h,
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(err_resp) => return err_resp,
     };

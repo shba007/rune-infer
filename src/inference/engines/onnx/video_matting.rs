@@ -1,4 +1,8 @@
-use super::{OnnxEngine, decode_matting_image, matte_pixels, matting_tensor};
+use super::{
+    OnnxEngine,
+    decode::matte_pixels,
+    preprocess::{decode_matting_image, matting_tensor},
+};
 use crate::{inference::types::MattingVideoFormat, types::VideoMattingResponse};
 use base64::Engine as _;
 use std::{

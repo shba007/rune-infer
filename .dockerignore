@@ -5,6 +5,10 @@
 
 # Build artifacts
 target
+src/master/assets
+dashboard/node_modules
+dashboard/dist
+dashboard/.env*
 Cargo.lock.bak
 
 # Secrets & Environment

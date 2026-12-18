@@ -87,12 +87,7 @@ pub async fn moderations_handler(
         input: inputs,
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };

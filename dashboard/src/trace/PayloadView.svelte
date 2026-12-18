@@ -30,7 +30,7 @@
       {#if !body.complete}<span class="text-(--warn)">· Body incomplete</span>{/if}
     </div>
     {#if image && bounds.length}
-      <div class="detection-preview">
+      <div class="detection-preview relative w-fit max-w-full overflow-hidden rounded-[9px]">
         <img src={image} alt="Input with returned detections" onload={(event) => {
           const imageElement = event.currentTarget as HTMLImageElement;
           width = imageElement.naturalWidth;
@@ -38,7 +38,7 @@
         }} />
         {#if width && height}
           {#each bounds as box}
-            <div class="detection-box" style:left={`${100 * box.x / width}%`} style:top={`${100 * box.y / height}%`}
+            <div class="detection-box pointer-events-none absolute box-border border-2 border-solid border-[#7ce9be]" style:left={`${100 * box.x / width}%`} style:top={`${100 * box.y / height}%`}
               style:width={`${100 * box.width / width}%`} style:height={`${100 * box.height / height}%`}>
               <span class:inside={box.y < 24}>{box.label}</span>
             </div>
@@ -69,9 +69,7 @@
 </section>
 
 <style>
-  .detection-preview { position: relative; width: fit-content; max-width: 100%; overflow: hidden; border-radius: 9px; }
   .detection-preview img { display: block; width: auto; max-width: 100%; max-height: 360px; }
-  .detection-box { position: absolute; box-sizing: border-box; border: 2px solid #7ce9be; pointer-events: none; }
   .detection-box span { position: absolute; bottom: 100%; left: -2px; max-width: 200px; white-space: nowrap; padding: 1px 3px; font-size: 10px; color: #16211b; background: #7ce9be; }
   .detection-box span.inside { bottom: auto; top: 0; }
 </style>

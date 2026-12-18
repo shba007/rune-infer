@@ -116,6 +116,8 @@ See [installation](docs/INSTALLATION.md).
 
 ### Build from source
 
+Master builds use Bun 1.4.5 and Node.js 24 to compile the embedded dashboard automatically. Worker-only builds need neither.
+
 ```sh
 cargo build --release --locked --bin rune-infer-worker
 cargo build --release --locked --no-default-features --features master --bin rune-infer-master

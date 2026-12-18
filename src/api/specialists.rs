@@ -125,11 +125,7 @@ impl VideoMattingRequest {
             Ok(gate) => gate,
             Err(response) => return response,
         };
-        let engine = match gate.load_task_engine(&state, &task).await {
-            Ok(engine) => engine,
-            Err(response) => return response,
-        };
-        match gate.execute_task(&state, engine, task).await {
+        match gate.run_task(&state, task).await {
             Ok(output) => match output.response {
                 InferenceTaskResponse::VideoMatting(result) => {
                     gate.attach_headers(&state, Json(result).into_response())
@@ -202,11 +198,7 @@ pub(super) async fn json(state: Arc<AppState>, request: Request) -> Response {
         Ok(gate) => gate,
         Err(response) => return response,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(response) => return response,
-    };
-    match gate.execute_task(&state, engine, task).await {
+    match gate.run_task(&state, task).await {
         Ok(output) => gate.attach_headers(&state, Json(output).into_response()),
         Err(response) => response,
     }

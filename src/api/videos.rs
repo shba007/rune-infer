@@ -99,11 +99,7 @@ pub async fn video_generation_handler(
         output_format: request.output_format.clone(),
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(response) => return response,
-    };
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(response) => return response,
     };

@@ -41,13 +41,13 @@
   </div>
 
   <div class="scene relative overflow-auto rounded-xl" aria-label="3D captured decoder layers">
-    <div class="sheets" style:--tilt={`${tilt}deg`}>
+    <div class="flex min-w-max justify-center gap-[2px] px-[20px] py-[28px]" style:--tilt={`${tilt}deg`}>
       {#each snapshot.layers as item (item.layer)}
         {@const amplitude = item.activation?.values.reduce((max, n) => Math.max(max, Math.abs(n)), 0) ?? 0}
-        <button type="button" id={`observed-layer-${item.layer}`} class="layer" class:chosen={layer.layer === item.layer}
+        <button type="button" id={`observed-layer-${item.layer}`} class="layer relative h-[115px] w-[27px]" class:chosen={layer.layer === item.layer}
           aria-pressed={layer.layer === item.layer} aria-label={`Inspect decoder layer ${item.layer}`}
           style:--level={opacity(amplitude)} onclick={() => pick(item.layer)} onkeydown={step}>
-          <span class="sheet" aria-hidden="true">{item.layer}</span>
+          <span class="sheet pointer-events-none absolute inset-0 grid items-end justify-items-center pb-[7px]" aria-hidden="true">{item.layer}</span>
         </button>
       {/each}
     </div>
@@ -86,9 +86,9 @@
       {#if matrix}
         <div>
           <p class="muted mb-2 text-xs">{matrix.tensor} · {matrix.rows} × {matrix.columns} sample of {matrix.shape[0]} × {matrix.shape[1]}</p>
-          <div class="matrix" style:--columns={matrix.columns} role="img" aria-label="Router weight sample">
+          <div class="grid grid-cols-[repeat(var(--columns),minmax(0,1fr))] gap-[3px]" style:--columns={matrix.columns} role="img" aria-label="Router weight sample">
             {#each matrix.values as sample, index (index)}
-              <span class="matrix-cell" class:negative={sample < 0} style:--level={opacity(sample)}
+              <span class="matrix-cell overflow-hidden text-ellipsis" class:negative={sample < 0} style:--level={opacity(sample)}
                 title={`Row ${Math.floor(index / matrix.columns)}, column ${index % matrix.columns}`}>{value(sample)}</span>
             {/each}
           </div>
@@ -102,10 +102,8 @@
 
 <style>
   .scene { background: radial-gradient(ellipse at center, #413354, #22212b 70%); perspective: 820px; }
-  .sheets { display: flex; gap: 2px; justify-content: center; min-width: max-content; padding: 28px 20px; }
-  .layer { width: 27px; height: 115px; position: relative; perspective: 260px; }
-  .sheet { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 7px;
-    pointer-events: none; transform: rotateX(var(--tilt)) rotateY(-24deg); border: 1px solid #8d75b7;
+  .layer { perspective: 260px; }
+  .sheet { transform: rotateX(var(--tilt)) rotateY(-24deg); border: 1px solid #8d75b7;
     color: #ede8ff; background: rgba(152,124,207,var(--level)); border-radius: 4px; font: 11px ui-monospace, monospace; }
   .layer.chosen .sheet, .layer:hover .sheet { border-color: #99eed6; background: #34685e;
     transform: translateZ(13px) rotateX(var(--tilt)) rotateY(-24deg); }
@@ -113,6 +111,4 @@
     background: rgba(96,207,178,var(--level)); color: #f9f9fc; }
   .cell.negative, .matrix-cell.negative { background: rgba(173,128,232,var(--level)); }
   .cell[aria-pressed="true"] { outline: 1px solid #d1c5fc; }
-  .matrix { display: grid; grid-template-columns: repeat(var(--columns), minmax(0, 1fr)); gap: 3px; }
-  .matrix-cell { overflow: hidden; text-overflow: ellipsis; }
 </style>

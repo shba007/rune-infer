@@ -50,11 +50,7 @@ pub(super) async fn handler(
         documents: request.documents,
         top_n: request.top_n,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(response) => return response,
-    };
-    let response = match gate.execute_task(&state, engine, task).await {
+    let response = match gate.run_task(&state, task).await {
         Ok(output) => match output.response {
             InferenceTaskResponse::Rerank(result) => Json(result).into_response(),
             _ => (

@@ -1,9 +1,39 @@
-use super::verify_runtime;
 use crate::inference::engines::download;
 use std::{
     error::Error,
     path::{Path, PathBuf},
 };
+
+pub(super) fn verify_runtime(runtime: &Path, cuda: bool) -> Result<(), Box<dyn Error>> {
+    if super::super::linux_cpu::SUPPORTED {
+        if cuda
+            || super::super::download::file_sha256(runtime)?
+                != super::super::linux_cpu::package("onnx")?.sha256
+        {
+            return Err("Expected the verified ONNX Linux CPU library".into());
+        }
+        return Ok(());
+    }
+    let manifest = manifest();
+    if super::super::download::file_sha256(runtime)? != manifest.runtime_library.1 {
+        let version = &super::super::registry::bundled_onnx().version;
+        return Err(format!(
+            "ONNX Runtime DLL does not match the reviewed Windows x64 {version} CUDA 12 bundle"
+        )
+        .into());
+    }
+    if cuda {
+        let directory = runtime
+            .parent()
+            .ok_or("ONNX Runtime has no parent directory")?;
+        for &(name, expected) in &manifest.providers {
+            if super::super::download::file_sha256(&directory.join(name))? != expected {
+                return Err(format!("ONNX Runtime CUDA provider checksum mismatch: {name}").into());
+            }
+        }
+    }
+    Ok(())
+}
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]

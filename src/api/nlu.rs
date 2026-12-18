@@ -55,12 +55,7 @@ pub async fn nlu_intents_handler(
         candidate_entities: request.candidate_entities,
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(err_resp) => return err_resp,
     };

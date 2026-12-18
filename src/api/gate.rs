@@ -38,6 +38,17 @@ pub struct ModelExecutionGate {
 }
 
 impl ModelExecutionGate {
+    // Preserve the complete Axum error response from either gate step.
+    #[allow(clippy::result_large_err)]
+    pub(super) async fn run_task(
+        &self,
+        state: &Arc<AppState>,
+        task: InferenceTaskRequest,
+    ) -> Result<InferenceOutput, Response> {
+        let engine = self.load_task_engine(state, &task).await?;
+        self.execute_task(state, engine, task).await
+    }
+
     #[allow(clippy::result_large_err)]
     pub async fn load_task_engine(
         &self,
