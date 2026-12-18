@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.26.0](https://github.com/shba007/rune-infer/compare/v0.25.1..v0.26.0) - 2026-12-18
+
+#### 🚀 Features
+- implement model validation and support functions in the model registry - ([5528189](https://github.com/shba007/rune-infer/commit/552818938e601345f3731332d5ce746b6249e185)) - Shirsendu Bairagi
+
+#### 🐛 Bug Fixes
+- engine compatilbilty, reasoning consistency - ([a9abe95](https://github.com/shba007/rune-infer/commit/a9abe9518f91da95b9f2b860a59298a285e21ec0)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.25.1](https://github.com/shba007/rune-infer/compare/v0.25.0..v0.25.1) - 2026-12-16
 
 #### 🐛 Bug Fixes
