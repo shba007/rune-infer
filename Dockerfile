@@ -1,4 +1,14 @@
 # syntax=docker/dockerfile:1
+FROM oven/bun:1.4.5 AS bun
+FROM node:24-bookworm-slim AS dashboard-builder
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /dashboard
+COPY dashboard/package.json dashboard/bun.lock ./
+RUN bun install --frozen-lockfile
+COPY dashboard/index.html dashboard/vite.config.ts dashboard/tsconfig.json ./
+COPY dashboard/src ./src
+RUN bun run build
+
 FROM rust:1-slim-bookworm AS build-base
 
 WORKDIR /build
@@ -15,6 +25,8 @@ COPY benches ./benches
 COPY tests/fixtures/audio/speech-test.wav ./tests/fixtures/audio/speech-test.wav
 
 FROM build-base AS master-builder
+COPY --from=dashboard-builder /dashboard/dist /build/dashboard/dist
+ENV RUNE_DASHBOARD_DIST=/build/dashboard/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
     cargo clean --release -p rune-infer \

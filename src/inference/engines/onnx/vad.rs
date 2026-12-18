@@ -1,5 +1,9 @@
-use super::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse, OnnxEngine, Usage};
+use super::OnnxEngine;
 use crate::types::{VoiceActivityResponse, VoiceActivitySegment};
+use crate::{
+    inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse},
+    types::Usage,
+};
 use std::error::Error;
 
 // Silero's 16 kHz, batch-one ONNX tensor contract.

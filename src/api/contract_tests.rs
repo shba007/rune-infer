@@ -2182,6 +2182,33 @@ json_route_contract!(moderation_contract, "/v1/moderations");
 json_route_contract!(speech_contract, "/v1/audio/speech");
 json_route_contract!(inference_contract, "/v1/inference");
 
+#[tokio::test]
+async fn audio_upload_errors_precede_model_selection() {
+    let (router, _) = app(None);
+    for uri in [
+        "/v1/audio/transcriptions",
+        "/v1/audio/translations",
+        "/v1/audio/speech-to-speech",
+    ] {
+        let request = multipart_fixture(&[], "file", "empty.wav", &[])(uri);
+        let response = router.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{uri}");
+        let body = to_bytes(response.into_body(), 4096).await.unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error"]["code"], "missing_required_file", "{uri}");
+        assert_eq!(json["error"]["param"], "file", "{uri}");
+    }
+    let oversized = vec![0; 25 * 1024 * 1024 + 1];
+    let request =
+        multipart_fixture(&[], "file", "large.wav", &oversized)("/v1/audio/transcriptions");
+    let response = router.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body = to_bytes(response.into_body(), 4096).await.unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["error"]["code"], "file_too_large");
+    assert_eq!(json["error"]["param"], "file");
+}
+
 async fn multipart_contract(uri: &str, field: &str) {
     let mut body = format!("--fixture-boundary\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nfixture\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"prompt\"\r\n\r\nred rectangle\r\n--fixture-boundary\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"fixture.png\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
     body.extend_from_slice(include_bytes!("../../tests/fixtures/studio/off-center.png"));

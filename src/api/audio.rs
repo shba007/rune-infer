@@ -56,15 +56,58 @@ mod audio_format_tests {
     }
 }
 
-async fn read_limited_field_bytes(
+fn missing_audio_file() -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(ErrorResponse {
+            error: ApiError::new("'file' is a required multipart/form-data field.")
+                .with_type("invalid_request_error")
+                .with_param("file")
+                .with_code("missing_required_file"),
+        }),
+    )
+        .into_response()
+}
+
+#[allow(clippy::result_large_err)]
+fn speech_to_text_gate(
+    state: &Arc<AppState>,
+    headers: &axum::http::HeaderMap,
+    model_id: Option<String>,
+) -> Result<super::ModelExecutionGate, Response> {
+    let target = model_id
+        .filter(|id| !id.is_empty())
+        .or_else(|| {
+            state
+                .config()
+                .models
+                .iter()
+                .find(|model| model.modality == crate::config::Modality::SpeechToText)
+                .map(|model| model.id.clone())
+        })
+        .ok_or_else(|| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorResponse {
+                    error: ApiError::new(
+                        "No speech-to-text model specified and none found in catalog",
+                    )
+                    .with_type("invalid_request_error"),
+                }),
+            )
+                .into_response()
+        })?;
+    super::ModelExecutionGate::enter(state, headers, &target)
+}
+
+async fn read_audio_file(
     field: &mut axum::extract::multipart::Field<'_>,
-    limit: usize,
 ) -> Result<Vec<u8>, (StatusCode, Json<ErrorResponse>)> {
     let mut bytes = Vec::new();
     loop {
         match field.chunk().await {
             Ok(Some(chunk)) => {
-                if bytes.len() + chunk.len() > limit {
+                if bytes.len() + chunk.len() > MAX_AUDIO_UPLOAD_BYTES {
                     return Err((
                         StatusCode::PAYLOAD_TOO_LARGE,
                         Json(ErrorResponse {
@@ -139,7 +182,7 @@ pub async fn audio_transcriptions_handler(
                 if let Some(fname) = field.file_name() {
                     filename = sanitize_filename(fname);
                 }
-                match read_limited_field_bytes(&mut field, MAX_AUDIO_UPLOAD_BYTES).await {
+                match read_audio_file(&mut field).await {
                     Ok(bytes) => file_bytes = bytes,
                     Err(err_resp) => return err_resp.into_response(),
                 }
@@ -194,60 +237,12 @@ pub async fn audio_transcriptions_handler(
         }
     }
 
-    if file_bytes.len() > MAX_AUDIO_UPLOAD_BYTES {
-        return (
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ErrorResponse {
-                error: ApiError::new(
-                    "Maximum audio file upload size is 25 MB. The uploaded file exceeds this limit.",
-                )
-                .with_type("invalid_request_error")
-                .with_param("file")
-                .with_code("file_too_large"),
-            }),
-        )
-            .into_response();
-    }
-
     if file_bytes.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: ApiError::new("'file' is a required multipart/form-data field.")
-                    .with_type("invalid_request_error")
-                    .with_param("file")
-                    .with_code("missing_required_file"),
-            }),
-        )
-            .into_response();
+        return missing_audio_file();
     }
 
-    let target_model = match model_id {
-        Some(ref m) if !m.is_empty() => m.clone(),
-        _ => match state
-            .config()
-            .models
-            .iter()
-            .find(|m| m.modality == crate::config::Modality::SpeechToText)
-        {
-            Some(m) => m.id.clone(),
-            None => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(ErrorResponse {
-                        error: ApiError::new(
-                            "No speech-to-text model specified and none found in catalog",
-                        )
-                        .with_type("invalid_request_error"),
-                    }),
-                )
-                    .into_response();
-            }
-        },
-    };
-
-    let gate = match crate::api::ModelExecutionGate::enter(&state, &headers, &target_model) {
-        Ok(g) => g,
+    let gate = match speech_to_text_gate(&state, &headers, model_id) {
+        Ok(gate) => gate,
         Err(resp) => return resp,
     };
 
@@ -272,12 +267,7 @@ pub async fn audio_transcriptions_handler(
         },
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let mut output = match gate.execute_task(&state, engine, task).await {
+    let mut output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(resp) => return resp,
     };
@@ -340,14 +330,7 @@ pub async fn audio_transcriptions_handler(
                 max_speakers: if diarized_json { max_speakers } else { None },
             };
 
-            let diar_engine = match auxiliary_gate.load_task_engine(&state, &diar_task).await {
-                Ok(engine) => engine,
-                Err(resp) => return resp,
-            };
-            let diar_output = match auxiliary_gate
-                .execute_task(&state, diar_engine, diar_task)
-                .await
-            {
+            let diar_output = match auxiliary_gate.run_task(&state, diar_task).await {
                 Ok(output) => output,
                 Err(resp) => return resp,
             };
@@ -464,7 +447,7 @@ pub async fn audio_translations_handler(
                 if let Some(fname) = field.file_name() {
                     filename = sanitize_filename(fname);
                 }
-                match read_limited_field_bytes(&mut field, MAX_AUDIO_UPLOAD_BYTES).await {
+                match read_audio_file(&mut field).await {
                     Ok(bytes) => file_bytes = bytes,
                     Err(err_resp) => return err_resp.into_response(),
                 }
@@ -493,60 +476,12 @@ pub async fn audio_translations_handler(
         }
     }
 
-    if file_bytes.len() > MAX_AUDIO_UPLOAD_BYTES {
-        return (
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ErrorResponse {
-                error: ApiError::new(
-                    "Maximum audio file upload size is 25 MB. The uploaded file exceeds this limit.",
-                )
-                .with_type("invalid_request_error")
-                .with_param("file")
-                .with_code("file_too_large"),
-            }),
-        )
-            .into_response();
-    }
-
     if file_bytes.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: ApiError::new("'file' is a required multipart/form-data field.")
-                    .with_type("invalid_request_error")
-                    .with_param("file")
-                    .with_code("missing_required_file"),
-            }),
-        )
-            .into_response();
+        return missing_audio_file();
     }
 
-    let target_model = match model_id {
-        Some(ref m) if !m.is_empty() => m.clone(),
-        _ => match state
-            .config()
-            .models
-            .iter()
-            .find(|m| m.modality == crate::config::Modality::SpeechToText)
-        {
-            Some(m) => m.id.clone(),
-            None => {
-                return (
-                    StatusCode::BAD_REQUEST,
-                    Json(ErrorResponse {
-                        error: ApiError::new(
-                            "No speech-to-text model specified and none found in catalog",
-                        )
-                        .with_type("invalid_request_error"),
-                    }),
-                )
-                    .into_response();
-            }
-        },
-    };
-
-    let gate = match crate::api::ModelExecutionGate::enter(&state, &headers, &target_model) {
-        Ok(g) => g,
+    let gate = match speech_to_text_gate(&state, &headers, model_id) {
+        Ok(gate) => gate,
         Err(resp) => return resp,
     };
 
@@ -558,12 +493,7 @@ pub async fn audio_translations_handler(
         response_format: response_format.clone(),
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(resp) => return resp,
     };
@@ -659,12 +589,7 @@ pub async fn audio_speech_handler(
         speed: request.speed,
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(resp) => return resp,
     };
@@ -723,7 +648,7 @@ pub async fn speech_to_speech_handler(
     while let Ok(Some(mut field)) = multipart.next_field().await {
         let name = field.name().unwrap_or("").to_string();
         match name.as_str() {
-            "file" => match read_limited_field_bytes(&mut field, MAX_AUDIO_UPLOAD_BYTES).await {
+            "file" => match read_audio_file(&mut field).await {
                 Ok(bytes) => file_bytes = bytes,
                 Err(err_resp) => return err_resp.into_response(),
             },
@@ -751,32 +676,8 @@ pub async fn speech_to_speech_handler(
         }
     }
 
-    if file_bytes.len() > MAX_AUDIO_UPLOAD_BYTES {
-        return (
-            StatusCode::PAYLOAD_TOO_LARGE,
-            Json(ErrorResponse {
-                error: ApiError::new(
-                    "Maximum audio file upload size is 25 MB. The uploaded file exceeds this limit.",
-                )
-                .with_type("invalid_request_error")
-                .with_param("file")
-                .with_code("file_too_large"),
-            }),
-        )
-            .into_response();
-    }
-
     if file_bytes.is_empty() {
-        return (
-            StatusCode::BAD_REQUEST,
-            Json(ErrorResponse {
-                error: ApiError::new("'file' is a required multipart/form-data field.")
-                    .with_type("invalid_request_error")
-                    .with_param("file")
-                    .with_code("missing_required_file"),
-            }),
-        )
-            .into_response();
+        return missing_audio_file();
     }
 
     let target_model = match model_id {

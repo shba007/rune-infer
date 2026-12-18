@@ -1,6 +1,8 @@
 Open `/dashboard` on Rune Infer master and sign in with the master client key. API activity and Request trace run alongside worker management. No separate dashboard server is required.
 
-To rebuild the embedded activity panel, run `bun install --frozen-lockfile`, `bun run check` and `bun run build` here before rebuilding master.
+Run `bun install --frozen-lockfile` and `bun run dev` here for local development. Open the printed `/dashboard/` URL. The dev server proxies dashboard and trace calls to `http://127.0.0.1:8081`. Set `RUNE_MASTER_URL` before starting it to use another master.
+
+Cargo builds the dashboard automatically for the master feature using Bun and Node.js. Run `bun run check` to type-check or `bun run build` to generate a standalone `dashboard/dist/`. Docker and native release jobs set `RUNE_DASHBOARD_DIST` to reuse a prebuilt bundle. Keep generated assets out of Git.
 
 API activity reads the master's recent authenticated HTTP inference history.
 History lives in memory and resets when the master restarts. Token rates and

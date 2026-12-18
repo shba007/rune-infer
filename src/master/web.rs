@@ -24,7 +24,7 @@ use crate::model_management::Candidate;
 use crate::schema::BenchmarkMetrics;
 use crate::types::ModelInfo;
 
-const DASHBOARD_HTML: &str = include_str!("dashboard.html");
+const DASHBOARD_HTML: &str = include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/index.html"));
 const MAX_LOGS: usize = 2000;
 const DASHBOARD_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
 const MODELS_CANDIDATES_PATH: &str = "/v1/management/model-candidates";
@@ -211,14 +211,14 @@ pub(super) fn management() -> Router<Arc<Master>> {
 async fn activity_styles() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
-        include_str!("assets/rune-infer-dashboard.css"),
+        include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/activity.css")),
     )
 }
 
 async fn activity_script() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("assets/activity.js"),
+        include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/activity.js")),
     )
 }
 
@@ -1442,6 +1442,18 @@ mod tests {
                     .starts_with(mime)
             );
         }
+        let bundle = include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/activity.js"));
+        for feature in [
+            "Models Catalog",
+            "Disk Usage",
+            "API activity",
+            "Request trace",
+        ] {
+            assert!(
+                bundle.contains(feature),
+                "missing dashboard feature {feature}"
+            );
+        }
         for path in ["/", "/dashboard", "/dashboard/"] {
             let res = app
                 .clone()
@@ -1457,8 +1469,8 @@ mod tests {
             )
             .unwrap();
             assert!(html.contains("Rune Infer"));
-            assert!(html.contains("Models Catalog"));
-            assert!(html.contains("Disk Usage"));
+            assert!(html.contains("id=\"dashboard\""));
+            assert!(html.contains("/dashboard/activity.css"));
             assert!(html.contains("/dashboard/activity.js"));
         }
         let unauth = app

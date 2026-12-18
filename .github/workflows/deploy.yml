@@ -20,7 +20,36 @@ env:
   VERSION: ${{ github.ref_name }}
 
 jobs:
+  dashboard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Build embedded dashboard
+        working-directory: dashboard
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dashboard-dist
+          path: dashboard/dist/
+          if-no-files-found: error
+          retention-days: 1
+
   build-cli:
+    needs: dashboard
     strategy:
       fail-fast: false
       matrix:
@@ -79,7 +108,13 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: dashboard-dist
+          path: dashboard/dist
       - name: ⚙️ Build Artifact
+        env:
+          RUNE_DASHBOARD_DIST: dashboard/dist
         run: |
           cargo build --release --locked --target ${{ matrix.target }} --no-default-features --features master --bin rune-infer-master
           cargo build --release --locked --target ${{ matrix.target }} --bin rune-infer-worker

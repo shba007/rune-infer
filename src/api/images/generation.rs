@@ -97,12 +97,7 @@ pub async fn image_generation_handler(
             .or_else(|| gate.model_config.default_sample_method.clone()),
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(out) => out,
         Err(resp) => return resp,
     };
@@ -258,12 +253,7 @@ pub async fn image_edit_handler(
         Err(resp) => return resp,
     };
 
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(resp) => return resp,
-    };
-
-    let output = match gate.execute_task(&state, engine, task).await {
+    let output = match gate.run_task(&state, task).await {
         Ok(output) => output,
         Err(resp) => return resp,
     };

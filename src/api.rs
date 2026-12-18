@@ -716,11 +716,7 @@ async fn mesh_generation_handler(
         Ok(gate) => gate,
         Err(response) => return response,
     };
-    let engine = match gate.load_task_engine(&state, &task).await {
-        Ok(engine) => engine,
-        Err(response) => return response,
-    };
-    match gate.execute_task(&state, engine, task).await {
+    match gate.run_task(&state, task).await {
         Ok(InferenceOutput {
             response: InferenceTaskResponse::Mesh(mesh),
             ..
