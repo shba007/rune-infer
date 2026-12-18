@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-:root {
+:host {
+  display: block;
   color-scheme: dark;
   font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif;
   --base: #17181c;

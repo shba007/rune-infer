@@ -23,6 +23,7 @@ use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
 mod live;
 mod pool;
 mod resolve;
+mod session;
 pub mod web;
 
 struct Worker {
@@ -158,6 +159,7 @@ fn router(state: Arc<Master>) -> Router {
         ))
         .layer(DefaultBodyLimit::max(defaults().relay_max_body_bytes.get()))
         .layer(tower_http::cors::CorsLayer::permissive())
+        .nest("/dashboard/api", session::router(state.clone()))
         .with_state(state)
 }
 
@@ -987,7 +989,7 @@ mod tests {
     #[tokio::test]
     async fn route_resolver_requires_reviewed_advertised_models_and_honors_latency_bound() {
         let state = fixture();
-        let mut model = ModelInfo::new("qwen4-35b-a3b-gsq-rco-iq2-s");
+        let mut model = ModelInfo::new("qwen4-35b-a3b-gsq-rco-iq3-s");
         model.tasks = vec!["text-image-to-text".into()];
         model.engine = Some("llama-cpp".into());
         model.installed = Some(true);
@@ -1049,6 +1051,147 @@ mod tests {
         assert_eq!(
             resolve("master-key", vision).await.unwrap().status(),
             StatusCode::SERVICE_UNAVAILABLE
+        );
+    }
+
+    #[tokio::test]
+    async fn dashboard_sessions_are_scoped_revocable_and_same_origin() {
+        let app = router(fixture());
+        let login = |remember: bool, key: &str| {
+            Request::post("/dashboard/api/session")
+                .header("host", "dashboard.test")
+                .header("origin", "https://dashboard.test")
+                .header("x-rune-dashboard", "1")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .body(Body::from(json!({"remember":remember}).to_string()))
+                .unwrap()
+        };
+        assert_eq!(
+            app.clone()
+                .oneshot(login(true, "wrong"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let session = app
+            .clone()
+            .oneshot(login(false, "master-key"))
+            .await
+            .unwrap();
+        assert!(
+            !session.headers()[header::SET_COOKIE]
+                .to_str()
+                .unwrap()
+                .contains("Max-Age")
+        );
+        let res = app
+            .clone()
+            .oneshot(login(true, "master-key"))
+            .await
+            .unwrap();
+        let value = res.headers()[header::SET_COOKIE].to_str().unwrap();
+        for attribute in [
+            "HttpOnly",
+            "SameSite=Strict",
+            "Secure",
+            "Max-Age=",
+            "Path=/dashboard/api",
+        ] {
+            assert!(value.contains(attribute));
+        }
+        assert!(!value.contains("master-key"));
+        let cookie = value.split(';').next().unwrap();
+        let request = |method, path: &str, site: &str| {
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header("sec-fetch-site", site)
+                .header("x-rune-dashboard", "1")
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap()
+        };
+        let status = |req: Request<Body>| {
+            let app = app.clone();
+            async move { app.oneshot(req).await.unwrap().status() }
+        };
+        for path in [
+            "/dashboard/api/v1/models",
+            "/dashboard/api/v1/workers",
+            "/dashboard/api/v1/telemetry",
+            "/dashboard/api/v1/dashboard/state",
+        ] {
+            assert_eq!(
+                status(request(Method::GET, path, "same-origin")).await,
+                StatusCode::OK
+            );
+        }
+        assert_eq!(
+            status(request(Method::GET, "/v1/models", "same-origin")).await,
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            status(request(Method::GET, "/dashboard/api/session", "cross-site")).await,
+            StatusCode::FORBIDDEN
+        );
+        assert_eq!(
+            status(request(
+                Method::DELETE,
+                "/dashboard/api/session",
+                "same-origin"
+            ))
+            .await,
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            status(request(
+                Method::GET,
+                "/dashboard/api/session",
+                "same-origin"
+            ))
+            .await,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+
+    #[tokio::test]
+    async fn worker_efforts_survive_registration_and_master_discovery() {
+        let app = router(fixture());
+        let mut info = ModelInfo::new("test-model");
+        crate::reasoning::Profile::BasaltQwen4.advertise(&mut info, Some("low"));
+        let mut req = registration("http://127.0.0.1:8001", "registration-key");
+        *req.body_mut() = Body::from(
+            serde_json::to_vec(&Registration {
+                url: "http://127.0.0.1:8001".into(),
+                api_key: "worker-key".into(),
+                models: vec![info],
+                capacity: None,
+            })
+            .unwrap(),
+        );
+        assert_eq!(
+            app.clone().oneshot(req).await.unwrap().status(),
+            StatusCode::NO_CONTENT
+        );
+        let response = app
+            .oneshot(
+                Request::get("/v1/models/test-model")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let info: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+        assert!(info["reasoning_effort_aliases"].get("medium").is_none());
+        assert_eq!(info["default_reasoning_effort"], "low");
+        assert_eq!(
+            info["reasoning_efforts"],
+            json!(["none", "low", "high", "xhigh"])
         );
     }
 

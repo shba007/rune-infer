@@ -129,7 +129,7 @@ fn speech_segments(
     segments
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(super) fn worker(
     session: &mut ort::session::Session,
     stdin: &mut impl std::io::Read,

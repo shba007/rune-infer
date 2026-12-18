@@ -792,7 +792,7 @@ pub fn decode_segmentation(
 
 /// Worker for catalog-declared models: reads `width * height * channels` f32 values
 /// per request and writes every model output as one framed reply.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn worker(
     runtime: &std::path::Path,
     model: &std::path::Path,
@@ -874,7 +874,7 @@ pub fn worker(
     }
     Ok(())
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn worker(
     _runtime: &std::path::Path,
     _model: &std::path::Path,

@@ -65,6 +65,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Verify embedded dashboard assets
+        working-directory: dashboard
+        run: |
+          bun install --frozen-lockfile
+          bun run check
+          bun run build
+          if [ -n "$(git status --porcelain --untracked-files=all -- ../src/master/assets)" ]; then
+            echo "::error::Dashboard assets are stale. Run bun run build in dashboard and include src/master/assets."
+            exit 1
+          fi
       - run: bash scripts/smoke-docker.sh
 
   prepare:

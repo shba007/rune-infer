@@ -20,6 +20,7 @@ pub mod model_registry;
 mod model_storage;
 mod pool;
 pub mod proxy;
+mod reasoning;
 mod registry_document;
 mod routing;
 pub mod schema;

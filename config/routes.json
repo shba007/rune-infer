@@ -21,9 +21,9 @@
     "response_content_type": "application/json",
     "profiles": [
       {
-        "model": "qwen4-35b-a3b-gsq-rco-iq2-s",
+        "model": "qwen4-35b-a3b-gsq-rco-iq3-s",
         "engine": "llama-cpp",
-        "evidence": "Passed the live text, tool-call, and structured-output checks through master."
+        "evidence": "Completed text reasoning checks through master with the installed IQ3_S export."
       }
     ]
   },
@@ -60,11 +60,9 @@
     "response_content_type": "application/json",
     "profiles": [
       {
-        "model": "qwen4-35b-a3b-gsq-rco-iq2-s",
+        "model": "qwen4-35b-a3b-gsq-rco-iq3-s",
         "engine": "llama-cpp",
-        "evidence": "Passed all three live two-image pilot fixtures. Latency is from that local pilot.",
-        "warm_ms": 4757,
-        "cold_ms": 33743
+        "evidence": "Catalog declares vision support with the shared BF16 projector. Image latency is unmeasured."
       }
     ]
   },

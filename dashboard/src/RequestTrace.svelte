@@ -8,6 +8,7 @@
   import type { CapturedTrace } from './trace/view';
 
   let { record, model }: { record: RequestRecord; model?: Model } = $props();
+  let credential = $state('');
   let trace = $state.raw<CapturedTrace>();
   let error = $state('');
   let pending = $state(false);
@@ -31,11 +32,11 @@
   ]);
 
   async function refresh() {
-    if (pending || controller.signal.aborted) return;
+    if (!credential || pending || controller.signal.aborted) return;
     pending = true;
     try {
-      const result = await fetch(`/api/telemetry/${record.id}/trace`, {
-        cache: 'no-store', signal: controller.signal,
+      const result = await fetch(`/v1/telemetry/${record.id}/trace`, {
+        headers: { Authorization: 'Bearer ' + credential }, cache: 'no-store', signal: controller.signal,
       });
       const body = await result.json();
       if (!result.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${result.status}`);
@@ -77,6 +78,13 @@
   }
 
 </script>
+
+{#if !trace}
+  <form class="flex gap-2 my-4" onsubmit={(event) => { event.preventDefault(); void refresh(); }}>
+    <input type="password" autocomplete="off" aria-label="Dashboard trace key" placeholder="Dashboard trace key" bind:value={credential} required />
+    <button class="control" disabled={pending}>Unlock trace</button>
+  </form>
+{/if}
 
 <div class="title-row flex flex-wrap items-end justify-between gap-4">
   <div>

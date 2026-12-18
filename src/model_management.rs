@@ -18,6 +18,8 @@ pub struct Candidate {
     pub revision: String,
     pub manifest: String,
     pub source_url: String,
+    #[serde(default)]
+    pub local_files: Vec<String>,
     pub recommended: bool,
     pub recommendation_basis: Option<String>,
     #[serde(default)]
@@ -173,6 +175,12 @@ fn candidates_from_registry(
                     revision: model.latest.clone(),
                     manifest: manifest(version),
                     source_url: model.source_url.clone(),
+                    local_files: version
+                        .files
+                        .iter()
+                        .filter(|f| f.url.is_empty())
+                        .map(|f| f.filename.clone())
+                        .collect(),
                     recommended: false,
                     recommendation_basis: basis.clone(),
                     engine: model.engine.clone(),

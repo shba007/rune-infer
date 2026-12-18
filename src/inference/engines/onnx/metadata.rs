@@ -43,9 +43,9 @@ pub(super) fn data() -> &'static ModelMetadata<'static> {
 
 pub(super) struct ReviewedModels {
     pub(super) profiles_by_hash: HashMap<String, Profile>,
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(super) nlu_tokenizer_sha: String,
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     pub(super) nlu_max_input_tokens: usize,
 }
 
@@ -60,7 +60,7 @@ fn load_reviewed() -> Result<ReviewedModels> {
     let listing = crate::model_registry::bundled_listing()?;
     let metadata = data();
     let mut profiles_by_hash = HashMap::new();
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     let mut nlu = None;
     for (&id, &profile) in &metadata.profiles {
         let model = listing
@@ -97,7 +97,7 @@ fn load_reviewed() -> Result<ReviewedModels> {
                     .is_none(),
             "duplicate or invalid ONNX profile for {id}"
         );
-        #[cfg(any(windows, test))]
+        #[cfg(any(windows, target_os = "linux", test))]
         if profile == Profile::Nlu {
             let limit = crate::config::defaults().nlu_max_input_tokens.get();
             ensure!(
@@ -107,13 +107,13 @@ fn load_reviewed() -> Result<ReviewedModels> {
             );
         }
     }
-    #[cfg(any(windows, test))]
+    #[cfg(any(windows, target_os = "linux", test))]
     let (nlu_tokenizer_sha, nlu_max_input_tokens) = nlu.context("missing reviewed NLU profile")?;
     Ok(ReviewedModels {
         profiles_by_hash,
-        #[cfg(any(windows, test))]
+        #[cfg(any(windows, target_os = "linux", test))]
         nlu_tokenizer_sha,
-        #[cfg(any(windows, test))]
+        #[cfg(any(windows, target_os = "linux", test))]
         nlu_max_input_tokens,
     })
 }

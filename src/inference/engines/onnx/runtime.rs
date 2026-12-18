@@ -88,6 +88,13 @@ fn check_files(directory: &Path, files: &[(&str, &str)]) -> Result<(), Box<dyn E
 }
 
 pub(super) fn managed_gpu_directory(runtime: &Path) -> Result<Option<PathBuf>, Box<dyn Error>> {
+    if super::super::linux_cpu::SUPPORTED {
+        return Ok(None);
+    }
+    windows_gpu_directory(runtime)
+}
+
+fn windows_gpu_directory(runtime: &Path) -> Result<Option<PathBuf>, Box<dyn Error>> {
     let directory = runtime
         .parent()
         .ok_or("ONNX Runtime has no parent directory")?
@@ -102,7 +109,7 @@ pub(super) fn managed_gpu_directory(runtime: &Path) -> Result<Option<PathBuf>, B
 }
 
 pub(crate) fn runtime_version(runtime: &Path) -> Option<String> {
-    verify_runtime(runtime, true).ok()?;
+    verify_runtime(runtime, !super::super::linux_cpu::SUPPORTED).ok()?;
     match managed_gpu_directory(runtime) {
         Ok(gpu) => Some(version_label(gpu.is_some())),
         Err(_) => None,
@@ -173,9 +180,24 @@ fn assemble_cuda(
     Ok(dependencies)
 }
 
+pub(crate) fn library_name() -> Result<&'static str, String> {
+    if super::super::linux_cpu::SUPPORTED {
+        Ok(&super::super::linux_cpu::package("onnx")?.library)
+    } else {
+        Ok("onnxruntime.dll")
+    }
+}
+
 pub(crate) fn ensure_runtime_installed() -> Result<PathBuf, Box<dyn Error>> {
+    if super::super::linux_cpu::SUPPORTED {
+        return super::super::linux_cpu::install(
+            "onnx",
+            &directory_name(),
+            "ONNX_RUNTIME_LIBRARY_PATH",
+        );
+    }
     if !cfg!(all(windows, target_arch = "x86_64")) {
-        return Err("ONNX Runtime installation currently supports Windows x64 only".into());
+        return Err("Unsupported platform for managed ONNX Runtime".into());
     }
     if let Some(path) = std::env::var_os("ONNX_RUNTIME_LIBRARY_PATH") {
         let path = std::fs::canonicalize(path)?;
@@ -277,12 +299,12 @@ mod tests {
         std::fs::create_dir(&root).unwrap();
         let runtime = root.join("onnxruntime.dll");
         std::fs::write(&runtime, b"existing runtime").unwrap();
-        assert!(managed_gpu_directory(&runtime).unwrap().is_none());
+        assert!(windows_gpu_directory(&runtime).unwrap().is_none());
         let cuda = root.join(manifest().cuda_directory);
         std::fs::create_dir(&cuda).unwrap();
         let marker = cuda.join("cudnn64_9.dll");
         std::fs::write(&marker, b"unverified").unwrap();
-        assert!(managed_gpu_directory(&runtime).is_err());
+        assert!(windows_gpu_directory(&runtime).is_err());
         assert_eq!(std::fs::read(&marker).unwrap(), b"unverified");
         assert_eq!(std::fs::read(&runtime).unwrap(), b"existing runtime");
         std::fs::remove_dir_all(root).unwrap();

@@ -113,6 +113,7 @@
     </div>
     <nav id="nav-tabs">
       <button data-tab="overview" class="active">Overview <span class="kbd">o</span></button>
+      <button data-tab="activity">API activity</button>
       <button data-tab="workers">Workers <span class="kbd">w</span></button>
       <button data-tab="catalog">Models <span class="kbd">m</span></button>
       <button data-tab="engines">Engines <span class="kbd">e</span></button>
@@ -190,6 +191,7 @@
     </div>
   </main>
 
+  <div id="view-activity" class="tab-view hidden"></div>
   <main id="view-workers" class="tab-view hidden">
     <section class="panel">
       <div class="panel-hdr">
@@ -352,10 +354,13 @@
   </div>
 </div>
 
+<script defer src="/dashboard/activity.js"></script>
 <script>
 (() => {
-  const SESSION_KEY = 'rune_master_api_key';
-  const STORAGE_KEY = 'rune_master_api_key_persist';
+  // Discard keys saved by older dashboard versions without reading them.
+  try { sessionStorage.removeItem('rune_master_api_key'); } catch {}
+  try { localStorage.removeItem('rune_master_api_key_persist'); } catch {}
+  let signedIn = false;
   const state = {
     tab: 'overview',
     focusedWorker: null,
@@ -379,23 +384,6 @@
     note: 'Ready',
   };
 
-  function getApiKey() {
-    return sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(STORAGE_KEY) || '';
-  }
-
-  function setApiKey(key, persist) {
-    sessionStorage.setItem(SESSION_KEY, key);
-    if (persist) localStorage.setItem(STORAGE_KEY, key);
-    else localStorage.removeItem(STORAGE_KEY);
-    document.getElementById('btn-signout').classList.toggle('hidden', !key);
-  }
-
-  function clearApiKey() {
-    sessionStorage.removeItem(SESSION_KEY);
-    localStorage.removeItem(STORAGE_KEY);
-    document.getElementById('btn-signout').classList.add('hidden');
-  }
-
   function showAuth(message) {
     const modal = document.getElementById('auth-modal');
     const err = document.getElementById('auth-err');
@@ -410,18 +398,14 @@
   }
 
   async function api(path, options = {}) {
-    const key = getApiKey();
-    if (!key) {
-      showAuth();
-      throw new Error('Unauthorized');
-    }
-    const headers = Object.assign({ 'Authorization': `Bearer ${key}` }, options.headers || {});
-    if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-    const res = await fetch(path, Object.assign({}, options, { headers }));
+    const headers = { 'X-Rune-Dashboard': '1', ...options.headers };
+    if (options.body) headers['Content-Type'] = 'application/json';
+    const res = await fetch('/dashboard/api' + path, {
+      ...options, headers, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+    });
     if (res.status === 401) {
-      clearApiKey();
-      showAuth('Invalid or expired API key.');
-      throw new Error('Unauthorized');
+      if (signedIn) location.reload();
+      throw new Error('Invalid or expired API key.');
     }
     if (res.status === 204) return null;
     const text = await res.text();
@@ -464,6 +448,12 @@
   }
 
   function switchTab(tab) {
+    const activity = document.getElementById('view-activity');
+    if (tab === 'activity' && !activity.firstChild) activity.append(document.createElement('rune-activity'));
+    if (tab !== 'activity') {
+      activity.replaceChildren();
+      if (location.hash) history.replaceState(null, '', location.pathname);
+    }
     state.tab = tab;
     document.querySelectorAll('.tab-view').forEach(v => v.classList.add('hidden'));
     document.getElementById(`view-${tab}`)?.classList.remove('hidden');
@@ -812,11 +802,13 @@
           class: 'primary',
           onclick: () => askConfirm(
             `Install ${selected.name}`,
-            `Download and configure ${selected.name} (${humanBytes(selected.download_bytes)}) on ${state.focusedWorker || ''}?`,
+            selected.candidate.local_files?.length
+              ? `Requires ${selected.candidate.local_files.join(", ")} in the worker model directory. Verify and configure on ${state.focusedWorker}?`
+              : `Download and configure ${selected.name} (${humanBytes(selected.download_bytes)}) on ${state.focusedWorker || ''}?`,
             false,
             () => installModel(selected.candidate)
           )
-        }, `Install (${humanBytes(selected.download_bytes)})`));
+        }, selected.candidate.local_files?.length ? 'Configure local files' : `Install (${humanBytes(selected.download_bytes)})`));
       } else {
         const reason = selected.available_on?.length
           ? 'On another worker · not in installable registry'
@@ -1075,28 +1067,40 @@
   }
 
   function trackTransfer(path, label, status) {
-    state.transfer = { path, label, status, active: isTransferActive(status) };
+    state.transfer = { worker: state.focusedWorker, path, label, status, active: isTransferActive(status) };
+    setNote(status.error || label + ' · ' + (status.phase || status.status), !!status.error);
     renderTransferBanner();
+    if (!state.transfer.active) void refreshAll();
   }
 
   async function cancelTransfer() {
     if (!state.transfer) return;
     try {
-      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.focusedWorker || '')}&path=${encodeURIComponent(state.transfer.path)}`, { method: 'DELETE' });
-      state.transfer = { path: state.transfer.path, label: state.transfer.label, status: res.status, active: isTransferActive(res.status) };
+      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.transfer.worker)}&path=${encodeURIComponent(state.transfer.path)}`, { method: 'DELETE' });
+      state.transfer = { ...state.transfer, polling: false, status: res.status, active: isTransferActive(res.status) };
       renderTransferBanner();
     } catch (e) { setNote(e.message, true); }
   }
 
   async function pollTransfer() {
-    if (!state.transfer?.active || !state.focusedWorker) return;
+    const transfer = state.transfer;
+    if (!transfer?.active || transfer.polling) return;
+    transfer.polling = true;
     try {
-      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.focusedWorker)}&path=${encodeURIComponent(state.transfer.path)}`);
+      const res = await api(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(transfer.worker)}&path=${encodeURIComponent(transfer.path)}`);
+      if (transfer !== state.transfer) return;
       state.transfer.status = res.status;
       state.transfer.active = isTransferActive(res.status);
       renderTransferBanner();
-      if (!state.transfer.active) await refreshAll();
-    } catch {}
+      if (!transfer.active) {
+        setNote(res.status.error || transfer.label + ' · ' + (res.status.phase || res.status.status), !!res.status.error);
+        await refreshAll();
+      }
+    } catch (error) {
+      setNote('Transfer status unavailable · ' + error.message, true);
+    } finally {
+      transfer.polling = false;
+    }
   }
 
   async function refreshAll() {
@@ -1139,29 +1143,42 @@
     closeConfirm();
     if (fn) await fn();
   });
-  document.getElementById('btn-signout').addEventListener('click', () => {
-    clearApiKey();
-    state.data = null;
-    showAuth();
+  document.getElementById('btn-signout').addEventListener('click', async () => {
+    try {
+      await api('/session', { method: 'DELETE' });
+      location.reload();
+    } catch (err) {
+      showAuth('Could not confirm sign-out. ' + err.message);
+    }
   });
+
+  function connected() {
+    signedIn = true;
+    document.getElementById('auth-modal').classList.add('hidden');
+    document.getElementById('btn-signout').classList.remove('hidden');
+    syncActivity();
+    refreshAll();
+  }
 
   document.getElementById('auth-form').addEventListener('submit', async e => {
     e.preventDefault();
-    const key = document.getElementById('auth-key').value.trim();
-    const persist = document.getElementById('auth-remember').checked;
-    setApiKey(key, persist);
+    const field = document.getElementById('auth-key');
+    const key = field.value.trim();
+    field.value = '';
     try {
-      await api('/v1/dashboard/state');
-      document.getElementById('auth-modal').classList.add('hidden');
-      document.getElementById('auth-key').value = '';
-      await refreshAll();
+      await api('/session', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key },
+        body: JSON.stringify({ remember: document.getElementById('auth-remember').checked }),
+      });
+      connected();
     } catch (err) {
-      if (err.message !== 'Unauthorized') showAuth(err.message);
+      showAuth(err.message);
     }
   });
 
   document.addEventListener('keydown', e => {
-    const activeTag = document.activeElement?.tagName;
+    const activeTag = e.composedPath()[0]?.tagName;
     if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
     if (!document.getElementById('auth-modal').classList.contains('hidden')) return;
     if (!document.getElementById('confirm-modal').classList.contains('hidden')) {
@@ -1197,14 +1214,13 @@
     else if (e.key === 'r' && state.tab === 'engines') fetchEngines();
   });
 
-  if (getApiKey()) {
-    document.getElementById('btn-signout').classList.remove('hidden');
-    refreshAll();
-  } else {
-    showAuth();
+  function syncActivity() {
+    if (signedIn && /^#(activity|request-trace\/\d+)$/.test(location.hash)) switchTab('activity');
   }
-  setInterval(() => { if (getApiKey()) refreshState(); }, 2000);
-  setInterval(() => { if (getApiKey() && state.transfer?.active) pollTransfer(); }, 600);
+  window.addEventListener('hashchange', syncActivity);
+  api('/session').then(connected).catch(() => showAuth());
+  setInterval(() => { if (signedIn) refreshState(); }, 2000);
+  setInterval(() => { if (signedIn && state.transfer?.active) pollTransfer(); }, 600);
 })();
 </script>
 </body>

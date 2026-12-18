@@ -614,6 +614,12 @@ pub struct ModelInfo {
     pub tool_calls: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub thinking_control: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasoning_efforts: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub reasoning_effort_aliases: std::collections::BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub default_reasoning_effort: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_image_edge_px: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -688,6 +694,9 @@ impl ModelInfo {
             modalities_out: None,
             tool_calls: None,
             thinking_control: None,
+            reasoning_efforts: Vec::new(),
+            reasoning_effort_aliases: Default::default(),
+            default_reasoning_effort: None,
             max_image_edge_px: None,
             portrait_matting: None,
             max_image_references: None,

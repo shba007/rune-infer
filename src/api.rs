@@ -402,6 +402,16 @@ pub(crate) fn model_config_to_info(
 
     let mut info = ModelInfo::new(&m.id);
     info.tasks = m.tasks.clone();
+    if let Some(profile) = m.reasoning_profile(engine) {
+        profile.advertise(
+            &mut info,
+            m.sampling
+                .as_ref()
+                .and_then(|s| s.reasoning_effort.as_deref()),
+        );
+    } else {
+        info.thinking_control = Some(m.thinking_control().into());
+    }
     info.installed = m.is_local().then(|| local_model_files_present(m));
     info.live_speech_to_speech = live::supports_model(m).then_some(true);
     if m.id == "birefnet-matting"
@@ -438,7 +448,6 @@ pub(crate) fn model_config_to_info(
         .with_modalities_in(m.modalities_in())
         .with_modalities_out(m.modalities_out())
         .with_tool_calls(m.supports_tool_calls_with_engine(engine))
-        .with_thinking_control(m.thinking_control())
         .with_max_image_edge_px(max_edge)
         .with_context_tokens(m.effective_context_limit() as usize)
         .with_max_output_tokens(m.sampling.as_ref().and_then(|s| s.max_tokens))

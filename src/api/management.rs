@@ -1,4 +1,6 @@
 use super::AppState;
+use crate::engine_inventory::{EngineAction, available_action};
+#[cfg(test)]
 use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
 use axum::{
     Json,
@@ -237,22 +239,25 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
     let engines = tokio::task::spawn_blocking(move || {
         crate::engine_inventory::discover_engines(&root)
             .into_iter()
-            .map(|row| EngineEntry {
-                installation_available: crate::engine_inventory::installation_available(&row),
-                update_available: can_update_engine(&row),
-                name: row.name,
-                display_name: crate::engine_inventory::display_name(row.name),
-                installed: row.installed,
-                managed: row.managed,
-                installed_display_version: row.displayed_installed_version(),
-                available_display_version: checked_versions
-                    .get(row.name)
-                    .filter(|_| row.managed || !row.installed)
-                    .cloned()
-                    .unwrap_or_else(|| row.displayed_available_version()),
-                version: row.version,
-                release_check_available: can_check_engine_release(row.name)
-                    && (!row.installed || row.managed),
+            .map(|row| {
+                let action = available_action(&row);
+                EngineEntry {
+                    installation_available: action == EngineAction::Install,
+                    update_available: action == EngineAction::Update,
+                    name: row.name,
+                    display_name: crate::engine_inventory::display_name(row.name),
+                    installed: row.installed,
+                    managed: row.managed,
+                    installed_display_version: row.displayed_installed_version(),
+                    available_display_version: checked_versions
+                        .get(row.name)
+                        .filter(|_| row.managed || !row.installed)
+                        .cloned()
+                        .unwrap_or_else(|| row.displayed_available_version()),
+                    version: row.version,
+                    release_check_available: can_check_engine_release(row.name)
+                        && (!row.installed || row.managed),
+                }
             })
             .collect()
     })
@@ -407,9 +412,7 @@ pub(super) async fn start_engine_installation(
     let available = tokio::task::spawn_blocking(move || {
         crate::engine_inventory::discover_engines(&root)
             .iter()
-            .any(|row| {
-                row.name == checked_name && crate::engine_inventory::installation_available(row)
-            })
+            .any(|row| row.name == checked_name && available_action(row) == EngineAction::Install)
     })
     .await
     .map_err(|_| {
@@ -506,27 +509,6 @@ pub(super) async fn start_engine_installation(
     Ok((StatusCode::ACCEPTED, Json(job)))
 }
 
-fn can_update_engine(row: &crate::engine_inventory::EngineRow) -> bool {
-    cfg!(all(windows, target_arch = "x86_64"))
-        && row.installed
-        && row.managed
-        && matches!(
-            row.name,
-            "llama-server"
-                | UNSLOTH_NAME
-                | "llama-server-prism"
-                | "nemo-speech"
-                | "audio-cpp"
-                | "crispasr"
-                | "sd-server"
-                | "needle"
-                | "whisper-cpp"
-                | crate::inference::engines::basalt::NAME
-        )
-        && (row.name != crate::inference::engines::basalt::NAME
-            || crate::inference::engines::basalt::supported_host())
-}
-
 pub(super) async fn engine_update(
     State(state): State<Arc<AppState>>,
     Path(name): Path<String>,
@@ -564,7 +546,7 @@ pub(super) async fn start_engine_update(
     let row = tokio::task::spawn_blocking(move || {
         crate::engine_inventory::discover_engines(&discovery_root)
             .into_iter()
-            .find(|row| row.name == checked_name && can_update_engine(row))
+            .find(|row| row.name == checked_name && available_action(row) == EngineAction::Update)
     })
     .await
     .map_err(|_| {
@@ -700,18 +682,7 @@ fn can_check_engine_release(name: &str) -> bool {
     if name == crate::inference::engines::whisper::unsloth::NAME {
         return crate::inference::engines::registry::preferred_whisper().is_some();
     }
-    matches!(
-        name,
-        "llama-server"
-            | UNSLOTH_NAME
-            | "llama-server-prism"
-            | "nemo-speech"
-            | "audio-cpp"
-            | "crispasr"
-            | "sd-server"
-            | "needle"
-            | "whisper-cpp"
-    )
+    crate::engine_inventory::supports_update(name)
 }
 
 pub(super) async fn check_engine_release(

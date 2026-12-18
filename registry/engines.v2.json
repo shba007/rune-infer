@@ -6573,6 +6573,40 @@
     }
   ],
   "extensions": {
+    "linux_cpu": {
+      "onnx": {
+        "x86_64": {
+          "library": "libonnxruntime.so",
+          "sha256": "4213d6d8c42ac4754865849cb139d31fc39127db6a326babf90bbc81a6eb52fc",
+          "archive_sha256": "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503",
+          "bytes": 13425244,
+          "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz",
+          "member": "onnxruntime-linux-x64-1.32.0/lib/libonnxruntime.so.1.32.0"
+        },
+        "aarch64": {
+          "library": "libonnxruntime.so",
+          "sha256": "fd1db07c49cb1ad11370ef4393a405eef959fa9622fb5b2880f85d025757e719",
+          "archive_sha256": "81a46251dd90da4122f4b9ceb4433f836fbc79ee1eddffca7c09033af81a1939",
+          "bytes": 11167120,
+          "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-aarch64-1.32.0.tgz",
+          "member": "onnxruntime-linux-aarch64-1.32.0/lib/libonnxruntime.so.1.32.0"
+        }
+      },
+      "litert": {
+        "x86_64": {
+          "library": "libLiteRt.so",
+          "sha256": "4c7e2a4d63b9c83d43bd89eeea5826cec38947763031881658a442a96fdc5e15",
+          "bytes": 9486440,
+          "url": "https://storage.googleapis.com/litert/binaries/2.4.1/linux_x86_64/libLiteRt.so"
+        },
+        "aarch64": {
+          "library": "libLiteRt.so",
+          "sha256": "4b118879f95f6abe71032d07ff30ca74563e470c286df571d6337c102632a90c",
+          "bytes": 7452104,
+          "url": "https://storage.googleapis.com/litert/binaries/2.4.1/linux_arm64/libLiteRt.so"
+        }
+      }
+    },
     "release_dates": {
       "llama-server": {
         "b11960": "2026-10-28",
