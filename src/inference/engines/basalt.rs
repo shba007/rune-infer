@@ -300,13 +300,11 @@ pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static 
 }
 
 fn qwen4_reasoning_level(effort: Option<&str>) -> Result<Option<&'static str>, &'static str> {
-    match effort {
-        None | Some("none" | "off") => Ok(None),
-        Some("low") => Ok(Some("low")),
-        Some("medium" | "high") => Ok(Some("high")),
-        Some("xhigh" | "max") => Ok(Some("xhigh")),
-        _ => Err("Basalt reasoning_effort must be none, low, medium, high, or xhigh"),
-    }
+    effort
+        .map(|value| crate::reasoning::Profile::BasaltQwen4.resolve(value))
+        .transpose()
+        .map(|value| value.filter(|&level| level != "none"))
+        .map_err(|_| "Basalt reasoning_effort must be none, low, high, or xhigh")
 }
 
 fn append_plain(prompt: &mut String, plain: &mut Vec<std::ops::Range<usize>>, text: &str) {

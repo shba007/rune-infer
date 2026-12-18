@@ -1,0 +1,132 @@
+use crate::config::{EngineKind, ModelConfig};
+use crate::types::ModelInfo;
+use serde::Deserialize;
+use std::{collections::BTreeMap, sync::LazyLock};
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Profile {
+    LlamaQwen4,
+    LlamaToggle,
+    BasaltQwen4,
+    BasaltNone,
+}
+
+impl ModelConfig {
+    pub(crate) fn reasoning_profile(&self, selected: Option<EngineKind>) -> Option<Profile> {
+        if !self.is_local() {
+            return None;
+        }
+        let engine = selected.or_else(|| self.engine_plan().first().copied())?;
+        let profile = *profiles().get(self.id.as_str())?;
+        (profile.engine() == engine).then_some(profile)
+    }
+}
+
+fn profiles() -> &'static BTreeMap<String, Profile> {
+    #[derive(Deserialize)]
+    struct Registry {
+        extensions: Extensions,
+    }
+    #[derive(Deserialize)]
+    struct Extensions {
+        reasoning_profiles: BTreeMap<String, Profile>,
+    }
+    static PROFILES: LazyLock<BTreeMap<String, Profile>> = LazyLock::new(|| {
+        match serde_json::from_str::<Registry>(crate::registry_document::MODELS) {
+            Ok(registry) => registry.extensions.reasoning_profiles,
+            Err(error) => {
+                tracing::error!(%error, "Cannot read bundled reasoning profiles");
+                BTreeMap::new()
+            }
+        }
+    });
+    &PROFILES
+}
+
+impl Profile {
+    fn engine(self) -> EngineKind {
+        match self {
+            Self::LlamaQwen4 | Self::LlamaToggle => EngineKind::LlamaServer,
+            Self::BasaltQwen4 | Self::BasaltNone => EngineKind::Basalt,
+        }
+    }
+
+    fn levels(self) -> &'static [&'static str] {
+        match self {
+            Self::BasaltNone | Self::LlamaToggle => &["none"],
+            _ => &["none", "low", "high", "xhigh"],
+        }
+    }
+
+    pub(crate) fn control(self) -> &'static str {
+        match self {
+            Self::LlamaToggle => "thinking",
+            _ => "reasoning_effort",
+        }
+    }
+
+    const ALIASES: &'static [(&'static str, &'static str)] =
+        &[("off", "none"), ("disabled", "none")];
+
+    pub(crate) fn resolve(self, effort: &str) -> Result<&'static str, String> {
+        self.levels()
+            .iter()
+            .copied()
+            .find(|level| level.eq_ignore_ascii_case(effort))
+            .or_else(|| {
+                Self::ALIASES
+                    .iter()
+                    .find(|(key, _)| key.eq_ignore_ascii_case(effort))
+                    .map(|&(_, value)| value)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "Unsupported reasoning_effort '{effort}'. Choose one of {}.",
+                    self.levels().join(", ")
+                )
+            })
+    }
+
+    pub(crate) fn advertise(self, info: &mut ModelInfo, default: Option<&str>) {
+        info.thinking_control = Some(self.control().into());
+        info.reasoning_efforts = self.levels().iter().map(|&s| s.into()).collect();
+        info.reasoning_effort_aliases = Self::ALIASES
+            .iter()
+            .map(|&(k, v)| (k.into(), v.into()))
+            .collect();
+        info.default_reasoning_effort =
+            default.and_then(|s| self.resolve(s).ok()).map(String::from);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_advertised_profile_accepts_only_its_levels_and_disable_aliases() {
+        let registry = profiles();
+        assert!(!registry.is_empty());
+        for (id, &profile) in registry {
+            let mut info = ModelInfo::new(id);
+            profile.advertise(&mut info, None);
+            let expected: &[&str] = match profile {
+                Profile::BasaltNone | Profile::LlamaToggle => &["none"],
+                Profile::BasaltQwen4 | Profile::LlamaQwen4 => &["none", "low", "high", "xhigh"],
+            };
+            assert_eq!(info.reasoning_efforts, expected, "{id}");
+            for level in ["none", "minimal", "low", "medium", "high", "xhigh", "max"] {
+                assert_eq!(
+                    profile.resolve(level).ok(),
+                    expected.contains(&level).then_some(level),
+                    "{id}: {level}"
+                );
+            }
+            for (alias, level) in info.reasoning_effort_aliases {
+                assert_eq!(profile.resolve(&alias).unwrap(), "none");
+                assert_eq!(level, "none");
+            }
+        }
+    }
+}

@@ -503,6 +503,9 @@ fn supports_model(model: &LocalModel) -> bool {
         model.engine.as_str(),
         "llama-server" | "llama-server-prism" | "nemo-speech" | "audio-cpp" | "sd-server"
     ) && model.format == "gguf"
+        || (model.engine == "litert"
+            && model.format == "tflite"
+            && model.capabilities == ["Depth Estimation"])
         || (model.engine == "basalt" && model.format == "basalt")
         || (model.engine == crate::inference::engines::speech::NAME && model.format == "gguf")
         || (model.engine == crate::inference::engines::trellis::NAME && model.format == "gguf")
@@ -581,6 +584,7 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                         || (model.engine == "basalt" && file.filename.ends_with(".basalt"))
                         || file.filename.ends_with(".safetensors")
                         || file.filename.ends_with(".json")
+                        || (model.engine == "litert" && file.filename.ends_with(".tflite"))
                         || file.filename.ends_with(".onnx")
                         || (model.engine == "sherpa-onnx"
                             && (file.filename.ends_with(".txt")
@@ -593,7 +597,10 @@ fn validate_model(model: &LocalModel) -> Result<()> {
                         .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
                 "Invalid model filename"
             );
-            if !(file.url.is_empty() && is_dense_face_model(model) && file.id == "model") {
+            if !(file.url.is_empty()
+                && (is_dense_face_model(model) || model.engine == "litert")
+                && file.id == "model")
+            {
                 let url = reqwest::Url::parse(&file.url)?;
                 ensure!(
                     url.scheme() == "https"
@@ -774,6 +781,17 @@ fn capabilities_are(capabilities: &[String], primary: &str) -> bool {
 }
 
 fn validate_bundle(model: &LocalModel, version: &Version) -> Result<()> {
+    if model.engine == "litert" {
+        ensure!(
+            matches!(version.files.as_slice(), [file] if file.id=="model" && file.filename.ends_with(".tflite"))
+                && model
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|c| c.tasks == ["image-to-depth"]),
+            "LiteRT depth requires a single TFLite model"
+        );
+        return Ok(());
+    }
     use crate::inference::engines::{speech, trellis};
     if model.engine == trellis::NAME {
         ensure!(
@@ -1126,8 +1144,8 @@ pub fn download_from_folder_for_cli(
         .with_context(|| format!("Unknown model '{id}'; run `rune-infer download` to list them"))?;
     if let Some(folder) = folder {
         ensure!(
-            is_dense_face_model(&model),
-            "Folder installation is available for dense face ONNX bundles"
+            is_dense_face_model(&model) || model.engine == "litert",
+            "Folder installation is available for dense face ONNX and LiteRT bundles"
         );
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let server_before = read_regular(server)?;
@@ -1303,6 +1321,10 @@ pub(crate) fn verify_file(path: &Path, file: &File) -> Result<()> {
             &signature == PACK_SIGNATURE,
             "Downloaded file is not a Basalt v2 pack"
         );
+    } else if file.filename.ends_with(".tflite") {
+        let mut header = [0; 8];
+        input.read_exact(&mut header)?;
+        ensure!(&header[4..] == b"TFL3", "Downloaded file is not TFLite");
     } else if !file.filename.ends_with(".onnx") {
         let mut magic = [0; 4];
         input.read_exact(&mut magic)?;
@@ -1531,7 +1553,7 @@ fn install_with(
     if let Some(defaults) = &model.catalog {
         let allowed = if matches!(
             model.engine.as_str(),
-            "basalt" | crate::inference::engines::trellis::NAME
+            "basalt" | "litert" | crate::inference::engines::trellis::NAME
         ) {
             // validate_bundle checks the profile for engines with their own bundle format.
             true
@@ -2137,6 +2159,9 @@ mod tests {
     }
 
     fn fixture_bytes(file: &File) -> &'static [u8] {
+        if file.filename.ends_with(".tflite") {
+            return b"0000TFL3fixture";
+        }
         use crate::inference::engines::basalt::{PACK_HEADER_SIZE, PACK_SIGNATURE};
         static BASALT_HEADER: [u8; PACK_HEADER_SIZE] = {
             let mut header = [0; PACK_HEADER_SIZE];
@@ -3273,6 +3298,9 @@ mod tests {
             "paddleocr-vl-1.6-0.9b-bf16",
             "kokoro-82m-q8-0",
             "qwen3-reranker-0.6b-q4-k-m",
+            "depth-anything-v2-small",
+            "ben3-fp32",
+            "birefnet-matting",
             "silero-vad",
             "sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8",
         ] {

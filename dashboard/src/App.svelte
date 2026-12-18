@@ -57,10 +57,13 @@
   ]);
 
   async function get<T>(resource: string) {
-    const response = await fetch(`/api/${resource}`, { cache: 'no-store' });
+    const response = await fetch(`/dashboard/api/v1/${resource}`, {
+      headers: { 'X-Rune-Dashboard': '1' }, credentials: 'same-origin', cache: 'no-store',
+    });
+    if (response.status === 401) throw new Error('Sign in to the master to see activity.');
     const body = await response.json();
     if (!response.ok) throw new Error(typeof body.error === 'string' ? body.error : `HTTP ${response.status}`);
-    return { data: body as T, base: response.headers.get('X-Rune-Base-Url') ?? '' };
+    return { data: body as T, base: location.origin + '/v1' };
   }
 
   async function refresh(includeInventory = false) {
@@ -105,19 +108,12 @@
     if (!next) return;
     event.preventDefault();
     selectedId = next.id;
-    document.getElementById(`request-${next.id}`)?.focus();
+    const root = (event.currentTarget as HTMLElement).getRootNode() as Document | ShadowRoot;
+    root.getElementById(`request-${next.id}`)?.focus();
   }
 </script>
 
-<header class="topbar">
-  <div class="bar-inner flex items-center justify-between gap-5">
-    <div class="brand flex items-center gap-3"><span class="mark" aria-hidden="true">R</span> Rune Infer <span class="muted font-normal hidden sm:inline">Dashboard</span></div>
-    <nav aria-label="Dashboard" class="flex gap-1">
-      <a href="#activity" aria-current={traceId === undefined ? 'page' : undefined}>API activity</a>
-      {#if traceId !== undefined}<a href={`#request-trace/${traceId}`} aria-current="page">Request trace</a>{/if}
-    </nav>
-  </div>
-</header>
+
 
 <main class="page mx-auto">
   {#if traceId !== undefined}

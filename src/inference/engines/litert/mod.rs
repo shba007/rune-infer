@@ -88,8 +88,8 @@ pub fn verify_artifacts(runtime: &Path, model: &Path) -> anyhow::Result<()> {
 
 fn checked_profile(runtime: &Path, model: &Path) -> anyhow::Result<&'static ModelProfile> {
     anyhow::ensure!(
-        cfg!(all(windows, target_arch = "x86_64")),
-        "LiteRT depth currently requires Windows x64"
+        super::linux_cpu::SUPPORTED || cfg!(all(windows, target_arch = "x86_64")),
+        "Unsupported LiteRT platform"
     );
     validate_runtime(runtime).map_err(|e| anyhow::anyhow!(e.to_string()))?;
     reviewed_model(model)
@@ -115,7 +115,7 @@ pub fn runtime_path() -> anyhow::Result<PathBuf> {
     );
     anyhow::ensure!(
         path.is_file(),
-        "LiteRT {} runtime is missing; install it from Engines or set LITERT_LIBRARY_PATH to the reviewed libLiteRt.dll",
+        "LiteRT {} runtime is missing; install it from Engines or set LITERT_LIBRARY_PATH to the reviewed shared library",
         version()
     );
     Ok(std::fs::canonicalize(path)?)
@@ -123,19 +123,24 @@ pub fn runtime_path() -> anyhow::Result<PathBuf> {
 
 fn managed_runtime_path() -> Result<PathBuf, String> {
     let directory = super::download::engine_bin()?.join(directory_name());
-    let direct = directory.join("libLiteRt.dll");
+    let library = library_name()?;
+    let direct = directory.join(library);
     Ok(if direct.is_file() {
         direct
     } else {
-        super::download::find_executable_recursive(&directory, "libLiteRt.dll").unwrap_or(direct)
+        super::download::find_executable_recursive(&directory, library).unwrap_or(direct)
     })
 }
 
 pub(crate) fn validate_runtime(path: &Path) -> Result<(), Box<dyn Error>> {
-    if super::download::file_sha256(path)? != super::registry::bundled_litert().files["cpu"].sha256
-    {
+    let expected = if super::linux_cpu::SUPPORTED {
+        &super::linux_cpu::package("litert")?.sha256
+    } else {
+        &super::registry::bundled_litert().files["cpu"].sha256
+    };
+    if super::download::file_sha256(path)? != *expected {
         return Err(format!(
-            "LiteRT requires the reviewed Windows x64 {} runtime; checksum mismatch",
+            "LiteRT requires the reviewed {} runtime; checksum mismatch",
             version()
         )
         .into());
@@ -143,9 +148,20 @@ pub(crate) fn validate_runtime(path: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+pub(crate) fn library_name() -> Result<&'static str, String> {
+    if super::linux_cpu::SUPPORTED {
+        Ok(&super::linux_cpu::package("litert")?.library)
+    } else {
+        Ok("libLiteRt.dll")
+    }
+}
+
 pub(crate) fn ensure_runtime_installed() -> Result<PathBuf, Box<dyn Error>> {
+    if super::linux_cpu::SUPPORTED {
+        return super::linux_cpu::install("litert", &directory_name(), "LITERT_LIBRARY_PATH");
+    }
     if !cfg!(all(windows, target_arch = "x86_64")) {
-        return Err("LiteRT installation currently supports Windows x64 only".into());
+        return Err("Unsupported platform for managed LiteRT".into());
     }
     if let Some(path) = std::env::var_os("LITERT_LIBRARY_PATH") {
         let path = PathBuf::from(path);
@@ -197,7 +213,10 @@ pub(crate) fn helper_path() -> Result<PathBuf, Box<dyn Error>> {
         PathBuf::from(path)
     } else {
         let path = std::env::current_exe()?;
-        if !path.file_stem().is_some_and(|name| name == "rune-infer") {
+        if !path
+            .file_stem()
+            .is_some_and(|name| name == "rune-infer" || name == "rune-infer-worker")
+        {
             return Err(
                 "Embedding hosts must set LITERT_HELPER_PATH to the rune-infer executable".into(),
             );
@@ -239,7 +258,8 @@ impl LiteRtEngine {
         let path = std::fs::canonicalize(&model.model_path)?;
         let profile = checked_profile(&runtime, &path)?;
         let helper = helper_path()?;
-        let gpu_runtime = if profile.gpu_verified
+        let gpu_runtime = if cfg!(windows)
+            && profile.gpu_verified
             && model
                 .runtime
                 .as_ref()

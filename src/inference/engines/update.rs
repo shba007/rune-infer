@@ -56,12 +56,7 @@ pub(crate) fn install_engine(
         EngineKind::Litert => &litert_directory,
         EngineKind::Onnx => &onnx_directory,
     };
-    if !cfg!(any(
-        windows,
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos"
-    )) {
+    if !crate::engine_inventory::INSTALL_PLATFORM {
         return Err(
             "Atomic no-overwrite engine installation is not available on this platform".into(),
         );
@@ -79,7 +74,10 @@ pub(crate) fn install_engine(
         }
         std::thread::sleep(Duration::from_millis(300));
     };
-    if kind == EngineKind::Litert && std::env::var_os("LITERT_LIBRARY_PATH").is_none() {
+    if crate::engine_inventory::WINDOWS_X64
+        && kind == EngineKind::Litert
+        && std::env::var_os("LITERT_LIBRARY_PATH").is_none()
+    {
         let current = bin.join(directory).join("libLiteRt.dll");
         if super::litert::validate_runtime(&current).is_ok() {
             emit("Installing pinned LiteRT WebGPU and DXC sidecars".into());
@@ -88,7 +86,10 @@ pub(crate) fn install_engine(
             return Ok("Installed verified LiteRT GPU + CPU runtime".into());
         }
     }
-    if kind == EngineKind::Onnx && std::env::var_os("ONNX_RUNTIME_LIBRARY_PATH").is_none() {
+    if crate::engine_inventory::WINDOWS_X64
+        && kind == EngineKind::Onnx
+        && std::env::var_os("ONNX_RUNTIME_LIBRARY_PATH").is_none()
+    {
         let current = bin.join(directory).join("onnxruntime.dll");
         if super::onnx::runtime::runtime_version(&current).as_deref()
             == Some(super::onnx::runtime::version_label(false).as_str())
@@ -187,6 +188,9 @@ fn stage_engine_install(
         emit(
             match kind {
                 EngineKind::Needle => "Checking approved Needle distribution and SHA-256",
+                EngineKind::Litert | EngineKind::Onnx if super::linux_cpu::SUPPORTED => {
+                    "Checking pinned Linux CPU runtime and SHA-256"
+                }
                 EngineKind::Litert => "Checking the pinned LiteRT CPU + GPU runtime and SHA-256",
                 EngineKind::Onnx => {
                     "Checking the pinned ONNX Runtime and NVIDIA CUDA 12 dependencies"
@@ -310,8 +314,8 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         EngineKind::TrellisCpp => super::trellis::EXECUTABLE,
         EngineKind::Encoder => return Err("Encoder is built in".into()),
         EngineKind::Gnm => return Err("GNM is built into Rune Infer".into()),
-        EngineKind::Litert => "libLiteRt.dll",
-        EngineKind::Onnx => "onnxruntime.dll",
+        EngineKind::Litert => super::litert::library_name()?,
+        EngineKind::Onnx => super::onnx::runtime::library_name()?,
     };
     if [executable.to_string(), format!("{executable}.exe")]
         .iter()
@@ -424,7 +428,7 @@ fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
     }
     if kind == EngineKind::Onnx {
         return (super::onnx::runtime::runtime_version(path).as_deref()
-            == Some(super::onnx::runtime::version_label(true).as_str()))
+            == Some(super::onnx::runtime::version_label(!super::linux_cpu::SUPPORTED).as_str()))
         .then_some(())
         .ok_or_else(|| "ONNX Runtime bundle is incomplete or unverified".into());
     }
@@ -2246,7 +2250,7 @@ mod tests {
     #[test]
     fn litert_install_requires_a_verified_dll_and_preserves_existing_runtime_files() {
         let root = root();
-        let dll = root.join("libLiteRt.dll");
+        let dll = root.join(super::super::litert::library_name().unwrap());
         assert!(incomplete_installation(&root, EngineKind::Litert).unwrap());
         std::fs::write(&dll, "unverified runtime").unwrap();
         assert!(

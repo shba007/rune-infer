@@ -1,15 +1,6 @@
-# Rune Infer Dashboard
+Open `/dashboard` on Rune Infer master and sign in with the master client key. API activity and Request trace run alongside worker management. No separate dashboard server is required.
 
-Start a Rune Infer master built from this checkout. From this directory run:
-
-```sh
-bun install --frozen-lockfile
-bun --env-file=../.env run start
-```
-
-Open http://127.0.0.1:6536. Set `RUNE_MASTER_URL` to override the master URL
-(default http://127.0.0.1:8081), or `RUNE_DASHBOARD_PORT` to change the browser
-port. The Bun proxy reads `RUNE_API_KEY` and keeps it server-side.
+To rebuild the embedded activity panel, run `bun install --frozen-lockfile`, `bun run check` and `bun run build` here before rebuilding master.
 
 API activity reads the master's recent authenticated HTTP inference history.
 History lives in memory and resets when the master restarts. Token rates and
@@ -17,7 +8,7 @@ counts appear when the inference engine or upstream provider reports usage.
 
 Open **Request trace** from any request in API Activity to inspect the selected
 call, its timing, and its model metadata. Set the same
-`RUNE_DASHBOARD_TRACE_KEY` on the master and dashboard to capture request and
+`RUNE_DASHBOARD_TRACE_KEY` on the master and enter it when opening a trace to capture request and
 response bodies for new calls. Use a key distinct from the client and worker
 registration keys. Capture stays in memory for the latest 64 captured calls,
 with up to 256 KiB per direction. The dashboard marks incomplete and truncated

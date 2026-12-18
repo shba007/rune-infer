@@ -1,5 +1,5 @@
 mod metadata;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod nlu;
 mod recipe;
 pub(crate) mod runtime;
@@ -28,25 +28,9 @@ use std::{
 pub(crate) const MATTING_SIDE: u32 = 1024;
 pub(crate) const MATTING_MAX_EDGE: u32 = 8192;
 pub(crate) const MATTING_MAX_PIXELS: u64 = 40_000_000;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const MATTING_GPU_ARENA_BYTES: usize = 10 * 1024 * 1024 * 1024;
 
-#[cfg(windows)]
-fn available_system_memory() -> Option<u64> {
-    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
-    // SAFETY: MEMORYSTATUSEX is zero initialized and its length field is set as required.
-    let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
-    status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
-    if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-        None
-    } else {
-        Some(status.ullAvailPhys)
-    }
-}
-#[cfg(not(windows))]
-fn available_system_memory() -> Option<u64> {
-    None
-}
 const SIDE: u32 = 640;
 const POSE_HEIGHT: u32 = 480;
 const POSE_ANCHORS: usize = 6300;
@@ -140,7 +124,7 @@ pub struct OnnxEngine {
     profile: Profile,
     recipe: Option<recipe::Recipe>,
     dense_face: Option<recipe::DenseFace>,
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "linux"))]
     nlu_tokenizer: Option<tokenizers::Tokenizer>,
     runtime: PathBuf,
     helper: PathBuf,
@@ -159,8 +143,8 @@ struct ResidentWorker {
 }
 impl OnnxEngine {
     pub fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
-        if !cfg!(all(windows, target_arch = "x86_64")) {
-            return Err("ONNX detection currently supports Windows x64 only".into());
+        if !super::linux_cpu::SUPPORTED && !cfg!(all(windows, target_arch = "x86_64")) {
+            return Err("Unsupported ONNX runtime platform".into());
         }
         let model_path = std::fs::canonicalize(&model.model_path)?;
         let recipe = model
@@ -214,14 +198,14 @@ impl OnnxEngine {
             Some(path) => PathBuf::from(path),
             None => super::download::engine_bin()?
                 .join(runtime::directory_name())
-                .join(runtime::manifest().runtime_library.0),
+                .join(runtime::library_name()?),
         };
         if crate::embedding::root().is_some() && !runtime.is_absolute() {
             return Err("ONNX_RUNTIME_LIBRARY_PATH must be absolute when Infer is embedded".into());
         }
         let runtime = std::fs::canonicalize(runtime).map_err(|_| "ONNX Runtime is missing; set ONNX_RUNTIME_LIBRARY_PATH to the verified runtime DLL")?;
         verify_runtime(&runtime, false)?;
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         let nlu_tokenizer = (profile == Profile::Nlu)
             .then(|| nlu::load_tokenizer(model))
             .transpose()?;
@@ -250,11 +234,12 @@ impl OnnxEngine {
             profile,
             recipe,
             dense_face,
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "linux"))]
             nlu_tokenizer,
             runtime,
             helper,
-            cpu_only: model.runtime.as_ref().is_some_and(|v| v.gpu_layers == 0),
+            cpu_only: super::linux_cpu::SUPPORTED
+                || model.runtime.as_ref().is_some_and(|v| v.gpu_layers == 0),
             cuda_directory,
             cuda_bundle_invalid,
             worker: Mutex::new(None),
@@ -651,6 +636,7 @@ impl OnnxEngine {
 
     fn infer_preprocessed(&self, input: &[u8]) -> Result<(Vec<f32>, &'static str), Box<dyn Error>> {
         if self.profile == Profile::Matting
+            && !super::linux_cpu::SUPPORTED
             && (self.cpu_only || self.cuda_bundle_invalid || self.cuda_directory.is_none())
         {
             return Err("Portrait matting requires the verified ONNX CUDA runtime; CPU execution is not enabled for this model".into());
@@ -660,14 +646,32 @@ impl OnnxEngine {
             .lock()
             .map_err(|_| "ONNX inference lock poisoned")?;
         if self.profile == Profile::Matting {
-            let available = available_system_memory()
+            let available = super::super::budget::detect_available_system_ram()
                 .ok_or("Cannot determine available system memory for portrait matting")?;
+            // /proc/meminfo can report host memory even when Docker limits the worker.
+            #[cfg(target_os = "linux")]
+            let available = {
+                let read = |file| {
+                    std::fs::read_to_string(file)
+                        .ok()?
+                        .trim()
+                        .parse::<u64>()
+                        .ok()
+                };
+                match (
+                    read("/sys/fs/cgroup/memory.max"),
+                    read("/sys/fs/cgroup/memory.current"),
+                ) {
+                    (Some(limit), Some(used)) => available.min(limit.saturating_sub(used)),
+                    _ => available,
+                }
+            };
             if available < 12 * 1024 * 1024 * 1024 {
                 return Err(
                     "Portrait matting requires at least 12 GiB of available system memory".into(),
                 );
             }
-            if worker.is_none() {
+            if !self.cpu_only && worker.is_none() {
                 let total = super::super::budget::detect_total_gpu_vram()
                     .ok_or("Cannot determine GPU memory for portrait matting")?;
                 let used = super::super::budget::detect_used_gpu_vram()
@@ -704,6 +708,14 @@ impl OnnxEngine {
 }
 
 fn verify_runtime(runtime: &Path, cuda: bool) -> Result<(), Box<dyn Error>> {
+    if super::linux_cpu::SUPPORTED {
+        if cuda
+            || super::download::file_sha256(runtime)? != super::linux_cpu::package("onnx")?.sha256
+        {
+            return Err("Expected the verified ONNX Linux CPU library".into());
+        }
+        return Ok(());
+    }
     let manifest = runtime::manifest();
     if super::download::file_sha256(runtime)? != manifest.runtime_library.1 {
         let version = &super::registry::bundled_onnx().version;
@@ -1527,7 +1539,7 @@ impl InferenceEngine for OnnxEngine {
         if self.profile == Profile::Vad {
             return vad::execute(self, task);
         }
-        #[cfg(windows)]
+        #[cfg(any(windows, target_os = "linux"))]
         if let Some(tokenizer) = &self.nlu_tokenizer {
             return nlu::execute(self, tokenizer, task);
         }
@@ -1734,7 +1746,7 @@ fn read_framed(stdout: &mut impl Read) -> std::io::Result<Vec<u8>> {
     Ok(out)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
     use ort::{session::Session, value::Tensor};
     verify_runtime(runtime, !cpu).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -1839,9 +1851,9 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
     }
     Ok(())
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn worker(_runtime: &Path, _model: &Path, _cpu: bool) -> anyhow::Result<()> {
-    anyhow::bail!("ONNX detection currently supports Windows x64 only")
+    anyhow::bail!("Unsupported ONNX runtime platform")
 }
 
 #[cfg(test)]

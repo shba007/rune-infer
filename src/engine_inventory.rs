@@ -96,37 +96,115 @@ fn override_vars(name: &str) -> &'static [&'static str] {
     }
 }
 
-pub(crate) fn installation_available(row: &EngineRow) -> bool {
-    !row.installed
-        && !override_vars(row.name)
-            .iter()
-            .any(|name| std::env::var_os(name).is_some())
-        && install_engine_kind(row.name).is_some()
-        && (row.name != "basalt" || crate::inference::engines::basalt::supported_host())
-        && (row.name != speech::NAME
-            || crate::inference::engines::registry::speech_windows().is_some())
-        && (row.name != trellis::NAME
-            || crate::inference::engines::registry::trellis_windows().is_some())
-        && (row.name != audio_unsloth::NAME || audio_unsloth::supported_host())
-        && (row.name != sd_unsloth::NAME || sd_unsloth::supported_host())
-        && (row.name != whisper_unsloth::NAME
-            || row
-                .path
-                .parent()
-                .and_then(std::path::Path::parent)
-                .and_then(whisper_unsloth::paired_llama)
-                .is_some())
-        && (!matches!(row.name, "litert" | "onnx" | UNSLOTH_NAME)
-            || cfg!(all(windows, target_arch = "x86_64")))
-        && cfg!(any(
-            windows,
-            target_os = "linux",
-            target_os = "android",
-            target_os = "macos"
-        ))
+pub(crate) const WINDOWS_X64: bool = cfg!(all(windows, target_arch = "x86_64"));
+pub(crate) const INSTALL_PLATFORM: bool = cfg!(any(
+    windows,
+    target_os = "linux",
+    target_os = "android",
+    target_os = "macos"
+));
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum EngineAction {
+    Install,
+    Update,
+    Unavailable(String),
 }
 
-#[derive(Clone, Debug)]
+/// The inventory and management endpoints must agree before starting a job.
+/// Release identity and downgrade checks still run after fetching metadata.
+pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
+    use crate::inference::engines::{basalt, linux_cpu, registry};
+    use EngineAction::{Install, Unavailable, Update};
+    if !INSTALL_PLATFORM || install_engine_kind(row.name).is_none() {
+        return Unavailable("No managed installer on this platform".into());
+    }
+    if (row.installed && !row.managed)
+        || override_vars(row.name)
+            .iter()
+            .any(|key| std::env::var_os(key).is_some())
+    {
+        return Unavailable("Externally managed engine".into());
+    }
+    if matches!(row.name, "litert" | "onnx") {
+        if linux_cpu::SUPPORTED {
+            if let Err(error) = linux_cpu::package(row.name) {
+                return Unavailable(error);
+            }
+        }
+        return runtime_action(row, WINDOWS_X64, linux_cpu::SUPPORTED);
+    }
+    if row.name == basalt::NAME && !basalt::supported_host() {
+        return Unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13".into());
+    }
+    if row.installed {
+        return if WINDOWS_X64 && supports_update(row.name) {
+            Update
+        } else {
+            Unavailable("Automatic update unavailable for this engine or platform".into())
+        };
+    }
+    let supported = match row.name {
+        UNSLOTH_NAME => WINDOWS_X64,
+        speech::NAME => registry::speech_windows().is_some(),
+        trellis::NAME => registry::trellis_windows().is_some(),
+        audio_unsloth::NAME => audio_unsloth::supported_host(),
+        sd_unsloth::NAME => sd_unsloth::supported_host(),
+        whisper_unsloth::NAME => row
+            .path
+            .parent()
+            .and_then(Path::parent)
+            .and_then(whisper_unsloth::paired_llama)
+            .is_some(),
+        _ => true,
+    };
+    if supported {
+        Install
+    } else {
+        Unavailable("No compatible package or missing prerequisite".into())
+    }
+}
+
+fn runtime_action(row: &EngineRow, windows_x64: bool, linux_cpu: bool) -> EngineAction {
+    use crate::inference::engines::{litert, onnx};
+    use EngineAction::{Install, Unavailable};
+    if !row.managed || !(windows_x64 || linux_cpu) {
+        return Unavailable("Requires a managed Windows x64 or GNU Linux x64/ARM64 runtime".into());
+    }
+    if !row.installed {
+        return Install;
+    }
+    // Only verified Windows CPU bundles can add GPU sidecars in place.
+    if windows_x64
+        && row.version
+            == match row.name {
+                "onnx" => onnx::runtime::version_label(false),
+                "litert" => litert::version_label(false),
+                _ => return Unavailable("Unknown runtime".into()),
+            }
+    {
+        return Install;
+    }
+    Unavailable("Existing pinned runtime is preserved".into())
+}
+
+pub(crate) fn supports_update(name: &str) -> bool {
+    matches!(
+        name,
+        "llama-server"
+            | UNSLOTH_NAME
+            | "llama-server-prism"
+            | "nemo-speech"
+            | "audio-cpp"
+            | "crispasr"
+            | "sd-server"
+            | "needle"
+            | "whisper-cpp"
+            | "basalt"
+    )
+}
+
+#[derive(Clone, Debug, Default)]
 pub(crate) struct EngineRow {
     pub(crate) name: &'static str,
     pub(crate) path: PathBuf,
@@ -187,12 +265,18 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
     let mut rows: Vec<EngineRow> = definitions
         .into_iter()
         .map(|(name, directory, executable, version_supported)| {
-            let filename = if name == "onnx" {
-                "onnxruntime.dll".into()
-            } else if name == "litert" {
-                "libLiteRt.dll".into()
-            } else {
-                format!("{executable}{suffix}")
+            let library = match name {
+                "onnx" => crate::inference::engines::onnx::runtime::library_name(),
+                "litert" => crate::inference::engines::litert::library_name(),
+                _ => Ok(executable),
+            };
+            let filename = match library {
+                Err(error) => return EngineRow {
+                    name, version: "Unavailable".into(), latest: "Invalid registry".into(),
+                    check_detail: Some(error), ..Default::default()
+                },
+                Ok(file) if matches!(name, "onnx" | "litert") => file.to_owned(),
+                Ok(file) => format!("{file}{suffix}"),
             };
             let custom = override_vars(name)
                 .iter()
@@ -291,6 +375,7 @@ registry_revisions: None,
                 published_at,
                 gpu_upgrade: false,
                 check_detail: match name {
+                    "litert" | "onnx" if crate::inference::engines::linux_cpu::SUPPORTED => Some("Pinned Linux CPU runtime".into()),
                     "litert" => Some("Pinned Windows x64 CPU + WebGPU/DXC runtime · GPU requires a parity-verified model export".into()),
                     "onnx" => Some("Pinned Windows x64 ONNX Runtime + CUDA 12/cuDNN · approximately 1.7 GB download".into()),
                     _ => None,
@@ -458,6 +543,76 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn runtime_installation_distinguishes_missing_cpu_and_complete_bundles() {
+        use crate::inference::engines::{litert, onnx};
+        for (name, cpu, gpu) in [
+            (
+                "litert",
+                litert::version_label(false),
+                litert::version_label(true),
+            ),
+            (
+                "onnx",
+                onnx::runtime::version_label(false),
+                onnx::runtime::version_label(true),
+            ),
+        ] {
+            let mut row = EngineRow {
+                name,
+                managed: true,
+                ..Default::default()
+            };
+            let install = |row: &EngineRow, win, linux| {
+                runtime_action(row, win, linux) == EngineAction::Install
+            };
+            assert!(install(&row, true, false));
+            assert!(install(&row, false, true));
+            assert!(!install(&row, false, false));
+            row.installed = true;
+            row.version = cpu;
+            assert!(install(&row, true, false));
+            assert!(!install(&row, false, true));
+            row.managed = false;
+            assert!(!install(&row, true, false));
+            row.managed = true;
+            for version in [gpu, "Unknown".into()] {
+                row.version = version;
+                assert!(!install(&row, true, false));
+                assert!(!install(&row, false, true));
+            }
+        }
+    }
+
+    #[test]
+    fn managed_actions_protect_external_pinned_and_builtin_engines() {
+        for name in ["encoder", "gnm", "unknown"] {
+            assert!(matches!(
+                available_action(&EngineRow {
+                    name,
+                    ..Default::default()
+                }),
+                EngineAction::Unavailable(_)
+            ));
+        }
+        let mut row = EngineRow {
+            name: UNSLOTH_NAME,
+            installed: true,
+            ..Default::default()
+        };
+        assert!(matches!(
+            available_action(&row),
+            EngineAction::Unavailable(_)
+        ));
+        row.managed = true;
+        assert_eq!(available_action(&row) == EngineAction::Update, WINDOWS_X64);
+        row.name = speech::NAME;
+        assert!(matches!(
+            available_action(&row),
+            EngineAction::Unavailable(_)
+        ));
+    }
 
     #[test]
     fn detects_managed_engine_under_the_supplied_root() {

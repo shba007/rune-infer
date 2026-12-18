@@ -1,6 +1,6 @@
-#[cfg(all(windows, target_arch = "x86_64"))]
+#[cfg(any(all(windows, target_arch = "x86_64"), target_os = "linux"))]
 #[allow(non_snake_case)]
-mod windows {
+mod bindings {
     use std::{
         ffi::{CString, c_char, c_void},
         io::{Read, Write},
@@ -24,6 +24,7 @@ mod windows {
     }
     const _: () = assert!(std::mem::size_of::<TensorType>() == 72);
 
+    #[cfg(windows)]
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn LoadLibraryExW(path: *const u16, file: Handle, flags: u32) -> Handle;
@@ -34,12 +35,20 @@ mod windows {
     impl Drop for Library {
         fn drop(&mut self) {
             unsafe {
+                #[cfg(windows)]
                 FreeLibrary(self.0);
+                #[cfg(target_os = "linux")]
+                if !self.0.is_null() {
+                    libc::dlclose(self.0);
+                }
             }
         }
     }
     impl Library {
         unsafe fn symbol<T: Copy>(&self, name: &'static [u8]) -> anyhow::Result<T> {
+            #[cfg(target_os = "linux")]
+            let address = unsafe { libc::dlsym(self.0, name.as_ptr().cast()) };
+            #[cfg(windows)]
             let address = unsafe { GetProcAddress(self.0, name.as_ptr().cast()) };
             anyhow::ensure!(
                 !address.is_null(),
@@ -66,13 +75,22 @@ mod windows {
     }
 
     pub fn run(runtime: &Path, model_path: &Path) -> anyhow::Result<()> {
+        #[cfg(windows)]
         use std::os::windows::ffi::OsStrExt;
         super::super::verify_artifacts(runtime, model_path)?;
+        #[cfg(windows)]
         let path: Vec<_> = std::fs::canonicalize(runtime)?
             .as_os_str()
             .encode_wide()
             .chain(Some(0))
             .collect();
+        #[cfg(target_os = "linux")]
+        let library = {
+            use std::os::unix::ffi::OsStrExt;
+            let path = CString::new(runtime.canonicalize()?.as_os_str().as_bytes())?;
+            Library(unsafe { libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL) })
+        };
+        #[cfg(windows)]
         let library = Library(unsafe { LoadLibraryExW(path.as_ptr(), ptr::null_mut(), 0x900) });
         anyhow::ensure!(
             !library.0.is_null(),
@@ -285,11 +303,11 @@ mod windows {
 }
 
 pub fn run(runtime: &std::path::Path, model: &std::path::Path) -> anyhow::Result<()> {
-    #[cfg(all(windows, target_arch = "x86_64"))]
+    #[cfg(any(all(windows, target_arch = "x86_64"), target_os = "linux"))]
     {
-        windows::run(runtime, model)
+        bindings::run(runtime, model)
     }
-    #[cfg(not(all(windows, target_arch = "x86_64")))]
+    #[cfg(not(any(all(windows, target_arch = "x86_64"), target_os = "linux")))]
     {
         let _ = (runtime, model);
         anyhow::bail!("LiteRT depth worker currently requires Windows x64 CPU")

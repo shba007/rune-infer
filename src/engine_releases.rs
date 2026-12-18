@@ -1,4 +1,5 @@
-use crate::engine_inventory::{EngineRow, install_engine_kind};
+pub(crate) use crate::engine_inventory::EngineAction;
+use crate::engine_inventory::{EngineRow, available_action};
 use crate::inference::engines::llama_server::install::UNSLOTH_NAME;
 use crate::inference::engines::registry::bundled_release_dates;
 use std::time::Duration;
@@ -506,140 +507,12 @@ pub(crate) fn perform_update(
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum EngineAction {
-    Install,
-    Update,
-    Unavailable(String),
-}
-
 pub(crate) fn engine_action(engine: &EngineRow) -> EngineAction {
-    engine_action_on(engine, std::env::consts::OS, std::env::consts::ARCH)
-}
-
-pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> EngineAction {
+    let action = available_action(engine);
+    if action != EngineAction::Update {
+        return action;
+    }
     let unavailable = |reason: &str| EngineAction::Unavailable(reason.into());
-    if engine.name == "encoder" {
-        return unavailable("Built in; no installation or update required");
-    }
-    if engine.name == "onnx" {
-        if os != "windows" || arch != "x86_64" {
-            return unavailable("ONNX Runtime installation currently supports Windows x64 only");
-        }
-        if !engine.managed {
-            return unavailable(
-                "External ONNX Runtime: remove ONNX_RUNTIME_LIBRARY_PATH to use the managed installation",
-            );
-        }
-        if !engine.installed
-            || engine.version == crate::inference::engines::onnx::runtime::version_label(false)
-        {
-            return EngineAction::Install;
-        }
-        return if engine.version == crate::inference::engines::onnx::runtime::version_label(true) {
-            unavailable("Pinned ONNX CPU and CUDA components are installed")
-        } else {
-            unavailable("Existing ONNX Runtime is unverified; preserve it before reinstalling")
-        };
-    }
-    if engine.name == "litert" {
-        if os != "windows" || arch != "x86_64" {
-            return unavailable("LiteRT installation currently supports Windows x64 only");
-        }
-        if !engine.managed {
-            return unavailable(
-                "External LiteRT runtime: fix or remove LITERT_LIBRARY_PATH to use the managed installation",
-            );
-        }
-        if !engine.installed {
-            return EngineAction::Install;
-        }
-        return if engine.version == crate::inference::engines::litert::version_label(false) {
-            EngineAction::Install
-        } else if engine.version == crate::inference::engines::litert::version_label(true) {
-            unavailable("Pinned CPU and GPU runtime components are installed")
-        } else {
-            unavailable("Existing LiteRT DLL is unverified; preserve it before reinstalling")
-        };
-    }
-    if engine.name == UNSLOTH_NAME && (os != "windows" || arch != "x86_64") {
-        return unavailable("llama-cpp-unsloth packages currently support Windows x64 only");
-    }
-    if matches!(
-        engine.name,
-        crate::inference::engines::speech::NAME | crate::inference::engines::trellis::NAME
-    ) {
-        return if engine.installed {
-            unavailable("This engine uses a pinned build")
-        } else if os == "windows"
-            && arch == "x86_64"
-            && crate::engine_inventory::installation_available(engine)
-        {
-            EngineAction::Install
-        } else {
-            unavailable("This engine requires Windows x64 and a Vulkan driver")
-        };
-    }
-    if engine.name == crate::inference::engines::basalt::NAME
-        && (os != "windows"
-            || arch != "x86_64"
-            || !crate::inference::engines::basalt::supported_host())
-    {
-        return unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13");
-    }
-    if matches!(
-        engine.name,
-        crate::inference::engines::audio::unsloth::NAME
-            | crate::inference::engines::sd_server::unsloth::NAME
-    ) {
-        return if engine.installed {
-            unavailable("Existing pinned Unsloth installation is preserved")
-        } else if os == "windows"
-            && arch == "x86_64"
-            && crate::engine_inventory::installation_available(engine)
-        {
-            EngineAction::Install
-        } else {
-            unavailable("Requires Windows x64 and a compatible NVIDIA GPU and CUDA driver")
-        };
-    }
-    if engine.name == crate::inference::engines::whisper::unsloth::NAME {
-        return if engine.installed {
-            unavailable("Pinned Unsloth Whisper build is installed")
-        } else if os == "windows"
-            && arch == "x86_64"
-            && crate::engine_inventory::installation_available(engine)
-        {
-            EngineAction::Install
-        } else {
-            unavailable("Requires the matching llama-cpp-unsloth build on Windows x64")
-        };
-    }
-    if engine.installed && !engine.managed {
-        return unavailable("Externally managed; update using its original installation method");
-    }
-    if engine.installed {
-        let supported = match engine.name {
-            "audio-cpp" => os == "windows" && arch == "x86_64",
-            "llama-server"
-            | UNSLOTH_NAME
-            | "llama-server-prism"
-            | "sd-server"
-            | "nemo-speech"
-            | "whisper-cpp"
-            | "crispasr"
-            | "needle"
-            | crate::inference::engines::basalt::NAME => os == "windows" && arch == "x86_64",
-            _ => return unavailable("Automatic update is not implemented for this engine"),
-        };
-        if !supported {
-            return unavailable("Automatic update is unavailable on this platform");
-        }
-    } else if install_engine_kind(engine.name).is_none() {
-        return unavailable("Installation is unavailable for this engine");
-    } else if !matches!(os, "windows" | "linux" | "android" | "macos") {
-        return unavailable("Installation is unavailable on this platform");
-    }
     match engine.latest.as_str() {
         "Checking…" => {
             return unavailable("Checking release metadata; wait for the check to finish");
@@ -661,9 +534,6 @@ pub(crate) fn engine_action_on(engine: &EngineRow, os: &str, arch: &str) -> Engi
             return unavailable("Check versions before installing or updating");
         }
         _ => {}
-    }
-    if !engine.installed {
-        return EngineAction::Install;
     }
     if engine.name == "needle" && release_status(engine) == "Revision unknown" {
         return unavailable("Cannot verify Needle installation receipt; update refused");

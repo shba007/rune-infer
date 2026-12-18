@@ -22,7 +22,8 @@
     if (!next) return;
     event.preventDefault();
     pick(next.layer);
-    document.getElementById(`observed-layer-${next.layer}`)?.focus();
+    const root = (event.currentTarget as HTMLElement).getRootNode() as Document | ShadowRoot;
+    root.getElementById(`observed-layer-${next.layer}`)?.focus();
   }
 
   function opacity(sample: number) {

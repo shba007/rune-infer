@@ -283,7 +283,7 @@ pub fn calculate_ram_budget(server: &ServerConfig) -> u64 {
     ((total_ram as f64) * ratio) as u64
 }
 
-fn detect_available_system_ram() -> Option<u64> {
+pub(crate) fn detect_available_system_ram() -> Option<u64> {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};

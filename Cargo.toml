@@ -19,13 +19,14 @@ required-features = ["master"]
 
 [features]
 default = ["cpu"]
-master = ["dep:futures-util", "dep:tokio-tungstenite"]
+master = ["dep:getrandom", "dep:futures-util", "dep:tokio-tungstenite"]
 cpu = []
 cuda = []
 vulkan = []
 metal = []
 
 [dependencies]
+getrandom = { version = "0.4.3", optional = true }
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -83,8 +84,10 @@ features = ["user-hooks"]
 name = "gateway_overhead"
 harness = false
 
-[target.'cfg(windows)'.dependencies]
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "cuda", "api-31"] }
+
+[target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
 	"Win32_System_JobObjects",
 	"Win32_System_Registry",

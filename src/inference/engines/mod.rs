@@ -4,6 +4,7 @@ pub mod crispasr;
 pub mod download;
 pub mod encoder;
 pub mod gnm;
+pub(crate) mod linux_cpu;
 pub mod litert;
 pub mod llama_server;
 pub mod needle;

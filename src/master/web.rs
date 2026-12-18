@@ -163,8 +163,16 @@ impl<S: Subscriber> Layer<S> for DashboardLogLayer {
 pub(super) fn router(state: Arc<Master>) -> Router<Arc<Master>> {
     Router::new()
         .route("/", get(index))
+        .route("/dashboard/activity.css", get(activity_styles))
+        .route("/dashboard/activity.js", get(activity_script))
         .route("/dashboard", get(index))
         .route("/dashboard/", get(index))
+        .merge(management())
+        .with_state(state)
+}
+
+pub(super) fn management() -> Router<Arc<Master>> {
+    Router::new()
         .route("/v1/dashboard/state", get(dashboard_state))
         .route("/v1/dashboard/logs", get(dashboard_logs))
         .route("/v1/dashboard/logs/clear", post(clear_logs))
@@ -198,7 +206,20 @@ pub(super) fn router(state: Arc<Master>) -> Router<Arc<Master>> {
             "/v1/dashboard/worker/engines/{name}",
             delete(worker_remove_engine),
         )
-        .with_state(state)
+}
+
+async fn activity_styles() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("assets/rune-infer-dashboard.css"),
+    )
+}
+
+async fn activity_script() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("assets/activity.js"),
+    )
 }
 
 async fn index() -> impl IntoResponse {
@@ -930,6 +951,7 @@ fn format_model_json(args: ModelRowArgs<'_>) -> Value {
             "name": c.name,
             "revision": c.revision,
             "manifest": c.manifest,
+            "local_files": c.local_files,
             "bytes": c.bytes,
         })),
         "requests": args.stats.map_or(0, |s| s.requests),
@@ -1403,6 +1425,23 @@ mod tests {
     async fn web_dashboard_serves_spa_and_enforces_auth() {
         let state = test_master();
         let app = crate::master::router(state);
+        for (path, mime) in [
+            ("/dashboard/activity.js", "text/javascript"),
+            ("/dashboard/activity.css", "text/css"),
+        ] {
+            let res = app
+                .clone()
+                .oneshot(AxumRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            assert!(
+                res.headers()[header::CONTENT_TYPE]
+                    .to_str()
+                    .unwrap()
+                    .starts_with(mime)
+            );
+        }
         for path in ["/", "/dashboard", "/dashboard/"] {
             let res = app
                 .clone()
@@ -1420,6 +1459,7 @@ mod tests {
             assert!(html.contains("Rune Infer"));
             assert!(html.contains("Models Catalog"));
             assert!(html.contains("Disk Usage"));
+            assert!(html.contains("/dashboard/activity.js"));
         }
         let unauth = app
             .oneshot(

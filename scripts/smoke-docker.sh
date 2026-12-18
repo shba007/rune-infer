@@ -52,6 +52,14 @@ wait_for_worker() {
 
 compose up --no-build --wait --wait-timeout 90 -d
 wait_for_worker '"http://worker:8080/"'
+for path in dashboard dashboard/activity.js dashboard/activity.css; do
+  compose exec -T master curl -fsS --max-time 10 "http://127.0.0.1:8080/$path" >/dev/null
+done
+catalog=$(compose exec -T master curl -fsS --max-time 15 \
+  -H "Authorization: Bearer $RUNE_MASTER_API_KEY" http://127.0.0.1:8080/v1/dashboard/state)
+for id in ben3-fp32 birefnet-matting depth-anything-v2-small; do
+  [[ $catalog == *"\"id\":\"$id\""* ]] || { echo "Missing $id in dashboard" >&2; exit 1; }
+done
 compose down --volumes
 
 smoke build worker

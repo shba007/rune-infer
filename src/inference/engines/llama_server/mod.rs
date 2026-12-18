@@ -622,6 +622,7 @@ impl InferenceEngine for LlamaServerEngine {
 
                 if is_disabled {
                     kwargs["thinking"] = serde_json::Value::Bool(false);
+                    kwargs["enable_thinking"] = serde_json::Value::Bool(false);
                     body["chat_template_kwargs"] = kwargs;
                     body["reasoning_effort"] = serde_json::json!("none");
                 } else {
@@ -633,6 +634,7 @@ impl InferenceEngine for LlamaServerEngine {
                             || t.get("type").and_then(|v| v.as_str()) == Some("enabled")
                         {
                             kwargs["thinking"] = serde_json::Value::Bool(true);
+                            kwargs["enable_thinking"] = serde_json::Value::Bool(true);
                             body["chat_template_kwargs"] = kwargs;
                         }
                     } else if !kwargs.as_object().unwrap().is_empty() {

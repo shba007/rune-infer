@@ -22,6 +22,10 @@ pub(crate) struct Defaults {
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) worker_lease_seconds: std::num::NonZeroU64,
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) dashboard_session_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) dashboard_max_sessions: std::num::NonZeroUsize,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) relay_max_body_bytes: std::num::NonZeroUsize,
 }
 
@@ -843,9 +847,9 @@ impl SamplingConfig {
             return bad("max_tokens (must be at least 1)");
         }
         if let Some(ref effort) = self.reasoning_effort {
-            let valid = ["none", "low", "medium", "high", "disabled", "off"];
+            let valid = ["none", "low", "medium", "high", "xhigh", "disabled", "off"];
             if !valid.contains(&effort.to_lowercase().as_str()) {
-                return bad("reasoning_effort (expected one of: none, low, medium, high)");
+                return bad("reasoning_effort (expected one of: none, low, medium, high, xhigh)");
             }
         }
         Ok(())
@@ -1111,6 +1115,9 @@ impl ModelConfig {
     }
 
     pub fn thinking_control(&self) -> &'static str {
+        if let Some(profile) = self.reasoning_profile(None) {
+            return profile.control();
+        }
         let name_lower = self.name.to_lowercase();
         let id_lower = self.id.to_lowercase();
         if id_lower.contains("qwen")
@@ -1165,6 +1172,13 @@ impl ModelConfig {
 
         if let Some(sampling) = &self.sampling {
             sampling.validate(&self.id)?;
+            if let (Some(profile), Some(effort)) =
+                (self.reasoning_profile(None), &sampling.reasoning_effort)
+            {
+                profile
+                    .resolve(effort)
+                    .map_err(|e| anyhow::anyhow!("Model '{}': {e}", self.id))?;
+            }
         }
         if let Some(engine) = &self.engine {
             engine.validate(&self.id)?;

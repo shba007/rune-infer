@@ -184,7 +184,7 @@ pub(super) fn prepare_validated_prompt(
         serde_json::json!({})
     };
 
-    let sampling = model_config.effective_sampling(&SamplingConfig {
+    let mut sampling = model_config.effective_sampling(&SamplingConfig {
         temperature: request.temperature,
         top_p: request.top_p,
         top_k: request.top_k,
@@ -192,6 +192,24 @@ pub(super) fn prepare_validated_prompt(
         max_tokens: request.max_tokens,
         reasoning_effort: request.reasoning_effort.clone(),
     });
+
+    if let (Some(profile), Some(effort)) = (
+        model_config.reasoning_profile(None),
+        &sampling.reasoning_effort,
+    ) {
+        let resolved = profile.resolve(effort).map_err(|message| {
+            (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorResponse {
+                    error: ApiError::new(message)
+                        .with_type("invalid_request_error")
+                        .with_param("reasoning_effort")
+                        .with_code("unsupported_reasoning_effort"),
+                }),
+            )
+        })?;
+        sampling.reasoning_effort = Some(resolved.into());
+    }
 
     let is_thinking_disabled = request.normalized_thinking()
         == crate::types::NormalizedThinking::Disabled
@@ -498,6 +516,44 @@ mod tests {
         r: Result<PreparedPrompt, (StatusCode, Json<ErrorResponse>)>,
     ) -> Option<String> {
         r.err().and_then(|(_, Json(e))| e.error.code)
+    }
+
+    #[test]
+    fn basalt_efforts_are_normalized_without_changing_defaults() {
+        let mut config = model("Text", r#"["Chat"]"#, None);
+        config.id = "qwen4-unbound-35b-a3b-nvfp4".into();
+        assert!(config.reasoning_profile(None).is_none());
+        config.engine.as_mut().unwrap().supported = vec![crate::config::EngineKind::Basalt];
+        config.sampling = Some(SamplingConfig {
+            reasoning_effort: Some("low".into()),
+            ..Default::default()
+        });
+        for (input, expected) in [
+            (Some("high"), "high"),
+            (Some("xhigh"), "xhigh"),
+            (Some("off"), "none"),
+            (None, "low"),
+        ] {
+            let mut req = request("");
+            req.reasoning_effort = input.map(String::from);
+            let prepared = prepare_prompt(&req, &config).ok().unwrap();
+            assert!(
+                matches!(prepared.task, InferenceTaskRequest::ToolCall { reasoning_effort: Some(level), .. } if level == expected)
+            );
+        }
+        for unsupported in ["minimal", "medium", "max", "unknown"] {
+            let mut req = request("");
+            req.reasoning_effort = Some(unsupported.into());
+            assert_eq!(
+                rejected_with(prepare_prompt(&req, &config)).as_deref(),
+                Some("unsupported_reasoning_effort")
+            );
+        }
+        config.id = "inkling-2-mini-26.4b-nvfp4-mx8".into();
+        assert_eq!(
+            rejected_with(prepare_prompt(&request(""), &config)).as_deref(),
+            Some("unsupported_reasoning_effort")
+        );
     }
 
     #[test]

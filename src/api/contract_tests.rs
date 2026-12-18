@@ -1870,7 +1870,7 @@ fn catalog_vision_models_do_not_match_unrelated_filters() {
     for id in [
         "qwen3.5-4b-q4-k-m",
         "minicpm-o-4.5-8.2b-q8-0",
-        "qwen4-35b-a3b-gsq-rco-iq2-s",
+        "qwen4-35b-a3b-gsq-rco-iq3-s",
     ] {
         let entry = catalog
             .models
@@ -1950,6 +1950,43 @@ fn app(engine: Option<Arc<dyn InferenceEngine>>) -> (Router, Arc<AppState>) {
         config,
     ));
     (create_router((*state).clone()), state)
+}
+
+#[tokio::test]
+async fn unsupported_effort_is_a_client_error_before_model_load() {
+    let (router, state) = app(None);
+    let mut config = state.config().clone();
+    let model = &mut config.models[0];
+    let id = "qwen4-35b-a3b-gsq-rco-iq3-s";
+    model.id = id.into();
+    model.tasks.push("text-to-text".into());
+    model.engine = Some(crate::config::EngineConfig {
+        supported: vec![crate::config::EngineKind::LlamaServer],
+        preferred: None,
+    });
+    state.reload_catalog(config);
+    let response = router
+        .clone()
+        .oneshot(Request::get("/v1/models").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+    let info = &body["data"][0];
+    assert_eq!(info["thinking_control"], "reasoning_effort");
+    assert_eq!(
+        info["reasoning_efforts"],
+        serde_json::json!(["none", "low", "high", "xhigh"])
+    );
+    assert!(info["reasoning_effort_aliases"].get("medium").is_none());
+    let response = router.oneshot(Request::post("/v1/chat/completions")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::json!({"model":id, "messages":[{"role":"user","content":"hello"}], "reasoning_effort":"medium"}).to_string())).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), 8192).await.unwrap()).unwrap();
+    assert_eq!(body["error"]["param"], "reasoning_effort");
+    assert_eq!(body["error"]["code"], "unsupported_reasoning_effort");
 }
 
 #[tokio::test]

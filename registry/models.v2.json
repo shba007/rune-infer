@@ -13772,7 +13772,7 @@
       },
       "param_count": "Small (25M)",
       "engine": "litert",
-      "format": "other",
+      "format": "tflite",
       "capabilities": [
         "Depth Estimation"
       ],
@@ -13949,7 +13949,7 @@
             "tasks": [
               "image-to-depth"
             ],
-            "capabilities": [],
+            "capabilities": ["Depth Estimation"],
             "local": {
               "params": null,
               "bits_per_weight": null,
@@ -14049,7 +14049,7 @@
                   "filename": "depth_anything_v2_large_gpu_fp32.tflite",
                   "size_bytes": 1337072996,
                   "sha256": "1a4bf05de63bb60a450ad8b8de834a612d6de748df5095785976c58605a7d705",
-                  "url": "https://huggingface.co/depth-anything/Depth-Anything-V2-Large-hf/resolve/7581137eff8d4e94f6e796d3baea0e9fa79b22d2/depth_anything_v2_large_gpu_fp32.tflite"
+                  "url": ""
                 }
               ]
             }
@@ -14090,7 +14090,7 @@
         "tasks": [
           "image-to-depth"
         ],
-        "capabilities": [],
+        "capabilities": ["Depth Estimation"],
         "local": {
           "params": null,
           "bits_per_weight": null,
@@ -16459,6 +16459,16 @@
     }
   ],
   "extensions": {
+    "reasoning_profiles": {
+      "qwen3.5-4b-q4-k-m": "llama-toggle",
+      "minicpm-o-4.5-8.2b-q8-0": "llama-toggle",
+      "ornith-1.5-9b-q8-0": "llama-toggle",
+      "qwen4-35b-a3b-gsq-rco-iq3-s": "llama-qwen4",
+      "qwen4-heretic-35b-a3b-iq2-m": "llama-qwen4",
+      "qwen4-unbound-35b-a3b-nvfp4": "basalt-qwen4",
+      "qwen4-35b-a3b-nvfp4": "basalt-qwen4",
+      "inkling-2-mini-26.4b-nvfp4-mx8": "basalt-none"
+    },
     "model_id_aliases": {
       "moss-image-sft": "moss-image-sft-5.1b-q8-0",
       "qwen-image-edit-2511": "qwen-image-edit-2511-20.4b-q3-k-l",
