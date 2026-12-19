@@ -3,6 +3,13 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.27.0](https://github.com/shba007/rune-infer/compare/v0.26.0..v0.27.0) - 2026-12-19
+
+#### 🚀 Features
+- add Muse Glimmer model and update Whisper integration - ([eced945](https://github.com/shba007/rune-infer/commit/eced945ead1f8928e4a2d856a11d41748dae6b51)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.26.0](https://github.com/shba007/rune-infer/compare/v0.25.1..v0.26.0) - 2026-12-18
 
 #### 🚀 Features
