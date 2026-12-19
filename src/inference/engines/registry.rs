@@ -99,7 +99,27 @@ pub(crate) struct PreferredWhisper {
     pub(crate) tag: String,
     pub(crate) version: String,
     pub(crate) llama_tag: String,
+    runtime: Option<PreferredLlama>,
     pub(crate) package: File,
+}
+
+impl PreferredWhisper {
+    pub(crate) fn runtime_release(&self) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
+        let Some(runtime) = &self.runtime else {
+            return Ok(None);
+        };
+        if runtime.tag != self.llama_tag {
+            return Err("Whisper requires a matching GGML runtime".into());
+        }
+        let driver = super::download::detect_host_cuda_version();
+        let caps = if driver.is_some() {
+            cuda_compute_capabilities()
+        } else {
+            Vec::new()
+        };
+        let package = preferred_llama_package(runtime, driver, &caps).unwrap_or(&runtime.cpu);
+        preferred_llama_release(runtime, package).map(Some)
+    }
 }
 
 pub(crate) fn preferred_whisper() -> Option<&'static PreferredWhisper> {
@@ -1386,6 +1406,20 @@ fn parse_llama(body: &[u8]) -> Result<serde_json::Value, Box<dyn Error>> {
 }
 
 fn parse_llama_engine(body: &[u8], engine_id: &str) -> Result<serde_json::Value, Box<dyn Error>> {
+    parse_llama_for(
+        body,
+        engine_id,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )
+}
+
+fn parse_llama_for(
+    body: &[u8],
+    engine_id: &str,
+    os: &str,
+    arch: &str,
+) -> Result<serde_json::Value, Box<dyn Error>> {
     let registry: Registry = serde_json::from_slice(body)?;
     if !crate::registry_document::supports_version(registry.schema_version) {
         return Err("Unsupported engine registry schema".into());
@@ -1449,6 +1483,21 @@ fn parse_llama_engine(body: &[u8], engine_id: &str) -> Result<serde_json::Value,
     {
         return Err("Invalid engine build".into());
     }
+    // Upstream stopped shipping Intel Mac archives. Preserve the real build identity.
+    let (tag, version) = if engine_id == "llama-server" && (os, arch) == ("macos", "x86_64") {
+        engine
+            .versions
+            .iter()
+            .filter(|(_, v)| {
+                v.artifacts
+                    .iter()
+                    .any(|a| a.platform.os == os && a.platform.arch == arch)
+            })
+            .max_by_key(|(_, v)| v.release_number)
+            .ok_or("No Intel Mac llama-server build")?
+    } else {
+        (tag, version)
+    };
     let mut assets = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut platforms = std::collections::HashSet::new();
@@ -1506,7 +1555,7 @@ fn parse_llama_engine(body: &[u8], engine_id: &str) -> Result<serde_json::Value,
             if !seen.insert(name.to_string()) {
                 return Err("Duplicate engine archive name".into());
             }
-            if platform.os == std::env::consts::OS && platform.arch == std::env::consts::ARCH {
+            if platform.os == os && platform.arch == arch {
                 assets.push(serde_json::json!({"name": name, "browser_download_url":file.url, "digest":format!("sha256:{}", file.sha256), "size":file.size_bytes}));
             }
         }
@@ -1639,11 +1688,11 @@ mod tests {
     fn unsloth_default_selects_matching_windows_packages_only() {
         let registry: Registry = serde_json::from_str(crate::registry_document::ENGINES).unwrap();
         let preferred = registry.extensions.llama_windows_x64.unwrap();
-        assert_eq!(
-            preferred.tag,
-            registry.extensions.whisper_windows_x64.unwrap().llama_tag,
-            "Unsloth Whisper loads its GGML DLLs from the pinned Unsloth llama.cpp bundle"
-        );
+        let whisper = registry.extensions.whisper_windows_x64.unwrap();
+        let runtime = whisper.runtime.as_ref().unwrap_or(&preferred);
+        assert_eq!(runtime.tag, whisper.llama_tag);
+        preferred_llama_release(runtime, &runtime.cpu).unwrap();
+        preferred_llama_release(runtime, &runtime.cuda.as_ref().unwrap().package).unwrap();
         let caps = ["12.0".to_owned()];
         let cpu = preferred_llama_package(&preferred, None, &[]).unwrap();
         let gpu = preferred_llama_package(&preferred, Some((13, 5)), &caps).unwrap();
@@ -1665,12 +1714,14 @@ mod tests {
             assert_eq!(selected["assets"][0]["browser_download_url"], package.url);
         }
         let release = preferred_llama_release(&preferred, gpu).unwrap();
-        assert_eq!(release["rune_build_tag"], "b13029");
+        assert_eq!(release["rune_build_tag"], "b13171");
         assert!(release["rune_registry_versions"]["12603"].is_null());
         assert_eq!(release["rune_registry_versions"]["12651"], 4);
         assert_eq!(release["rune_registry_versions"]["12776"], 5);
         assert_eq!(release["rune_registry_versions"]["12966"], 6);
         assert_eq!(release["rune_registry_versions"]["13029"], 7);
+        assert_eq!(release["rune_registry_versions"]["13146"], 8);
+        assert_eq!(release["rune_registry_versions"]["13171"], 9);
         assert_eq!(
             release["rune_preselected_asset"],
             release["assets"][0]["name"]
@@ -1715,7 +1766,7 @@ mod tests {
     #[test]
     fn sd_registry_contains_verified_bundles_and_ordered_commits() {
         let release = parse_sd(SEED).unwrap();
-        let latest = "master-1221-9e2415c";
+        let latest = "master-1260-4aaf34b";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["c6dfa9d"], 1);
         assert_eq!(release["rune_registry_revisions"]["3be2378"], 2);
@@ -1736,7 +1787,7 @@ mod tests {
                 Some(std::cmp::Ordering::Less)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit 9e2415c", latest),
+                compare_sd_registry(&revisions, "commit 4aaf34b", latest),
                 Some(std::cmp::Ordering::Equal)
             );
             assert_eq!(
@@ -1761,7 +1812,7 @@ mod tests {
     #[test]
     fn crispasr_registry_validates_artifacts_and_release_order() {
         let release = parse_crispasr(SEED).unwrap();
-        assert_eq!(release["tag_name"], "v0.8.59");
+        assert_eq!(release["tag_name"], "v0.8.61");
         assert_eq!(release["rune_registry_revisions"]["0.8.48"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.8.49"], 2);
         assert_eq!(release["rune_registry_revisions"]["0.8.55"], 3);
@@ -1775,13 +1826,13 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "crispasr")
             .unwrap();
-        engine["versions"]["v0.8.59"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["v0.8.61"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_crispasr(&serde_json::to_vec(&bad).unwrap()).is_err());
     }
     #[test]
     fn audio_registry_requires_complete_verified_bundles() {
         let release = parse_audio(SEED).unwrap();
-        let latest = "v0.9.8";
+        let latest = "v0.9.8-mr3-acemusic";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.9.3"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.9.6"], 2);
@@ -1837,7 +1888,7 @@ mod tests {
     fn litert_registry_pins_all_runtime_components() {
         let files = parse_litert(SEED).unwrap();
         assert_eq!(files.len(), 3);
-        assert_eq!(files["cpu"].size_bytes, 10182656);
+        assert_eq!(files["cpu"].size_bytes, 10496512);
         let mut value: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = value["engines"]
             .as_array_mut()
@@ -1845,7 +1896,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "litert")
             .unwrap();
-        engine["versions"]["2.4.1"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["2.5.0"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(parse_litert(&serde_json::to_vec(&value).unwrap()).is_err());
         let engine = value["engines"]
             .as_array_mut()
@@ -1873,17 +1924,20 @@ mod tests {
     }
     #[test]
     fn seed_is_valid_and_pinned() {
-        let r = parse_llama(SEED).unwrap();
-        assert_eq!(r["tag_name"], "b13146");
-        assert_eq!(r["published_at"], "2026-12-10");
+        let intel = parse_llama_for(SEED, "llama-server", "macos", "x86_64").unwrap();
+        assert_eq!(intel["tag_name"], "b13146");
+        assert_eq!(intel["published_at"], "2026-12-10");
+        let r = parse_llama_for(SEED, "llama-server", "linux", "x86_64").unwrap();
+        assert_eq!(r["tag_name"], "b13494");
+        assert_eq!(r["published_at"], "2026-12-19");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 13146, 13146),
+            compare_llama_build(&order, 13494, 13494),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 13024, 13146),
+            compare_llama_build(&order, 13146, 13494),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1908,8 +1962,16 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b13146"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
-        assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
+        engine["versions"]["b13494"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        assert!(
+            parse_llama_for(
+                &serde_json::to_vec(&v).unwrap(),
+                "llama-server",
+                "linux",
+                "x86_64"
+            )
+            .is_err()
+        );
         v["schema_version"] = 9.into();
         assert!(parse_llama(&serde_json::to_vec(&v).unwrap()).is_err());
     }
