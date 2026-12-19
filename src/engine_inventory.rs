@@ -150,12 +150,7 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
         trellis::NAME => registry::trellis_windows().is_some(),
         audio_unsloth::NAME => audio_unsloth::supported_host(),
         sd_unsloth::NAME => sd_unsloth::supported_host(),
-        whisper_unsloth::NAME => row
-            .path
-            .parent()
-            .and_then(Path::parent)
-            .and_then(whisper_unsloth::paired_llama)
-            .is_some(),
+        whisper_unsloth::NAME => registry::preferred_whisper().is_some(),
         _ => true,
     };
     if supported {

@@ -48,15 +48,22 @@ pub(crate) fn installed_version(executable: &Path) -> Option<String> {
 
 pub(crate) fn paired_llama(bin: &Path) -> Option<PathBuf> {
     let expected = preferred_whisper()?;
-    let root = bin.join(UNSLOTH_DIRECTORY);
+    [
+        bin.join(DIRECTORY).join(UNSLOTH_DIRECTORY),
+        bin.join(UNSLOTH_DIRECTORY),
+    ]
+    .into_iter()
+    .find_map(|root| matching_runtime(&root, &expected.llama_tag))
+}
+
+fn matching_runtime(root: &Path, tag: &str) -> Option<PathBuf> {
     let receipt: serde_json::Value =
         serde_json::from_slice(&std::fs::read(root.join(".rune-engine.json")).ok()?).ok()?;
-    if receipt["engine"].as_str() != Some(UNSLOTH_NAME)
-        || receipt["version"].as_str() != Some(expected.llama_tag.as_str())
+    if receipt["engine"].as_str() != Some(UNSLOTH_NAME) || receipt["version"].as_str() != Some(tag)
     {
         return None;
     }
-    let binary = managed_binary(&root, "llama-server.exe")?
+    let binary = managed_binary(root, "llama-server.exe")?
         .canonicalize()
         .ok()?;
     let directory = binary.parent()?;
@@ -80,11 +87,23 @@ pub(crate) fn bundled_server(root: &Path) -> Result<PathBuf> {
 
 pub(crate) fn install(bin: &Path, destination: &Path) -> Result<PathBuf> {
     let pin = preferred_whisper().context("Unsloth Whisper is unsupported on this platform")?;
-    ensure!(
-        paired_llama(bin).is_some(),
-        "Install llama-cpp-unsloth {} before installing Unsloth Whisper",
-        pin.llama_tag
-    );
+    let client = download::create_download_client().map_err(|e| anyhow::anyhow!("{e}"))?;
+    // Slim Whisper builds require an exact GGML revision, independent of the chat engine.
+    if let Some(release) = pin.runtime_release().map_err(|e| anyhow::anyhow!("{e}"))? {
+        let runtime = destination.join(UNSLOTH_DIRECTORY);
+        super::super::llama_server::install::install_release(&client, &release, runtime.clone())
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        ensure!(
+            matching_runtime(&runtime, &pin.llama_tag).is_some(),
+            "Invalid Whisper GGML runtime"
+        );
+    } else {
+        ensure!(
+            paired_llama(bin).is_some(),
+            "Install llama-cpp-unsloth {} before installing Unsloth Whisper",
+            pin.llama_tag
+        );
+    }
     let archive = pin
         .package
         .url
@@ -92,7 +111,6 @@ pub(crate) fn install(bin: &Path, destination: &Path) -> Result<PathBuf> {
         .next()
         .context("Invalid Whisper archive URL")?;
     std::fs::create_dir_all(destination)?;
-    let client = download::create_download_client().map_err(|e| anyhow::anyhow!("{e}"))?;
     download::download_and_extract_sized(
         &client,
         &pin.package.url,
@@ -283,6 +301,12 @@ mod tests {
         assert!(paired_llama(&root).is_none());
         receipt(&pin.llama_tag);
         assert_eq!(paired_llama(&root).unwrap(), llama.canonicalize().unwrap());
+        let private = whisper.join(UNSLOTH_DIRECTORY);
+        std::fs::rename(&llama, &private).unwrap();
+        assert_eq!(
+            paired_llama(&root).unwrap(),
+            private.canonicalize().unwrap()
+        );
         let manifest = |llama_tag: &str| {
             std::fs::write(
                 whisper.join("UNSLOTH_WHISPER_PREBUILT_INFO.json"),

@@ -4776,6 +4776,64 @@
         "sha256": "5e1c617864bac1d6fd6c7c605bc0b29fe6739bdf45875a719353ca7bf46e9528",
         "size_bytes": 24055844576
       }
+    },
+    {
+      "id": "muse-glimmer-1.5-30b-ud-iq2-m",
+      "name": "Muse Glimmer 1.5 30B (UD-IQ2_M)",
+      "description": "Meta's multimodal reasoning model with Unsloth dynamic IQ2_M weights and a Q4_K_M vision projector.",
+      "release_date": "2026-12-18",
+      "capabilities": [
+        "Chat",
+        "Vision",
+        "Reasoning",
+        "Tool Call",
+        "Structured Output"
+      ],
+      "tasks": [
+        "text-to-text",
+        "text-image-to-text",
+        "text-video-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "sampling": {
+        "temperature": 1,
+        "top_p": 0.95,
+        "top_k": 64,
+        "reasoning_effort": "low"
+      },
+      "local": {
+        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Muse-Glimmer-1.5-30B-GGUF\\Muse-Glimmer-1.5-30B-UD-IQ2_M.gguf",
+        "params": 29600000000,
+        "bits_per_weight": null,
+        "context_length": 62513,
+        "gpu_layers": 99,
+        "args": "--no-mmproj-offload -fa on -ub 128"
+      },
+      "extra": {
+        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Muse-Glimmer-1.5-30B-GGUF\\mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+        "sha256": "83973dd66f8775abfddc37c5cf19c84be5e5834fd07ae50c1cfbe0dcfacd5043",
+        "size_bytes": 12251578656
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+          }
+        ]
+      },
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+          }
+        ]
+      }
     }
   ]
 }

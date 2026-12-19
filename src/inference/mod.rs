@@ -567,6 +567,18 @@ mod tests {
         assert_eq!(engine.id(), "m1");
     }
 
+    fn wait_for_load_waiters(barrier: &Arc<registry::LoadBarrier>, count: usize) {
+        // The test and registry own one reference each. Every waiting caller holds a clone.
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while Arc::strong_count(barrier) < count + 2 {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "load waiters did not arrive"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn test_concurrent_waiting_on_loading_barrier() {
         let state = Arc::new(AppState::new(&crate::config::ModelRegistry::default()));
@@ -584,7 +596,7 @@ mod tests {
             })
             .collect();
 
-        std::thread::sleep(Duration::from_millis(50));
+        wait_for_load_waiters(&barrier, handles.len());
 
         let loaded_engine: Arc<dyn traits::InferenceEngine> = Arc::new(MockEngine("m2"));
         {
@@ -620,7 +632,7 @@ mod tests {
             })
             .collect();
 
-        std::thread::sleep(Duration::from_millis(50));
+        wait_for_load_waiters(&barrier, handles.len());
 
         {
             let mut reg = state.registry.lock().unwrap();

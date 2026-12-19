@@ -143,7 +143,7 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
             registry_revisions: None,
             published_at: None,
             detail: format!(
-                "Reviewed Whisper {} · requires llama-cpp-unsloth {}",
+                "Reviewed Whisper {} · paired GGML runtime {}",
                 pin.version, pin.llama_tag
             ),
             whisper_gpu: None,

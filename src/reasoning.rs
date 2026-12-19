@@ -7,6 +7,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Profile {
     LlamaQwen4,
+    LlamaMuse,
     LlamaToggle,
     BasaltQwen4,
     BasaltNone,
@@ -47,13 +48,14 @@ fn profiles() -> &'static BTreeMap<String, Profile> {
 impl Profile {
     fn engine(self) -> EngineKind {
         match self {
-            Self::LlamaQwen4 | Self::LlamaToggle => EngineKind::LlamaServer,
+            Self::LlamaQwen4 | Self::LlamaMuse | Self::LlamaToggle => EngineKind::LlamaServer,
             Self::BasaltQwen4 | Self::BasaltNone => EngineKind::Basalt,
         }
     }
 
     fn levels(self) -> &'static [&'static str] {
         match self {
+            Self::LlamaMuse => &["low", "medium", "high", "xhigh"],
             Self::BasaltNone | Self::LlamaToggle => &["none"],
             _ => &["none", "low", "high", "xhigh"],
         }
@@ -66,8 +68,13 @@ impl Profile {
         }
     }
 
-    const ALIASES: &'static [(&'static str, &'static str)] =
-        &[("off", "none"), ("disabled", "none")];
+    fn aliases(self) -> &'static [(&'static str, &'static str)] {
+        if self.levels().contains(&"none") {
+            &[("off", "none"), ("disabled", "none")]
+        } else {
+            &[]
+        }
+    }
 
     pub(crate) fn resolve(self, effort: &str) -> Result<&'static str, String> {
         self.levels()
@@ -75,7 +82,7 @@ impl Profile {
             .copied()
             .find(|level| level.eq_ignore_ascii_case(effort))
             .or_else(|| {
-                Self::ALIASES
+                self.aliases()
                     .iter()
                     .find(|(key, _)| key.eq_ignore_ascii_case(effort))
                     .map(|&(_, value)| value)
@@ -91,7 +98,8 @@ impl Profile {
     pub(crate) fn advertise(self, info: &mut ModelInfo, default: Option<&str>) {
         info.thinking_control = Some(self.control().into());
         info.reasoning_efforts = self.levels().iter().map(|&s| s.into()).collect();
-        info.reasoning_effort_aliases = Self::ALIASES
+        info.reasoning_effort_aliases = self
+            .aliases()
             .iter()
             .map(|&(k, v)| (k.into(), v.into()))
             .collect();
@@ -112,6 +120,7 @@ mod tests {
             let mut info = ModelInfo::new(id);
             profile.advertise(&mut info, None);
             let expected: &[&str] = match profile {
+                Profile::LlamaMuse => &["low", "medium", "high", "xhigh"],
                 Profile::BasaltNone | Profile::LlamaToggle => &["none"],
                 Profile::BasaltQwen4 | Profile::LlamaQwen4 => &["none", "low", "high", "xhigh"],
             };
@@ -121,6 +130,13 @@ mod tests {
                     profile.resolve(level).ok(),
                     expected.contains(&level).then_some(level),
                     "{id}: {level}"
+                );
+            }
+            for alias in ["off", "disabled"] {
+                assert_eq!(
+                    profile.resolve(alias).ok(),
+                    expected.contains(&"none").then_some("none"),
+                    "{id}: {alias}"
                 );
             }
             for (alias, level) in info.reasoning_effort_aliases {
