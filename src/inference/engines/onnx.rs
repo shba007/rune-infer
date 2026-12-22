@@ -6,6 +6,8 @@ mod nlu;
 mod preprocess;
 mod recipe;
 pub(crate) mod runtime;
+#[cfg(any(windows, target_os = "linux"))]
+mod specialists;
 #[cfg(test)]
 mod tests;
 pub(crate) mod vad;
@@ -42,6 +44,8 @@ enum Profile {
     Matting,
     AlphaMatting,
     Nlu,
+    GliGuard,
+    Sam,
     Vad,
     /// Catalog-declared model (`extra.onnx_recipe`), not a reviewed export.
     Recipe,
@@ -73,6 +77,13 @@ impl Profile {
             Self::Oriented => 20 * POSE_ANCHORS,
             Self::Semantic => (SIDE * SIDE) as usize,
             Self::Matting | Self::AlphaMatting => (MATTING_SIDE * MATTING_SIDE) as usize,
+            Self::Sam => 256 * 256,
+            Self::GliGuard => metadata::data()
+                .gliguard
+                .tasks
+                .iter()
+                .map(|t| t.labels.len())
+                .sum(),
             Self::Nlu => metadata::data().nlu_labels.len(),
             Self::Vad => vad::OUTPUT_VALUES,
             Self::Recipe => 0,
@@ -120,6 +131,8 @@ pub struct OnnxEngine {
     profile: Profile,
     recipe: Option<recipe::Recipe>,
     dense_face: Option<recipe::DenseFace>,
+    #[cfg(any(windows, target_os = "linux"))]
+    guard: Option<specialists::Guard>,
     #[cfg(any(windows, target_os = "linux"))]
     nlu_tokenizer: Option<tokenizers::Tokenizer>,
     runtime: PathBuf,
@@ -219,11 +232,17 @@ impl OnnxEngine {
         }
         Ok(Self {
             id: model.id.clone(),
-            model: model_path,
+
             profile,
             recipe,
             dense_face,
             #[cfg(any(windows, target_os = "linux"))]
+            guard: (profile == Profile::GliGuard)
+                .then(|| specialists::Guard::load(&model_path))
+                .transpose()
+                .map_err(|e| e.to_string())?,
+            #[cfg(any(windows, target_os = "linux"))]
+            model: model_path,
             nlu_tokenizer,
             runtime,
             helper,

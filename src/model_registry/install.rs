@@ -482,7 +482,7 @@ pub(super) fn install_with(
         "tasks": tasks, "capabilities": model.capabilities, "engine": [model.engine], "local": {"path": local_path}});
     if model.engine == "basalt" {
         entry["local"]["context_length"] = serde_json::json!(
-            crate::inference::engines::registry::basalt_windows()
+            crate::inference::engines::registry::basalt_package()
                 .context("Basalt pilot profile is unavailable")?
                 .initial_context_length
         );
@@ -517,6 +517,7 @@ pub(super) fn install_with(
                 [a] if a == crate::inference::engines::speech::DIALOGUE_CAPABILITY => {
                     defaults.tasks == [crate::inference::engines::speech::DIALOGUE_TASK]
                 }
+                [a] if a == "Image Upscale" => defaults.tasks == ["image-to-image"],
                 [a] if a == "Video Generation" => defaults.tasks == ["text-to-video"],
                 [a] if a == "Decision" => {
                     defaults.tasks == ["text-to-decision"]
@@ -525,6 +526,8 @@ pub(super) fn install_with(
                 }
                 [a] if a == "Embedding" => defaults.tasks == ["text-to-embedding"],
                 [a] if a == "Reranking" => defaults.tasks == ["text-to-ranking"],
+                [a] if a == "Moderation" => defaults.tasks == ["text-to-moderation"],
+                [a] if a == "Prompted Segmentation" => defaults.tasks == ["image-to-segmentation"],
                 [a] if a == "Nlu" => defaults.tasks == ["text-to-intent"],
                 [a] if a == "Voice Activity Detection" => defaults.tasks == ["audio-to-vad"],
                 [a] if a == "Wake Word Detection" => defaults.tasks == ["audio-to-wakeword"],

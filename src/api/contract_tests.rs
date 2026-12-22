@@ -1741,7 +1741,22 @@ async fn models_list_excludes_missing_local_assets() {
     let mut missing_projector = config.models[0].clone();
     missing_projector.id = "missing-projector".into();
     missing_projector.mmproj_path = Some("missing-projector-fixture.gguf".into());
-    config.models.extend([missing_weights, missing_projector]);
+    let mut missing_vae = config.models[0].clone();
+    missing_vae.id = "missing-vae".into();
+    missing_vae.vae_path = Some("missing-vae.safetensors".into());
+    let mut missing_adapter = config.models[0].clone();
+    missing_adapter.id = "missing-adapter".into();
+    missing_adapter.lora.push(crate::config::LoraConfig {
+        name: "adapter".into(),
+        path: "absent.gguf".into(),
+        scale: 1.0,
+    });
+    config.models.extend([
+        missing_weights,
+        missing_projector,
+        missing_vae,
+        missing_adapter,
+    ]);
     state.reload_catalog(config);
 
     let response = router

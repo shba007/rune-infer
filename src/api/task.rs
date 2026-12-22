@@ -179,9 +179,8 @@ impl Requirements {
             }
             ImageEmbedding { .. } => Self::new(&["image"], "embedding", "image-embedding"),
             RecognizeObjects { .. } => Self::new(&["text", "image"], "detection", "recognition"),
-            ImageUpscale { .. } | ImageRestoration { .. } => {
-                Self::new(&["image"], "image", "processing")
-            }
+            ImageUpscale { .. } => Self::new(&["image"], "image", "upscale"),
+            ImageRestoration { .. } => Self::new(&["image"], "image", "processing"),
             ImageStyleTransfer { .. } => Self::new(&["image"], "image", "processing"),
             ImageGrounding { .. } => Self::new(&["text", "image"], "detection", "grounding"),
             Decision { images, text, .. } => Self::new(
@@ -468,6 +467,9 @@ impl Requirements {
                         | "transcription"
                         | "speech"
                 ),
+                SdServer if model.modality == crate::config::Modality::ImageUpscale => {
+                    self.operation == "upscale"
+                }
                 SdServer => matches!(self.operation, "generation" | "edit"),
                 AudioCpp => matches!(self.operation, "transcription" | "speech" | "diarization"),
                 NemoSpeech | WhisperCpp => {
@@ -479,10 +481,14 @@ impl Requirements {
                 ),
                 Basalt => {
                     self.operation == "chat"
-                        && self
-                            .inputs
-                            .iter()
-                            .all(|input| matches!(*input, "text" | "image"))
+                        && self.inputs.iter().all(|input| {
+                            matches!(*input, "text" | "image")
+                                || (*input == "video"
+                                    && matches!(
+                                        model.reasoning_profile(Some(Basalt)),
+                                        Some(crate::reasoning::Profile::BasaltMuse)
+                                    ))
+                        })
                 }
                 Needle => {
                     self.operation == "chat" && self.inputs.iter().all(|input| *input == "text")
@@ -496,15 +502,17 @@ impl Requirements {
                     );
                 }
                 Onnx => {
-                    matches!(self.operation, "nlu" | "voice-activity" | "video-matting")
-                        || matches!(
-                            self.operation,
-                            "detection"
-                                | "segmentation"
-                                | "matting"
-                                | "classification"
-                                | "image-embedding"
-                        ) && self.inputs == ["image"]
+                    matches!(
+                        self.operation,
+                        "nlu" | "moderation" | "voice-activity" | "video-matting"
+                    ) || matches!(
+                        self.operation,
+                        "detection"
+                            | "segmentation"
+                            | "matting"
+                            | "classification"
+                            | "image-embedding"
+                    ) && self.inputs == ["image"]
                 }
                 Litert => self.operation == "depth",
                 SherpaOnnx => self.operation == "wake-word",
@@ -696,6 +704,23 @@ mod companion_tests {
                 .is_err()
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn upscale_is_distinct_from_editing() {
+        let entry:crate::schema::ModelEntry=serde_json::from_value(serde_json::json!({
+            "id":"upscale","name":"Upscale","tasks":["image-to-image"],"capabilities":["Image Upscale"],
+            "engine":["sd-server"],"local":{"path":"unused.safetensors"}
+        })).unwrap();
+        let model = ModelConfig::try_from(entry).unwrap();
+        for operation in ["upscale", "edit", "generation"] {
+            assert_eq!(
+                Requirements::new(&["image"], "image", operation)
+                    .validate(&model, Some(EngineKind::SdServer))
+                    .is_ok(),
+                operation == "upscale"
+            );
+        }
     }
 
     #[tokio::test]

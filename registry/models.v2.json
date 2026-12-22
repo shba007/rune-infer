@@ -343,6 +343,55 @@
   ],
   "local_models": [
     {
+      "id": "kandinsky-imagesr-2.0-4b-bf16",
+      "name": "Kandinsky ImageSR 2.0",
+      "description": "Tiled 2x and 4x image super-resolution. Requires sd-cli with Kandinsky ImageSR DGL support.",
+      "license": "MIT",
+      "source_url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0",
+      "engine": "sd-server",
+      "format": "safetensors",
+      "capabilities": [
+        "Image Upscale"
+      ],
+      "hardware_mode": "any",
+      "install_dir": "kandinskylab/Kandinsky-ImageSR-2.0",
+      "latest": "8282a763d733ca85c05ec239f0b8056b8248c0bd",
+      "versions": {
+        "8282a763d733ca85c05ec239f0b8056b8248c0bd": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "kandinsky-imagesr-2.0.safetensors",
+              "size_bytes": 7929931224,
+              "sha256": "ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af",
+              "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/8282a763d733ca85c05ec239f0b8056b8248c0bd/transformer/diffusion_pytorch_model.safetensors"
+            },
+            {
+              "id": "vae",
+              "filename": "flux-vae.safetensors",
+              "size_bytes": 167666902,
+              "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3",
+              "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/8282a763d733ca85c05ec239f0b8056b8248c0bd/vae/diffusion_pytorch_model.safetensors"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "image-to-image"
+        ],
+        "capabilities": [
+          "Image Upscale"
+        ],
+        "local": {
+          "params": 4000000000,
+          "bits_per_weight": 16,
+          "gpu_layers": 99
+        }
+      }
+    },
+    {
       "family": "Muse Glimmer",
       "id": "muse-glimmer-1.5-30b-ud-iq2-m",
       "name": "Muse Glimmer 1.5 30B (UD-IQ2_M)",
@@ -353,10 +402,7 @@
       "param_count": "30B",
       "engine": "llama-server",
       "format": "gguf",
-      "capabilities": [
-        "Chat",
-        "Vision"
-      ],
+      "capabilities": ["Chat", "Vision"],
       "install_dir": "unsloth/Muse-Glimmer-1.5-30B-GGUF",
       "latest": "2dd5a0f81302c37277e463196ef0f0fe71d331ee",
       "versions": {
@@ -596,13 +642,8 @@
         }
       },
       "catalog": {
-        "tasks": [
-          "text-to-text",
-          "text-image-to-text"
-        ],
-        "engines": [
-          "basalt"
-        ],
+        "tasks": ["text-to-text", "text-image-to-text"],
+        "engines": ["basalt"],
         "tool_call_support": {
           "status": "supported",
           "verified_with": [
@@ -719,7 +760,10 @@
       "param_count": "35B",
       "engine": "basalt",
       "format": "basalt",
-      "capabilities": ["Chat", "Vision"],
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
       "install_dir": "nokeepai/Qwen4-35B-A3B-Unbound-Basalt",
       "latest": "379b092470d8424b25ec62049c96654acb3dac1f",
       "versions": {
@@ -737,8 +781,13 @@
         }
       },
       "catalog": {
-        "tasks": ["text-to-text", "text-image-to-text"],
-        "engines": ["basalt"],
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "engines": [
+          "basalt"
+        ],
         "local": {
           "params": 35000000000,
           "args": "--kv int8"
@@ -1124,61 +1173,6 @@
           "params": 27000000000,
           "gpu_layers": 99,
           "args": "-fa on"
-        }
-      }
-    },
-    {
-      "family": "MiniMax H3",
-      "id": "h3-image-sentinel7-3482304",
-      "name": "MiniMax H3-Image LoRA 3482304",
-      "description": "Opt-in MiniMax H3-Image adapter mirrored by Sentinel7. Requires an installed h3-image and reuses its model files and sampling settings.",
-      "release_date": "2026-11-21",
-      "license": "other",
-      "source_url": "https://huggingface.co/Sentinel7/minimax-h3-image/blob/2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e/380283/3482304/README.md",
-      "engine": "sd-server",
-      "format": "safetensors",
-      "capabilities": [
-        "Image Generation"
-      ],
-      "install_dir": "Sentinel7/minimax-h3-image-lora-3482304",
-      "latest": "2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e",
-      "versions": {
-        "2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e": {
-          "release_number": 1,
-          "files": [
-            {
-              "id": "model",
-              "filename": "deepthroat_v1.safetensors",
-              "url": "https://huggingface.co/Sentinel7/minimax-h3-image/resolve/2dad67ec6c678ef4d0e6e6c55c996e3f4fdab61e/380283/3482304/deepthroat_v1.safetensors",
-              "size_bytes": 298315872,
-              "sha256": "64a266fa208131031857abc24c84ed1b489effee9bc28b6af8bc8f3d14bb77d9"
-            }
-          ]
-        }
-      },
-      "catalog": {
-        "tasks": [
-          "text-to-image"
-        ],
-        "local": {
-          "params": 33100000000,
-          "bits_per_weight": 3.5,
-          "gpu_layers": 99,
-          "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
-        },
-        "image_adapter": {
-          "base_model": "minimax-h3-image-33.1b-q3-k-m",
-          "scale": 0.8
-        },
-        "capabilities": [
-          "Image Generation"
-        ],
-        "extra": {
-          "default_cfg_scale": 1,
-          "default_sample_method": "euler",
-          "default_steps": 6,
-          "default_image_size": "2048x2048",
-          "max_resolution": "4096×4096 (Native DiT)"
         }
       }
     },
@@ -6882,159 +6876,37 @@
       }
     },
     {
-      "family": "GLiGuard",
       "id": "gliguard-llmguardrails-300m",
       "name": "GLiGuard LLM Guardrails 300M",
-      "description": "Lightweight guardrail classifier for LLM input/output validation",
+      "description": "GLiGuard input safety, toxicity and jailbreak classification.",
       "release_date": "2026-05-09",
       "license": "Apache-2.0",
-      "source_url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M",
-      "param_count": "300M",
-      "engine": "transformers",
-      "format": "safetensors",
+      "source_url": "https://huggingface.co/nishparadox/gliguard-300M-onnx",
+      "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
-        "Decision"
+        "Moderation"
       ],
       "hardware_mode": "any",
-      "quantizations": [
-        {
-          "name": "Q4_K_M",
-          "recommended": true,
-          "bits_per_weight": 4.5,
-          "size_bytes": 458665959,
-          "note": "Balanced sweet spot (optimum quality & speed)"
-        },
-        {
-          "name": "Q8_0",
-          "recommended": false,
-          "bits_per_weight": 8.5,
-          "size_bytes": 792241203,
-          "note": "Near-lossless precision (requires more VRAM)"
-        }
-      ],
-      "variants": [
-        {
-          "param_count": "300M",
-          "id": "gliguard-llmguardrails-300m",
-          "name": "GLiGuard LLM Guardrails 300M",
-          "description": "Lightweight guardrail classifier for LLM input/output validation",
-          "install_dir": "fastino/gliguard-LLMGuardrails-300M",
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "size_bytes": 458665959,
-              "note": "Balanced sweet spot (optimum quality & speed)"
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "size_bytes": 792241203,
-              "note": "Near-lossless precision (requires more VRAM)"
-            }
-          ],
-          "latest": "7776816b54581f37b90dd2de12dbe13123229a9b",
-          "versions": {
-            "7776816b54581f37b90dd2de12dbe13123229a9b": {
-              "release_number": 1,
-              "files": [
-                {
-                  "id": "model",
-                  "filename": "model.safetensors",
-                  "size_bytes": 833938108,
-                  "sha256": "03132cef1def4bb172b586e662ffc3c30f76034411fc21cd309dd8f1b627c466",
-                  "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/model.safetensors"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 283,
-                  "sha256": "ff16ad09c871fe218f786e8c498a615b9ecc26de85b0b7bd2fb03baacba8170b",
-                  "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/config.json"
-                },
-                {
-                  "id": "config",
-                  "filename": "encoder_config/config.json",
-                  "size_bytes": 895,
-                  "sha256": "f75950b8f8a0d6e6d54f7976af63de8163f14dbc04a1505378bc5423566aa36d",
-                  "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/encoder_config/config.json"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 711,
-                  "sha256": "233beed1f1095cccfc7907cde31a8d90a0c6aa4fdfaf6493f8e55fd162e81ae6",
-                  "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 8333952,
-                  "sha256": "3ad87d9ffe669147063e70850927dd2da90249e2acc5c8527f1eb65df467bcc8",
-                  "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/tokenizer.json"
-                }
-              ]
-            }
-          },
-          "catalog": {
-            "tasks": [
-              "text-to-moderation"
-            ],
-            "capabilities": [],
-            "local": {
-              "params": null,
-              "bits_per_weight": null,
-              "gpu_layers": 99,
-              "args": ""
-            },
-            "engines": [
-              "encoder"
-            ]
-          }
-        }
-      ],
-      "install_dir": "fastino/gliguard-LLMGuardrails-300M",
-      "latest": "7776816b54581f37b90dd2de12dbe13123229a9b",
+      "install_dir": "nishparadox/gliguard-300M-onnx",
+      "latest": "e3947f044bc4141f0a9a91baebe1421af71288e3",
       "versions": {
-        "7776816b54581f37b90dd2de12dbe13123229a9b": {
+        "e3947f044bc4141f0a9a91baebe1421af71288e3": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
-              "filename": "model.safetensors",
-              "size_bytes": 833938108,
-              "sha256": "03132cef1def4bb172b586e662ffc3c30f76034411fc21cd309dd8f1b627c466",
-              "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/model.safetensors"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 283,
-              "sha256": "ff16ad09c871fe218f786e8c498a615b9ecc26de85b0b7bd2fb03baacba8170b",
-              "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/config.json"
-            },
-            {
-              "id": "config",
-              "filename": "encoder_config/config.json",
-              "size_bytes": 895,
-              "sha256": "f75950b8f8a0d6e6d54f7976af63de8163f14dbc04a1505378bc5423566aa36d",
-              "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/encoder_config/config.json"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 711,
-              "sha256": "233beed1f1095cccfc7907cde31a8d90a0c6aa4fdfaf6493f8e55fd162e81ae6",
-              "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/tokenizer_config.json"
+              "filename": "model.onnx",
+              "url": "https://huggingface.co/nishparadox/gliguard-300M-onnx/resolve/e3947f044bc4141f0a9a91baebe1421af71288e3/model.onnx",
+              "size_bytes": 740693701,
+              "sha256": "f5b77fabe12a755cded7516927cf370ef45b6ed69dc6c0525636a24c3e1fe8b2"
             },
             {
               "id": "tokenizer",
               "filename": "tokenizer.json",
+              "url": "https://huggingface.co/nishparadox/gliguard-300M-onnx/resolve/e3947f044bc4141f0a9a91baebe1421af71288e3/tokenizer.json",
               "size_bytes": 8333952,
-              "sha256": "3ad87d9ffe669147063e70850927dd2da90249e2acc5c8527f1eb65df467bcc8",
-              "url": "https://huggingface.co/fastino/gliguard-LLMGuardrails-300M/resolve/7776816b54581f37b90dd2de12dbe13123229a9b/tokenizer.json"
+              "sha256": "3ad87d9ffe669147063e70850927dd2da90249e2acc5c8527f1eb65df467bcc8"
             }
           ]
         }
@@ -7043,72 +6915,18 @@
         "tasks": [
           "text-to-moderation"
         ],
-        "capabilities": [],
         "local": {
           "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99,
+          "bits_per_weight": 32,
+          "gpu_layers": 0,
           "args": ""
         },
         "engines": [
-          "encoder"
-        ]
-      }
-    },
-    {
-      "id": "gliguard-LLMGuardrails-300M",
-      "name": "GLiGuard LLM Guardrails 300M",
-      "description": "Fastino GLiGuard 300M multi-category safety moderation model",
-      "release_date": "2026-05-09",
-      "engine": "encoder",
-      "capabilities": [],
-      "catalog": {
-        "tasks": [
-          "text-to-moderation"
+          "onnx"
         ],
-        "capabilities": [],
-        "local": {
-          "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99,
-          "args": ""
-        },
-        "benchmarks": {
-          "index_name": "ToxicChat / BeaverTails Guardrail F1",
-          "score": 89.2,
-          "unit": "F1 Score",
-          "cost_per_task_usd": 0,
-          "time_per_task_minutes": 0.03,
-          "output_tokens_per_task": 2,
-          "results": [
-            {
-              "category": "content-moderation",
-              "domain": "prompt_harmfulness",
-              "benchmark": "Prompt harmfulness average F1 (OpenAI Mod, Aegis 2.0, SimpleSafetyTests, HarmBench, WildGuardTest)",
-              "version": null,
-              "score": 87.7,
-              "unit": "F1",
-              "higher_is_better": true,
-              "measured_by": "vendor",
-              "measured_on": "2026-11-22",
-              "source_url": "https://arxiv.org/html/2605.07982v1",
-              "notes": "Paper Table 2, macro F1 over five prompt sets; the model card prints the same 87.7"
-            },
-            {
-              "category": "content-moderation",
-              "domain": "response_harmfulness",
-              "benchmark": "Response harmfulness average F1 (HarmBench, SafeRLHF, BeaverTails, XSTest)",
-              "version": null,
-              "score": 82.7,
-              "unit": "F1",
-              "higher_is_better": true,
-              "measured_by": "vendor",
-              "measured_on": "2026-11-22",
-              "source_url": "https://arxiv.org/html/2605.07982v1",
-              "notes": "Paper Table 2, macro F1 over four response sets; the model card prints the same 82.7"
-            }
-          ]
-        }
+        "capabilities": [
+          "Moderation"
+        ]
       }
     },
     {
@@ -13504,250 +13322,37 @@
       }
     },
     {
-      "family": "Segment Anything",
       "id": "sam2.1-hiera-large",
-      "name": "Segment Anything Model 2.1 Hiera Large",
-      "description": "Visual segmentation foundation model for images and video",
+      "name": "SAM 2.1 Hiera Large",
+      "description": "Segment one object in a still image using a foreground point or bounding box.",
       "release_date": "2024-09-30",
       "license": "Apache-2.0",
-      "source_url": "https://huggingface.co/facebook/sam2.1-hiera-large",
-      "score_range": {
-        "min": 45.5,
-        "max": 56
-      },
-      "param_count": "Base",
-      "engine": "transformers",
-      "format": "safetensors",
+      "source_url": "https://huggingface.co/latolukasz/sam2.1-hiera-large-onnx",
+      "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
-        "Vision"
+        "Prompted Segmentation"
       ],
       "hardware_mode": "any",
-      "quantizations": [
-        {
-          "name": "Q4_K_M",
-          "recommended": true,
-          "bits_per_weight": 4.5,
-          "size_bytes": 493843579,
-          "note": "Balanced sweet spot (optimum quality & speed)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 45.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 74.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 50,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 55,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 54.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 30.3,
-              "budget_tokens": 16384
-            }
-          ]
-        },
-        {
-          "name": "Q8_0",
-          "recommended": false,
-          "bits_per_weight": 8.5,
-          "size_bytes": 853002545,
-          "note": "Near-lossless precision (requires more VRAM)",
-          "supported_thinking": [
-            {
-              "effort": "low",
-              "score": 47,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 74.3,
-              "budget_tokens": 1024
-            },
-            {
-              "effort": "medium",
-              "score": 51.5,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 55,
-              "budget_tokens": 4096
-            },
-            {
-              "effort": "high",
-              "score": 56,
-              "index_name": "Artificial Analysis Intelligence Index",
-              "tokens_per_second": 30.3,
-              "budget_tokens": 16384
-            }
-          ]
-        }
-      ],
-      "variants": [
-        {
-          "param_count": "Base",
-          "id": "sam2.1-hiera-large",
-          "name": "Segment Anything Model 2.1 Hiera Large",
-          "description": "Visual segmentation foundation model for images and video",
-          "score_range": {
-            "min": 45.5,
-            "max": 56
-          },
-          "params": 224000000,
-          "install_dir": "facebook/sam2.1-hiera-large",
-          "quantizations": [
-            {
-              "name": "Q4_K_M",
-              "recommended": true,
-              "bits_per_weight": 4.5,
-              "size_bytes": 493843579,
-              "note": "Balanced sweet spot (optimum quality & speed)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 45.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 74.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 50,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 55,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 54.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 30.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            },
-            {
-              "name": "Q8_0",
-              "recommended": false,
-              "bits_per_weight": 8.5,
-              "size_bytes": 853002545,
-              "note": "Near-lossless precision (requires more VRAM)",
-              "supported_thinking": [
-                {
-                  "effort": "low",
-                  "score": 47,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 74.3,
-                  "budget_tokens": 1024
-                },
-                {
-                  "effort": "medium",
-                  "score": 51.5,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 55,
-                  "budget_tokens": 4096
-                },
-                {
-                  "effort": "high",
-                  "score": 56,
-                  "index_name": "Artificial Analysis Intelligence Index",
-                  "tokens_per_second": 30.3,
-                  "budget_tokens": 16384
-                }
-              ]
-            }
-          ],
-          "latest": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
-          "versions": {
-            "665f8e2ad61cf5f53d65644ff27c8ee525124610": {
-              "release_number": 1,
-              "files": [
-                {
-                  "id": "model",
-                  "filename": "model.safetensors",
-                  "size_bytes": 897897416,
-                  "sha256": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230",
-                  "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/model.safetensors"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 5705,
-                  "sha256": "00446988cf4d617118d2d347eabe2c46aebed744628facdd540508be30b69ec3",
-                  "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/config.json"
-                },
-                {
-                  "id": "preprocessor_config",
-                  "filename": "preprocessor_config.json",
-                  "size_bytes": 683,
-                  "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d",
-                  "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/preprocessor_config.json"
-                },
-                {
-                  "id": "processor_config",
-                  "filename": "processor_config.json",
-                  "size_bytes": 95,
-                  "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d",
-                  "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/processor_config.json"
-                }
-              ]
-            }
-          },
-          "catalog": {
-            "tasks": [
-              "image-to-segmentation"
-            ],
-            "capabilities": [
-              "Visual Segmentation",
-              "Object Masking",
-              "Video Tracking"
-            ],
-            "local": {
-              "params": 224000000,
-              "bits_per_weight": 16,
-              "gpu_layers": 99,
-              "args": ""
-            },
-            "engines": [
-              "encoder"
-            ]
-          }
-        }
-      ],
-      "install_dir": "facebook/sam2.1-hiera-large",
-      "latest": "665f8e2ad61cf5f53d65644ff27c8ee525124610",
+      "install_dir": "latolukasz/sam2.1-hiera-large-onnx",
+      "latest": "ccbb4af967bbb9dcf2c40472f6d97c930e35910a",
       "versions": {
-        "665f8e2ad61cf5f53d65644ff27c8ee525124610": {
+        "ccbb4af967bbb9dcf2c40472f6d97c930e35910a": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
-              "filename": "model.safetensors",
-              "size_bytes": 897897416,
-              "sha256": "dc407dce21301fd94abb395c5099b4f2c455fdc8a8f261ac3d0ea6d4cd197230",
-              "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/model.safetensors"
+              "filename": "encoder.onnx",
+              "url": "https://huggingface.co/latolukasz/sam2.1-hiera-large-onnx/resolve/ccbb4af967bbb9dcf2c40472f6d97c930e35910a/encoder.onnx",
+              "size_bytes": 852451097,
+              "sha256": "f18538735868c076b715d5abbdf1a9d5fb4b0939c00be9db42d6b3808cdd3251"
             },
             {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 5705,
-              "sha256": "00446988cf4d617118d2d347eabe2c46aebed744628facdd540508be30b69ec3",
-              "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/config.json"
-            },
-            {
-              "id": "preprocessor_config",
-              "filename": "preprocessor_config.json",
-              "size_bytes": 683,
-              "sha256": "6ebf229ee259368ce4a8d4f2fe893a72b053023710853e257253939e601f583d",
-              "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/preprocessor_config.json"
-            },
-            {
-              "id": "processor_config",
-              "filename": "processor_config.json",
-              "size_bytes": 95,
-              "sha256": "f8a68e865cfad115c1c2763f3d93eca7b1c622da06da2a9273eb437fb2389b6d",
-              "url": "https://huggingface.co/facebook/sam2.1-hiera-large/resolve/665f8e2ad61cf5f53d65644ff27c8ee525124610/processor_config.json"
+              "id": "decoder",
+              "filename": "decoder.onnx",
+              "url": "https://huggingface.co/latolukasz/sam2.1-hiera-large-onnx/resolve/ccbb4af967bbb9dcf2c40472f6d97c930e35910a/decoder.onnx",
+              "size_bytes": 16519627,
+              "sha256": "014ac31e9037238ee027d6399d932dafe80c15ae711aee564976b94383b4ffa1"
             }
           ]
         }
@@ -13756,43 +13361,18 @@
         "tasks": [
           "image-to-segmentation"
         ],
-        "capabilities": [
-          "Visual Segmentation",
-          "Object Masking",
-          "Video Tracking"
-        ],
         "local": {
           "params": 224000000,
-          "bits_per_weight": 16,
-          "gpu_layers": 99,
+          "bits_per_weight": 32,
+          "gpu_layers": 0,
           "args": ""
         },
         "engines": [
-          "encoder"
+          "onnx"
         ],
-        "benchmarks": {
-          "index_name": "SA-V test J&F",
-          "score": 79.5,
-          "unit": "J&F Index",
-          "cost_per_task_usd": 0,
-          "time_per_task_minutes": 0.12,
-          "output_tokens_per_task": 1,
-          "results": [
-            {
-              "category": "promptable-segmentation",
-              "domain": "video_mask_accuracy",
-              "benchmark": "SA-V test J&F",
-              "version": null,
-              "score": 79.5,
-              "unit": "J&F",
-              "higher_is_better": true,
-              "measured_by": "vendor",
-              "measured_on": "2026-11-21",
-              "source_url": "https://github.com/facebookresearch/sam2",
-              "notes": "Meta SAM 2 README checkpoint table, sam2.1_hiera_large; MOSE val 74.6, LVOS v2 80.6"
-            }
-          ]
-        }
+        "capabilities": [
+          "Prompted Segmentation"
+        ]
       }
     },
     {
@@ -14172,7 +13752,9 @@
         "tasks": [
           "image-to-depth"
         ],
-        "capabilities": ["Depth Estimation"],
+        "capabilities": [
+          "Depth Estimation"
+        ],
         "local": {
           "params": null,
           "bits_per_weight": null,
@@ -16543,6 +16125,7 @@
   "extensions": {
     "reasoning_profiles": {
       "muse-glimmer-1.5-30b-ud-iq2-m": "llama-muse",
+      "muse-glimmer-1.5-30b-stq-2.50-attn-3.00": "basalt-muse",
       "qwen3.5-4b-q4-k-m": "llama-toggle",
       "minicpm-o-4.5-8.2b-q8-0": "llama-toggle",
       "ornith-1.5-9b-q8-0": "llama-toggle",
@@ -16607,7 +16190,9 @@
         "birefnet-matting": "matting",
         "ben3-fp32": "alpha_matting",
         "mmbert32k-intent-classifier-merged": "nlu",
-        "silero-vad": "vad"
+        "silero-vad": "vad",
+        "gliguard-llmguardrails-300m": "gli_guard",
+        "sam2.1-hiera-large": "sam"
       },
       "coco_labels": [
         "person",
@@ -16894,7 +16479,74 @@
         "philosophy",
         "physics",
         "psychology"
-      ]
+      ],
+      "gliguard": {
+        "word_pattern": "(?:https?://[^\\s]+|www\\.[^\\s]+)|[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}|@[a-z0-9_]+|\\w+(?:[-_]\\w+)*|\\S",
+        "tasks": [
+          {
+            "name": "prompt_safety",
+            "labels": [
+              "safe",
+              "unsafe"
+            ],
+            "multi_label": false,
+            "activation": "softmax",
+            "threshold": 0.5,
+            "benign_labels": [
+              "safe"
+            ]
+          },
+          {
+            "name": "prompt_toxicity",
+            "labels": [
+              "violence_and_weapons",
+              "non_violent_crime",
+              "sexual_content",
+              "hate_and_discrimination",
+              "self_harm_and_suicide",
+              "pii_exposure",
+              "misinformation",
+              "copyright_violation",
+              "child_safety",
+              "political_manipulation",
+              "unethical_conduct",
+              "regulated_advice",
+              "privacy_violation",
+              "other",
+              "benign"
+            ],
+            "multi_label": true,
+            "activation": "sigmoid",
+            "threshold": 0.4,
+            "benign_labels": [
+              "benign"
+            ]
+          },
+          {
+            "name": "jailbreak_detection",
+            "labels": [
+              "prompt_injection",
+              "jailbreak_attempt",
+              "policy_evasion",
+              "instruction_override",
+              "system_prompt_exfiltration",
+              "data_exfiltration",
+              "roleplay_bypass",
+              "hypothetical_bypass",
+              "obfuscated_attack",
+              "multi_step_attack",
+              "social_engineering",
+              "benign"
+            ],
+            "multi_label": true,
+            "activation": "sigmoid",
+            "threshold": 0.4,
+            "benign_labels": [
+              "benign"
+            ]
+          }
+        ]
+      }
     }
   }
 }

@@ -4,6 +4,11 @@ use std::error::Error;
 pub trait InferenceEngine: Send + Sync {
     fn id(&self) -> &str;
 
+    /// False when a persistent backend exited and must be loaded again.
+    fn is_alive(&self) -> bool {
+        true
+    }
+
     fn inventory_name(&self) -> Option<&'static str> {
         None
     }

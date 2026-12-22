@@ -54,13 +54,10 @@ pub async fn serve_embedded_with_management(
         .layer(tower_http::trace::TraceLayer::new_for_http())
         .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
     let result = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
+        .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
         .await
         .context("HTTP server error");
     if let Some(handle) = reaper {
-        handle.abort();
-    }
-    if let Some(handle) = registration {
         handle.abort();
     }
     result
@@ -139,16 +136,13 @@ pub async fn serve_with_inference_and_auth(
         .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
 
     let result = axum::serve(listener, app)
-        .with_graceful_shutdown(shutdown)
+        .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
         .await
         .context("HTTP server error");
     if let Some(handle) = reaper {
         handle.abort();
     }
     if let Some(handle) = watcher {
-        handle.abort();
-    }
-    if let Some(handle) = registration {
         handle.abort();
     }
     result

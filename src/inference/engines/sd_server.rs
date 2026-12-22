@@ -1,10 +1,11 @@
 use super::download;
 pub(crate) mod edit;
 pub(crate) mod unsloth;
+pub(crate) mod upscale;
 mod video;
 use crate::config::ModelConfig;
 use crate::inference::process::{
-    ProcessGuard, SafeBlockingClient, configure_death_signal, http_probe_success,
+    ProcessGuard, SafeBlockingClient, http_probe_success, spawn_resident,
 };
 use crate::inference::traits::InferenceEngine;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
@@ -330,7 +331,6 @@ impl SdServerEngine {
         let mut cmd = Command::new(bin_path);
         crate::embedding::configure_child(&mut cmd, bin_path);
         crate::embedding::no_window(&mut cmd);
-        configure_death_signal(&mut cmd);
 
         cmd.arg("--diffusion-model")
             .arg(engine_model_path(&model.model_path))
@@ -404,7 +404,7 @@ impl SdServerEngine {
         }
         attach_lora_directory(&mut cmd, model)?;
 
-        let mut child = cmd.spawn().map_err(|e| {
+        let mut child = spawn_resident(cmd).map_err(|e| {
             format!(
                 "Failed to spawn sd-server binary at '{}': {e}",
                 bin_path.display()

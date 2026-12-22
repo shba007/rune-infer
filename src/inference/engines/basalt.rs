@@ -1,9 +1,10 @@
-//! Windows adapter for the native Basalt pipe protocol.
+//! Native adapter for the native Basalt pipe protocol.
+mod muse;
 mod vision;
 use super::{download, registry};
 use crate::config::ModelConfig;
 use crate::inference::{
-    process::{ProcessGuard, configure_death_signal},
+    process::{ProcessGuard, spawn_resident},
     traits::InferenceEngine,
     types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse},
 };
@@ -24,7 +25,11 @@ use std::{
 };
 
 pub(crate) const NAME: &str = "basalt";
-const EXECUTABLE: &str = "basalt.exe";
+const EXECUTABLE: &str = if cfg!(windows) {
+    "basalt.exe"
+} else {
+    "basalt"
+};
 pub(crate) const WORKER_ERROR_PREFIX: &str = "Basalt worker:";
 /// Start of the worker's refusal when the prompt plus the requested reply exceeds the context.
 pub(crate) const CONTEXT_OVERFLOW_PREFIX: &str = "context_overflow prompt=";
@@ -50,13 +55,10 @@ fn room_after_overflow(error: &str) -> Option<usize> {
 pub(crate) fn supported_host() -> bool {
     static SUPPORTED: OnceLock<bool> = OnceLock::new();
     *SUPPORTED.get_or_init(|| {
-        cfg!(all(windows, target_arch = "x86_64"))
-            && registry::basalt_windows().is_some_and(|pin| {
-                download::detect_host_cuda_version()
-                    .is_some_and(|version| version >= pin.cuda_toolkit)
-                    && registry::cuda_compute_capabilities().first()
-                        == Some(&pin.compute_capability)
-            })
+        registry::basalt_package().is_some_and(|pin| {
+            download::detect_host_cuda_version().is_some_and(|version| version >= pin.cuda_toolkit)
+                && registry::cuda_compute_capabilities().first() == Some(&pin.compute_capability)
+        })
     })
 }
 
@@ -65,7 +67,7 @@ pub(crate) fn binary_in(root: &Path) -> Option<PathBuf> {
 }
 
 pub(crate) fn verify_binary(binary: &Path) -> Result<()> {
-    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
+    let pin = registry::basalt_package().context("Basalt requires Windows or Linux x64")?;
     let version = crate::engine_inventory::probe_engine_version(binary)
         .context("Cannot start Basalt. Check the CUDA 13 runtime libraries on PATH")?;
     ensure!(
@@ -103,7 +105,7 @@ pub(crate) fn ensure_binary_installed() -> std::result::Result<PathBuf, Box<dyn 
 pub(crate) fn install_package(
     directory: &Path,
 ) -> std::result::Result<PathBuf, Box<dyn std::error::Error>> {
-    let pin = registry::basalt_windows().context("Basalt requires Windows x64")?;
+    let pin = registry::basalt_package().context("Basalt requires Windows or Linux x64")?;
     std::fs::create_dir_all(directory)?;
     let name = pin
         .package
@@ -120,18 +122,19 @@ pub(crate) fn install_package(
         &pin.package.sha256,
         Some(pin.package.size_bytes),
     )?;
-    Ok(binary_in(directory).context("Basalt archive is missing basalt.exe")?)
+    Ok(binary_in(directory).context("Basalt archive is missing the executable")?)
 }
 
 fn ensure_cuda_host() -> Result<()> {
     ensure!(
         supported_host(),
-        "Basalt requires Windows x64, a Blackwell GPU at device 0, and CUDA 13"
+        "Basalt requires Windows or Linux x64, a Blackwell GPU at device 0, and CUDA 13"
     );
     Ok(())
 }
 
 enum ChatProtocol {
+    Muse,
     Inkling(Box<vision::InklingTokenizer>),
     Qwen4,
 }
@@ -207,6 +210,7 @@ fn load_vocabulary(path: &Path) -> Result<(Vec<String>, ChatProtocol)> {
             &tokenizer,
         )?)),
         Some("qwen4") => ChatProtocol::Qwen4,
+        Some("museglimmer") => ChatProtocol::Muse,
         _ => bail!(
             "Unsupported Basalt tokenizer preprocessor: {}",
             tokenizer["pre"]
@@ -219,7 +223,7 @@ fn vision_enabled(model: &ModelConfig) -> bool {
     model.tasks.iter().any(|task| task == "text-image-to-text")
 }
 
-pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static str> {
+pub(crate) fn validate_task(task: &InferenceTaskRequest, muse: bool) -> Result<(), &'static str> {
     let InferenceTaskRequest::ToolCall {
         schema,
         images,
@@ -292,11 +296,21 @@ pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static 
             return Err("Basalt accepts images only in user messages");
         }
     }
-    qwen4_reasoning_level(reasoning_effort.as_deref())?;
+    if muse {
+        muse_level(reasoning_effort.as_deref())?;
+    } else {
+        qwen4_reasoning_level(reasoning_effort.as_deref())?;
+    }
     if thinking.is_some() || chat_template_kwargs.is_some() {
         return Err("Basalt uses reasoning_effort for reasoning control");
     }
     Ok(())
+}
+
+fn muse_level(effort: Option<&str>) -> Result<&'static str, &'static str> {
+    crate::reasoning::Profile::BasaltMuse
+        .resolve(effort.unwrap_or("low"))
+        .map_err(|_| "Muse reasoning_effort must be low, medium, high, or xhigh")
 }
 
 fn qwen4_reasoning_level(effort: Option<&str>) -> Result<Option<&'static str>, &'static str> {
@@ -703,7 +717,6 @@ impl Worker {
         let vision = vision_enabled(model)
             .then(vision::VisionWorkspace::create)
             .transpose()?;
-        configure_death_signal(&mut command);
         crate::embedding::configure_child(&mut command, binary);
         crate::embedding::no_window(&mut command);
         command
@@ -733,7 +746,7 @@ impl Worker {
         {
             command.args(args.split_whitespace());
         }
-        let mut child = command.spawn()?;
+        let mut child = spawn_resident(command)?;
         let input = child.stdin.take().context("Basalt stdin unavailable")?;
         let output = child.stdout.take().context("Basalt stdout unavailable")?;
         let stderr = child.stderr.take().context("Basalt stderr unavailable")?;
@@ -856,9 +869,15 @@ impl BasaltEngine {
         });
         let structured = schema.as_object().is_some_and(|object| !object.is_empty());
         let qwen4 = matches!(&self.protocol, ChatProtocol::Qwen4);
-        let reasoning_level =
-            qwen4_reasoning_level(reasoning_effort.as_deref()).map_err(anyhow::Error::msg)?;
-        if !qwen4 && reasoning_level.is_some() {
+        let muse = matches!(&self.protocol, ChatProtocol::Muse);
+        let reasoning_level = if muse {
+            muse_level(reasoning_effort.as_deref()).map(Some)
+        } else {
+            qwen4_reasoning_level(reasoning_effort.as_deref())
+        }
+        .map_err(anyhow::Error::msg)?;
+
+        if !muse && !qwen4 && reasoning_level.is_some() {
             return Ok(Err(
                 "This Basalt model supports reasoning_effort none".into()
             ));
@@ -884,7 +903,7 @@ impl BasaltEngine {
             );
         }
         // Qwen4's grammar forces a named or required call, so only Inkling needs an opening.
-        let opening = if qwen4 {
+        let opening = if qwen4 || muse {
             String::new()
         } else if let Some(name) = named {
             format!(
@@ -935,6 +954,20 @@ impl BasaltEngine {
             None
         };
         let (prompt, plain) = match &self.protocol {
+            ChatProtocol::Muse => muse::prompt(
+                messages,
+                match named {
+                    Some(name) => tools
+                        .and_then(|tools| {
+                            tools.iter().find(|tool| tool["function"]["name"] == name)
+                        })
+                        .map(std::slice::from_ref),
+                    None => tools.map(Vec::as_slice),
+                },
+                structured.then_some(schema),
+                image_rows.as_deref().unwrap_or_default(),
+                reasoning_level,
+            )?,
             ChatProtocol::Inkling(_) => chat_prompt(
                 messages,
                 tools.map(Vec::as_slice),
@@ -953,7 +986,7 @@ impl BasaltEngine {
                 }
             }
         };
-        let held = if qwen4 && image_rows.is_some() {
+        let held = if (qwen4 || muse) && image_rows.is_some() {
             let (handle, tokens) = match vision::hold_prompt(worker, &prompt, &plain)? {
                 Ok(held) => held,
                 Err(error) => return Ok(Err(error)),
@@ -997,6 +1030,7 @@ impl BasaltEngine {
         let mut text = opening;
         let mut pending = Vec::new();
         let mut hidden = thinking;
+        let mut muse_reply = muse::Reply::new(structured);
         let mut prompt_tokens = None;
         let mut deadline = Instant::now() + Duration::from_secs(120);
         let mut stopping = false;
@@ -1049,7 +1083,9 @@ impl BasaltEngine {
                             partial_text: if tools.is_some() { String::new() } else { text },
                         }
                     } else if let Some(tools) = tools {
-                        let reply = if qwen4 {
+                        let reply = if muse {
+                            muse_reply.finish(text, tools)?
+                        } else if qwen4 {
                             collect_qwen4_reply(&text, tools)?
                         } else {
                             collect_tool_reply(&text, tools)?
@@ -1093,7 +1129,17 @@ impl BasaltEngine {
                         .vocab
                         .get(id.trim().parse::<usize>()?)
                         .context("Invalid Basalt token ID")?;
-                    if !qwen4 && tools.is_some() && token.starts_with("<|") && token.ends_with("|>")
+                    if muse {
+                        if !muse_reply.visible_token(token, tools.map(Vec::as_slice)) {
+                            continue;
+                        }
+                        hidden = false;
+                    }
+                    if !muse
+                        && !qwen4
+                        && tools.is_some()
+                        && token.starts_with("<|")
+                        && token.ends_with("|>")
                     {
                         text.push_str(token);
                     } else if token == "<|content_thinking|>" || (qwen4 && token == "<think>") {
@@ -1175,7 +1221,7 @@ impl InferenceEngine for BasaltEngine {
         task: &InferenceTaskRequest,
         on_token: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> std::result::Result<InferenceOutput, Box<dyn std::error::Error>> {
-        validate_task(task)?;
+        validate_task(task, matches!(self.protocol, ChatProtocol::Muse))?;
         let mut worker = self
             .worker
             .lock()

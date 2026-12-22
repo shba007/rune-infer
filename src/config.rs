@@ -22,6 +22,12 @@ pub(crate) struct Defaults {
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) worker_lease_seconds: std::num::NonZeroU64,
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) dashboard_inventory_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) dashboard_fetch_timeout_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    pub(crate) dashboard_lifecycle_timeout_seconds: std::num::NonZeroU64,
+    #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) dashboard_session_seconds: std::num::NonZeroU64,
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) dashboard_max_sessions: std::num::NonZeroUsize,

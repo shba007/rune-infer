@@ -220,6 +220,14 @@ impl InferenceEngine for OnnxEngine {
         task: &InferenceTaskRequest,
         _on_token: Option<&mut dyn FnMut(&str) -> bool>,
     ) -> Result<InferenceOutput, Box<dyn Error>> {
+        #[cfg(any(windows, target_os = "linux"))]
+        if let Some(guard) = &self.guard {
+            return guard.execute(self, task);
+        }
+        #[cfg(any(windows, target_os = "linux"))]
+        if self.profile == Profile::Sam {
+            return super::specialists::segment(self, task);
+        }
         if self.profile == Profile::Vad {
             return vad::execute(self, task);
         }
@@ -353,6 +361,8 @@ impl InferenceEngine for OnnxEngine {
             Profile::Matting
             | Profile::AlphaMatting
             | Profile::Recipe
+            | Profile::Sam
+            | Profile::GliGuard
             | Profile::Nlu
             | Profile::Vad => {
                 unreachable!()

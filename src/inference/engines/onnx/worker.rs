@@ -25,7 +25,6 @@ impl OnnxEngine {
     fn start_worker(&self, cpu: bool) -> Result<ResidentWorker, Box<dyn Error>> {
         let mut cmd = Command::new(&self.helper);
         crate::embedding::configure_child(&mut cmd, &self.helper);
-        crate::inference::process::configure_death_signal(&mut cmd);
         cmd.arg("onnx-worker")
             .arg("--runtime")
             .arg(&self.runtime)
@@ -62,7 +61,7 @@ impl OnnxEngine {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let mut child = cmd.spawn()?;
+        let mut child = crate::inference::process::spawn_resident(cmd)?;
         let mut stdin = child.stdin.take().ok_or("missing worker input")?;
         let stdout = child.stdout.take().ok_or("missing worker output")?;
         let stderr = child.stderr.take().ok_or("missing worker diagnostics")?;
@@ -368,6 +367,14 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
     let mut session = builder.commit_from_file(model)?;
     let mut stdin = std::io::stdin().lock();
     let mut stdout = std::io::stdout().lock();
+    if profile == Profile::GliGuard {
+        return super::specialists::guard_worker(&mut session, &mut stdin, &mut stdout);
+    }
+    if profile == Profile::Sam {
+        let path = super::specialists::companion(model, profile)?;
+        let mut decoder = Session::builder(&environment)?.commit_from_file(path)?;
+        return super::specialists::sam_worker(&mut session, &mut decoder, &mut stdin, &mut stdout);
+    }
     if profile == Profile::Nlu {
         return nlu::worker(&mut session, &mut stdin, &mut stdout);
     }
@@ -420,7 +427,12 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
             Profile::Pose => &[1, POSE_CHANNELS as i64, POSE_ANCHORS as i64],
             Profile::Segmentation => &[1, 116, 6300],
             Profile::Oriented => &[1, 20, 6300],
-            Profile::Semantic | Profile::Recipe | Profile::Nlu | Profile::Vad => {
+            Profile::Sam
+            | Profile::GliGuard
+            | Profile::Semantic
+            | Profile::Recipe
+            | Profile::Nlu
+            | Profile::Vad => {
                 unreachable!()
             }
             Profile::Matting | Profile::AlphaMatting => {

@@ -1,9 +1,10 @@
+pub mod encoder;
+use encoder::EncoderEngine;
 use rune_infer::{
     api::{AppState, create_router},
     config::{EngineConfig, EngineKind, ModelRegistry},
     inference::{
         AppState as InferenceState,
-        engines::encoder::EncoderEngine,
         traits::InferenceEngine,
         types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse},
     },

@@ -58,6 +58,7 @@ image = { version = "0.25", default-features = false, features = [
 	"webp",
 ] }
 encoding_rs = "0.8.42"
+regex = "1"
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 base64 = "0.23"
 clap = { version = "4.4", features = ["derive"] }
@@ -97,6 +98,9 @@ windows-sys = { version = "0.59", features = [
 	"Win32_Storage_FileSystem",
 	"Win32_Security",
 ] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zip = { version = "6.0.0", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.190"

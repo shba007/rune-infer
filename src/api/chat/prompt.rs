@@ -271,6 +271,7 @@ pub(super) fn prepare_validated_prompt(
         }
     }
 
+    let mut video_frames = Vec::new();
     for (m_idx, msg) in request.messages.iter().enumerate() {
         let (mut text, media_items) = msg.split_text_and_media();
         let role = if msg.role.trim().is_empty() {
@@ -314,6 +315,7 @@ pub(super) fn prepare_validated_prompt(
                     video_count += 1;
                     match decode_media(url, max_dims) {
                         Ok(frames) => {
+                            video_frames.push(frames.len());
                             let (w, h) = frames.first().map(|f| (f.1, f.2)).unwrap_or((768, 768));
                             let patch_w = w.div_ceil(28);
                             let patch_h = h.div_ceil(28);
@@ -443,6 +445,14 @@ pub(super) fn prepare_validated_prompt(
 
     let est_text_tokens = ((prompt.len() / 4).max(1)) as u32;
 
+    if has_video
+        && matches!(
+            model_config.reasoning_profile(None),
+            Some(crate::reasoning::Profile::BasaltMuse)
+        )
+    {
+        expand_muse_videos(&mut augmented_messages, &video_frames);
+    }
     let task_schema = if is_structured_mode {
         structured_schema
     } else if has_tools {
@@ -481,8 +491,57 @@ pub(super) fn prepare_validated_prompt(
     Ok(prepared)
 }
 
+// Basalt consumes one placeholder per encoded frame. Keep mixed media in source order.
+fn expand_muse_videos(messages: &mut [ChatMessage], counts: &[usize]) {
+    use crate::types::{ContentPart, ImageUrlContent, MessageContent};
+    let mut sizes = counts.iter();
+    for msg in messages {
+        let Some(MessageContent::Parts(parts)) = &mut msg.content else {
+            continue;
+        };
+        if !parts.iter().any(|p| p.video_url.is_some()) {
+            continue;
+        }
+        for mut part in std::mem::take(parts) {
+            let video = part.video_url.take().is_some();
+            if !video || part.image_url.is_some() || part.text.is_some() {
+                parts.push(part);
+            }
+            if video {
+                let n = sizes.next().copied().unwrap_or_default();
+                parts.push(ContentPart {
+                    text: Some(format!("\nVideo ({n} frames in chronological order):\n")),
+                    ..Default::default()
+                });
+                for _ in 0..n {
+                    parts.push(ContentPart {
+                        image_url: Some(ImageUrlContent { url: String::new() }),
+                        ..Default::default()
+                    });
+                }
+                parts.push(ContentPart {
+                    text: Some("\nEnd of video.\n".into()),
+                    ..Default::default()
+                });
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn muse_expands_videos_in_place_across_turns() {
+        let mut messages:Vec<crate::types::ChatMessage>=serde_json::from_value(serde_json::json!([
+            {"role":"user","content":[{"video_url":{"url":"clip1"}},{"image_url":{"url":"photo"}},{"text":"compare"}]},
+            {"role":"user","content":[{"video_url":{"url":"clip2"}}]}
+        ])).unwrap();
+        super::expand_muse_videos(&mut messages, &[2, 3]);
+        let (_, urls) = messages[0].split_text_and_images();
+        assert_eq!(urls, ["", "", "photo"]);
+        assert!(messages[0].text_content().ends_with("compare"));
+        assert_eq!(messages[1].split_text_and_images().1.len(), 3);
+    }
     use super::*;
     use crate::schema::ModelEntry;
 

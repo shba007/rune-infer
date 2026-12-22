@@ -26,7 +26,17 @@ use crate::types::ModelInfo;
 
 const DASHBOARD_HTML: &str = include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/index.html"));
 const MAX_LOGS: usize = 2000;
-const DASHBOARD_FETCH_TIMEOUT: Duration = Duration::from_secs(5);
+fn management_timeout(method: &Method, path: &str) -> Duration {
+    let limits = crate::config::defaults();
+    if method == Method::POST
+        && path.starts_with("/v1/management/models/")
+        && (path.ends_with("/load") || path.ends_with("/unload"))
+    {
+        Duration::from_secs(limits.dashboard_lifecycle_timeout_seconds.get())
+    } else {
+        Duration::from_secs(limits.dashboard_fetch_timeout_seconds.get())
+    }
+}
 const MODELS_CANDIDATES_PATH: &str = "/v1/management/model-candidates";
 const MODEL_DOWNLOAD_PATH: &str = "/v1/management/model-download";
 const ENGINES_PATH: &str = "/v1/management/engines";
@@ -178,6 +188,11 @@ pub(super) fn management() -> Router<Arc<Master>> {
         .route("/v1/dashboard/logs/clear", post(clear_logs))
         .route("/v1/dashboard/worker/engines", get(worker_engines))
         .route("/v1/dashboard/worker/storage", get(worker_storage))
+        .route("/v1/dashboard/worker/transfers", get(worker_transfers))
+        .route(
+            "/v1/dashboard/worker/transfers/{id}",
+            delete(cancel_transfer),
+        )
         .route(
             "/v1/dashboard/worker/transfer",
             get(worker_transfer_status).delete(worker_transfer_cancel),
@@ -229,6 +244,8 @@ async fn index() -> impl IntoResponse {
 #[derive(Deserialize, Default)]
 struct WorkerQuery {
     worker: Option<String>,
+    #[serde(default)]
+    refresh: bool,
 }
 
 #[derive(Deserialize)]
@@ -246,6 +263,10 @@ struct InstallModelBody {
 
 #[derive(Deserialize)]
 struct WorkerCatalogResponse {
+    #[serde(default)]
+    blockers: BTreeMap<String, String>,
+    #[serde(default)]
+    unsupported: Vec<(String, String)>,
     catalog: String,
 }
 
@@ -406,18 +427,16 @@ fn resolve_worker(master: &Master, requested: Option<&str>) -> Option<(Url, Stri
         .lock()
         .unwrap_or_else(|poison| poison.into_inner());
     remove_expired(&mut workers);
-    if let Some(requested) = requested.filter(|s| !s.trim().is_empty()) {
-        if let Some(worker) = workers.get(requested) {
-            return Some((worker.url.clone(), worker.api_key.clone()));
-        }
-        let parsed = Url::parse(requested).ok()?;
-        let worker = workers.get(parsed.as_str())?;
-        return Some((worker.url.clone(), worker.api_key.clone()));
-    }
-    workers
-        .values()
-        .min_by(|a, b| a.url.as_str().cmp(b.url.as_str()))
-        .map(|worker| (worker.url.clone(), worker.api_key.clone()))
+    let worker = match requested {
+        Some(target) => workers.get(Url::parse(target).ok()?.as_str()),
+        None => workers.values().min_by_key(|worker| worker.url.as_str()),
+    }?;
+    Some((worker.url.clone(), worker.api_key.clone()))
+}
+
+// Read-only inventory may default to the first worker. Writes must never do so.
+fn action_target(master: &Master, requested: Option<&str>) -> Option<(Url, String)> {
+    resolve_worker(master, Some(requested?))
 }
 
 async fn send_worker_request(
@@ -435,16 +454,29 @@ async fn send_worker_request(
             "Invalid management path",
         )));
     };
+    let method_is_read = method == Method::GET;
+    let timeout = management_timeout(&method, path);
     let mut req = master
         .client
         .request(method, url)
         .bearer_auth(api_key)
-        .timeout(DASHBOARD_FETCH_TIMEOUT);
+        .timeout(timeout);
     if let Some(body) = body {
         req = req.json(body);
     }
     let response = match req.send().await {
         Ok(resp) => resp,
+        Err(error) if error.is_timeout() && !error.is_connect() => {
+            return Err(Box::new(api_error(
+                StatusCode::GATEWAY_TIMEOUT,
+                "worker_response_timeout",
+                if method_is_read {
+                    "Worker inventory response timed out"
+                } else {
+                    "Worker response timed out. The operation may still be running. Refresh before retrying."
+                },
+            )));
+        }
         Err(error) => {
             return Err(Box::new(api_error(
                 StatusCode::BAD_GATEWAY,
@@ -543,6 +575,96 @@ struct WorkerSummary {
     expires_in_ms: u64,
 }
 
+#[derive(Default, Clone)]
+pub(super) struct InventoryCache(Arc<tokio::sync::Mutex<Option<CachedInventory>>>);
+
+struct CachedInventory {
+    fetched: Instant,
+    inventory: Arc<Inventory>,
+}
+
+#[derive(Default)]
+struct Inventory {
+    blockers: BTreeMap<String, String>,
+    unsupported: Vec<(String, String)>,
+    catalog: Vec<ModelConfig>,
+    candidates: BTreeMap<String, Candidate>,
+    error: Option<String>,
+}
+
+impl InventoryCache {
+    async fn read(
+        &self,
+        master: &Master,
+        target: &Url,
+        api_key: &str,
+        refresh: bool,
+    ) -> Arc<Inventory> {
+        // Only serialize reads of this worker's static inventory. Registration and
+        // live GPU metrics never wait on this lock.
+        let started = Instant::now();
+        let mut slot = self.0.lock().await;
+        let ttl = Duration::from_secs(crate::config::defaults().dashboard_inventory_seconds.get());
+        if let Some(CachedInventory {
+            fetched: at,
+            inventory: value,
+        }) = slot.as_ref()
+            && ((!refresh && at.elapsed() < ttl) || *at >= started)
+        {
+            return value.clone();
+        }
+        let (catalog, candidates) = tokio::join!(
+            send_worker_request(
+                master,
+                target,
+                api_key,
+                Method::GET,
+                "/v1/management/catalog",
+                None
+            ),
+            send_worker_request(
+                master,
+                target,
+                api_key,
+                Method::GET,
+                MODELS_CANDIDATES_PATH,
+                None
+            )
+        );
+        let mut inventory = Inventory::default();
+        if let Ok(resp) = catalog
+            && let Ok(doc) = resp.json::<WorkerCatalogResponse>().await
+            && let Ok(parsed) = serde_json::from_str::<crate::schema::CatalogFile>(&doc.catalog)
+        {
+            inventory.blockers = doc.blockers;
+            inventory.unsupported = doc.unsupported;
+            inventory.catalog = parsed
+                .models
+                .into_iter()
+                .filter_map(|entry| entry.try_into().ok())
+                .collect();
+        } else {
+            inventory.error = Some(format!("Could not verify catalog on {target}"));
+        }
+        if let Ok(resp) = candidates
+            && let Ok(list) = resp.json::<Vec<Candidate>>().await
+        {
+            inventory.candidates = list
+                .into_iter()
+                .map(|item| (item.id.clone(), item))
+                .collect();
+        } else {
+            inventory.error = Some(format!("Could not verify install candidates on {target}"));
+        }
+        let inventory = Arc::new(inventory);
+        *slot = inventory.error.is_none().then(|| CachedInventory {
+            fetched: Instant::now(),
+            inventory: inventory.clone(),
+        });
+        inventory
+    }
+}
+
 async fn dashboard_state(
     State(master): State<Arc<Master>>,
     headers: HeaderMap,
@@ -556,7 +678,7 @@ async fn dashboard_state(
     let mut workers_snapshot = Vec::new();
     let mut model_warm_on: HashMap<String, Vec<String>> = HashMap::new();
     let mut model_available_on: HashMap<String, Vec<String>> = HashMap::new();
-    let focused_target: Option<(Url, String)>;
+    let focused_target: Option<(Url, String, InventoryCache)>;
 
     {
         let mut pool = master
@@ -598,50 +720,41 @@ async fn dashboard_state(
             });
         }
         workers_snapshot.sort_by(|a, b| a.url.cmp(&b.url));
-        focused_target = query
-            .worker
-            .as_deref()
-            .filter(|w| !w.trim().is_empty())
-            .and_then(|req| {
-                pool.get(req)
-                    .or_else(|| Url::parse(req).ok().and_then(|u| pool.get(u.as_str())))
-            })
-            .or_else(|| {
-                workers_snapshot
-                    .first()
-                    .and_then(|first| pool.get(&first.url))
-            })
-            .map(|worker| (worker.url.clone(), worker.api_key.clone()));
+        // Only the initial snapshot may choose a default. An explicit empty or
+        // expired selection leaves the dashboard in fleet-only mode.
+        focused_target = match query.worker.as_deref() {
+            None => workers_snapshot
+                .first()
+                .and_then(|first| pool.get(&first.url)),
+            Some(requested) => Url::parse(requested)
+                .ok()
+                .and_then(|url| pool.get(url.as_str())),
+        }
+        .map(|worker| {
+            (
+                worker.url.clone(),
+                worker.api_key.clone(),
+                worker.inventory.clone(),
+            )
+        });
     }
 
     let mut remote_models = Vec::new();
-    let mut remote_catalog: Vec<ModelConfig> = Vec::new();
-    let mut candidates: BTreeMap<String, Candidate> = BTreeMap::new();
+    let mut inventory = Arc::new(Inventory::default());
     let mut vram_used_bytes = None;
     let mut vram_total_bytes = None;
     let mut vram_free_bytes = None;
     let mut worker_error = None;
 
-    if let Some((target, api_key)) = &focused_target {
+    if let Some((target, api_key, cache)) = &focused_target {
         let models_fut =
             send_worker_request(&master, target, api_key, Method::GET, "/v1/models", None);
-        let catalog_fut = send_worker_request(
-            &master,
-            target,
-            api_key,
-            Method::GET,
-            "/v1/management/catalog",
-            None,
+        let (models_res, snapshot) = tokio::join!(
+            models_fut,
+            cache.read(&master, target, api_key, query.refresh)
         );
-        let cand_fut = send_worker_request(
-            &master,
-            target,
-            api_key,
-            Method::GET,
-            MODELS_CANDIDATES_PATH,
-            None,
-        );
-        let (models_res, catalog_res, cand_res) = tokio::join!(models_fut, catalog_fut, cand_fut);
+        inventory = snapshot;
+        worker_error = inventory.error.clone();
         match models_res {
             Ok(resp) => {
                 if let Ok(parsed) = resp.json::<crate::types::ModelsResponse>().await {
@@ -649,27 +762,12 @@ async fn dashboard_state(
                     vram_total_bytes = parsed.vram_total_bytes;
                     vram_free_bytes = parsed.vram_free_bytes;
                     remote_models = parsed.data;
+                } else {
+                    worker_error = Some(format!("Invalid model inventory from {target}"));
                 }
             }
             Err(_) => {
                 worker_error = Some(format!("Could not query models on worker {target}"));
-            }
-        }
-        if let Ok(resp) = catalog_res
-            && let Ok(doc) = resp.json::<WorkerCatalogResponse>().await
-            && let Ok(parsed) = serde_json::from_str::<crate::schema::CatalogFile>(&doc.catalog)
-        {
-            remote_catalog = parsed
-                .models
-                .into_iter()
-                .filter_map(|entry| entry.try_into().ok())
-                .collect();
-        }
-        if let Ok(resp) = cand_res
-            && let Ok(list) = resp.json::<Vec<Candidate>>().await
-        {
-            for item in list {
-                candidates.insert(item.id.clone(), item);
             }
         }
     }
@@ -708,15 +806,36 @@ async fn dashboard_state(
         })
         .collect();
 
-    let models_json = build_model_rows(
+    let mut models_json = build_model_rows(
         &master,
         &remote_models,
-        &remote_catalog,
-        &candidates,
+        &inventory,
         &metrics.per_model,
         &model_warm_on,
         &model_available_on,
     );
+
+    for row in &mut models_json {
+        let Some(id) = row["id"].as_str() else {
+            continue;
+        };
+        let configured = inventory.catalog.iter().any(|m| m.id == id);
+        let issue = inventory
+            .blockers
+            .get(id)
+            .filter(|_| configured && row["resident"] != true && row["loading"] != true);
+        let unsupported = inventory.unsupported.iter().find(|(key, _)| key == id);
+        if let Some(reason) = issue {
+            row["blocker"] = json!(reason);
+        } else if !configured
+            && row["installed"] != true
+            && row["candidate"].is_null()
+            && let Some((_, reason)) = unsupported
+        {
+            row["blocker"] = json!(reason);
+        }
+        row["configured"] = json!(configured);
+    }
 
     let avg_latency_ms = if metrics.latency_history.is_empty() {
         0.0
@@ -732,7 +851,7 @@ async fn dashboard_state(
                 "version": env!("CARGO_PKG_VERSION"),
                 "mode": "master",
                 "worker_count": workers_snapshot.len(),
-                "focused_worker": focused_target.as_ref().map(|(u, _)| u.as_str()),
+                "focused_worker": focused_target.as_ref().map(|(u, ..)| u.as_str()),
                 "worker_error": worker_error,
             },
             "performance": {
@@ -758,12 +877,17 @@ async fn dashboard_state(
 fn build_model_rows(
     master: &Master,
     remote: &[ModelInfo],
-    catalog: &[ModelConfig],
-    candidates: &BTreeMap<String, Candidate>,
+    inventory: &Inventory,
     per_model: &HashMap<String, crate::telemetry::ModelTelemetryStats>,
     warm_on: &HashMap<String, Vec<String>>,
     available_on: &HashMap<String, Vec<String>>,
 ) -> Vec<Value> {
+    let Inventory {
+        catalog,
+        unsupported,
+        candidates,
+        ..
+    } = inventory;
     let mut available = available_models(master);
     for m in remote {
         available.insert(m.id.clone(), m.clone());
@@ -771,6 +895,21 @@ fn build_model_rows(
 
     let mut rows = Vec::new();
     let mut seen = BTreeSet::new();
+    for m in catalog {
+        available.entry(m.id.clone()).or_insert_with(|| {
+            let mut info = crate::types::ModelInfo::new(&m.id);
+            info.tasks = m.tasks.clone();
+            info.engine = m.engine_plan().first().map(ToString::to_string);
+            info
+        });
+    }
+    for (id, _) in unsupported {
+        if !candidates.contains_key(id) {
+            available
+                .entry(id.clone())
+                .or_insert_with(|| crate::types::ModelInfo::new(id));
+        }
+    }
 
     for model in available.into_values() {
         seen.insert(model.id.clone());
@@ -1103,11 +1242,11 @@ async fn worker_install_model(
     if !has_key(&headers, &master.api_key) {
         return unauthorized();
     }
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     let payload = json!({
@@ -1172,11 +1311,11 @@ async fn worker_residency_action(
             "Invalid model ID",
         );
     };
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     let action_word = if load { "loaded" } else { "unloaded" };
@@ -1215,11 +1354,11 @@ async fn worker_remove_model(
             "Invalid model ID",
         );
     };
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     let resp =
@@ -1262,11 +1401,11 @@ async fn worker_engine_action(
             "Invalid engine name or action",
         );
     };
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     let resp =
@@ -1313,11 +1452,11 @@ async fn worker_remove_engine(
             "Invalid engine name",
         );
     };
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     if let Err(e) =
@@ -1330,6 +1469,74 @@ async fn worker_remove_engine(
         .logs
         .push("INFO", "dashboard", format!("{note} ({target})"));
     Json(json!({ "note": note })).into_response()
+}
+
+const TRANSFERS_PATH: &str = "/v1/management/transfers";
+
+async fn worker_transfers(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    Query(query): Query<WorkerQuery>,
+) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let Some((target, key)) = action_target(&master, query.worker.as_deref()) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "worker_not_found",
+            "Select a registered worker",
+        );
+    };
+    match send_worker_request(&master, &target, &key, Method::GET, TRANSFERS_PATH, None).await {
+        Ok(resp) => match resp.json::<Value>().await {
+            Ok(body) => Json(body).into_response(),
+            Err(_) => api_error(
+                StatusCode::BAD_GATEWAY,
+                "invalid_transfer_status",
+                "Worker returned invalid transfer status",
+            ),
+        },
+        Err(error) => *error,
+    }
+}
+
+async fn cancel_transfer(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<WorkerQuery>,
+) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_transfer_id",
+            "Invalid transfer ID",
+        );
+    }
+    let Some((target, key)) = action_target(&master, query.worker.as_deref()) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "worker_not_found",
+            "Select a registered worker",
+        );
+    };
+    match send_worker_request(
+        &master,
+        &target,
+        &key,
+        Method::DELETE,
+        &format!("{TRANSFERS_PATH}/{id}"),
+        None,
+    )
+    .await
+    {
+        Ok(_) => StatusCode::ACCEPTED.into_response(),
+        Err(error) => *error,
+    }
 }
 
 async fn worker_transfer_status(
@@ -1378,11 +1585,11 @@ async fn worker_transfer_cancel(
             "Invalid transfer path",
         );
     };
-    let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) else {
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
         return api_error(
             StatusCode::NOT_FOUND,
             "worker_not_found",
-            "No worker registered",
+            "Select a registered worker for this action",
         );
     };
     let resp =
@@ -1484,11 +1691,37 @@ mod tests {
         assert_eq!(unauth.status(), StatusCode::UNAUTHORIZED);
     }
 
+    #[test]
+    fn residency_actions_have_a_separate_deadline() {
+        let inventory = management_timeout(&Method::GET, ENGINES_PATH);
+        for action in ["load", "unload"] {
+            let path = model_mgmt_path("test", Some(action)).unwrap();
+            assert!(management_timeout(&Method::POST, &path) > inventory);
+            assert_eq!(management_timeout(&Method::GET, &path), inventory);
+        }
+        assert_eq!(
+            management_timeout(&Method::POST, MODEL_DOWNLOAD_PATH),
+            inventory
+        );
+    }
+
     #[tokio::test]
     async fn web_dashboard_state_and_worker_controls_work_end_to_end() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static LIVE: AtomicUsize = AtomicUsize::new(0);
+        static STATIC: AtomicUsize = AtomicUsize::new(0);
         let stub = Router::new().fallback(any(|req: AxumRequest| async move {
+            match req.uri().path() {
+                "/v1/models" => {
+                    LIVE.fetch_add(1, Ordering::Relaxed);
+                }
+                "/v1/management/catalog" | MODELS_CANDIDATES_PATH => {
+                    STATIC.fetch_add(1, Ordering::Relaxed);
+                }
+                _ => {}
+            }
             assert_eq!(req.headers()[header::AUTHORIZATION], "Bearer worker-key");
             match (req.method().clone(), req.uri().path()) {
                 (Method::GET, "/v1/models") => Json(json!({
@@ -1571,6 +1804,8 @@ mod tests {
         master.workers.lock().unwrap().insert(
             origin.to_string(),
             crate::master::Worker {
+                instance: None,
+                inventory: Default::default(),
                 url: origin.clone(),
                 api_key: "worker-key".into(),
                 models: vec![model_info],
@@ -1618,6 +1853,21 @@ mod tests {
         );
         assert_eq!(body["logs"][0]["message"], "Dashboard test log line");
 
+        for (suffix, expected) in [("", 2), ("?refresh=true", 4)] {
+            let res = app
+                .clone()
+                .oneshot(
+                    AxumRequest::get(format!("/v1/dashboard/state{suffix}"))
+                        .header(header::AUTHORIZATION, "Bearer master-key")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(STATIC.load(Ordering::Relaxed), expected);
+        }
+        assert_eq!(LIVE.load(Ordering::Relaxed), 3);
         let eng_res = app
             .clone()
             .oneshot(
@@ -1646,13 +1896,47 @@ mod tests {
             .unwrap();
         assert_eq!(sto_res.status(), StatusCode::OK);
 
-        let load_res = app
-            .clone()
-            .oneshot(
-                AxumRequest::post("/v1/dashboard/worker/models/qwen4-unbound-35b-a3b-nvfp4/load")
+        for suffix in ["", "?worker=", "?worker=http://offline.invalid/"] {
+            let result = app
+                .clone()
+                .oneshot(
+                    AxumRequest::post(format!(
+                        "/v1/dashboard/worker/models/qwen4-unbound-35b-a3b-nvfp4/load{suffix}"
+                    ))
                     .header(header::AUTHORIZATION, "Bearer master-key")
                     .body(Body::empty())
                     .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result.status(), StatusCode::NOT_FOUND);
+        }
+        for worker in ["", "http://offline.invalid/"] {
+            let result = app
+                .clone()
+                .oneshot(
+                    AxumRequest::get(format!("/v1/dashboard/state?worker={worker}"))
+                        .header(header::AUTHORIZATION, "Bearer master-key")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let body: Value =
+                serde_json::from_slice(&to_bytes(result.into_body(), 128 * 1024).await.unwrap())
+                    .unwrap();
+            assert_eq!(body["server"]["worker_count"], 1);
+            assert_eq!(body["server"]["focused_worker"], Value::Null);
+        }
+        let load_res = app
+            .clone()
+            .oneshot(
+                AxumRequest::post(format!(
+                    "/v1/dashboard/worker/models/qwen4-unbound-35b-a3b-nvfp4/load?worker={origin}"
+                ))
+                .header(header::AUTHORIZATION, "Bearer master-key")
+                .body(Body::empty())
+                .unwrap(),
             )
             .await
             .unwrap();

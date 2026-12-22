@@ -694,9 +694,9 @@ pub(crate) fn update_basalt(
     use super::basalt;
 
     if !basalt::supported_host() {
-        return Err("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13".into());
+        return Err("Basalt requires Windows or Linux x64, NVIDIA Blackwell and CUDA 13".into());
     }
-    let release = super::registry::basalt_windows().ok_or("Basalt release unavailable")?;
+    let release = super::registry::basalt_package().ok_or("Basalt release unavailable")?;
     if expected_tag != release.tag {
         return Err("The selected Basalt release changed; check versions again".into());
     }

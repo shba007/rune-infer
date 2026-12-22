@@ -111,12 +111,80 @@ pub async fn image_segmentation_handler(
         )
             .into_response();
     }
-    let decoded = tokio::task::spawn_blocking(move || decode_media(&image_uri, (2048, 2048))).await;
-    let (image_bytes, _, _) = match decoded {
-        Ok(Ok(frames)) if !frames.is_empty() => frames.into_iter().next().unwrap(),
-        _ => return StatusCode::BAD_REQUEST.into_response(),
+    let prompted = state.config().models.iter().any(|m| {
+        m.id == model_id
+            && m.capabilities
+                .as_ref()
+                .is_some_and(|c| c.iter().any(|v| v == "Prompted Segmentation"))
+    });
+    let prompt = match (prompted, request.point, request.bbox) {
+        (true, Some([x, y]), None) => Some([x, y, 0., 0., 1., -1.]),
+        (true, None, Some([x, y, r, b])) if x < r && y < b => Some([x, y, r, b, 2., 3.]),
+        (false, None, None) => None,
+        _ => return (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: ApiError::new(if prompted {
+                    "Supply exactly one point [x,y] or box [left,top,right,bottom] in image pixels"
+                } else {
+                    "This model does not accept a point or box"
+                })
+                .with_type("invalid_request_error"),
+            }),
+        )
+            .into_response(),
     };
+    let decoded = tokio::task::spawn_blocking(move || {
+        if prompted {
+            use base64::Engine as _;
+            let (mime, data) = image_uri.split_once(',')?;
+            if !matches!(
+                mime,
+                "data:image/jpeg;base64" | "data:image/png;base64" | "data:image/webp;base64"
+            ) {
+                return None;
+            }
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .ok()?;
+            let (w, h) = crate::inference::engines::onnx::validate_matting_image(&bytes).ok()?;
+            Some((bytes, w, h))
+        } else {
+            decode_media(&image_uri, (2048, 2048))
+                .ok()?
+                .into_iter()
+                .next()
+        }
+    })
+    .await;
+    let Ok(Some((image_bytes, width, height))) = decoded else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: ApiError::new("Invalid image. For SAM use a PNG, JPEG or WebP data URI.")
+                    .with_type("invalid_request_error"),
+            }),
+        )
+            .into_response();
+    };
+    if let Some([x, y, r, b, _, _]) = prompt
+        && (x < 0.
+            || y < 0.
+            || x >= width as f32
+            || y >= height as f32
+            || r > width as f32
+            || b > height as f32)
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ErrorResponse {
+                error: ApiError::new("Prompt outside image").with_type("invalid_request_error"),
+            }),
+        )
+            .into_response();
+    }
     let task = InferenceTaskRequest::ImageSegmentation {
+        prompt,
         model: Some(model_id.clone()),
         image_bytes,
     };

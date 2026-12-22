@@ -355,6 +355,10 @@ pub fn load_listing_from_path(path: &Path) -> Result<Vec<LocalModel>> {
     parse_listing(&body).with_context(|| format!("Invalid model registry {}", path.display()))
 }
 
+pub(crate) fn unsupported_entries() -> Result<Vec<(String, String)>> {
+    Ok(parse_entries(crate::registry_document::MODELS.as_bytes())?.skipped)
+}
+
 pub fn bundled() -> Result<Vec<LocalModel>> {
     parse(crate::registry_document::MODELS.as_bytes()).context("Invalid bundled model registry")
 }

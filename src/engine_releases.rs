@@ -73,24 +73,24 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
     crate::inference::engines::release_cache::begin_check();
     if matches!(name, speech::NAME | trellis::NAME) {
         let pin = if name == speech::NAME {
-            registry::speech_windows()
+            registry::speech_package()
         } else {
             registry::trellis_windows()
         }
-        .ok_or("This engine requires Windows x64")?;
+        .ok_or("No package for this platform")?;
         return Ok(AvailableRelease {
             tag: pin.version.clone(),
             build_tag: None,
             registry_versions: None,
             registry_revisions: None,
             published_at: Some(pin.published_at.clone()),
-            detail: format!("Pinned {name} package · Windows x64 Vulkan"),
+            detail: format!("Pinned {name} package · {} x64", std::env::consts::OS),
             whisper_gpu: None,
         });
     }
     if name == "basalt" {
-        let pin = crate::inference::engines::registry::basalt_windows()
-            .ok_or("Basalt pilot requires Windows x64")?;
+        let pin = crate::inference::engines::registry::basalt_package()
+            .ok_or("Basalt requires Windows or Linux x64")?;
         return Ok(AvailableRelease {
             tag: pin.tag.clone(),
             build_tag: None,

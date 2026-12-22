@@ -117,19 +117,24 @@ impl ModelRegistry {
     }
 
     pub fn get_loaded(&mut self, id: &str) -> Option<Arc<dyn InferenceEngine>> {
-        if let Some(engine) = self.engines.get(id).cloned() {
-            self.touch_lru(id);
-            self.last_used.insert(id.to_string(), Instant::now());
-            return Some(engine);
+        let key = if self.engines.contains_key(id) {
+            id.to_owned()
+        } else {
+            self.config.find(id)?.id.clone()
+        };
+        let engine = self.engines.get(&key)?;
+        if !engine.is_alive() {
+            self.engines.remove(&key);
+            self.engine_configs.remove(&key);
+            self.last_used.remove(&key);
+            self.lru_keys.retain(|k| k != &key);
+            crate::telemetry::model_evicted(&key, "backend exited");
+            return None;
         }
-        if let Some(canonical) = self.config.find(id).map(|m| m.id.clone()) {
-            if let Some(engine) = self.engines.get(&canonical).cloned() {
-                self.touch_lru(&canonical);
-                self.last_used.insert(canonical, Instant::now());
-                return Some(engine);
-            }
-        }
-        None
+        let engine = Arc::clone(engine);
+        self.touch_lru(&key);
+        self.last_used.insert(key, Instant::now());
+        Some(engine)
     }
 
     pub fn get_loading(&self, id: &str) -> Option<Arc<LoadBarrier>> {
@@ -417,6 +422,11 @@ impl ModelRegistry {
         }
 
         if kind == EngineKind::SdServer {
+            if model.modality == crate::config::Modality::ImageUpscale {
+                return Ok(Arc::new(
+                    crate::inference::engines::sd_server::upscale::Upscaler::new(model)?,
+                ));
+            }
             let engine = crate::inference::engines::sd_server::SdServerEngine::new(model)?;
             let text_encoder_vram = model
                 .text_encoder_path

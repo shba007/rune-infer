@@ -586,10 +586,17 @@ pub fn decode_media(
                     .with_code("ffmpeg_error"),
             })
         }
-    } else if is_remote {
-        let bytes = download_remote_bytes(url)?;
-        let processed = process_image_bytes(&bytes, max_dims)?;
-        Ok(vec![processed])
+    } else {
+        Ok(vec![process_image_bytes(
+            &image_source_bytes(url)?,
+            max_dims,
+        )?])
+    }
+}
+
+pub(crate) fn image_source_bytes(url: &str) -> Result<Vec<u8>, ErrorResponse> {
+    if url.starts_with("http://") || url.starts_with("https://") || url.starts_with("s3://") {
+        download_remote_bytes(url)
     } else if let Some(rest) = url.strip_prefix("data:") {
         let (header, b64_data) = rest.split_once(',').ok_or_else(|| ErrorResponse {
             error: ApiError::new("Invalid image data URL: missing comma separator")
@@ -622,8 +629,7 @@ pub fn decode_media(
                 .with_code("invalid_image_format"),
             })?;
 
-        let processed = process_image_bytes(&bytes, max_dims)?;
-        Ok(vec![processed])
+        Ok(bytes)
     } else {
         if !is_local_files_allowed() {
             return Err(ErrorResponse {
@@ -635,10 +641,7 @@ pub fn decode_media(
             });
         }
         match std::fs::read(url) {
-            Ok(bytes) => {
-                let processed = process_image_bytes(&bytes, max_dims)?;
-                Ok(vec![processed])
-            }
+            Ok(bytes) => Ok(bytes),
             Err(e) => Err(ErrorResponse {
                 error: ApiError::new(format!("Could not read file '{}': {e}", url))
                     .with_type("invalid_request_error")

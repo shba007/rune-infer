@@ -25,9 +25,11 @@ struct Registry {
 }
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
-    speech_windows_x64: Option<PinnedWindows>,
-    trellis_windows_x64: Option<PinnedWindows>,
-    basalt_windows_x64: Option<BasaltWindows>,
+    speech_linux_x64: Option<PinnedPackage>,
+    speech_windows_x64: Option<PinnedPackage>,
+    trellis_windows_x64: Option<PinnedPackage>,
+    basalt_linux_x64: Option<BasaltPackage>,
+    basalt_windows_x64: Option<BasaltPackage>,
     llama_windows_x64: Option<PreferredLlama>,
     whisper_windows_x64: Option<PreferredWhisper>,
     sd_windows_x64: Option<PreferredSd>,
@@ -38,28 +40,28 @@ struct EngineExtensions {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct PinnedWindows {
+pub(crate) struct PinnedPackage {
     pub version: String,
     pub published_at: String,
     pub package: File,
 }
 
-pub(crate) fn speech_windows() -> Option<&'static PinnedWindows> {
-    static PIN: std::sync::LazyLock<Option<PinnedWindows>> = std::sync::LazyLock::new(|| {
-        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+pub(crate) fn speech_package() -> Option<&'static PinnedPackage> {
+    static PIN: std::sync::LazyLock<Option<PinnedPackage>> = std::sync::LazyLock::new(|| {
+        let extensions = serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
             .expect("invalid bundled engine registry")
-            .extensions
-            .speech_windows_x64
+            .extensions;
+        match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("linux", "x86_64") => extensions.speech_linux_x64,
+            ("windows", "x86_64") => extensions.speech_windows_x64,
+            _ => None,
+        }
     });
-    if cfg!(all(windows, target_arch = "x86_64")) {
-        PIN.as_ref()
-    } else {
-        None
-    }
+    PIN.as_ref()
 }
 
-pub(crate) fn trellis_windows() -> Option<&'static PinnedWindows> {
-    static PIN: std::sync::LazyLock<Option<PinnedWindows>> = std::sync::LazyLock::new(|| {
+pub(crate) fn trellis_windows() -> Option<&'static PinnedPackage> {
+    static PIN: std::sync::LazyLock<Option<PinnedPackage>> = std::sync::LazyLock::new(|| {
         serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
             .expect("invalid bundled engine registry")
             .extensions
@@ -74,7 +76,7 @@ pub(crate) fn trellis_windows() -> Option<&'static PinnedWindows> {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct BasaltWindows {
+pub(crate) struct BasaltPackage {
     pub tag: String,
     pub published_at: String,
     pub cuda_toolkit: (u32, u32),
@@ -83,12 +85,16 @@ pub(crate) struct BasaltWindows {
     pub package: File,
 }
 
-pub(crate) fn basalt_windows() -> Option<&'static BasaltWindows> {
-    static PIN: std::sync::LazyLock<Option<BasaltWindows>> = std::sync::LazyLock::new(|| {
-        serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+pub(crate) fn basalt_package() -> Option<&'static BasaltPackage> {
+    static PIN: std::sync::LazyLock<Option<BasaltPackage>> = std::sync::LazyLock::new(|| {
+        let extensions = serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
             .expect("invalid bundled engine registry")
-            .extensions
-            .basalt_windows_x64
+            .extensions;
+        match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("linux", "x86_64") => extensions.basalt_linux_x64,
+            ("windows", "x86_64") => extensions.basalt_windows_x64,
+            _ => None,
+        }
     });
     PIN.as_ref()
 }
@@ -300,6 +306,14 @@ fn inventory_versions_from(registry: Registry) -> BTreeMap<String, (String, Opti
         }
         if let Some(pin) = &extensions.whisper_windows_x64 {
             insert(whisper::unsloth::NAME, &pin.version, None);
+        }
+    }
+    if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        if let Some(pin) = &registry.extensions.speech_linux_x64 {
+            insert(super::speech::NAME, &pin.version, Some(&pin.published_at));
+        }
+        if let Some(pin) = &registry.extensions.basalt_linux_x64 {
+            insert("basalt", &pin.tag, Some(&pin.published_at));
         }
     }
     versions

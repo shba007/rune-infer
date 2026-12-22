@@ -2,7 +2,6 @@ pub mod audio;
 pub mod basalt;
 pub mod crispasr;
 pub mod download;
-pub mod encoder;
 pub mod gnm;
 pub(crate) mod linux_cpu;
 pub mod litert;

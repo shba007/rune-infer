@@ -2448,6 +2448,7 @@ dependencies = [
  "ndarray",
  "ndarray-npy",
  "ort",
+ "regex",
  "reqwest",
  "serde",
  "serde_json",
@@ -2462,6 +2463,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows-sys 0.59.0",
+ "zip",
 ]
 
 [[package]]

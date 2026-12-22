@@ -1,0 +1,18 @@
+# Local two-master test with no LAN or NetBird listeners.
+services:
+  master:
+    ports: !override
+      - "127.0.0.1:8081:8080"
+  master-c:
+    image: ghcr.io/shba007/rune-infer-master:v0.27.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18081:8080"
+    environment:
+      RUNE_API_KEY: ${REMOTE_API_KEY:?Set test master key}
+      RUNE_REGISTRATION_KEY: ${REMOTE_REGISTRATION_KEY}
+  worker:
+    ports: !reset []
+    environment:
+      RUNE_MASTER_URLS: http://master:8080,http://master-c:8080
+      RUNE_WORKER_URL: http://worker:8080
