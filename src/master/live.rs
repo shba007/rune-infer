@@ -69,7 +69,15 @@ async fn relay(master: Arc<Master>, mut socket: WebSocket) {
         .await;
         return;
     };
-    let Ok(Ok(mut upstream)) = timeout(io, open_worker(&master.client, &worker, true)).await else {
+    let opened = timeout(io, open_worker(&master.client, &worker, true)).await;
+    let Ok(Ok(mut upstream)) = opened else {
+        if let Ok(Err(error)) = opened
+            && error
+                .downcast_ref::<reqwest::Error>()
+                .is_some_and(reqwest::Error::is_connect)
+        {
+            super::disconnect(&master, &worker);
+        }
         emit_error(
             &mut socket,
             io,

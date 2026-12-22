@@ -9,6 +9,7 @@ pub(crate) enum Profile {
     LlamaQwen4,
     LlamaMuse,
     LlamaToggle,
+    BasaltMuse,
     BasaltQwen4,
     BasaltNone,
 }
@@ -49,13 +50,13 @@ impl Profile {
     fn engine(self) -> EngineKind {
         match self {
             Self::LlamaQwen4 | Self::LlamaMuse | Self::LlamaToggle => EngineKind::LlamaServer,
-            Self::BasaltQwen4 | Self::BasaltNone => EngineKind::Basalt,
+            Self::BasaltMuse | Self::BasaltQwen4 | Self::BasaltNone => EngineKind::Basalt,
         }
     }
 
     fn levels(self) -> &'static [&'static str] {
         match self {
-            Self::LlamaMuse => &["low", "medium", "high", "xhigh"],
+            Self::LlamaMuse | Self::BasaltMuse => &["low", "medium", "high", "xhigh"],
             Self::BasaltNone | Self::LlamaToggle => &["none"],
             _ => &["none", "low", "high", "xhigh"],
         }
@@ -120,7 +121,7 @@ mod tests {
             let mut info = ModelInfo::new(id);
             profile.advertise(&mut info, None);
             let expected: &[&str] = match profile {
-                Profile::LlamaMuse => &["low", "medium", "high", "xhigh"],
+                Profile::LlamaMuse | Profile::BasaltMuse => &["low", "medium", "high", "xhigh"],
                 Profile::BasaltNone | Profile::LlamaToggle => &["none"],
                 Profile::BasaltQwen4 | Profile::LlamaQwen4 => &["none", "low", "high", "xhigh"],
             };

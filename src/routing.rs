@@ -329,10 +329,38 @@ pub(crate) fn build_registration(
     }
 }
 
+pub(crate) const INSTANCE_HEADER: &str = "x-rune-worker-instance";
+
+#[derive(Serialize, Deserialize)]
+pub(crate) struct Departure {
+    pub(crate) url: String,
+}
+
+pub(crate) struct RegistrationTasks {
+    stop: tokio::sync::watch::Sender<()>,
+    tasks: tokio::task::JoinSet<()>,
+}
+
+pub(crate) async fn drain_on_shutdown(
+    shutdown: impl std::future::Future<Output = ()>,
+    registration: Option<RegistrationTasks>,
+) {
+    shutdown.await;
+    if let Some(mut registration) = registration {
+        let _ = registration.stop.send(());
+        // Bound the entire drain, even if one master is offline or a heartbeat is stuck.
+        let limit = Duration::from_secs(defaults().registry.connect_timeout_seconds);
+        let _ = tokio::time::timeout(limit, async {
+            while registration.tasks.join_next().await.is_some() {}
+        })
+        .await;
+    }
+}
+
 pub(crate) fn spawn_worker_registration(
     state: AppState,
     server_path: Option<&Path>,
-) -> Result<Option<tokio::task::JoinHandle<()>>> {
+) -> Result<Option<RegistrationTasks>> {
     let targets = resolve_master_targets(server_path)?;
     if targets.is_empty() {
         return Ok(None);
@@ -355,80 +383,90 @@ pub(crate) fn spawn_worker_registration(
     );
 
     let heartbeat_secs = defaults().worker_heartbeat_seconds.get();
-    Ok(Some(tokio::spawn(async move {
-        let mut handles = Vec::with_capacity(targets.len());
-        for target in targets {
-            let state = state.clone();
-            let client = client.clone();
-            handles.push(tokio::spawn(async move {
-                let Ok(post_url) = target.master_url.join(REGISTRATION_PATH) else {
-                    return;
-                };
-                let notify = state.inference.residency_changed.clone();
-                let mut ticks = tokio::time::interval(Duration::from_secs(heartbeat_secs));
-                ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    tokio::select! {
-                        _ = ticks.tick() => {}
-                        _ = notify.notified() => {
-                            // Coalesce back-to-back state changes within the same frame cleanly.
-                            tokio::time::sleep(Duration::from_millis(10)).await;
-                        }
+    let (stop, _) = tokio::sync::watch::channel(());
+    let mut tasks = tokio::task::JoinSet::new();
+    for target in targets {
+        let state = state.clone();
+        let client = client.clone();
+        let mut stopping = stop.subscribe();
+        tasks.spawn(async move {
+            let instance = crate::setup::generate_api_key();
+            let Ok(post_url) = target.master_url.join(REGISTRATION_PATH) else {
+                return;
+            };
+            let notify = state.inference.residency_changed.clone();
+            let mut ticks = tokio::time::interval(Duration::from_secs(heartbeat_secs));
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            loop {
+                tokio::select! {
+                    biased;
+                    _ = stopping.changed() => break,
+                    _ = ticks.tick() => {}
+                    _ = notify.notified() => {
+                        // Coalesce back-to-back state changes within the same frame cleanly.
+                        tokio::time::sleep(Duration::from_millis(10)).await;
                     }
-                    let vram = tokio::task::spawn_blocking(|| {
-                        let total = crate::inference::budget::detect_total_gpu_vram();
-                        (
-                            total,
-                            total.and_then(|_| crate::inference::budget::detect_used_gpu_vram()),
+                }
+                let vram = tokio::task::spawn_blocking(|| {
+                    let total = crate::inference::budget::detect_total_gpu_vram();
+                    (
+                        total,
+                        total.and_then(|_| crate::inference::budget::detect_used_gpu_vram()),
+                    )
+                })
+                .await
+                .unwrap_or_default();
+
+                let registration = {
+                    let config = state.config();
+                    config.server.effective_api_key().map(|api_key| {
+                        build_registration(
+                            &state,
+                            &target.worker_url,
+                            api_key,
+                            target.locality_hint.clone(),
+                            vram,
                         )
                     })
-                    .await
-                    .unwrap_or_default();
-
-                    let registration = {
-                        let config = state.config();
-                        config.server.effective_api_key().map(|api_key| {
-                            build_registration(
-                                &state,
-                                &target.worker_url,
-                                api_key,
-                                target.locality_hint.clone(),
-                                vram,
-                            )
-                        })
-                    };
-                    if let Some(registration) = registration {
-                        match client
-                            .post(post_url.clone())
-                            .bearer_auth(&target.registration_key)
-                            .json(&registration)
-                            .send()
-                            .await
-                        {
-                            Ok(response) if response.status().is_success() => {}
-                            Ok(response) => {
-                                tracing::warn!(
-                                    master = %target.master_url,
-                                    status = %response.status(),
-                                    "Master rejected worker registration"
-                                );
-                            }
-                            Err(error) => {
-                                tracing::warn!(
-                                    master = %target.master_url,
-                                    %error,
-                                    "Could not reach configured Rune Infer master"
-                                );
-                            }
+                };
+                if let Some(registration) = registration {
+                    match client
+                        .post(post_url.clone())
+                        .header(INSTANCE_HEADER, &instance)
+                        .bearer_auth(&target.registration_key)
+                        .json(&registration)
+                        .send()
+                        .await
+                    {
+                        Ok(response) if response.status().is_success() => {}
+                        Ok(response) => {
+                            tracing::warn!(
+                                master = %target.master_url,
+                                status = %response.status(),
+                                "Master rejected worker registration"
+                            );
+                        }
+                        Err(error) => {
+                            tracing::warn!(
+                                master = %target.master_url,
+                                %error,
+                                "Could not reach configured Rune Infer master"
+                            );
                         }
                     }
                 }
-            }));
-        }
-        for handle in handles {
-            let _ = handle.await;
-        }
-    })))
+            }
+            let result = client.delete(post_url)
+                .bearer_auth(&target.registration_key)
+                .header(INSTANCE_HEADER, &instance)
+                .json(&Departure { url: target.worker_url.to_string() })
+                .send().await.and_then(reqwest::Response::error_for_status);
+            if let Err(error) = result {
+                tracing::warn!(master = %target.master_url, %error, "Deregistration failed; lease will expire");
+            }
+        });
+    }
+    Ok(Some(RegistrationTasks { stop, tasks }))
 }
 
 #[cfg(test)]

@@ -746,7 +746,9 @@ impl TryFrom<ModelEntry> for ModelConfig {
             id: e.id,
             name: e.name,
             provider,
-            modality: if e.tasks.is_empty() {
+            modality: if e.capabilities.iter().any(|c| c == "Image Upscale") {
+                Modality::ImageUpscale
+            } else if e.tasks.is_empty() {
                 e.modality
             } else {
                 derived_modality(&e.tasks)

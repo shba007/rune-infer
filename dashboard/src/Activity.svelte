@@ -57,10 +57,12 @@
     { name: 'Tokens', value: input || output ? number(input + output) : '—', detail: input || output ? `${number(input)} in · ${number(output)} out` : 'Reported token usage' },
   ]);
 
+  const controller = new AbortController();
+  const { signal } = controller;
   async function refresh(includeInventory = false) {
-    if (pending) return;
+    if (pending || signal.aborted) return;
     pending = true;
-    const telemetry = api<{data: RequestRecord[]; limit: number}>('/v1/telemetry').then(data => {
+    const telemetry = api<{data: RequestRecord[]; limit: number}>('/v1/telemetry', { signal }).then(data => {
       records = data.data;
       limit = data.limit;
       base = masterOrigin + '/v1';
@@ -69,7 +71,7 @@
       error = '';
     }).catch((cause: Error) => { error = cause.message; });
     const inventory = includeInventory ? Promise.all([
-      api<{data: Model[]}>('/v1/models'), api<{data: Worker[]}>('/v1/workers'),
+      api<{data: Model[]}>('/v1/models', { signal }), api<{data: Worker[]}>('/v1/workers', { signal }),
     ]).then(([available, registered]) => {
       models = available.data;
       workers = registered.data;
@@ -80,7 +82,9 @@
   }
 
   onMount(() => {
-    void refresh(true);
+    const resume = () => { if (!document.hidden && !paused) void refresh(true); };
+    resume();
+    document.addEventListener('visibilitychange', resume);
     let ticks = 0;
     const timer = window.setInterval(() => {
       if (!paused && !document.hidden) void refresh(++ticks % 5 === 0);
@@ -88,6 +92,8 @@
     const syncTab = () => { traceId = traceIdFromLocation(); };
     window.addEventListener('hashchange', syncTab);
     return () => {
+      controller.abort();
+      document.removeEventListener('visibilitychange', resume);
       window.clearInterval(timer);
       window.removeEventListener('hashchange', syncTab);
     };

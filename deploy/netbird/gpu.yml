@@ -1,0 +1,26 @@
+services:
+  worker:
+    gpus: all
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      LD_LIBRARY_PATH: /app/bin/cuda:/usr/local/nvidia/lib:/usr/local/nvidia/lib64
+      LLAMA_SERVER_PATH: /app/bin/llama-unsloth/llama-server
+      SD_SERVER_PATH: /app/bin/sd/sd-server
+    volumes:
+      - type: bind
+        source: ./.local/config
+        target: /app/config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ../../../code-models
+        target: /app/models
+        read_only: true
+        bind:
+          create_host_path: false
+      - existing-engines:/app/bin:ro
+
+volumes:
+  existing-engines:
+    external: true
+    name: rune-muse_worker-engines

@@ -7433,6 +7433,34 @@
         "sha256": "d6c70678635f5367f9aa93261e9310e7c0c327ca8395399cf2ef869ccc2e72ba"
       }
     },
+    "speech_linux_x64": {
+      "version": "0.20.0",
+      "published_at": "2026-12-19",
+      "package": {
+        "id": "engine",
+        "format": "zip",
+        "url": "https://github.com/nyosegawa/speech.cpp/releases/download/v0.20.0/speech-0.20.0-linux-x64-cpu.zip",
+        "size_bytes": 7381692,
+        "sha256": "656efca32843612ef119de566b90fbe0599b9d451b647144cdb102903b2ac7e9"
+      }
+    },
+    "basalt_linux_x64": {
+      "tag": "v0.10.0",
+      "published_at": "2026-12-19",
+      "cuda_toolkit": [
+        13,
+        0
+      ],
+      "compute_capability": "12.0",
+      "initial_context_length": 32768,
+      "package": {
+        "id": "engine",
+        "format": "tar.gz",
+        "url": "https://github.com/jesdga95/basalt/releases/download/v0.10.0/basalt-v0.10.0-linux-x64.tar.gz",
+        "size_bytes": 102612356,
+        "sha256": "9770620da927d1cb6e6d3e0a5235f04f3cd12d49457ae837060ded0833251392"
+      }
+    },
     "speech_windows_x64": {
       "version": "0.19.0",
       "published_at": "2026-12-16",
@@ -7479,7 +7507,6 @@
       ],
       "preferred_models": [
         "acestep-v1.5-turbo-4.5b-q8-0",
-        "h3-image-sentinel7-3482304",
         "krea-2-nsfw-v5",
         "krea-2-raw-12b-q4-k-m",
         "ming-image-0.2-design-6b-q8-0",

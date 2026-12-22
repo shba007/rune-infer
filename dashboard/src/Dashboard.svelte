@@ -211,7 +211,6 @@
         <span id="eng-title">Worker engines</span>
         <div class="controls-bar">
           <button id="eng-refresh">Refresh <span class="kbd">r</span></button>
-          <button id="eng-cancel" class="danger hidden">Cancel transfer</button>
         </div>
       </div>
       <div class="table-wrap">
@@ -261,7 +260,7 @@
 
   <footer class="status-bar">
     <span id="status-note" class="accent">Ready</span>
-    <span id="status-transfer" class="dim"></span>
+    <div id="status-transfer" class="grid w-full max-h-48 gap-2 overflow-auto empty:hidden"></div>
   </footer>
 </div>
 

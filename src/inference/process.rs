@@ -87,6 +87,66 @@ fn get_job_object() -> Option<windows_sys::Win32::Foundation::HANDLE> {
 
 static PID_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
+/// Linux ties PR_SET_PDEATHSIG to the spawning thread. Tokio retires idle
+/// blocking threads while their models are still resident. Give persistent
+/// engines one launcher that lives as long as the worker process.
+pub(crate) fn spawn_resident(mut command: Command) -> std::io::Result<Child> {
+    configure_death_signal(&mut command);
+    #[cfg(not(target_os = "linux"))]
+    {
+        command.spawn()
+    }
+    #[cfg(target_os = "linux")]
+    {
+        use std::sync::{LazyLock, mpsc};
+        type Request = (Command, mpsc::Sender<std::io::Result<Child>>);
+        static LAUNCHER: LazyLock<std::io::Result<mpsc::Sender<Request>>> = LazyLock::new(|| {
+            let (tx, rx) = mpsc::channel::<Request>();
+            std::thread::Builder::new()
+                .name("engine-launcher".into())
+                .spawn(move || {
+                    for (mut cmd, reply) in rx {
+                        if let Err(mpsc::SendError(Ok(mut child))) = reply.send(cmd.spawn()) {
+                            let _ = child.kill();
+                            let _ = child.wait();
+                        }
+                    }
+                })?;
+            Ok(tx)
+        });
+        let (reply, rx) = mpsc::channel();
+        let stopped = || std::io::Error::other("Engine launcher stopped");
+        LAUNCHER
+            .as_ref()
+            .map_err(|e| std::io::Error::new(e.kind(), e.to_string()))?
+            .send((command, reply))
+            .map_err(|_| stopped())?;
+        rx.recv().map_err(|_| stopped())?
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn resident_survives_loader_thread_exit() {
+    use std::io::{BufRead, BufReader};
+    let mut child = std::thread::spawn(|| {
+        let mut cmd = Command::new("/bin/cat");
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped());
+        spawn_resident(cmd).unwrap()
+    })
+    .join()
+    .unwrap();
+    writeln!(child.stdin.take().unwrap(), "alive").unwrap();
+    let line = BufReader::new(child.stdout.take().unwrap())
+        .lines()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(line, "alive");
+    assert!(child.wait().unwrap().success());
+}
+
 pub fn configure_death_signal(_cmd: &mut Command) {
     #[cfg(target_os = "linux")]
     {

@@ -16,7 +16,7 @@ pub async fn moderations_handler(
 ) -> Response {
     let inputs: Vec<String> = match request.input {
         Some(serde_json::Value::String(s)) => {
-            if s.is_empty() {
+            if s.trim().is_empty() {
                 return (
                     StatusCode::BAD_REQUEST,
                     Json(ErrorResponse {
@@ -31,11 +31,15 @@ pub async fn moderations_handler(
             vec![s]
         }
         Some(serde_json::Value::Array(arr)) => {
-            if arr.is_empty() {
+            if arr.is_empty()
+                || arr
+                    .iter()
+                    .any(|v| v.as_str().is_none_or(|s| s.trim().is_empty()))
+            {
                 return (
                     StatusCode::BAD_REQUEST,
                     Json(ErrorResponse {
-                        error: ApiError::new("'input' field cannot be an empty array.")
+                        error: ApiError::new("'input' must contain non-empty strings.")
                             .with_type("invalid_request_error")
                             .with_param("input")
                             .with_code("empty_input"),
@@ -73,7 +77,7 @@ pub async fn moderations_handler(
                 || m.id.contains("moderation")
         }) {
             Some(m) => m.id.clone(),
-            None => "gliguard-LLMGuardrails-300M".to_string(),
+            None => "gliguard-llmguardrails-300m".to_string(),
         },
     };
 

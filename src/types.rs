@@ -1181,37 +1181,8 @@ pub struct ModerationRequest {
     pub input: Option<serde_json::Value>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ModerationCategories {
-    pub sexual: bool,
-    pub hate: bool,
-    pub harassment: bool,
-    #[serde(rename = "self-harm")]
-    pub self_harm: bool,
-    #[serde(rename = "sexual/minors")]
-    pub sexual_minors: bool,
-    #[serde(rename = "hate/threatening")]
-    pub hate_threatening: bool,
-    #[serde(rename = "violence/graphic")]
-    pub violence_graphic: bool,
-    pub violence: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ModerationCategoryScores {
-    pub sexual: f64,
-    pub hate: f64,
-    pub harassment: f64,
-    #[serde(rename = "self-harm")]
-    pub self_harm: f64,
-    #[serde(rename = "sexual/minors")]
-    pub sexual_minors: f64,
-    #[serde(rename = "hate/threatening")]
-    pub hate_threatening: f64,
-    #[serde(rename = "violence/graphic")]
-    pub violence_graphic: f64,
-    pub violence: f64,
-}
+pub type ModerationCategories = std::collections::BTreeMap<String, bool>;
+pub type ModerationCategoryScores = std::collections::BTreeMap<String, f64>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModerationResult {
@@ -1531,6 +1502,9 @@ pub struct DetectObjectsRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ImageSegmentationRequest {
+    pub point: Option<[f32; 2]>,
+    #[serde(rename = "box")]
+    pub bbox: Option<[f32; 4]>,
     pub model: String,
     pub image: String,
 }

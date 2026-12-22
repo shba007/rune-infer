@@ -34,6 +34,8 @@ pub enum InferenceTaskRequest {
         format: MattingVideoFormat,
     },
     ImageSegmentation {
+        #[serde(default)]
+        prompt: Option<[f32; 6]>,
         model: Option<String>,
         image_bytes: Vec<u8>,
     },

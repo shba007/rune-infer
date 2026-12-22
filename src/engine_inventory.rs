@@ -135,7 +135,9 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
         return runtime_action(row, WINDOWS_X64, linux_cpu::SUPPORTED);
     }
     if row.name == basalt::NAME && !basalt::supported_host() {
-        return Unavailable("Basalt requires Windows x64, NVIDIA Blackwell and CUDA 13".into());
+        return Unavailable(
+            "Basalt requires Windows or Linux x64, NVIDIA Blackwell and CUDA 13".into(),
+        );
     }
     if row.installed {
         return if WINDOWS_X64 && supports_update(row.name) {
@@ -146,7 +148,7 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
     }
     let supported = match row.name {
         UNSLOTH_NAME => WINDOWS_X64,
-        speech::NAME => registry::speech_windows().is_some(),
+        speech::NAME => registry::speech_package().is_some(),
         trellis::NAME => registry::trellis_windows().is_some(),
         audio_unsloth::NAME => audio_unsloth::supported_host(),
         sd_unsloth::NAME => sd_unsloth::supported_host(),
@@ -257,7 +259,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         ("litert", litert_directory.as_str(), "libLiteRt", false),
         ("onnx", onnx_directory.as_str(), "onnxruntime", false),
     ];
-    let mut rows: Vec<EngineRow> = definitions
+    definitions
         .into_iter()
         .map(|(name, directory, executable, version_supported)| {
             let library = match name {
@@ -377,22 +379,7 @@ registry_revisions: None,
                 },
             }
         })
-        .collect();
-    rows.push(EngineRow {
-        name: "encoder",
-        path: "Built into Rune Infer".into(),
-        managed: false,
-        installed: true,
-        version: "Built in".into(),
-        latest: "Built in".into(),
-        build_tag: None,
-        registry_versions: None,
-        registry_revisions: None,
-        published_at: None,
-        gpu_upgrade: false,
-        check_detail: Some("Built-in encoder uses synthetic outputs".into()),
-    });
-    rows
+        .collect()
 }
 
 pub(crate) fn probe_engine_version(path: &std::path::Path) -> Option<String> {

@@ -1,0 +1,10 @@
+services:
+  master:
+    image: ghcr.io/shba007/rune-infer-master:v0.27.0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8081:8080"
+      - "${MASTER_IP:?Set the LAN or NetBird IPv4 address}:8081:8080"
+    environment:
+      RUNE_API_KEY: ${MASTER_API_KEY:?Set a unique client key}
+      RUNE_REGISTRATION_KEY: ${MASTER_REGISTRATION_KEY:?Set this master's registration key}

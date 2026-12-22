@@ -2,7 +2,7 @@ pub(crate) mod audio;
 pub mod install;
 pub mod tools;
 
-use crate::inference::process::{ProcessGuard, configure_death_signal};
+use crate::inference::process::{ProcessGuard, spawn_resident};
 use crate::inference::traits::InferenceEngine;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
 use crate::types::{
@@ -231,7 +231,6 @@ impl LlamaServerEngine {
 
         let mut cmd = Command::new(&bin_path);
         crate::embedding::configure_child(&mut cmd, &bin_path);
-        configure_death_signal(&mut cmd);
 
         cmd.arg("-m")
             .arg(model_path.as_ref())
@@ -283,7 +282,7 @@ impl LlamaServerEngine {
         }
         cmd.arg("-c").arg(context_limit.to_string());
 
-        let mut child = cmd.spawn().map_err(|e| {
+        let mut child = spawn_resident(cmd).map_err(|e| {
             format!(
                 "Failed to spawn llama-server binary at '{}': {e}",
                 bin_path.display()
@@ -418,6 +417,22 @@ impl LlamaServerEngine {
 }
 
 impl InferenceEngine for LlamaServerEngine {
+    fn is_alive(&self) -> bool {
+        let Ok(mut process) = self._process.lock() else {
+            return false;
+        };
+        match process.try_wait() {
+            Ok(None) => true,
+            Ok(Some(status)) => {
+                tracing::warn!(model=%self.id, %status, "Managed llama-server exited");
+                false
+            }
+            Err(error) => {
+                tracing::warn!(model=%self.id,%error,"Cannot check llama-server");
+                false
+            }
+        }
+    }
     fn context_limit(&self) -> Option<u32> {
         Some(self.context_limit)
     }

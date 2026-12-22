@@ -14,7 +14,7 @@ export interface CatalogModel {
   id: string; name: string; locality: string; modality: string; capabilities: string[];
   engine_display?: string | null; provider?: string | null; real_life_tasks: string[];
   requests: number; errors: number; avg_tps: number | null; load_ms: number | null;
-  loading: boolean; resident: boolean; installed: boolean; requires_live_session: boolean;
+  configured?: boolean; blocker?: string; loading: boolean; resident: boolean; installed: boolean; requires_live_session: boolean;
   available_on: string[]; warm_on: string[]; download_bytes: number | null;
   candidate?: Candidate | null; benchmarks?: Benchmarks | null;
   size?: { badge: string; display: string; rank: number; params: number | null };
@@ -49,7 +49,7 @@ export interface Snapshot {
   requests: (Omit<RequestRecord, 'phase' | 'id' | 'started_at' | 'generation_ms'> & {
     ts: string; phase: string; error?: string;
   })[];
-  server: { version: string; focused_worker: string | null; worker_count: number };
+  server: { version: string; focused_worker: string | null; worker_error?: string | null; worker_count: number };
   performance: MemoryStats & {
     latest_tps: number | null; latency_history: number[]; tps_history: number[];
     total_requests: number; total_errors: number; avg_latency_ms: number | null;
@@ -57,10 +57,11 @@ export interface Snapshot {
 }
 
 export interface Progress {
+  id?: string; model?: string; name?: string; operation?: string;
   phase?: string; status?: string; message?: string; error?: string;
   downloaded?: number | null; total?: number | null; filename?: string | null;
 }
 
 export interface Transfer {
-  worker: string; path: string; label: string; status: Progress; active: boolean; polling?: boolean;
+  worker: string; label: string; status: Progress; cancelling?: boolean; error?: string;
 }

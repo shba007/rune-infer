@@ -34,6 +34,7 @@ pub struct Candidate {
 #[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    pub id: String,
     pub phase: String,
     pub model: Option<String>,
     pub filename: Option<String>,
@@ -299,6 +300,24 @@ impl Downloads {
     pub fn status(&self) -> Status {
         self.state.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
+    // Hold the same slot lock as start_selected so a late click cannot stop a new job.
+    pub(crate) fn cancel_matching(&self, id: &str) -> bool {
+        let slot = self.cancel.lock().unwrap_or_else(|e| e.into_inner());
+        let current = self.status();
+        if let Some(token) = slot.as_ref()
+            && !id.is_empty()
+            && current.id == id
+            && matches!(
+                current.phase.as_str(),
+                "preparing" | "downloading" | "engine"
+            )
+        {
+            token.store(true, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
+
     pub fn cancel(&self) {
         if let Some(token) = self
             .cancel
@@ -401,6 +420,7 @@ impl Downloads {
         let cancel = Arc::new(AtomicBool::new(false));
         *slot = Some(cancel.clone());
         *self.state.lock().unwrap_or_else(|e| e.into_inner()) = Status {
+            id: crate::setup::generate_api_key(),
             phase: "preparing".into(),
             model: Some(id),
             filename: directory
@@ -491,6 +511,24 @@ impl Drop for Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cancellation_only_matches_the_current_active_id() {
+        let downloads = Downloads::default();
+        let token = Arc::new(AtomicBool::new(false));
+        *downloads.cancel.lock().unwrap() = Some(token.clone());
+        *downloads.state.lock().unwrap() = Status {
+            id: "second".into(),
+            phase: "downloading".into(),
+            ..Default::default()
+        };
+        assert!(!downloads.cancel_matching("first"));
+        assert!(!token.load(Ordering::Relaxed));
+        assert!(downloads.cancel_matching("second"));
+        assert!(token.load(Ordering::Relaxed));
+        downloads.state.lock().unwrap().phase = "complete".into();
+        assert!(!downloads.cancel_matching("second"));
+    }
 
     #[test]
     fn dropping_download_manager_cancels_active_work() {

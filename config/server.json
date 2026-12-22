@@ -74,6 +74,9 @@
     "config_poll_seconds": 2,
     "worker_heartbeat_seconds": 10,
     "worker_lease_seconds": 35,
+    "dashboard_inventory_seconds": 30,
+    "dashboard_fetch_timeout_seconds": 5,
+    "dashboard_lifecycle_timeout_seconds": 300,
     "dashboard_session_seconds": 604800,
     "dashboard_max_sessions": 64,
     "relay_max_body_bytes": 134217728

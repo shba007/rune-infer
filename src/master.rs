@@ -27,6 +27,8 @@ mod session;
 pub mod web;
 
 struct Worker {
+    inventory: web::InventoryCache,
+    instance: Option<String>,
     url: Url,
     api_key: String,
     models: Vec<ModelInfo>,
@@ -143,7 +145,7 @@ fn router(state: Arc<Master>) -> Router {
             "/health",
             get(|| async { Json(json!({"status":"ok","mode":"master"})) }),
         )
-        .route(REGISTRATION_PATH, post(register))
+        .route(REGISTRATION_PATH, post(register).delete(deregister))
         .route("/v1/workers", get(workers))
         .route("/v1/telemetry", get(telemetry))
         .route("/v1/telemetry/{id}/trace", get(request_trace))
@@ -284,6 +286,56 @@ fn remove_expired(workers: &mut HashMap<String, Worker>) {
     workers.retain(|_, worker| worker.expires > now);
 }
 
+async fn deregister(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    if !master
+        .registration_key
+        .as_ref()
+        .is_some_and(|key| has_key(&headers, key))
+    {
+        return unauthorized();
+    }
+    let Some(instance) = headers
+        .get(crate::routing::INSTANCE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|id| !id.is_empty())
+    else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "missing_instance",
+            "Worker instance required",
+        );
+    };
+    let Ok(Json(body)) = Json::<crate::routing::Departure>::from_request(request, &()).await else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_departure",
+            "Worker URL required",
+        );
+    };
+    let Ok(url) = endpoint(&body.url) else {
+        return api_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_worker_url",
+            "Invalid worker URL",
+        );
+    };
+    let mut workers = master.workers.lock().unwrap_or_else(|e| e.into_inner());
+    if workers
+        .get(url.as_str())
+        .is_some_and(|w| w.instance.as_deref() == Some(instance))
+    {
+        workers.remove(url.as_str());
+        master
+            .logs
+            .push("INFO", "master::workers", format!("Worker {url} left"));
+    }
+    StatusCode::NO_CONTENT.into_response()
+}
+
 async fn register(
     State(master): State<Arc<Master>>,
     headers: HeaderMap,
@@ -377,8 +429,25 @@ async fn register(
         };
         master.logs.push("INFO", "master::workers", msg);
     }
+    let instance = headers
+        .get(crate::routing::INSTANCE_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let inventory = workers
+        .get(&id)
+        .filter(|w| {
+            w.instance == instance
+                && w.api_key == registration.api_key
+                && w.models
+                    .iter()
+                    .map(|m| &m.id)
+                    .eq(registration.models.iter().map(|m| &m.id))
+        })
+        .map(|w| w.inventory.clone())
+        .unwrap_or_default();
     let (active, mut dispatched) = workers
         .get(&id)
+        .filter(|worker| worker.instance == instance)
         .map(|worker| (worker.active.clone(), worker.dispatched.clone()))
         .unwrap_or_default();
     dispatched.retain(|model_id, ts| {
@@ -391,6 +460,8 @@ async fn register(
     workers.insert(
         id,
         Worker {
+            instance,
+            inventory,
             url,
             api_key: registration.api_key,
             models: registration.models,
@@ -823,15 +894,29 @@ async fn inference(
     };
     crate::telemetry::set_request_model(&model);
     if let Some(worker) = select_worker(&master, &model) {
-        return forward(
-            &master.client,
+        let first = worker.url.clone();
+        match forward(
+            &master,
             worker,
             &operation,
             &parts.uri,
             &parts.headers,
-            body,
+            body.clone(),
         )
-        .await;
+        .await
+        {
+            Ok(response) => return response,
+            Err(_) => {
+                // Only a connection failure before sending the body is safe to replay.
+                if let Some(next) = select_worker(&master, &model).filter(|w| w.url != first)
+                    && let Ok(response) =
+                        forward(&master, next, &operation, &parts.uri, &parts.headers, body).await
+                {
+                    return response;
+                }
+                return unavailable();
+            }
+        }
     }
     if !worker_only && operation == "chat/completions" {
         if let Some(cloud) = master.cloud.models.iter().find(|entry| entry.id == model) {
@@ -873,18 +958,43 @@ async fn inference(
     )
 }
 
+fn unavailable() -> Response {
+    api_error(
+        StatusCode::BAD_GATEWAY,
+        "worker_unavailable",
+        "Could not reach the selected worker",
+    )
+}
+
+// A later heartbeat re-admits a worker. Never remove a replacement at the same URL.
+fn disconnect(master: &Master, relay: &Relay) {
+    let mut workers = master.workers.lock().unwrap_or_else(|e| e.into_inner());
+    if workers
+        .get(relay.url.as_str())
+        .is_some_and(|w| Arc::ptr_eq(&w.active, &relay.active))
+    {
+        workers.remove(relay.url.as_str());
+        master.logs.push(
+            "WARN",
+            "master::workers",
+            format!("Worker {} unreachable; awaiting registration", relay.url),
+        );
+    }
+}
+
 async fn forward(
-    client: &reqwest::Client,
+    master: &Master,
     worker: Relay,
     operation: &str,
     uri: &Uri,
     headers: &HeaderMap,
     body: Bytes,
-) -> Response {
+) -> Result<Response, reqwest::Error> {
     let mut url = worker.url.clone();
     url.set_path(&format!("/v1/{operation}"));
     url.set_query(uri.query());
-    let mut request = client
+    let mut request = master
+        .client
         .post(url)
         .bearer_auth(&worker.api_key)
         .header(RELAY_HEADER, "1")
@@ -901,12 +1011,13 @@ async fn forward(
     if crate::telemetry::wants_model_trace() {
         request = request.header(crate::telemetry::TRACE_REQUEST_HEADER, "1");
     }
-    let Ok(upstream) = request.send().await else {
-        return api_error(
-            StatusCode::BAD_GATEWAY,
-            "worker_unavailable",
-            "Could not reach the selected worker",
-        );
+    let upstream = match request.send().await {
+        Ok(response) => response,
+        Err(error) if error.is_connect() => {
+            disconnect(master, &worker);
+            return Err(error);
+        }
+        Err(_) => return Ok(unavailable()),
     };
     let status = upstream.status();
     let upstream_headers = upstream.headers().clone();
@@ -944,7 +1055,7 @@ async fn forward(
             header::HeaderValue::from_static("worker"),
         );
     }
-    response
+    Ok(response)
 }
 
 #[cfg(test)]
@@ -997,6 +1108,8 @@ mod tests {
         state.workers.lock().unwrap().insert(
             "test-worker".into(),
             Worker {
+                instance: None,
+                inventory: Default::default(),
                 url,
                 api_key: "worker-key".into(),
                 models: vec![model],
@@ -1237,6 +1350,107 @@ mod tests {
         }
         assert!(select_worker(&state, "shared-model").is_none());
         assert!(available_models(&state).is_empty());
+    }
+
+    #[tokio::test]
+    async fn stale_departures_and_connection_errors_cannot_remove_a_replacement() {
+        let state = fixture();
+        let app = router(state.clone());
+        let origin = "http://127.0.0.1:8001/";
+        let join = |instance| {
+            let mut req = registration(origin, "registration-key");
+            req.headers_mut().insert(
+                crate::routing::INSTANCE_HEADER,
+                header::HeaderValue::from_static(instance),
+            );
+            req
+        };
+        let leave = |instance: &str, key: &str| {
+            Request::delete(REGISTRATION_PATH)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .header(crate::routing::INSTANCE_HEADER, instance)
+                .body(Body::from(json!({"url":origin}).to_string()))
+                .unwrap()
+        };
+        assert_eq!(
+            app.clone().oneshot(join("old")).await.unwrap().status(),
+            StatusCode::NO_CONTENT
+        );
+        let old = select_worker(&state, "shared-model").unwrap();
+        assert_eq!(
+            app.clone().oneshot(join("new")).await.unwrap().status(),
+            StatusCode::NO_CONTENT
+        );
+        disconnect(&state, &old);
+        assert_eq!(
+            app.clone()
+                .oneshot(leave("old", "registration-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            app.clone()
+                .oneshot(leave("new", "master-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert!(select_worker(&state, "shared-model").is_some());
+        assert_eq!(
+            app.oneshot(leave("new", "registration-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert!(select_worker(&state, "shared-model").is_none());
+    }
+
+    #[tokio::test]
+    async fn connection_refusal_fails_over_once_and_registration_restores_worker() {
+        let state = fixture();
+        let app = router(state.clone());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let good = format!("http://{}/", listener.local_addr().unwrap());
+        let closed = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let bad = format!("http://{}/", closed.local_addr().unwrap());
+        drop(closed);
+        let worker = Router::new().route("/v1/chat/completions", post(|| async { StatusCode::OK }));
+        let task = tokio::spawn(async move { axum::serve(listener, worker).await.unwrap() });
+        for url in [&good, &bad] {
+            assert_eq!(
+                app.clone()
+                    .oneshot(registration(url, "registration-key"))
+                    .await
+                    .unwrap()
+                    .status(),
+                StatusCode::NO_CONTENT
+            );
+        }
+        state.next.store(usize::from(bad > good), Ordering::Relaxed);
+        let request = Request::post("/v1/chat/completions")
+            .header(header::AUTHORIZATION, "Bearer master-key")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(r#"{"model":"shared-model"}"#))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::OK
+        );
+        assert!(!state.workers.lock().unwrap().contains_key(&bad));
+        assert_eq!(
+            app.oneshot(registration(&bad, "registration-key"))
+                .await
+                .unwrap()
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert!(state.workers.lock().unwrap().contains_key(&bad));
+        task.abort();
     }
 
     #[tokio::test]
@@ -1540,6 +1754,8 @@ mod tests {
 
     fn worker_entry(url: &str, models: Vec<ModelInfo>, capacity: Option<WorkerCapacity>) -> Worker {
         Worker {
+            instance: None,
+            inventory: Default::default(),
             url: Url::parse(url).unwrap(),
             api_key: "worker-key".into(),
             models,

@@ -1,6 +1,8 @@
 use rune_infer::config::{EngineKind, Modality, ModelRegistry};
 use rune_infer::detect::{Classified, GgufInfo, classify};
-use rune_infer::inference::engines::encoder::EncoderEngine;
+#[path = "common/encoder.rs"]
+mod encoder;
+use encoder::EncoderEngine;
 use rune_infer::inference::traits::InferenceEngine;
 use rune_infer::inference::types::{InferenceTaskRequest, InferenceTaskResponse};
 use std::path::Path;

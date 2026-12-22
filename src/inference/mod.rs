@@ -347,6 +347,9 @@ mod tests {
 
     struct MockEngine(&'static str);
     impl traits::InferenceEngine for MockEngine {
+        fn is_alive(&self) -> bool {
+            self.0 != "exited"
+        }
         fn id(&self) -> &str {
             self.0
         }
@@ -552,6 +555,16 @@ mod tests {
             "fixture"
         );
         worker.join().unwrap();
+    }
+
+    #[test]
+    fn dead_backend_is_evicted_before_reuse() {
+        let state = AppState::new(&crate::config::ModelRegistry::default());
+        let mut reg = state.registry.lock().unwrap();
+        reg.engines
+            .insert("gone".into(), Arc::new(MockEngine("exited")));
+        assert!(reg.get_loaded("gone").is_none());
+        assert!(!reg.is_model_loaded("gone"));
     }
 
     #[test]

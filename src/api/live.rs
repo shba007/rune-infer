@@ -251,13 +251,18 @@ async fn run(
                     .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf")),
             "Installed dialogue GGUF is missing"
         );
-        let (total, used) = budget::detect_total_gpu_vram()
-            .zip(budget::detect_used_gpu_vram())
-            .context("Cannot measure available GPU memory")?;
-        let available = ((total as f64 * ratio.clamp(0.0, 1.0)) as u64).saturating_sub(used);
+        let available = if cfg!(target_os = "linux") {
+            budget::detect_available_system_ram()
+                .context("Cannot measure available system memory")?
+        } else {
+            let (total, used) = budget::detect_total_gpu_vram()
+                .zip(budget::detect_used_gpu_vram())
+                .context("Cannot measure available GPU memory")?;
+            ((total as f64 * ratio.clamp(0.0, 1.0)) as u64).saturating_sub(used)
+        };
         ensure!(
             std::fs::metadata(&path)?.len().saturating_add(headroom) <= available,
-            "Insufficient GPU memory for dialogue"
+            "Insufficient memory for dialogue"
         );
         Ok((speech::dialogue_binary()?, path))
     })
@@ -280,7 +285,14 @@ async fn run(
     command
         .arg("worker")
         .arg(path)
-        .args(["--device", "gpu"])
+        .args([
+            "--device",
+            if cfg!(target_os = "linux") {
+                "cpu"
+            } else {
+                "gpu"
+            },
+        ])
         .env("SPEECH_NO_UPDATE_CHECK", "1")
         .kill_on_drop(true)
         .stdin(Stdio::piped())

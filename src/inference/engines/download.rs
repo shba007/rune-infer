@@ -422,7 +422,7 @@ fn extract_archive_inner(
         bytes_per_second: 0.0,
     });
     tracing::info!("{} Extracting {}...", prefix, filename);
-    let aliases = archive_library_aliases(archive_file, allow_library_aliases)?;
+
     check_cancelled()?;
     let stage = dest_dir.join(format!(
         ".extract-{}-{}",
@@ -433,6 +433,15 @@ fn extract_archive_inner(
     ));
     std::fs::create_dir(&stage)?;
     let result = (|| -> Result<(), Box<dyn Error>> {
+        #[cfg(target_os = "linux")]
+        if super::registry::speech_package()
+            .is_some_and(|pin| pin.package.url.rsplit('/').next() == Some(filename))
+        {
+            super::speech::extract_linux_package(archive_file, &stage)?;
+            check_cancelled()?;
+            return publish_extracted(&stage, dest_dir);
+        }
+        let aliases = archive_library_aliases(archive_file, allow_library_aliases)?;
         let mut tar = crate::inference::process::system_command("tar");
         if !aliases.is_empty() {
             tar.args(["--anchored", "--no-wildcards"]);

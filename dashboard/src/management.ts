@@ -25,7 +25,9 @@ export function management(select: (tab: string) => void) {
     engines: [] as Engine[],
     storageEntries: [] as StorageEntry[],
     storageSkipped: 0,
-    storagePath: [] as number[],
+    enginesLoaded: false,
+    storageLoaded: false,
+    storagePath: [] as string[],
     selectedModelId: null as string | null,
     catView: 'capabilities',
     catSort: 'default',
@@ -36,7 +38,7 @@ export function management(select: (tab: string) => void) {
     logFollow: true,
     logWarnOnly: false,
     logSearch: '',
-    transfer: null as Transfer | null,
+
     pendingConfirm: null as (() => Promise<void>) | null,
     note: 'Ready',
   };
@@ -48,8 +50,51 @@ export function management(select: (tab: string) => void) {
     return `${v >= 10 || i === 0 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
   }
 
-  function workerQuery() {
-    return state.focusedWorker ? `?worker=${encodeURIComponent(state.focusedWorker)}` : '';
+  const transfers = new Map<string, Transfer>();
+  const starting = new Set<string>();
+  const checking = new Set<string>();
+  const discovered = new Set<string>();
+  const busy = (worker: string) => starting.has(worker) || transfers.has(worker);
+  let destroyed = false;
+
+  // Supersede only reads. Mutations and their transfers keep their original target.
+  const reads = new Map<string, AbortController>();
+  let verified = false;
+  let initial = true;
+
+  function beginRead(resource: string) {
+    reads.get(resource)?.abort();
+    const controller = new AbortController();
+    reads.set(resource, controller);
+    return controller.signal;
+  }
+
+  function resetSelection(worker: string | null) {
+    for (const controller of reads.values()) controller.abort();
+    reads.clear();
+    closeConfirm();
+    verified = false;
+    state.focusedWorker = worker;
+    state.engines = [];
+    state.storageEntries = [];
+    state.storageSkipped = 0;
+    state.enginesLoaded = state.storageLoaded = false;
+    state.storagePath = [];
+    state.selectedModelId = null;
+  }
+
+  function focusWorker(worker: string) {
+    resetSelection(worker || null);
+    initial = false;
+    if (state.data) {
+      state.data = { ...state.data, models: [], performance: { ...state.data.performance, vram_used_bytes: null, vram_total_bytes: null } };
+    }
+    render();
+    void refreshState();
+  }
+
+  function workerQuery(worker: string) {
+    return '?worker=' + encodeURIComponent(worker);
   }
 
   function el(tag: keyof HTMLElementTagNameMap, attrs: Attributes = {}, ...children: (Child | Child[])[]) {
@@ -72,7 +117,7 @@ export function management(select: (tab: string) => void) {
     const returning = state.tab === 'activity' && tab !== 'activity';
     state.tab = tab;
     select(tab);
-    if (returning) refreshState();
+    if (returning && !reads.has('state')) void refreshState();
     if (tab === 'engines') fetchEngines();
     if (tab === 'storage') fetchStorage();
     render();
@@ -86,7 +131,11 @@ export function management(select: (tab: string) => void) {
   }
 
   function askConfirm(title: string, body: string, danger: boolean, onOk: () => Promise<void>) {
-    state.pendingConfirm = onOk;
+    const worker = state.focusedWorker;
+    if (!worker || !verified) return;
+    state.pendingConfirm = async () => {
+      if (verified && worker === state.focusedWorker) await onOk();
+    };
     element('confirm-title').textContent = title;
     element('confirm-body').textContent = body;
     const okBtn = element('confirm-ok');
@@ -122,7 +171,7 @@ export function management(select: (tab: string) => void) {
 
   function renderOverview(d: Snapshot) {
     const perf = d.performance;
-    const models = d.models || [];
+    const models = (d.models || []).filter(m => m.configured || m.installed || m.locality === 'CLOUD');
     const loadedCount = models.filter(m => m.resident === true).length;
     element('ov-models-sub').textContent = `${models.length} configured · ${loadedCount} loaded`;
 
@@ -139,7 +188,7 @@ export function management(select: (tab: string) => void) {
       const appendRow = (m: CatalogModel) => {
         const icon = m.loading ? '◐' : m.resident ? '●' : '·';
         const iconCls = m.loading ? 'accent' : m.resident ? 'ok' : 'dim';
-        const extra = m.loading ? ' · loading' : m.resident ? ` · loaded${m.load_ms ? ` in ${(m.load_ms / 1000).toFixed(1)}s` : ''}` : '';
+        const extra = m.blocker ? ' · ' + m.blocker : m.loading ? ' · loading' : m.resident ? ` · loaded${m.load_ms ? ` in ${(m.load_ms / 1000).toFixed(1)}s` : ''}` : '';
         tbody.appendChild(el('tr', { onclick: () => { state.selectedModelId = m.id; switchTab('catalog'); } },
           el('td', { class: iconCls }, icon),
           el('td', { class: 'mono' }, `${m.id}${extra}`),
@@ -193,7 +242,7 @@ export function management(select: (tab: string) => void) {
     engList.replaceChildren();
     element('ov-engines-sub').textContent = state.focusedWorker ? 'focused worker' : '';
     if (state.engines.length === 0) {
-      engList.appendChild(el('span', { class: 'dim' }, d.workers?.length ? 'Open Engines tab or wait for refresh…' : 'No worker connected'));
+      engList.appendChild(el('span', { class: 'dim' }, d.workers?.length ? state.enginesLoaded ? 'No engines reported' : 'Loading engines…' : 'No worker connected'));
     } else {
       state.engines.forEach(e => {
         engList.appendChild(el('div', {},
@@ -267,10 +316,7 @@ export function management(select: (tab: string) => void) {
           el('button', {
             class: isFocused ? 'primary' : '',
             onclick: () => {
-              state.focusedWorker = w.url;
-              state.engines = [];
-              state.storageEntries = [];
-              refreshAll();
+              focusWorker(w.url);
               switchTab('overview');
             }
           }, isFocused ? 'Focused' : 'Focus worker'),
@@ -327,7 +373,9 @@ export function management(select: (tab: string) => void) {
     if (selected) state.selectedModelId = selected.id;
 
     rows.forEach(m => {
-      const st = !m.installed && m.download_bytes != null
+      const st = m.blocker
+        ? { icon: '!', cls: 'warn', text: m.installed ? 'BLOCKED' : m.configured ? 'INCOMPLETE' : 'UNSUPPORTED' }
+        : !m.installed && m.download_bytes != null
         ? { icon: '·', cls: 'dim', text: 'INSTALL' }
         : !m.installed && m.locality !== 'CLOUD'
         ? { icon: '·', cls: 'dim', text: m.available_on?.length ? 'REMOTE' : 'MANUAL' }
@@ -395,12 +443,14 @@ export function management(select: (tab: string) => void) {
       : 'No benchmark metrics recorded';
 
     const btnBar = [];
-    if (selected.locality !== 'CLOUD') {
+    if (selected.blocker) btnBar.push(el("span", { class: "badge" }, selected.blocker));
+    const worker = state.focusedWorker;
+    if (worker && verified && selected.locality !== 'CLOUD') {
       if (selected.installed) {
-        if (!selected.requires_live_session) {
+        if (!selected.requires_live_session && !selected.blocker) {
           btnBar.push(el('button', {
             class: 'primary',
-            onclick: () => toggleResidency(selected)
+            onclick: () => toggleResidency(worker, selected)
           }, selected.resident ? 'Unload from worker' : 'Load on worker'));
         }
         btnBar.push(el('button', {
@@ -409,31 +459,28 @@ export function management(select: (tab: string) => void) {
             `Uninstall ${selected.id}`,
             `Remove ${selected.id} from worker ${state.focusedWorker || ''}?`,
             true,
-            () => removeModel(selected.id)
+            () => removeModel(worker, selected.id)
           )
         }, 'Uninstall'));
       } else if (selected.candidate) {
         const candidate = selected.candidate;
         btnBar.push(el('button', {
-          class: 'primary',
+          class: 'primary', disabled: busy(worker),
           onclick: () => askConfirm(
             `Install ${selected.name}`,
             candidate.local_files?.length
               ? `Requires ${candidate.local_files.join(", ")} in the worker model directory. Verify and configure on ${state.focusedWorker}?`
               : `Download and configure ${selected.name} (${humanBytes(selected.download_bytes)}) on ${state.focusedWorker || ''}?`,
             false,
-            () => installModel(candidate)
+            () => installModel(worker, candidate)
           )
         }, candidate.local_files?.length ? 'Configure local files' : `Install (${humanBytes(selected.download_bytes)})`));
-      } else {
+      } else if (!selected.blocker) {
         const reason = selected.available_on?.length
           ? 'On another worker · not in installable registry'
           : 'Not in installable registry';
         btnBar.push(el('span', { class: 'badge' }, reason));
       }
-    }
-    if (state.transfer?.active) {
-      btnBar.push(el('button', { class: 'danger', onclick: cancelTransfer }, 'Cancel transfer'));
     }
 
     insp.appendChild(el('div', { class: 'flex justify-between flex-wrap gap-2 items-center' },
@@ -445,14 +492,13 @@ export function management(select: (tab: string) => void) {
     if (selected.warm_on?.length || selected.available_on?.length) {
       insp.appendChild(el('div', { class: 'pill-row' },
         (selected.warm_on || []).map(u => el('span', { class: 'badge ok' }, `warm on ${u}`)),
-        (selected.available_on || []).filter(u => !(selected.warm_on || []).includes(u)).map(u => el('span', { class: 'badge' }, `ready on ${u}`)),
+        (selected.available_on || []).filter(u => !(selected.warm_on || []).includes(u)).map(u => el('span', { class: 'badge' }, `advertised by ${u}`)),
       ));
     }
   }
 
   function renderEngines() {
     element('eng-title').textContent = `Worker engines · ${state.focusedWorker || 'No worker'}`;
-    element('eng-cancel').classList.toggle('hidden', !state.transfer?.active);
     const tbody = element('eng-body');
     tbody.replaceChildren();
     if (!state.focusedWorker) {
@@ -460,26 +506,28 @@ export function management(select: (tab: string) => void) {
       return;
     }
     if (state.engines.length === 0) {
-      tbody.appendChild(el('tr', {}, el('td', { colspan: 5, class: 'dim' }, 'Loading engines…')));
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 5, class: 'dim' }, state.enginesLoaded ? 'No engines reported' : 'Loading engines…')));
       return;
     }
+    const worker = state.focusedWorker;
+    if (!verified) return;
     state.engines.forEach(row => {
       const actions = [];
       const action = row.action;
       if (action) {
         const verb = row.action === 'update' ? 'Update' : 'Install';
         actions.push(el('button', {
-          class: 'primary',
-          onclick: () => askConfirm(`${verb} ${row.label}`, `${verb} ${row.label} on ${state.focusedWorker}?`, false, () => engineAction(row.id, action, row.label))
+          class: 'primary', disabled: busy(worker),
+          onclick: () => askConfirm(`${verb} ${row.label}`, `${verb} ${row.label} on ${state.focusedWorker}?`, false, () => engineAction(worker, row.id, action, row.label))
         }, verb));
       }
       if (row.release) {
-        actions.push(el('button', { onclick: () => engineAction(row.id, 'release-check', row.label) }, 'Check release'));
+        actions.push(el('button', { onclick: () => engineAction(worker, row.id, 'release-check', row.label) }, 'Check release'));
       }
       if (row.remove) {
         actions.push(el('button', {
           class: 'danger',
-          onclick: () => askConfirm(`Uninstall ${row.label}`, `Remove ${row.label} from ${state.focusedWorker}?`, true, () => removeEngine(row.id, row.label))
+          onclick: () => askConfirm(`Uninstall ${row.label}`, `Remove ${row.label} from ${state.focusedWorker}?`, true, () => removeEngine(worker, row.id, row.label))
         }, 'Uninstall'));
       }
       tbody.appendChild(el('tr', {},
@@ -494,11 +542,17 @@ export function management(select: (tab: string) => void) {
 
   function currentStorageLevel() {
     let entries = state.storageEntries;
-    let folder = null;
-    for (const idx of state.storagePath) {
-      folder = entries[idx];
-      entries = folder?.children || [];
+    let folder: StorageEntry | undefined;
+    let depth = 0;
+    // Entries are sorted by disk usage and may move between scans.
+    for (const label of state.storagePath) {
+      const next = entries.find(entry => entry.label === label && entry.children?.length);
+      if (!next) break;
+      folder = next;
+      entries = next.children;
+      depth++;
     }
+    state.storagePath.length = depth;
     return { entries, folder };
   }
 
@@ -509,12 +563,12 @@ export function management(select: (tab: string) => void) {
     const tbody = element('sto-body');
     tbody.replaceChildren();
     if (!entries.length) {
-      tbody.appendChild(el('tr', {}, el('td', { colspan: 2, class: 'dim' }, state.focusedWorker ? 'No local model files found' : 'Select a registered worker first')));
+      tbody.appendChild(el('tr', {}, el('td', { colspan: 2, class: 'dim' }, state.focusedWorker ? (state.storageLoaded ? 'No local model files found' : 'Loading storage…') : 'Select a registered worker first')));
     } else {
-      entries.forEach((entry, idx) => {
+      entries.forEach(entry => {
         const hasChildren = entry.children && entry.children.length > 0;
         tbody.appendChild(el('tr', {
-          onclick: () => { if (hasChildren) { state.storagePath.push(idx); renderStorage(); } }
+          onclick: () => { if (hasChildren) { state.storagePath.push(entry.label); renderStorage(); } }
         },
           el('td', { class: 'mono' }, humanBytes(entry.bytes)),
           el('td', { class: `mono ${hasChildren ? 'accent' : ''}` }, hasChildren ? `${entry.label}/` : entry.label),
@@ -556,123 +610,179 @@ export function management(select: (tab: string) => void) {
 
   function renderTransferBanner() {
     const node = element('status-transfer');
-    if (!state.transfer) { node.textContent = ''; return; }
-    const s = state.transfer.status;
-    const phase = s.error || s.message || s.phase || s.status || 'Preparing';
-    let msg = `${state.transfer.label} · ${phase}`;
-    if (s.downloaded != null) {
-      msg += ` · ${humanBytes(s.downloaded)}`;
-      if (s.total && s.total > 0) msg += ` / ${humanBytes(s.total)} (${Math.round((Math.min(s.downloaded, s.total) / s.total) * 100)}%)`;
+    node.replaceChildren();
+    for (const [worker, job] of transfers) {
+      const s = job.status;
+      let detail = job.error || s.error || s.message || s.phase || s.status || 'Preparing';
+      if (s.downloaded != null && s.filename) {
+        detail += ' · ' + s.filename + ' · ' + humanBytes(s.downloaded);
+        if (s.total) detail += ' / ' + humanBytes(s.total) + ' (' + Math.min(100, Math.floor(s.downloaded * 100 / s.total)) + '%)';
+      }
+      const known = state.data?.workers.some(w => w.url === worker);
+      const canCancel = known && s.id && !job.cancelling && !job.error;
+      node.appendChild(el('div', { class: 'flex items-center gap-3 flex-wrap' },
+        el('span', { class: 'mono break-all' }, worker + ' · ' + job.label),
+        el('span', { class: job.error ? 'err' : 'accent' }, known ? detail : 'Worker disconnected'),
+        canCancel ? el('button', { class: 'danger', onclick: () => cancelTransfer(job) }, 'Cancel') : null,
+        job.cancelling ? 'Cancellation requested' : null,
+      ));
     }
-    if (s.filename) msg += ` · ${s.filename}`;
-    node.textContent = msg;
-    node.className = state.transfer.active ? 'accent' : s.error ? 'err' : 'ok';
   }
 
-  function render() {
+  let workerOptions = '';
+  function render(liveOnly = false) {
     const d = state.data;
     if (!d) return;
     element('hdr-version').textContent = `v${d.server.version}`;
-    element('hdr-meta').textContent = `${masterOrigin} · API key required · ${d.server.worker_count} workers · ${state.focusedWorker || 'No registered worker'}`;
+    element('hdr-meta').textContent = `${masterOrigin} · API key required · ${d.server.worker_count} workers · ${state.focusedWorker || 'No worker selected'}`;
 
     const select = element<HTMLSelectElement>('worker-select');
-    const prev = state.focusedWorker || d.server.focused_worker || '';
-    select.replaceChildren();
-    if (!d.workers.length) {
-      select.appendChild(el('option', { value: '' }, 'No workers'));
-      state.focusedWorker = null;
-    } else {
-      d.workers.forEach(w => select.appendChild(el('option', { value: w.url }, `${w.url} (${w.locality})`)));
-      state.focusedWorker = d.workers.some(w => w.url === prev) ? prev : d.workers[0].url;
-      select.value = state.focusedWorker;
+    const options = JSON.stringify([!!state.focusedWorker, d.workers.map(w => [w.url, w.locality])]);
+    if (options !== workerOptions) {
+      workerOptions = options;
+      select.replaceChildren();
+      if (!state.focusedWorker) {
+        select.appendChild(el('option', { value: '' }, d.workers.length ? 'Select a worker' : 'No workers'));
+      }
+      d.workers.forEach(w => select.appendChild(el('option', { value: w.url }, w.url + ' (' + w.locality + ')')));
     }
+    select.value = state.focusedWorker || '';
 
     if (state.tab === 'overview') renderOverview(d);
     if (state.tab === 'workers') renderWorkers(d);
     if (state.tab === 'catalog') renderCatalog(d);
-    if (state.tab === 'engines') renderEngines();
-    if (state.tab === 'storage') renderStorage();
+    if (!liveOnly && state.tab === 'engines') renderEngines();
+    if (!liveOnly && state.tab === 'storage') renderStorage();
     if (state.tab === 'logs') renderLogs(d);
     renderTransferBanner();
   }
 
-  async function refreshState() {
+  async function refreshState(force = false) {
+    if (!force && reads.has('state')) return false;
+    const wasVerified = verified;
+    const signal = beginRead('state');
+    const worker = state.focusedWorker;
     try {
-      const data = await api<Snapshot>(`/v1/dashboard/state${workerQuery()}`);
+      const query = initial ? '' : workerQuery(worker || '') + (force ? '&refresh=true' : '');
+      const data = await api<Snapshot>('/v1/dashboard/state' + query, { signal });
+      if (signal.aborted) return false;
+      const target = initial ? data.server.focused_worker : worker;
+      initial = false;
+      const matches = target && data.server.focused_worker === target
+        && data.workers.some(w => w.url === target);
+      if (target && !matches) {
+        resetSelection(null);
+        setNote('Worker disconnected. Select a worker to continue.', true);
+      } else {
+        state.focusedWorker = target;
+      }
+      verified = !!matches && !data.server.worker_error;
+      if (!verified) closeConfirm();
+      if (data.server.worker_error) setNote(data.server.worker_error, true);
       state.data = data;
-      render();
+      for (const url of discovered) {
+        if (!data.workers.some(w => w.url === url)) discovered.delete(url);
+      }
+      for (const { url } of data.workers) {
+        if (!discovered.has(url) || (force && url === target)) void pollTransfer(url);
+      }
+      render(wasVerified && verified && !force);
+      if (verified && !wasVerified && !force) {
+        void fetchEngines();
+        if (state.tab === 'storage') void fetchStorage();
+      }
+      return verified;
     } catch (e) {
-      if (message(e) !== 'Unauthorized') setNote(message(e), true);
+      if (signal.aborted) return false;
+      verified = false;
+      closeConfirm();
+      setNote(message(e), true);
+      render();
+      return false;
+    } finally {
+      if (!signal.aborted) reads.delete('state');
     }
   }
 
   async function fetchEngines() {
-    if (!state.focusedWorker) { state.engines = []; renderEngines(); return; }
+    const worker = state.focusedWorker;
+    if (!worker || !verified || reads.has('engines')) return;
+    const signal = beginRead('engines');
     try {
-      const data = await api<{ engines: Engine[] }>(`/v1/dashboard/worker/engines${workerQuery()}`);
+      const data = await api<{ engines: Engine[] }>('/v1/dashboard/worker/engines' + workerQuery(worker), { signal });
+      if (signal.aborted) return;
       state.engines = data.engines || [];
+      state.enginesLoaded = true;
+      if (state.tab === 'engines' || state.tab === 'overview') render();
+    } catch (e) {
+      if (signal.aborted) return;
+      state.engines = [];
+      state.enginesLoaded = false;
+      closeConfirm();
       render();
-    } catch (e) { setNote(message(e), true); }
+      setNote(message(e), true);
+    } finally {
+      if (!signal.aborted) reads.delete('engines');
+    }
   }
 
   async function fetchStorage() {
-    if (!state.focusedWorker) { state.storageEntries = []; renderStorage(); return; }
+    const worker = state.focusedWorker;
+    if (!worker || !verified || reads.has('storage')) return;
+    const signal = beginRead('storage');
     try {
-      const data = await api<{ entries: StorageEntry[]; skipped: number }>(`/v1/dashboard/worker/storage${workerQuery()}`);
+      const data = await api<{ entries: StorageEntry[]; skipped: number }>('/v1/dashboard/worker/storage' + workerQuery(worker), { signal });
+      if (signal.aborted) return;
       state.storageEntries = data.entries || [];
       state.storageSkipped = data.skipped || 0;
-      state.storagePath = [];
+      state.storageLoaded = true;
       renderStorage();
-    } catch (e) { setNote(message(e), true); }
+    } catch (e) { if (!signal.aborted) setNote(message(e), true); }
+    finally { if (!signal.aborted) reads.delete('storage'); }
   }
 
-  async function toggleResidency(model: CatalogModel) {
+  async function toggleResidency(worker: string, model: CatalogModel) {
     const action = model.resident ? 'unload' : 'load';
     setNote(`${model.resident ? 'Unloading' : 'Loading'} ${model.id}…`);
     try {
-      const res = await api<{ note?: string }>(`/v1/dashboard/worker/models/${encodeURIComponent(model.id)}/${action}${workerQuery()}`, { method: 'POST' });
+      const res = await api<{ note?: string }>(`/v1/dashboard/worker/models/${encodeURIComponent(model.id)}/${action}${workerQuery(worker)}`, { method: 'POST' });
       setNote(res.note || 'Updated');
       await refreshAll();
     } catch (e) { setNote(message(e), true); }
   }
 
-  async function installModel(candidate: Candidate) {
-    setNote(`Starting install of ${candidate.name}…`);
-    try {
-      const res = await api<{ path: string; status: Progress; note?: string }>(`/v1/dashboard/worker/models/install${workerQuery()}`, {
-        method: 'POST',
-        body: JSON.stringify({ id: candidate.id, revision: candidate.revision, manifest: candidate.manifest }),
-      });
-      trackTransfer(res.path, candidate.name, res.status);
-    } catch (e) { setNote(message(e), true); }
+  async function installModel(worker: string, candidate: Candidate) {
+    await startTransfer(worker, candidate.name, '/models/install', {
+      id: candidate.id, revision: candidate.revision, manifest: candidate.manifest,
+    });
   }
 
-  async function removeModel(id: string) {
+  async function removeModel(worker: string, id: string) {
     setNote(`Uninstalling ${id}…`);
     try {
-      const res = await api<{ note?: string }>(`/v1/dashboard/worker/models/${encodeURIComponent(id)}${workerQuery()}`, { method: 'DELETE' });
+      const res = await api<{ note?: string }>(`/v1/dashboard/worker/models/${encodeURIComponent(id)}${workerQuery(worker)}`, { method: 'DELETE' });
       setNote(res.note || `Uninstalled ${id}`);
       await refreshAll();
     } catch (e) { setNote(message(e), true); }
   }
 
-  async function engineAction(name: string, action: string, label: string) {
-    setNote(`Running ${action} for ${label}…`);
+  async function engineAction(worker: string, name: string, action: string, label: string) {
+    const path = '/engines/' + encodeURIComponent(name) + '/' + encodeURIComponent(action);
+    if (action !== 'release-check') {
+      await startTransfer(worker, label, path);
+      return;
+    }
     try {
-      const res = await api<{ path: string; status: Progress; note?: string }>(`/v1/dashboard/worker/engines/${encodeURIComponent(name)}/${encodeURIComponent(action)}${workerQuery()}`, { method: 'POST' });
-      if (action === 'release-check') {
-        setNote(res.note || 'Release checked');
-        await fetchEngines();
-      } else {
-        trackTransfer(res.path, label, res.status);
-      }
+      const res = await api<{note: string}>('/v1/dashboard/worker' + path + workerQuery(worker), {method: 'POST'});
+      setNote(res.note);
+      if (state.focusedWorker === worker) await fetchEngines();
     } catch (e) { setNote(message(e), true); }
   }
 
-  async function removeEngine(name: string, label: string) {
+  async function removeEngine(worker: string, name: string, label: string) {
     setNote(`Uninstalling ${label}…`);
     try {
-      const res = await api<{ note?: string }>(`/v1/dashboard/worker/engines/${encodeURIComponent(name)}${workerQuery()}`, { method: 'DELETE' });
+      const res = await api<{ note?: string }>(`/v1/dashboard/worker/engines/${encodeURIComponent(name)}${workerQuery(worker)}`, { method: 'DELETE' });
       setNote(res.note || `Uninstalled ${label}`);
       await fetchEngines();
     } catch (e) { setNote(message(e), true); }
@@ -683,62 +793,106 @@ export function management(select: (tab: string) => void) {
     return p === 'preparing' || p === 'downloading' || p === 'engine' || p === 'running';
   }
 
-  function trackTransfer(path: string, label: string, status: Progress) {
-    if (!state.focusedWorker) return;
-    state.transfer = { worker: state.focusedWorker, path, label, status, active: isTransferActive(status) };
-    setNote(status.error || label + ' · ' + (status.phase || status.status), !!status.error);
-    renderTransferBanner();
-    if (!state.transfer.active) void refreshAll();
-  }
-
-  async function cancelTransfer() {
-    if (!state.transfer) return;
+  async function startTransfer(worker: string, label: string, path: string, body?: object) {
+    if (busy(worker) || worker !== state.focusedWorker || !verified) return;
+    starting.add(worker);
+    setNote('Starting ' + label + ' on ' + worker);
+    render();
     try {
-      const res = await api<{ status: Progress }>(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(state.transfer.worker)}&path=${encodeURIComponent(state.transfer.path)}`, { method: 'DELETE' });
-      state.transfer = { ...state.transfer, polling: false, status: res.status, active: isTransferActive(res.status) };
-      renderTransferBanner();
-    } catch (e) { setNote(message(e), true); }
-  }
-
-  async function pollTransfer() {
-    const transfer = state.transfer;
-    if (!transfer?.active || transfer.polling) return;
-    transfer.polling = true;
-    try {
-      const res = await api<{ status: Progress }>(`/v1/dashboard/worker/transfer?worker=${encodeURIComponent(transfer.worker)}&path=${encodeURIComponent(transfer.path)}`);
-      if (transfer !== state.transfer) return;
-      state.transfer.status = res.status;
-      state.transfer.active = isTransferActive(res.status);
-      renderTransferBanner();
-      if (!transfer.active) {
-        setNote(res.status.error || transfer.label + ' · ' + (res.status.phase || res.status.status), !!res.status.error);
-        await refreshAll();
-      }
-    } catch (error) {
-      setNote('Transfer status unavailable · ' + message(error), true);
+      const res = await api<{ status: Progress }>('/v1/dashboard/worker' + path + workerQuery(worker), {
+        method: 'POST', body: body && JSON.stringify(body),
+      });
+      if (!res.status?.id) throw new Error('Worker did not return a transfer ID. Check worker version and status before retrying.');
+      if (isTransferActive(res.status)) {
+        transfers.set(worker, { worker, label, status: res.status });
+        setNote('Started ' + label);
+      } else await finishTransfer(worker, label, res.status);
+    } catch (e) {
+      setNote(message(e), true);
+      discovered.delete(worker);
     } finally {
-      transfer.polling = false;
+      starting.delete(worker);
+      if (!destroyed) render();
+    }
+  }
+
+  async function finishTransfer(worker: string, label: string, status: Progress) {
+    const phase = status.phase || status.status;
+    setNote(worker + ' · ' + label + ' · ' + (status.error || status.message || phase), phase === 'failed');
+    if (worker === state.focusedWorker) await refreshAll();
+  }
+
+  const transferPath = '/v1/dashboard/worker/transfers';
+  async function cancelTransfer(job: Transfer) {
+    const { worker, status } = job;
+    if (!status.id || job.cancelling || transfers.get(worker) !== job) return;
+    job.cancelling = true;
+    renderTransferBanner();
+    try {
+      await api(transferPath + '/' + encodeURIComponent(status.id) + workerQuery(worker), { method: 'DELETE' });
+    } catch (e) {
+      job.cancelling = false;
+      setNote(message(e), true);
+    }
+    if (!destroyed) void pollTransfer(worker);
+  }
+
+  async function pollTransfer(worker: string) {
+    if (destroyed || checking.has(worker) || starting.has(worker)) return;
+    checking.add(worker);
+    const prior = transfers.get(worker);
+    try {
+      const snapshot = await api<{model: Progress; engine: Progress | null}>(transferPath + workerQuery(worker));
+      if (destroyed || starting.has(worker) || prior !== transfers.get(worker)) return;
+      discovered.add(worker);
+      const jobs = [snapshot.model, snapshot.engine].filter((s): s is Progress => !!s?.id);
+      const active = jobs.find(isTransferActive);
+      if (active && active.id === prior?.status.id && prior) {
+        prior.status = active;
+        prior.error = undefined;
+        renderTransferBanner();
+        return;
+      }
+      if (!active && !prior) return;
+      transfers.delete(worker);
+      if (active) {
+        const label = active.model || [active.name, active.operation].join(' ');
+        transfers.set(worker, {worker, label, status: active});
+      }
+      render();
+      if (prior) {
+        const last = jobs.find(s => s.id === prior.status.id);
+        if (last) await finishTransfer(worker, prior.label, last);
+        else setNote('Transfer replaced or no longer available on ' + worker, true);
+      }
+    } catch (e) {
+      if (destroyed) return;
+      if (prior) {
+        prior.error = message(e);
+        renderTransferBanner();
+      } else {
+        setNote('Cannot check transfers on ' + worker + ' · ' + message(e), true);
+      }
+    } finally {
+      checking.delete(worker);
     }
   }
 
   async function refreshAll() {
-    await refreshState();
+    if (!await refreshState(true)) return;
+    if (state.tab === 'storage') void fetchStorage();
     await fetchEngines();
   }
   element<HTMLSelectElement>('worker-select').addEventListener('change', e => {
-    state.focusedWorker = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value;
-    state.engines = [];
-    state.storageEntries = [];
-    refreshAll();
+    focusWorker((e.currentTarget as HTMLSelectElement).value);
   });
   element('cat-search').addEventListener('input', e => { state.catSearch = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value; render(); });
   element('cat-view-btn').addEventListener('click', () => { state.catView = state.catView === 'capabilities' ? 'benchmarks' : 'capabilities'; render(); });
   element<HTMLSelectElement>('cat-sort').addEventListener('change', e => { state.catSort = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value; render(); });
   element<HTMLSelectElement>('cat-task').addEventListener('change', e => { state.catTask = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value; render(); });
   element<HTMLSelectElement>('cat-size').addEventListener('change', e => { state.catSize = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value; render(); });
-  element('cat-refresh').addEventListener('click', refreshAll);
+  element('cat-refresh').addEventListener('click', () => refreshAll());
   element('eng-refresh').addEventListener('click', fetchEngines);
-  element('eng-cancel').addEventListener('click', cancelTransfer);
   element('sto-rescan').addEventListener('click', fetchStorage);
   element<HTMLButtonElement>('sto-back').addEventListener('click', () => { state.storagePath.pop(); renderStorage(); });
   element('logs-filter').addEventListener('input', e => { state.logSearch = (e.currentTarget as HTMLInputElement | HTMLSelectElement).value; render(); });
@@ -794,17 +948,26 @@ export function management(select: (tab: string) => void) {
     else if (e.key === 'r' && state.tab === 'engines') fetchEngines();
   }
   document.addEventListener('keydown', keydown);
-  refreshState();
-  const inventory = setInterval(() => {
-    if (state.tab !== 'activity' && !document.hidden) refreshState();
-  }, 2000);
+  function pollVisible() {
+    if (!document.hidden && state.tab !== 'activity') void refreshState();
+  }
+  document.addEventListener('visibilitychange', pollVisible);
+  pollVisible();
+  const inventory = setInterval(pollVisible, 2000);
   const transfer = setInterval(() => {
-    if (state.transfer?.active) pollTransfer();
+    if (!document.hidden) {
+      for (const worker of transfers.keys()) {
+        if (state.data?.workers.some(w => w.url === worker)) void pollTransfer(worker);
+      }
+    }
   }, 600);
   return {
     switchTab,
     destroy() {
+      destroyed = true;
       document.removeEventListener('keydown', keydown);
+      document.removeEventListener('visibilitychange', pollVisible);
+      for (const controller of reads.values()) controller.abort();
       clearInterval(inventory);
       clearInterval(transfer);
     },

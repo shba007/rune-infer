@@ -34,6 +34,8 @@ pub(super) fn supports_model(model: &LocalModel) -> bool {
             && model.format == "onnx"
             && (model.capabilities == ["Portrait Matting"]
                 || model.capabilities == ["Nlu"]
+                || model.capabilities == ["Moderation"]
+                || model.capabilities == ["Prompted Segmentation"]
                 || model.capabilities == ["Voice Activity Detection"]))
         || (model.engine == "sherpa-onnx"
             && model.format == "onnx"
@@ -42,10 +44,9 @@ pub(super) fn supports_model(model: &LocalModel) -> bool {
         || is_gnm_model(model)
         || (model.engine == "sd-server"
             && model.format == "safetensors"
-            && model
-                .catalog
-                .as_ref()
-                .is_some_and(|catalog| catalog.image_adapter.is_some()))
+            && model.catalog.as_ref().is_some_and(|catalog| {
+                catalog.image_adapter.is_some() || model.capabilities == ["Image Upscale"]
+            }))
 }
 
 pub(super) fn validate_model(model: &LocalModel) -> Result<()> {
@@ -338,6 +339,20 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
         );
         return Ok(());
     }
+    if model.capabilities == ["Image Upscale"] {
+        ensure!(
+            model.engine == "sd-server"
+                && model.format == "safetensors"
+                && version.files.len() == 2
+                && version.files[0].filename != version.files[1].filename
+                && ["model", "vae"].iter().all(|role| version
+                    .files
+                    .iter()
+                    .any(|f| f.id == *role && f.filename.ends_with(".safetensors"))),
+            "Image Upscale requires a transformer and VAE"
+        );
+        return Ok(());
+    }
     let mesh = is_gnm_model(model);
     let dense_face = is_dense_face_model(model);
     let vision = model.capabilities == ["Chat", "Vision"]
@@ -363,7 +378,8 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
         return Ok(());
     }
     let matting = model.capabilities == ["Portrait Matting"];
-    let nlu = model.capabilities == ["Nlu"];
+    let nlu = model.capabilities == ["Nlu"] || model.capabilities == ["Moderation"];
+    let sam = model.capabilities == ["Prompted Segmentation"];
     let vad = model.capabilities == ["Voice Activity Detection"];
     let wake_word = model.capabilities == ["Wake Word Detection"];
     let transcription = capabilities_are(&model.capabilities, "Transcription");
@@ -376,6 +392,7 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
     ensure!(
         mesh || dense_face
             || matting
+            || sam
             || nlu
             || vad
             || wake_word
@@ -394,6 +411,7 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
     if mesh
         || dense_face
         || matting
+        || sam
         || nlu
         || vad
         || wake_word
@@ -479,10 +497,10 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
             model.engine == "onnx" && model.format == "onnx" && version.files.len() == 1,
             "Portrait matting and voice activity detection require one ONNX model"
         );
-    } else if nlu {
+    } else if nlu || sam {
         ensure!(
             model.engine == "onnx" && model.format == "onnx" && version.files.len() == 2,
-            "Intent classifier requires an ONNX model and its tokenizer"
+            "ONNX model requires its reviewed companion"
         );
     } else if image {
         ensure!(model.engine == "sd-server", "Unsupported image engine");
@@ -523,6 +541,8 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
                 )
             } else if dense_face {
                 matches!(file.id.as_str(), "model" | "uv_asset")
+            } else if sam {
+                matches!(file.id.as_str(), "model" | "decoder")
             } else if nlu {
                 matches!(file.id.as_str(), "model" | "tokenizer")
             } else {
@@ -548,7 +568,7 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
                     "uv_asset" if dense_face => file.filename.ends_with(".npz"),
                     "tokens" if wake_word => file.filename.ends_with(".txt"),
                     "bpe_model" if wake_word => file.filename.ends_with(".model"),
-                    _ if matting || nlu || vad || wake_word || dense_face =>
+                    _ if matting || sam || nlu || vad || wake_word || dense_face =>
                         file.filename.ends_with(".onnx"),
                     "model" if mesh => file.filename.ends_with(".npz"),
                     "model" if model.engine == "basalt" => file.filename.ends_with(".basalt"),
@@ -564,6 +584,7 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
     }
     ensure!(
         roles.contains(&"model".to_string())
+            && (!sam || roles.contains(&"decoder".to_string()))
             && (!nlu || roles.contains(&"tokenizer".to_string()))
             && (!vision || model.engine == "basalt" || roles.contains(&"projector".to_string()))
             && (!image

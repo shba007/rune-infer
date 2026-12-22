@@ -286,6 +286,7 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
 
 #[derive(Clone, Serialize)]
 pub(crate) struct EngineInstallation {
+    id: String,
     name: String,
     operation: &'static str,
     status: &'static str,
@@ -336,6 +337,55 @@ fn engine_progress(
     })
 }
 
+// Workers serialize writes. Retain the latest status of each kind for reconnecting dashboards.
+pub(super) async fn transfers(
+    State(state): State<Arc<AppState>>,
+) -> Reply<Json<serde_json::Value>> {
+    store(&state)?;
+    let _guard = state
+        .management_operation
+        .lock()
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Management unavailable"))?;
+    let model = state.model_downloads.status();
+    let engine = state.engine_installation.lock().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Engine status unavailable",
+        )
+    })?;
+    Ok(Json(serde_json::json!({"model": model,"engine": *engine})))
+}
+
+pub(super) async fn cancel_transfer(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<String>,
+) -> Reply<StatusCode> {
+    store(&state)?;
+    if state.model_downloads.cancel_matching(&id) {
+        return Ok(StatusCode::ACCEPTED);
+    }
+    let mut current = state.engine_installation.lock().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Engine status unavailable",
+        )
+    })?;
+    let job = current
+        .as_mut()
+        .filter(|job| job.id == id && job.status == "running")
+        .ok_or((
+            StatusCode::CONFLICT,
+            "Transfer finished or was replaced. Refresh the transfer list.",
+        ))?;
+    request_engine_stop(job);
+    Ok(StatusCode::ACCEPTED)
+}
+
+fn request_engine_stop(job: &mut EngineInstallation) {
+    job.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    job.message = "Cancelling engine operation; waiting for current step".into();
+}
+
 fn cancel_engine(state: &AppState, name: &str, operation: &str) -> Reply<Json<EngineInstallation>> {
     store(state)?;
     let name = crate::engine_inventory::engine_id(name);
@@ -355,8 +405,7 @@ fn cancel_engine(state: &AppState, name: &str, operation: &str) -> Reply<Json<En
             "Engine operation is no longer running",
         ));
     }
-    job.stop.store(true, std::sync::atomic::Ordering::Relaxed);
-    job.message = "Cancelling engine operation; waiting for current step".into();
+    request_engine_stop(job);
     Ok(Json(job.clone()))
 }
 
@@ -428,6 +477,7 @@ pub(super) async fn start_engine_installation(
         ));
     }
     let job = EngineInstallation {
+        id: crate::setup::generate_api_key(),
         name: name.clone(),
         operation: "install",
         status: "running",
@@ -557,6 +607,7 @@ pub(super) async fn start_engine_update(
     })?
     .ok_or((StatusCode::CONFLICT, "Engine update unavailable"))?;
     let job = EngineInstallation {
+        id: crate::setup::generate_api_key(),
         name: name.clone(),
         operation: "update",
         status: "running",
@@ -665,13 +716,13 @@ pub(super) struct EngineRelease {
 
 fn can_check_engine_release(name: &str) -> bool {
     if name == crate::inference::engines::speech::NAME {
-        return crate::inference::engines::registry::speech_windows().is_some();
+        return crate::inference::engines::registry::speech_package().is_some();
     }
     if name == crate::inference::engines::trellis::NAME {
         return crate::inference::engines::registry::trellis_windows().is_some();
     }
     if name == "basalt" {
-        return crate::inference::engines::registry::basalt_windows().is_some();
+        return crate::inference::engines::registry::basalt_package().is_some();
     }
     if name == crate::inference::engines::audio::unsloth::NAME {
         return crate::inference::engines::registry::preferred_audio().is_some();
@@ -810,8 +861,70 @@ fn references_only(raw: &str) -> bool {
         })
 }
 
-pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<CatalogDocument>> {
-    let store = store(&state)?;
+#[derive(Serialize)]
+pub(super) struct CatalogSnapshot {
+    #[serde(flatten)]
+    document: CatalogDocument,
+    blockers: std::collections::BTreeMap<String, String>,
+    unsupported: Vec<(String, String)>,
+}
+
+pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<CatalogSnapshot>> {
+    let document = read_document(&state)?;
+    let models = state.config().models.clone();
+    tokio::task::spawn_blocking(move || {
+        use crate::{config::EngineKind, engine_inventory as engines};
+        let available = engines::managed_root().ok().map(|root| {
+            engines::discover_engines(&root)
+                .into_iter()
+                .filter(|row| row.installed)
+                .filter_map(|row| engines::install_engine_kind(row.name))
+                .collect::<Vec<_>>()
+        });
+        let mut blockers = std::collections::BTreeMap::new();
+        for m in models.iter().filter(|m| m.is_local()) {
+            let plan = m.engine_plan();
+            let issue = if let Some(part) = super::missing_component(m) {
+                format!("Missing or empty {part}")
+            } else if m.modality == crate::config::Modality::ImageUpscale
+                && plan.contains(&EngineKind::SdServer)
+            {
+                if crate::inference::engines::sd_server::upscale::Upscaler::binary().is_ok() {
+                    continue;
+                }
+                "Missing sd-cli with DGL support".into()
+            } else if plan.iter().any(|kind| {
+                matches!(kind, EngineKind::Gnm | EngineKind::SherpaOnnx)
+                    || available.as_ref().is_some_and(|list| list.contains(kind))
+            }) {
+                continue;
+            } else if plan == [EngineKind::Encoder] {
+                "Synthetic encoder disabled. Configure a real inference engine.".into()
+            } else if available.is_none() {
+                "Cannot verify engine storage".into()
+            } else {
+                format!(
+                    "No installed engine for {}",
+                    plan.iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(" / ")
+                )
+            };
+            blockers.insert(m.id.clone(), issue);
+        }
+        Json(CatalogSnapshot {
+            document,
+            blockers,
+            unsupported: crate::model_registry::unsupported_entries().unwrap_or_default(),
+        })
+    })
+    .await
+    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Inventory unavailable"))
+}
+
+fn read_document(state: &AppState) -> Reply<CatalogDocument> {
+    let store = store(state)?;
     let _guard = store
         .lock
         .lock()
@@ -836,10 +949,10 @@ pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<Catal
             "Catalog contains inline credentials or invalid JSON",
         ));
     }
-    Ok(Json(CatalogDocument {
+    Ok(CatalogDocument {
         revision: crate::catalog_management::revision(&bytes),
         catalog,
-    }))
+    })
 }
 
 pub(super) async fn write(
@@ -1526,6 +1639,7 @@ mod tests {
             serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
         assert_eq!(status["phase"], "");
         *jobs.lock().unwrap() = Some(EngineInstallation {
+            id: crate::setup::generate_api_key(),
             name: "needle".into(),
             operation: "update",
             status: "running",
@@ -1757,6 +1871,7 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         *jobs.lock().unwrap() = Some(EngineInstallation {
+            id: crate::setup::generate_api_key(),
             name: "llama-server".into(),
             operation: "install",
             status: "running",
@@ -1856,6 +1971,7 @@ mod tests {
             StatusCode::NOT_FOUND
         );
         *jobs.lock().unwrap() = Some(EngineInstallation {
+            id: crate::setup::generate_api_key(),
             name: "needle".into(),
             operation: "update",
             status: "running",
@@ -1871,6 +1987,46 @@ mod tests {
                 .status(),
             StatusCode::OK
         );
+        let transfer_status = router
+            .clone()
+            .oneshot(
+                Request::get("/v1/management/transfers")
+                    .header("authorization", "Bearer test-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(transfer_status.status(), StatusCode::OK);
+        let body: serde_json::Value = serde_json::from_slice(
+            &axum::body::to_bytes(transfer_status.into_body(), 65536)
+                .await
+                .unwrap(),
+        )
+        .unwrap();
+        let id = body["engine"]["id"].as_str().unwrap();
+        for (target, expected) in [("stale", StatusCode::CONFLICT), (id, StatusCode::ACCEPTED)] {
+            let result = router
+                .clone()
+                .oneshot(
+                    Request::delete(format!("/v1/management/transfers/{target}"))
+                        .header("authorization", "Bearer test-key")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result.status(), expected);
+            assert_eq!(
+                jobs.lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .stop
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                target == id
+            );
+        }
         assert_eq!(
             router
                 .clone()
@@ -1911,13 +2067,9 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body: serde_json::Value =
             serde_json::from_slice(&to_bytes(response.into_body(), 32768).await.unwrap()).unwrap();
-        assert!(
-            body["engines"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|item| item["name"] == "encoder" && item["installed"] == true)
-        );
+        let engines = body["engines"].as_array().unwrap();
+        assert!(engines.iter().any(|item| item["name"] == "onnx"));
+        assert!(!engines.iter().any(|item| item["name"] == "encoder"));
     }
 
     #[tokio::test]

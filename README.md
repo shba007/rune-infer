@@ -225,6 +225,61 @@ container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
 directory. Add the [FFmpeg override](docker-compose.ffmpeg.yml) with
 `RUNE_FFMPEG_MOUNT` set to a Linux FFmpeg executable for media workflows.
 
+### Two masters and two workers
+
+Use the [per-host Compose files](deploy/netbird/) with the official GHCR images.
+Workers register with each master and advertise the address that master can call back.
+Each master routes requests independently. Neither master needs to proxy through the other.
+
+```text
+Local clients -> Master A :8081  -- Compose DNS --> Worker A (GPU, same PC)
+                      |                              ^
+                      +-- Ethernet --> Worker B      | NetBird
+                                           ^         |
+                                           | NetBird |
+Open WebUI ----> infer-kernel-master -------+---------+
+```
+
+Run from `deploy/netbird`. Copy the example for each host to its own private
+`.env`. Use distinct random API keys for all four services. Generate one secret
+at a time with `openssl rand -hex 32`. Share only the registration keys with
+the workers. Never put real keys in Compose files or Git.
+
+| Host | Environment | Compose command |
+| --- | --- | --- |
+| A, local master and GPU worker | [a.env.example](deploy/netbird/a.env.example) | `docker compose -p rune-a -f master.yml -f worker.yml -f gpu.yml up -d --wait` |
+| B, LAN worker | [b.env.example](deploy/netbird/b.env.example) | `docker compose -p rune-b -f worker.yml -f lan.yml up -d --wait` |
+| C, remote master | [c.env.example](deploy/netbird/c.env.example) | `docker compose -p rune-c -f master.yml up -d --wait` |
+
+- Set A's `MASTER_IP` and B's `LAN_MASTER_IP` to the same Ethernet IPv4.
+  Set B's `LAN_WORKER_IP` to its Ethernet address. Allow B to reach A on
+  TCP 8081 and A to reach B on TCP 8082. Use HTTP only on a trusted private link.
+- Set each worker's `WORKER_NETBIRD_IP` to its own NetBird address.
+  `WORKER_NETBIRD_PORT` defaults to 8082. Use 18081 if Windows reserves 8082.
+  Allow C to reach each worker on that port. For an existing deployment keep
+  the actual published callback port, such as 8080.
+- Set `REMOTE_MASTER_IP` to C's NetBird IPv4 or override it with
+  `REMOTE_MASTER_URL=https://infer.example.com` for an HTTPS reverse proxy.
+  Worker registration uses the origin without `/v1`. Route the proxy to master port 8080.
+- On both workers set `LOCAL_REGISTRATION_KEY` to A's `MASTER_REGISTRATION_KEY`
+  and `REMOTE_REGISTRATION_KEY` to C's. In Dokploy, pair comma-separated
+  `RUNE_MASTER_URLS`, `RUNE_WORKER_URL` and `RUNE_REGISTRATION_KEY` in the
+  same order. For B the first pair is `http://10.10.10.1:8081` and
+  `http://10.10.10.2:8080` when reusing port 8080. The second pair is
+  the remote HTTPS origin and B's NetBird callback.
+- For A's existing CUDA engines and read-only weights, run
+  `pwsh ./prepare-gpu.ps1` first. See [GPU prerequisites](deploy/netbird/README.md#host-a-gpu-reuse).
+  Omit `-f gpu.yml` for a fresh CPU worker. Append `-f loopback.yml` before
+  `up` when Ethernet is disconnected. B cannot register with A in that mode.
+- In Open WebUI set `OPENAI_API_BASE_URLS=https://infer.example.com/v1`
+  and `OPENAI_API_KEYS` to C's **client API key**. Use the actual HTTPS origin.
+  With Dokploy, route the WebUI domain to container port 8080 and omit host
+  port 3000. Existing installations may retain provider settings in Admin Settings.
+- Check `GET /v1/workers` and `GET /v1/models` on both masters with
+  `Authorization: Bearer <that master's API key>`. Expect two worker addresses
+  after registration. Verify callbacks with a chat request to each master.
+
+
 ## Works out of the box with
 
 Start the Rune Infer master with a registered worker and an installed chat model. These recipes use the master API key (`RUNE_API_KEY`) and the example model ID `qwen3.5-4b-q4-k-m`. To use another model, copy its ID from `GET /v1/models`.

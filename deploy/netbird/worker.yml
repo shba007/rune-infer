@@ -1,0 +1,23 @@
+services:
+  worker:
+    image: ghcr.io/shba007/rune-infer-worker:v0.27.0
+    restart: unless-stopped
+    ports:
+      - "${WORKER_NETBIRD_IP:?Set this worker's NetBird IPv4 address}:${WORKER_NETBIRD_PORT:-8082}:8080"
+    environment:
+      RUNE_API_KEY: ${WORKER_API_KEY:?Set a unique worker key}
+      # Pair master URLs, callback URLs and registration keys in the same order.
+      RUNE_MASTER_URLS: "http://${LOCAL_MASTER:-master:8080},${REMOTE_MASTER_URL:-http://${REMOTE_MASTER_IP:?Set remote master NetBird IP}:8081}"
+      RUNE_WORKER_URL: "http://${LOCAL_CALLBACK:-worker:8080},http://${WORKER_NETBIRD_IP}:${WORKER_NETBIRD_PORT:-8082}"
+      RUNE_REGISTRATION_KEY: "${LOCAL_REGISTRATION_KEY:?Set local registration key},${REMOTE_REGISTRATION_KEY:?Set remote registration key}"
+    volumes:
+      - worker-config:/app/config
+      - worker-engines:/app/bin
+      - worker-models:/app/models
+      - worker-logs:/app/logs
+
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+  worker-logs:

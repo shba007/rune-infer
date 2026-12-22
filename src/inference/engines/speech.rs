@@ -18,7 +18,7 @@ fn installed_binary() -> anyhow::Result<Option<PathBuf>> {
         .join(NAME);
     Ok(download::find_executable_recursive(
         &directory,
-        &format!("{EXECUTABLE}.exe"),
+        &format!("{EXECUTABLE}{}", std::env::consts::EXE_SUFFIX),
     ))
 }
 
@@ -34,9 +34,9 @@ pub(crate) fn reported_version(output: &str) -> Option<&str> {
 }
 
 pub(crate) fn verify_binary(binary: &Path) -> anyhow::Result<()> {
-    let pin = registry::speech_windows().context("speech.cpp requires Windows x64")?;
+    let pin = registry::speech_package().context("speech.cpp requires Windows or Linux x64")?;
     let output = crate::engine_inventory::probe_engine_version(binary)
-        .context("Cannot start speech.cpp. Check that the Vulkan driver is installed")?;
+        .context("Cannot start speech.cpp. Check its shared libraries")?;
     ensure!(
         reported_version(&output) == Some(pin.version.as_str()),
         "Expected speech.cpp {}, got {output}",
@@ -46,9 +46,9 @@ pub(crate) fn verify_binary(binary: &Path) -> anyhow::Result<()> {
 }
 
 pub(crate) fn ensure_binary_installed() -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let pin = registry::speech_windows().context("speech.cpp requires Windows x64")?;
+    let pin = registry::speech_package().context("speech.cpp requires Windows or Linux x64")?;
     let directory = download::engine_bin()?.join(NAME);
-    let filename = format!("{EXECUTABLE}.exe");
+    let filename = format!("{EXECUTABLE}{}", std::env::consts::EXE_SUFFIX);
     if let Some(binary) = download::find_executable_recursive(&directory, &filename) {
         verify_binary(&binary)?;
         return Ok(binary);
@@ -70,7 +70,33 @@ pub(crate) fn ensure_binary_installed() -> Result<PathBuf, Box<dyn std::error::E
         Some(pin.package.size_bytes),
     )?;
     let binary = download::find_executable_recursive(&directory, &filename)
-        .context("speech.cpp archive is missing speech.exe")?;
+        .context("speech.cpp archive is missing the executable")?;
+    download::make_executable(&binary)?;
     verify_binary(&binary)?;
     Ok(binary)
+}
+
+// The Linux ZIP includes an unversioned symlink. Only extract the two regular
+// files needed by the worker, using fixed destinations and the pinned digest.
+#[cfg(target_os = "linux")]
+pub(super) fn extract_linux_package(
+    archive: &Path,
+    stage: &Path,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let pin = registry::speech_package().context("Missing speech.cpp package")?;
+    if download::file_sha256(archive)? != pin.package.sha256 {
+        return Err("Unexpected speech.cpp archive checksum".into());
+    }
+    let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
+    for name in ["speech", "libspeech.so.4"] {
+        let mut entry = zip.by_name(name)?;
+        if !entry.is_file() || entry.is_symlink() {
+            return Err("Expected a regular speech.cpp file".into());
+        }
+        let mut out = std::fs::File::create_new(stage.join(name))?;
+        std::io::copy(&mut entry, &mut out)?;
+    }
+    download::make_executable(&stage.join(EXECUTABLE))?;
+    verify_binary(&stage.join(EXECUTABLE))?;
+    Ok(())
 }

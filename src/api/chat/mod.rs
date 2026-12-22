@@ -363,7 +363,13 @@ pub async fn chat_completions_handler(
     };
 
     if model_config.engine_plan() == [crate::config::EngineKind::Basalt]
-        && let Err(message) = crate::inference::engines::basalt::validate_task(&prepared.task)
+        && let Err(message) = crate::inference::engines::basalt::validate_task(
+            &prepared.task,
+            matches!(
+                model_config.reasoning_profile(None),
+                Some(crate::reasoning::Profile::BasaltMuse)
+            ),
+        )
     {
         return structured::error(
             StatusCode::BAD_REQUEST,

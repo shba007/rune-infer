@@ -135,7 +135,7 @@ fn existing_basalt_v2_pack_is_registered_without_redownloading() {
     );
     assert_eq!(
         document["models"][0]["local"]["context_length"],
-        crate::inference::engines::registry::basalt_windows()
+        crate::inference::engines::registry::basalt_package()
             .unwrap()
             .initial_context_length
     );
@@ -1364,7 +1364,6 @@ fn every_installable_registry_model_installs_from_its_verified_files() {
         crate::inference::engines::gnm::MODEL_ID,
         "realdenseface-vitb",
         "moss-image-sft-uncensored",
-        "h3-image-sentinel7-3482304",
         "qwen4-35b-a3b-ud-iq4-xs",
         "qwen4-35b-a3b-gsq-rco-iq3-s",
         "qwen4-heretic-35b-a3b-iq2-m",
@@ -1377,6 +1376,8 @@ fn every_installable_registry_model_installs_from_its_verified_files() {
         "kokoro-82m-q8-0",
         "qwen3-reranker-0.6b-q4-k-m",
         "depth-anything-v2-small",
+        "gliguard-llmguardrails-300m",
+        "sam2.1-hiera-large",
         "ben3-fp32",
         "birefnet-matting",
         "silero-vad",
@@ -1550,4 +1551,19 @@ fn test_model_family_and_parameter_display_and_nested_schema() {
         model.variants[0].quantizations[0].supported_thinking[0].score,
         45.5
     );
+}
+
+#[test]
+fn reviewed_specialists_validate() {
+    let doc: serde_json::Value = serde_json::from_str(crate::registry_document::MODELS).unwrap();
+    for id in ["gliguard-llmguardrails-300m", "sam2.1-hiera-large"] {
+        let entry = doc["local_models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["id"] == id)
+            .unwrap();
+        let model: super::LocalModel = serde_json::from_value(entry.clone()).unwrap();
+        super::validate_model(&model).unwrap();
+    }
 }

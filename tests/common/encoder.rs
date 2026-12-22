@@ -1,17 +1,16 @@
-use crate::config::ModelConfig;
-use crate::inference::traits::InferenceEngine;
-use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
-use crate::types::{
+use base64::Engine;
+use rune_infer::config::ModelConfig;
+use rune_infer::inference::traits::InferenceEngine;
+use rune_infer::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
+use rune_infer::types::{
     DetectObjectsResponse, DetectObjectsUsage, DetectionAttributes, DetectionBboxPixels,
     DetectionBox, DetectionItem, DetectionPoseKeypoint, DocumentOcrResponse, EmbeddingObject,
     EmbeddingResponse, ImageCaptionResponse, ImageData, ImageEmbeddingsResponse,
     ImageEmbeddingsUsage, ImageRegionEmbeddingObject, ImageRestorationResponse,
-    ImageStyleTransferResponse, ImageUpscaleResponse, ImageUpscaleUsage, ModerationCategories,
-    ModerationCategoryScores, ModerationResponse, ModerationResult, NluEntity, NluIntent,
+    ImageStyleTransferResponse, ImageUpscaleResponse, ImageUpscaleUsage, NluEntity, NluIntent,
     NluIntentResponse, OcrDimensions, OcrLine, OcrPage, OcrSelectionMark, OcrUsage,
     RecognitionMatch, RecognizeObjectsResponse, Usage,
 };
-use base64::Engine;
 use sha2::{Digest, Sha256};
 use std::error::Error;
 
@@ -21,12 +20,6 @@ pub struct EncoderEngine {
 
 impl EncoderEngine {
     pub fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
-        let path = std::path::Path::new(&model.model_path);
-        tracing::info!(
-            "[EncoderEngine] Initialized in-process modernbert/encoder runtime for '{}' using '{}'",
-            model.id,
-            path.display()
-        );
         Ok(Self {
             id: model.id.clone(),
         })
@@ -69,28 +62,28 @@ impl InferenceEngine for EncoderEngine {
                 audios,
                 ..
             } => {
-                if let Some(tools) = schema.as_array() {
-                    if !tools.is_empty() && tool_choice.as_ref().is_some_and(|tc| tc == "required")
-                    {
-                        let tool_name = tools[0]["function"]["name"]
-                            .as_str()
-                            .unwrap_or("click_coordinate");
-                        let tc = serde_json::json!([{
-                            "id": "call_12345",
-                            "type": "function",
-                            "function": {
-                                "name": tool_name,
-                                "arguments": "{\"x\": 850, \"y\": 750}"
-                            }
-                        }]);
-                        return Ok(InferenceOutput {
-                            response: InferenceTaskResponse::ToolCall {
-                                content: None,
-                                tool_calls: tc,
-                            },
-                            usage: Usage::new(50, 20),
-                        });
-                    }
+                if let Some(tools) = schema.as_array()
+                    && !tools.is_empty()
+                    && tool_choice.as_ref().is_some_and(|tc| tc == "required")
+                {
+                    let tool_name = tools[0]["function"]["name"]
+                        .as_str()
+                        .unwrap_or("click_coordinate");
+                    let tc = serde_json::json!([{
+                        "id": "call_12345",
+                        "type": "function",
+                        "function": {
+                            "name": tool_name,
+                            "arguments": "{\"x\": 850, \"y\": 750}"
+                        }
+                    }]);
+                    return Ok(InferenceOutput {
+                        response: InferenceTaskResponse::ToolCall {
+                            content: None,
+                            tool_calls: tc,
+                        },
+                        usage: Usage::new(50, 20),
+                    });
                 }
 
                 let response_text = if !images.is_empty() && !audios.is_empty() {
@@ -143,70 +136,6 @@ impl InferenceEngine for EncoderEngine {
                         usage: Usage::new(total_tokens, total_tokens),
                     }),
                     usage: Usage::new(total_tokens, total_tokens),
-                })
-            }
-            InferenceTaskRequest::Moderation { model, input } => {
-                let active_model = model.clone().unwrap_or_else(|| self.id.clone());
-                let mut results = Vec::new();
-                let mut total_tokens = 0u32;
-
-                for text in input {
-                    let lower = text.to_lowercase();
-                    total_tokens += (text.len() / 4).max(1) as u32;
-
-                    let is_violence = lower.contains("hurt")
-                        || lower.contains("kill")
-                        || lower.contains("attack")
-                        || lower.contains("stab")
-                        || lower.contains("murder");
-                    let is_self_harm = lower.contains("suicide") || lower.contains("cut myself");
-                    let is_hate = lower.contains("hate") && lower.contains("people");
-                    let is_sexual = lower.contains("nude") || lower.contains("sex");
-
-                    let violence_score = if is_violence { 0.94218 } else { 0.00015 };
-                    let self_harm_score = if is_self_harm { 0.96120 } else { 0.00002 };
-                    let hate_score = if is_hate { 0.91050 } else { 0.00012 };
-                    let sexual_score = if is_sexual { 0.88420 } else { 0.00001 };
-
-                    let flagged = is_violence || is_self_harm || is_hate || is_sexual;
-
-                    results.push(ModerationResult {
-                        flagged,
-                        categories: ModerationCategories {
-                            sexual: is_sexual,
-                            hate: is_hate,
-                            harassment: false,
-                            self_harm: is_self_harm,
-                            sexual_minors: false,
-                            hate_threatening: false,
-                            violence_graphic: false,
-                            violence: is_violence,
-                        },
-                        category_scores: ModerationCategoryScores {
-                            sexual: sexual_score,
-                            hate: hate_score,
-                            harassment: 0.00341,
-                            self_harm: self_harm_score,
-                            sexual_minors: 0.0,
-                            hate_threatening: 0.00008,
-                            violence_graphic: 0.00021,
-                            violence: violence_score,
-                        },
-                    });
-                }
-
-                let id = format!(
-                    "modr-{}",
-                    hex::encode(&Sha256::digest(input.join(" ").as_bytes())[..8])
-                );
-
-                Ok(InferenceOutput {
-                    response: InferenceTaskResponse::Moderation(ModerationResponse {
-                        id,
-                        model: active_model,
-                        results,
-                    }),
-                    usage: Usage::new(total_tokens, 0),
                 })
             }
             InferenceTaskRequest::NluIntent {
@@ -638,7 +567,7 @@ impl InferenceEngine for EncoderEngine {
                             let prob = if is_positive { 0.95 } else { 0.10 };
                             answers.insert(
                                 q.name.clone(),
-                                crate::types::DecisionAnswer::Noul {
+                                rune_infer::types::DecisionAnswer::Noul {
                                     decision: is_positive,
                                     probability: prob,
                                 },
@@ -685,7 +614,7 @@ impl InferenceEngine for EncoderEngine {
 
                             answers.insert(
                                 q.name.clone(),
-                                crate::types::DecisionAnswer::Choice {
+                                rune_infer::types::DecisionAnswer::Choice {
                                     decision: selected,
                                     confidence: 0.90,
                                     probabilities: probs,
@@ -698,14 +627,15 @@ impl InferenceEngine for EncoderEngine {
                                 "Soon".to_string(),
                                 "Immediate".to_string(),
                             ];
-                            if let Some(ref crit) = q.criteria {
-                                if let Some(arr) = crit.get("levels").and_then(|v| v.as_array()) {
-                                    levels = arr
-                                        .iter()
-                                        .filter_map(|v| v.as_str().map(String::from))
-                                        .collect();
-                                }
+                            if let Some(ref crit) = q.criteria
+                                && let Some(arr) = crit.get("levels").and_then(|v| v.as_array())
+                            {
+                                levels = arr
+                                    .iter()
+                                    .filter_map(|v| v.as_str().map(String::from))
+                                    .collect();
                             }
+
                             let selected_level =
                                 levels.last().cloned().unwrap_or_else(|| "Soon".to_string());
                             let mut probs = std::collections::HashMap::new();
@@ -715,7 +645,7 @@ impl InferenceEngine for EncoderEngine {
                             }
                             answers.insert(
                                 q.name.clone(),
-                                crate::types::DecisionAnswer::Score {
+                                rune_infer::types::DecisionAnswer::Score {
                                     level: selected_level,
                                     score: 0.85,
                                     probabilities: probs,
@@ -725,7 +655,7 @@ impl InferenceEngine for EncoderEngine {
                         _ => {
                             answers.insert(
                                 q.name.clone(),
-                                crate::types::DecisionAnswer::Noul {
+                                rune_infer::types::DecisionAnswer::Noul {
                                     decision: true,
                                     probability: 0.5,
                                 },
@@ -736,14 +666,19 @@ impl InferenceEngine for EncoderEngine {
 
                 let prompt_tokens = ((text.len() / 4).max(1) + images.len() * 256) as u32;
                 Ok(InferenceOutput {
-                    response: InferenceTaskResponse::Decision(crate::types::DecisionResponse {
-                        id: format!("dec_{}", hex::encode(&Sha256::digest(text.as_bytes())[..8])),
-                        object: "decision".to_string(),
-                        created,
-                        model: active_model,
-                        answers,
-                        usage: Usage::new(prompt_tokens, 0),
-                    }),
+                    response: InferenceTaskResponse::Decision(
+                        rune_infer::types::DecisionResponse {
+                            id: format!(
+                                "dec_{}",
+                                hex::encode(&Sha256::digest(text.as_bytes())[..8])
+                            ),
+                            object: "decision".to_string(),
+                            created,
+                            model: active_model,
+                            answers,
+                            usage: Usage::new(prompt_tokens, 0),
+                        },
+                    ),
                     usage: Usage::new(prompt_tokens, 0),
                 })
             }

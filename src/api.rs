@@ -202,6 +202,11 @@ pub fn create_router(state: AppState) -> Router {
                 .delete(management::cancel_model_download)
                 .layer(DefaultBodyLimit::max(1_100_000)),
         )
+        .route("/management/transfers", get(management::transfers))
+        .route(
+            "/management/transfers/{id}",
+            axum::routing::delete(management::cancel_transfer),
+        )
         .route("/management/engines", get(management::engines))
         .route(
             "/management/engines/{name}",
@@ -359,11 +364,38 @@ async fn health_handler(
 }
 
 pub(crate) fn local_model_files_present(model: &crate::config::ModelConfig) -> bool {
-    std::path::Path::new(&model.model_path).exists()
-        && model
-            .mmproj_path
-            .as_ref()
-            .is_none_or(|path| std::path::Path::new(path).is_file())
+    missing_component(model).is_none()
+}
+
+fn missing_component(m: &crate::config::ModelConfig) -> Option<&'static str> {
+    let Ok(meta) = std::fs::metadata(&m.model_path) else {
+        return Some("weights");
+    };
+    if meta.is_dir() {
+        if !std::fs::read_dir(&m.model_path)
+            .is_ok_and(|mut entries| matches!(entries.next(), Some(Ok(_))))
+        {
+            return Some("model directory");
+        }
+    } else if !meta.is_file() || meta.len() == 0 {
+        return Some("weights");
+    }
+    let missing = |path: &str| !std::fs::metadata(path).is_ok_and(|f| f.is_file() && f.len() > 0);
+    for (name, path) in [
+        ("vision projector", &m.mmproj_path),
+        ("MTP", &m.mtp_path),
+        ("VAE", &m.vae_path),
+        ("text encoder", &m.text_encoder_path),
+        ("tokenizer", &m.tokenizer_path),
+        ("vision encoder", &m.llm_vision_path),
+        ("embedding connectors", &m.embeddings_connectors_path),
+        ("audio VAE", &m.audio_vae_path),
+    ] {
+        if path.as_deref().is_some_and(missing) {
+            return Some(name);
+        }
+    }
+    m.lora.iter().any(|l| missing(&l.path)).then_some("LoRA")
 }
 
 pub(crate) fn model_config_to_info(
