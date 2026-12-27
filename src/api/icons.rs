@@ -36,6 +36,35 @@ const ICONS: &[(&str, &str)] = &[
         "openai",
         include_str!("../../public/icons/models/openai.svg"),
     ),
+    (
+        "nvidia",
+        include_str!("../../public/icons/models/nvidia.svg"),
+    ),
+    (
+        "minimax",
+        include_str!("../../public/icons/models/minimax.svg"),
+    ),
+    (
+        "antgroup",
+        include_str!("../../public/icons/models/antgroup.svg"),
+    ),
+    ("baidu", include_str!("../../public/icons/models/baidu.svg")),
+    (
+        "fishaudio",
+        include_str!("../../public/icons/models/fishaudio.svg"),
+    ),
+    (
+        "google",
+        include_str!("../../public/icons/models/google.svg"),
+    ),
+    (
+        "alibaba",
+        include_str!("../../public/icons/models/alibaba.svg"),
+    ),
+    (
+        "dotsstudio",
+        include_str!("../../public/icons/models/dotsstudio.svg"),
+    ),
 ];
 
 fn starts_segment(text: &str, word: &str, then: impl Fn(Option<char>) -> bool) -> bool {
@@ -50,6 +79,8 @@ pub fn family(model: &str) -> Option<&'static str> {
     let id = model.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| id.contains(word));
     let separated = |after: Option<char>| matches!(after, None | Some('-' | '/'));
+    // Short names count only at the start of the ID or of its publisher's path.
+    let named = |word: &str| starts_segment(&id, word, separated);
     let lfm = id
         .match_indices("lfm")
         .any(|(at, _)| id[at + 3..].starts_with(|c: char| c.is_ascii_digit()));
@@ -61,6 +92,12 @@ pub fn family(model: &str) -> Option<&'static str> {
     let phi = id.match_indices("phi").any(|(at, _)| {
         matches!(id[..at].chars().next_back(), None | Some('/' | '-'))
             && matches!(id[at + 3..].chars().next(), Some(c) if c == '-' || c.is_ascii_digit())
+    });
+    // Meta's Segment Anything.
+    let sam = ["sam2", "sam3"].iter().any(|word| {
+        starts_segment(&id, word, |after| {
+            matches!(after, None | Some('.' | '-' | '/'))
+        })
     });
     if has(&["qwen", "qwq"]) {
         Some("qwen")
@@ -74,31 +111,51 @@ pub fn family(model: &str) -> Option<&'static str> {
         Some("gemini")
     } else if has(&["claude"]) {
         Some("claude")
-    } else if has(&["llama"]) || starts_segment(&id, "meta", separated) {
+    } else if has(&["nemotron", "parakeet"]) {
+        Some("nvidia")
+    } else if has(&["llama", "muse-glimmer"]) || starts_segment(&id, "meta", separated) || sam {
         Some("meta")
     } else if has(&["mistral", "mixtral", "ministral", "codestral", "devstral"]) {
         Some("mistral")
     } else if phi || has(&["microsoft"]) {
         Some("microsoft")
-    } else if has(&["gpt", "openai"])
+    } else if has(&["gpt", "openai", "whisper"])
         || ["o1", "o3", "o4"]
             .iter()
             .any(|word| starts_segment(&id, word, separated))
     {
         Some("openai")
+    } else if has(&["minimax"]) {
+        Some("minimax")
+    } else if named("ming") {
+        Some("antgroup")
+    } else if has(&["paddleocr", "ernie"]) {
+        Some("baidu")
+    } else if has(&["fish-audio", "fishaudio"]) {
+        Some("fishaudio")
+    } else if named("gnm") {
+        Some("google")
+    } else if id.starts_with("wan2.") || id.contains("/wan2.") {
+        Some("alibaba")
+    } else if named("dots") {
+        Some("dotsstudio")
     } else {
         None
     }
 }
 
-pub(super) async fn model_icon(Path(model): Path<String>) -> Response {
-    let icon = family(&model).and_then(|name| {
+/// The logo of the model's family, if it has one.
+pub(crate) fn svg(model: &str) -> Option<&'static str> {
+    family(model).and_then(|name| {
         ICONS
             .iter()
             .find(|(family, _)| *family == name)
             .map(|(_, svg)| *svg)
-    });
-    match icon {
+    })
+}
+
+pub(super) async fn model_icon(Path(model): Path<String>) -> Response {
+    match svg(&model) {
         Some(svg) => (
             [
                 (header::CONTENT_TYPE, "image/svg+xml"),
@@ -129,7 +186,21 @@ mod tests {
             ("phi-4", Some("microsoft")),
             ("gpt-5", Some("openai")),
             ("o3-mini", Some("openai")),
-            ("dots-studio/dots-3-note-preview:free", None),
+            ("whisper-large-v3", Some("openai")),
+            ("sam2.1-hiera-large", Some("meta")),
+            ("sam-audio", None),
+            ("dots-studio/dots-3-note-preview:free", Some("dotsstudio")),
+            ("nemotron-3.5-super-vl", Some("nvidia")),
+            ("parakeet-tdt-v3-0.6b", Some("nvidia")),
+            ("muse-glimmer-1.5-30b-nvfp4", Some("meta")),
+            ("minimax-h3-image", Some("minimax")),
+            ("ming-image-0.2", Some("antgroup")),
+            ("paddleocr-vl-1.6", Some("baidu")),
+            ("fish-audio-s2-pro", Some("fishaudio")),
+            ("gnm-head-v3", Some("google")),
+            ("wan2.2-ti2v-5b", Some("alibaba")),
+            ("swan2.1", None),
+            ("streaming-asr", None),
         ] {
             assert_eq!(family(id), expected, "{id}");
         }

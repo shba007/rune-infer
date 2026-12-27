@@ -9,12 +9,14 @@ COPY dashboard/index.html dashboard/vite.config.ts dashboard/tsconfig.json ./
 COPY dashboard/src ./src
 RUN bun run build
 
-FROM rust:1-slim-bookworm AS build-base
+FROM rust:1-slim-bookworm AS toolchain
 
 WORKDIR /build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cmake g++ libssl-dev make pkg-config \
     && rm -rf /var/lib/apt/lists/*
+
+FROM toolchain AS build-base
 
 COPY Cargo.toml Cargo.lock build.rs ./
 COPY config ./config
@@ -61,7 +63,7 @@ ENTRYPOINT ["rune-infer-master"]
 CMD ["serve", "--headless"]
 
 FROM runtime-base AS worker-runtime
-RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstdc++6 \
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstdc++6 libvulkan1 \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o rune -g rune /app/bin /app/models /app/logs /app/config
 COPY --from=worker-builder /tmp/rune-infer-worker /usr/local/bin/rune-infer-worker
@@ -70,6 +72,28 @@ USER rune:rune
 ENV RUNE_HOME=/app
 ENTRYPOINT ["rune-infer-worker"]
 CMD ["serve"]
+
+# Opt-in layer observer for the Request trace page. It rebuilds only the server library of
+# Unsloth's llama.cpp b13171-mix-ed41b12 prebuilt, from the exact source in that release, so
+# it fits that prebuilt and no other. See deploy/netbird/trace.yml.
+FROM toolchain AS llama-trace-builder
+ADD --checksum=sha256:1a0cd3933661ef58aea346243071a089759544073cfc5fe56373176b3eb506f8 \
+    https://github.com/unslothai/llama.cpp/releases/download/b13171-mix-ed41b12/llama.cpp-source-commit-7e35f9827dd02976a6833203aba9bc5212b21f6a.tar.gz \
+    /tmp/llama.tar.gz
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+COPY scripts/llama-trace /tmp/llama-trace
+# The web UI is off: building it would download assets, and Rune does not serve it.
+# The library looks for its siblings in the prebuilt's folder, not in this build.
+RUN mkdir /tmp/llama && tar -xzf /tmp/llama.tar.gz -C /tmp/llama --strip-components=1 \
+    && bun /tmp/llama-trace/instrument.ts /tmp/llama \
+    && cmake -S /tmp/llama -B /tmp/llama/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
+        -DGGML_BACKEND_DL=ON -DGGML_NATIVE=OFF -DLLAMA_OPENSSL=ON -DLLAMA_BUILD_UI=OFF -DLLAMA_USE_PREBUILT_UI=OFF \
+        -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH=/app/bin/llama-unsloth \
+    && cmake --build /tmp/llama/build --target llama-server-impl --parallel 4 \
+    && cp /tmp/llama/build/bin/libllama-server-impl.so /tmp/libllama-server-impl.so
+
+FROM worker-runtime AS worker-trace
+COPY --from=llama-trace-builder /tmp/libllama-server-impl.so /opt/rune-llama-trace/libllama-server-impl.so
 
 FROM build-base AS smoke-engine
 COPY tests/fixtures/docker/llama_server.rs /tmp/llama_server.rs

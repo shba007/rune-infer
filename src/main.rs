@@ -11,7 +11,6 @@ use tracing_subscriber::fmt;
 use tracing_subscriber::prelude::*;
 
 mod self_update;
-mod tunnel;
 
 #[derive(Parser, Debug)]
 #[command(name = "rune-infer-worker")]
@@ -98,11 +97,7 @@ enum Command {
         version: Option<String>,
     },
     /// Start the local worker server
-    Serve {
-        /// Start a temporary Cloudflare Quick Tunnel using cloudflared on PATH (requires an API key, no SSE)
-        #[arg(long)]
-        tunnel: bool,
-    },
+    Serve,
     /// Initialize the native worker configuration
     Setup,
     /// Enroll with the master and save a local worker profile (reads config.json when flags are omitted)
@@ -329,13 +324,7 @@ async fn main() -> Result<()> {
 async fn run(args: Args, ws: Workspace) -> Result<()> {
     let (config, listener, addr) = prepare(&args, &ws).await?;
 
-    let tunnel_requested = matches!(args.command, Some(Command::Serve { tunnel: true }));
     let auth_enabled = config.server.effective_api_key().is_some();
-    if tunnel_requested && !auth_enabled {
-        anyhow::bail!(
-            "--tunnel requires an API key. Set RUNE_API_KEY or configure server.api_key."
-        );
-    }
     let host = addr.rsplit_once(':').map(|(h, _)| h).unwrap_or("");
     let exposed = !matches!(host, "127.0.0.1" | "localhost" | "::1" | "[::1]");
 
@@ -360,24 +349,9 @@ async fn run(args: Args, ws: Workspace) -> Result<()> {
         );
     }
     tracing::info!("Server listening on {addr}");
-    let mut tunnel = if tunnel_requested {
-        match listener
-            .local_addr()
-            .context("Cannot resolve the bound tunnel origin")
-            .and_then(|address| tunnel::QuickTunnel::start(address, None))
-        {
-            Ok(tunnel) => Some(tunnel),
-            Err(error) => {
-                return Err(error);
-            }
-        }
-    } else {
-        None
-    };
-
     let inference_state = std::sync::Arc::new(rune_infer::inference::AppState::new(&config));
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let server = tokio::spawn(rune_infer::server::serve_with_inference_and_auth(
+    let server = tokio::spawn(rune_infer::server::serve_with_inference(
         config,
         Some(ws.server_path.clone()),
         Some(ws.catalog_path.clone()),
@@ -386,14 +360,12 @@ async fn run(args: Args, ws: Workspace) -> Result<()> {
             let _ = stop_rx.await;
         },
         inference_state.clone(),
-        tunnel_requested,
     ));
 
     let mut server = server;
     tokio::select! {
         _ = wait_for_shutdown_signal() => {
             tracing::info!("Graceful shutdown initiated...");
-            drop(tunnel.take());
             let _ = stop_tx.send(());
             shutdown(server).await;
         }
@@ -469,26 +441,11 @@ async fn prepare(
 mod cli_tests {
     use super::*;
     #[test]
-    fn tunnel_is_opt_in_and_scoped_to_serve() {
-        let args = Args::try_parse_from(["rune-infer-worker", "serve", "--tunnel"]).unwrap();
-        assert!(matches!(
-            args.command,
-            Some(Command::Serve { tunnel: true })
-        ));
-        let args = Args::try_parse_from(["rune-infer-worker", "serve"]).unwrap();
-        assert!(matches!(
-            args.command,
-            Some(Command::Serve { tunnel: false })
-        ));
-        assert!(Args::try_parse_from(["rune-infer-worker", "setup", "--tunnel"]).is_err());
-    }
-
-    #[test]
     fn serve_accepts_global_server_options() {
         let args = Args::try_parse_from(["rune-infer-worker", "serve", "--port", "8089"]).unwrap();
-        assert!(matches!(args.command, Some(Command::Serve { .. })));
+        assert!(matches!(args.command, Some(Command::Serve)));
         assert_eq!(args.port, Some(8089));
         let args = Args::try_parse_from(["rune-infer-worker", "--port", "8089", "serve"]).unwrap();
-        assert!(matches!(args.command, Some(Command::Serve { .. })));
+        assert!(matches!(args.command, Some(Command::Serve)));
     }
 }

@@ -227,7 +227,9 @@ impl TrellisEngine {
         process
             .current_dir(&files.0)
             .args(["input.png", "output.glb", "--models"])
-            .arg(&self.models)
+            .arg(super::engine_model_path(
+                self.models.to_str().context("Invalid TRELLIS model path")?,
+            ))
             .args(["--backend", "Vulkan", "--require-gpu", "--res"])
             .arg(limits.resolution.to_string())
             .stderr(log);

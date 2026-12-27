@@ -542,6 +542,40 @@ fn kv_cache_on_cpu(model: &ModelConfig) -> bool {
         .is_some_and(|args| args.split_whitespace().any(|arg| arg == "--no-kv-offload"))
 }
 
+fn gpu_enabled(model: &ModelConfig, server: &ServerConfig) -> bool {
+    model
+        .runtime
+        .as_ref()
+        .is_none_or(|runtime| runtime.gpu_layers > 0)
+        && server.engine_backend.as_deref() != Some("cpu")
+        && !std::env::var("RUNE_FORCE_CPU")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+        && !std::env::var("RUNE_ENGINE_BACKEND")
+            .is_ok_and(|value| value.eq_ignore_ascii_case("cpu"))
+}
+
+/// The least GPU memory a model needs: its weights and companions, plus its context
+/// when the catalog fixes one. An automatic context shrinks to what is left.
+pub(crate) fn required_vram(model: &ModelConfig, server: &ServerConfig) -> u64 {
+    use crate::config::EngineKind;
+    let on_gpu = match model.engine_plan().first() {
+        Some(EngineKind::Onnx) => cfg!(windows),
+        Some(EngineKind::Gnm | EngineKind::Litert | EngineKind::Needle | EngineKind::Encoder)
+        | None => false,
+        Some(_) => true,
+    };
+    if !on_gpu || !gpu_enabled(model, server) {
+        return 0;
+    }
+    let plan = calculate_budget(model, server);
+    let context = if model.uses_llama_context() && model.configured_context_length().is_some() {
+        plan.context_vram_bytes
+    } else {
+        0
+    };
+    plan.model_vram_on_gpu_bytes + plan.projector_vram_bytes + plan.mtp_vram_bytes + context
+}
+
 /// Select the runtime context once, before persisting the local catalog entry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ContextSetup {
@@ -563,15 +597,7 @@ pub(crate) fn setup_context(
         .as_ref()
         .and_then(|runtime| runtime.extra_args.as_deref())
         .unwrap_or_default();
-    let gpu_enabled = model
-        .runtime
-        .as_ref()
-        .is_none_or(|runtime| runtime.gpu_layers > 0)
-        && server.engine_backend.as_deref() != Some("cpu")
-        && !std::env::var("RUNE_FORCE_CPU")
-            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
-        && !std::env::var("RUNE_ENGINE_BACKEND")
-            .is_ok_and(|value| value.eq_ignore_ascii_case("cpu"));
+    let gpu_enabled = gpu_enabled(model, server);
     let flash = super::engines::llama_server::cli_option(args, "--flash-attn", "-fa");
     let scratch = if flash == Some("off") { 768 } else { 512 } * 1024 * 1024;
     let draft = if model.has_mtp() {

@@ -51,6 +51,7 @@ pub(crate) fn install_engine(
         EngineKind::SherpaOnnx => "sherpa-onnx",
         EngineKind::WhisperCpp if name == whisper_unsloth::NAME => whisper_unsloth::DIRECTORY,
         EngineKind::WhisperCpp => "whisper-cpp",
+        EngineKind::Keyhole => "keyhole",
         EngineKind::Needle => "needle",
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::NAME,
@@ -279,6 +280,7 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         }
         EngineKind::WhisperCpp => "whisper-cli",
         EngineKind::Needle => "needle",
+        EngineKind::Keyhole => "keyhole-engine",
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::EXECUTABLE,
         EngineKind::TrellisCpp => super::trellis::EXECUTABLE,
@@ -314,79 +316,15 @@ fn publish_repaired_engine(source: &Path, destination: &Path, backup: &Path) -> 
 }
 
 fn publish_new_engine(source: &Path, destination: &Path) -> std::io::Result<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn MoveFileW(existing: *const u16, new: *const u16) -> i32;
-        }
-        let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-        let destination: Vec<u16> = destination
-            .as_os_str()
-            .encode_wide()
-            .chain(Some(0))
-            .collect();
-        let result = unsafe { MoveFileW(source.as_ptr(), destination.as_ptr()) };
-        if result != 0 {
-            Ok(())
-        } else {
-            Err(std::io::Error::last_os_error())
-        }
-    }
-    #[cfg(any(target_os = "linux", target_os = "android"))]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let source = std::ffi::CString::new(source.as_os_str().as_bytes())
-            .map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        let destination = std::ffi::CString::new(destination.as_os_str().as_bytes())
-            .map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        let result = unsafe {
-            libc::renameat2(
-                libc::AT_FDCWD,
-                source.as_ptr(),
-                libc::AT_FDCWD,
-                destination.as_ptr(),
-                libc::RENAME_NOREPLACE,
-            )
-        };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(std::io::Error::last_os_error())
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let source = std::ffi::CString::new(source.as_os_str().as_bytes())
-            .map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        let destination = std::ffi::CString::new(destination.as_os_str().as_bytes())
-            .map_err(|_| std::io::ErrorKind::InvalidInput)?;
-        let result =
-            unsafe { libc::renamex_np(source.as_ptr(), destination.as_ptr(), libc::RENAME_EXCL) };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(std::io::Error::last_os_error())
-        }
-    }
-    #[cfg(not(any(
-        windows,
-        target_os = "linux",
-        target_os = "android",
-        target_os = "macos"
-    )))]
-    {
-        let _ = (source, destination);
-        Err(std::io::Error::new(
-            std::io::ErrorKind::Unsupported,
-            "Atomic no-overwrite engine installation is not available on this platform",
-        ))
-    }
+    crate::model_registry::rename_no_replace(source, destination)
 }
 
 fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
+    if kind == EngineKind::Keyhole {
+        return super::llama_server::keyhole::installed_version(path)
+            .map(|_| ())
+            .ok_or_else(|| "Keyhole installation checksum mismatch".into());
+    }
     if kind == EngineKind::Basalt {
         return super::basalt::verify_binary(path).map_err(|error| error.to_string());
     }
@@ -685,6 +623,41 @@ fn stage_engine_update(
     })
 }
 
+pub(crate) fn update_keyhole(
+    state: Arc<AppState>,
+    stop: Arc<AtomicBool>,
+    expected_tag: String,
+    events: ProgressReporter,
+) -> UpdateResult<String> {
+    use super::llama_server::keyhole;
+    let pin = super::registry::keyhole_package().ok_or("Keyhole release unavailable")?;
+    if expected_tag != pin.version {
+        return Err("Keyhole release changed; refresh the engine list".into());
+    }
+    let _reservation = staging::reserve(
+        &state,
+        EngineKind::Keyhole,
+        &stop,
+        &events,
+        "Update cancelled",
+    )?;
+    let bin = download::engine_bin()?;
+    if keyhole::binary()
+        .ok()
+        .and_then(|p| keyhole::installed_version(&p))
+        .is_some()
+    {
+        return Ok("Keyhole is current".into());
+    }
+    stage_engine_update(
+        bin,
+        "keyhole",
+        &stop,
+        &events,
+        |stage| keyhole::install_package(&stage).map_err(|e| e.to_string()),
+        |path| validate_install_binary(EngineKind::Keyhole, path),
+    )
+}
 pub(crate) fn update_basalt(
     state: Arc<AppState>,
     stop: Arc<AtomicBool>,

@@ -457,6 +457,7 @@ impl Requirements {
                 Gnm => self.operation == "mesh-generation",
                 TrellisCpp => self.operation == "image-mesh-generation",
                 LlamaServer if matches!(self.operation, "reranking" | "detection") => true,
+                Keyhole => matches!(self.operation, "chat" | "caption"),
                 LlamaServer | LlamaServerPrism => matches!(
                     self.operation,
                     "chat"
@@ -560,7 +561,7 @@ impl Requirements {
                     );
                 }
             }
-            let needs_projector = matches!(engine, LlamaServer | LlamaServerPrism)
+            let needs_projector = matches!(engine, Keyhole | LlamaServer | LlamaServerPrism)
                 && (self.output == "audio"
                     || self
                         .inputs

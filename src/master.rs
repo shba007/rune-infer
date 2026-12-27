@@ -1,9 +1,9 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, ensure};
+use anyhow::{Context, Result, ensure};
 use axum::body::{Body, Bytes, to_bytes};
 use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, Path, Request, State};
 use axum::http::{Extensions, HeaderMap, Method, StatusCode, Uri, header};
@@ -17,12 +17,15 @@ use tokio_stream::StreamExt;
 use crate::config::{ModelRegistry, defaults};
 use crate::proxy::ProxyService;
 use crate::routing::{REGISTRATION_KEY, REGISTRATION_PATH, Registration, WorkerCapacity, endpoint};
-use crate::telemetry::{RELAY_HEADER, RELAY_METRICS_HEADER, RequestHistory, TraceHistory};
-use crate::types::{ApiError, ChatCompletionRequest, ErrorResponse, ModelInfo};
+use crate::telemetry::{
+    RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_TIMINGS_HEADER, RequestHistory, TraceHistory,
+};
+use crate::types::{ApiError, ErrorResponse, ModelInfo};
 
 mod live;
 mod pool;
 mod resolve;
+mod route;
 mod session;
 pub mod web;
 
@@ -32,6 +35,8 @@ struct Worker {
     url: Url,
     api_key: String,
     models: Vec<ModelInfo>,
+    /// Configured on the worker but not loadable there, with the reason.
+    blocked: BTreeMap<String, String>,
     #[cfg_attr(not(feature = "master"), allow(dead_code))]
     capacity: Option<WorkerCapacity>,
     active: Arc<AtomicUsize>,
@@ -42,15 +47,29 @@ struct Worker {
 struct Master {
     api_key: String,
     registration_key: Option<String>,
+    /// Origins of the workers the owner approved for sensitive requests.
+    private_workers: HashSet<String>,
     cloud: ModelRegistry,
     proxy: ProxyService,
     client: reqwest::Client,
     workers: Mutex<HashMap<String, Worker>>,
+    /// When each worker last registered, kept after it leaves so the dashboard can say so.
+    seen: Mutex<BTreeMap<String, Seen>>,
     next: AtomicUsize,
     request_history: RequestHistory,
-    traces: Option<(String, TraceHistory)>,
+    traces: TraceHistory,
     pub(crate) logs: web::LogHistory,
 }
+
+#[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "master"), allow(dead_code))]
+struct Seen {
+    at: Instant,
+    locality: &'static str,
+}
+
+/// A worker that left longer ago than this is no longer mentioned.
+const FORGET_WORKER: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct Relay {
     url: Url,
@@ -108,20 +127,13 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
             .is_none_or(|key| !key.trim().is_empty() && key != &api_key),
         "Use separate, non-empty master client and worker registration keys"
     );
-    let trace_key = std::env::var("RUNE_DASHBOARD_TRACE_KEY")
-        .ok()
-        .filter(|key| !key.trim().is_empty());
-    ensure!(
-        trace_key
-            .as_ref()
-            .is_none_or(|key| { key != &api_key && registration_key.as_ref() != Some(key) }),
-        "RUNE_DASHBOARD_TRACE_KEY must differ from client and registration keys"
-    );
+    let private_workers = private_workers(&cloud)?;
     let logs = web::LogHistory::default();
     logs.register_global();
     Ok(Arc::new(Master {
         api_key,
         registration_key,
+        private_workers,
         proxy: ProxyService::new(&cloud),
         cloud,
         client: reqwest::Client::builder()
@@ -132,11 +144,41 @@ fn create_master(cloud: ModelRegistry, registration_key: Option<String>) -> Resu
             ))
             .build()?,
         workers: Mutex::new(HashMap::new()),
+        seen: Mutex::default(),
         next: AtomicUsize::new(0),
         request_history: RequestHistory::default(),
-        traces: trace_key.map(|key| (key, TraceHistory::default())),
+        traces: TraceHistory::default(),
         logs,
     }))
+}
+
+/// `server.private_workers`, or `RUNE_PRIVATE_WORKERS` (comma-separated) without it.
+fn private_workers(config: &ModelRegistry) -> Result<HashSet<String>> {
+    let mut listed = config.server.private_workers.clone();
+    if listed.is_empty()
+        && let Ok(value) = std::env::var("RUNE_PRIVATE_WORKERS")
+    {
+        listed = value.split(',').map(str::to_owned).collect();
+    }
+    listed
+        .iter()
+        .map(|entry| entry.trim())
+        .filter(|entry| !entry.is_empty())
+        .map(|entry| {
+            Url::parse(entry)
+                .ok()
+                .filter(|url| matches!(url.scheme(), "http" | "https") && url.has_host())
+                .map(|url| url.origin().ascii_serialization())
+                .with_context(|| format!("Private worker '{entry}' must be an http(s) URL"))
+        })
+        .collect()
+}
+
+impl Master {
+    fn is_private(&self, worker: &Url) -> bool {
+        self.private_workers
+            .contains(&worker.origin().ascii_serialization())
+    }
 }
 
 fn router(state: Arc<Master>) -> Router {
@@ -180,9 +222,7 @@ async fn track_requests(
         request
             .extensions_mut()
             .insert(master.request_history.clone());
-        if let Some((_, traces)) = &master.traces {
-            request.extensions_mut().insert(traces.clone());
-        }
+        request.extensions_mut().insert(master.traces.clone());
         return crate::telemetry::request_lifecycle(request, next).await;
     }
     next.run(request).await
@@ -193,22 +233,15 @@ async fn request_trace(
     Path(id): Path<u64>,
     headers: HeaderMap,
 ) -> Response {
-    let Some((key, traces)) = &master.traces else {
-        return api_error(
-            StatusCode::FORBIDDEN,
-            "trace_disabled",
-            "Payload capture is disabled on this master",
-        );
-    };
-    if !has_key(&headers, key) {
+    if !has_key(&headers, &master.api_key) {
         return unauthorized();
     }
-    match traces.view(id) {
+    match master.traces.view(id) {
         Some(trace) => ([(header::CACHE_CONTROL, "no-store")], Json(trace)).into_response(),
         None => api_error(
             StatusCode::NOT_FOUND,
             "trace_unavailable",
-            "This request is outside the payload capture window",
+            "The prompt and reply of this request are no longer kept. Only the latest ones are.",
         ),
     }
 }
@@ -238,12 +271,23 @@ async fn telemetry(State(master): State<Arc<Master>>, headers: HeaderMap) -> Res
                 "model": (record.model != record.endpoint).then_some(&record.model),
                 "phase": phase,
                 "started_at": record.ts,
+                "started_ms": (record.started_ms > 0).then_some(record.started_ms),
+                "first_token_ms": record.first_token_ms,
+                "cached_tokens": record.cached_tokens,
                 "status": (record.status != 0).then_some(record.status),
                 "latency_ms": record.phase.is_finished().then_some(record.latency_ms),
                 "prompt_tokens": (record.prompt_tokens > 0).then_some(record.prompt_tokens),
                 "completion_tokens": (record.completion_tokens > 0).then_some(record.completion_tokens),
-                "generation_ms": (record.generation_ms > 0).then_some(record.generation_ms),
+                "generation_ms": (record.decode_ms() > 0).then_some(record.decode_ms()),
                 "tokens_per_second": record.tokens_per_second(),
+                // Only POST requests are tracked.
+                "method": "POST",
+                "finish_reason": record.finish_reason,
+                "error_code": record.error_code,
+                "decode_measured": record.decode_measured(),
+                "prompt_ms": record.timings.map(|t| t.prompt_ms).filter(|ms| *ms > 0),
+                "prompt_tokens_per_second":
+                    record.timings.and_then(|t| t.prompt_tokens_per_second()),
             })
         })
         .collect();
@@ -329,9 +373,11 @@ async fn deregister(
         .is_some_and(|w| w.instance.as_deref() == Some(instance))
     {
         workers.remove(url.as_str());
-        master
-            .logs
-            .push("INFO", "master::workers", format!("Worker {url} left"));
+        master.logs.push(
+            "INFO",
+            "master::workers",
+            format!("Worker {} signed off", web::host(&url)),
+        );
     }
     StatusCode::NO_CONTENT.into_response()
 }
@@ -374,9 +420,18 @@ async fn register(
             "Worker API key and model IDs must be nonempty",
         );
     }
-    registration
-        .models
-        .retain(|model| model.installed != Some(false));
+    // Blocked models are remembered but never listed or scheduled.
+    let (models, blocked): (Vec<_>, Vec<_>) = std::mem::take(&mut registration.models)
+        .into_iter()
+        .partition(|model| model.installed != Some(false));
+    registration.models = models;
+    let blocked: BTreeMap<_, _> = blocked
+        .into_iter()
+        .map(|model| {
+            let reason = model.blocker.unwrap_or_else(|| "Not installed".into());
+            (model.id, reason)
+        })
+        .collect();
     if registration
         .models
         .iter()
@@ -413,20 +468,16 @@ async fn register(
         .join(",");
     let next_summary = (registration.models.len(), next_warm.clone());
     if prev_summary.as_ref() != Some(&next_summary) {
-        let msg = if next_warm.is_empty() {
-            format!(
-                "Worker {} synced ({} models)",
-                id,
-                registration.models.len()
-            )
+        let loaded = if next_warm.is_empty() {
+            "none loaded".to_owned()
         } else {
-            format!(
-                "Worker {} synced ({} models, warm: {})",
-                id,
-                registration.models.len(),
-                next_warm
-            )
+            format!("loaded: {}", next_warm.replace(',', ", "))
         };
+        let msg = format!(
+            "Worker {} offers {} models, {loaded}",
+            web::host(&url),
+            registration.models.len()
+        );
         master.logs.push("INFO", "master::workers", msg);
     }
     let instance = headers
@@ -457,20 +508,25 @@ async fn register(
                     && (m.resident == Some(true) || m.status.as_deref() == Some("loading"))
             })
     });
-    workers.insert(
-        id,
-        Worker {
-            instance,
-            inventory,
-            url,
-            api_key: registration.api_key,
-            models: registration.models,
-            capacity: registration.capacity,
-            active,
-            dispatched,
-            expires: Instant::now() + Duration::from_secs(defaults().worker_lease_seconds.get()),
-        },
-    );
+    let worker = Worker {
+        instance,
+        inventory,
+        url,
+        api_key: registration.api_key,
+        models: registration.models,
+        blocked,
+        capacity: registration.capacity,
+        active,
+        dispatched,
+        expires: now + Duration::from_secs(defaults().worker_lease_seconds.get()),
+    };
+    let locality = locality_label(locality_rank(&worker));
+    {
+        let mut seen = master.seen.lock().unwrap_or_else(|e| e.into_inner());
+        seen.retain(|_, worker| now.duration_since(worker.at) < FORGET_WORKER);
+        seen.insert(id.clone(), Seen { at: now, locality });
+    }
+    workers.insert(id, worker);
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -556,12 +612,27 @@ async fn model(
     }
     match available_models(&master).remove(&id) {
         Some(model) => Json(model).into_response(),
-        None => api_error(
-            StatusCode::NOT_FOUND,
-            "model_not_found",
-            "Model is unavailable",
-        ),
+        None => match blocked_reason(&master, &id) {
+            Some(reason) => crate::api::model_unavailable(&id, &reason),
+            None => api_error(
+                StatusCode::NOT_FOUND,
+                "model_not_found",
+                "Model is unavailable",
+            ),
+        },
     }
+}
+
+/// Why no worker can serve a model that some worker has configured.
+fn blocked_reason(master: &Master, model: &str) -> Option<String> {
+    let mut workers = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner());
+    remove_expired(&mut workers);
+    workers
+        .values()
+        .find_map(|worker| worker.blocked.get(model).cloned())
 }
 
 const OPTIMISTIC_DISPATCH_WINDOW: Duration = Duration::from_secs(10);
@@ -737,11 +808,18 @@ fn placement_rank(worker: &Worker, model: &str, live: bool, now: Instant) -> Opt
     })
 }
 
+#[cfg(test)]
 fn select_worker(master: &Master, model: &str) -> Option<Relay> {
-    worker_for(master, model, false)
+    worker_for(master, model, false, &|_| true)
 }
 
-fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
+/// The best placed worker for `model` among those `eligible` accepts.
+fn worker_for(
+    master: &Master,
+    model: &str,
+    live: bool,
+    eligible: &dyn Fn(&Url) -> bool,
+) -> Option<Relay> {
     let mut workers = master
         .workers
         .lock()
@@ -750,6 +828,7 @@ fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
     let now = Instant::now();
     let mut ranked: Vec<(&mut Worker, PlacementRank)> = workers
         .values_mut()
+        .filter(|worker| eligible(&worker.url))
         .filter_map(|worker| {
             worker
                 .dispatched
@@ -764,7 +843,6 @@ fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
     let idx = master.next.fetch_add(1, Ordering::Relaxed) % ranked.len();
     let (worker, rank) = &mut ranked[idx];
     let rank = *rank;
-    let url_str = worker.url.to_string();
     worker.active.fetch_add(1, Ordering::Relaxed);
     worker.dispatched.insert(model.to_string(), now);
     if rank.warm_tier != 0 || rank.would_evict {
@@ -772,11 +850,13 @@ fn worker_for(master: &Master, model: &str, live: bool) -> Option<Relay> {
             "INFO",
             "master::router",
             format!(
-                "Placed {model} -> {url_str} (locality={}, warm_tier={}, would_evict={}, active={})",
-                locality_label(rank.locality_rank),
-                rank.warm_tier,
-                rank.would_evict,
-                rank.active_requests
+                "Sending {model} to {}, which {}",
+                web::host(&worker.url),
+                match (rank.warm_tier, rank.would_evict) {
+                    (_, true) => "has to unload another model and load it first",
+                    (1, _) => "is still loading it",
+                    _ => "has to load it first",
+                }
             ),
         );
     }
@@ -876,7 +956,10 @@ async fn inference(
             "A master cannot run models on this device",
         );
     }
-    let worker_only = request.headers().contains_key(resolve::WORKER_ONLY_HEADER);
+    let sensitive = match route::sensitive(request.headers()) {
+        Ok(sensitive) => sensitive,
+        Err(response) => return *response,
+    };
     let (parts, body) = request.into_parts();
     let Ok(body) = to_bytes(body, defaults().relay_max_body_bytes.get()).await else {
         return api_error(
@@ -892,70 +975,19 @@ async fn inference(
             "An exact model ID is required",
         );
     };
-    crate::telemetry::set_request_model(&model);
-    if let Some(worker) = select_worker(&master, &model) {
-        let first = worker.url.clone();
-        match forward(
-            &master,
-            worker,
-            &operation,
-            &parts.uri,
-            &parts.headers,
-            body.clone(),
-        )
-        .await
-        {
-            Ok(response) => return response,
-            Err(_) => {
-                // Only a connection failure before sending the body is safe to replay.
-                if let Some(next) = select_worker(&master, &model).filter(|w| w.url != first)
-                    && let Ok(response) =
-                        forward(&master, next, &operation, &parts.uri, &parts.headers, body).await
-                {
-                    return response;
-                }
-                return unavailable();
-            }
-        }
-    }
-    if !worker_only && operation == "chat/completions" {
-        if let Some(cloud) = master.cloud.models.iter().find(|entry| entry.id == model) {
-            let Ok(request) = serde_json::from_slice::<ChatCompletionRequest>(&body) else {
-                return api_error(
-                    StatusCode::BAD_REQUEST,
-                    "invalid_request",
-                    "Expected an OpenAI-compatible chat request",
-                );
-            };
-            let validator = match crate::api::chat::structured::validator(&request) {
-                Ok(validator) => validator,
-                Err(message) => {
-                    return api_error(StatusCode::BAD_REQUEST, "invalid_json_schema", &message);
-                }
-            };
-            if validator.is_some() && request.stream {
-                return api_error(
-                    StatusCode::BAD_REQUEST,
-                    "unsupported_response_format",
-                    "Validated structured output requires a non-streaming request",
-                );
-            }
-            let mut response = master.proxy.execute_chat(cloud, &request).await;
-            if let Some(validator) = validator
-                .as_ref()
-                .filter(|_| response.status().is_success())
-            {
-                response = crate::api::chat::structured::validate_remote(validator, response).await;
-            }
-            crate::api::provenance::attach_model_headers(&mut response, cloud);
-            return response;
-        }
-    }
-    api_error(
-        StatusCode::NOT_FOUND,
-        "model_not_found",
-        "No worker or cloud provider can serve this model and operation",
+    let candidates = match route::candidates(model, body) {
+        Ok(candidates) => candidates,
+        Err(response) => return *response,
+    };
+    route::place(
+        &master,
+        &operation,
+        &parts.uri,
+        &parts.headers,
+        candidates,
+        sensitive,
     )
+    .await
 }
 
 fn unavailable() -> Response {
@@ -977,10 +1009,29 @@ fn disconnect(master: &Master, relay: &Relay) {
         master.logs.push(
             "WARN",
             "master::workers",
-            format!("Worker {} unreachable; awaiting registration", relay.url),
+            format!(
+                "Worker {} is not answering, and gets no requests until it registers again",
+                web::host(&relay.url)
+            ),
         );
     }
 }
+
+const DISCONNECTED_EVENT: &[u8] = b"event: error\ndata: {\"error\":{\"message\":\"The worker disconnected before the response finished\",\"type\":\"server_error\",\"code\":\"worker_disconnected\"}}\n\n";
+
+/// The length of the leading part of `buffer` made of whole server-sent events.
+fn complete_events(buffer: &[u8]) -> Option<usize> {
+    (1..buffer.len())
+        .rev()
+        .find(|&at| {
+            buffer[at] == b'\n' && (buffer[at - 1] == b'\n' || buffer[..at].ends_with(b"\n\r"))
+        })
+        .map(|at| at + 1)
+}
+
+/// Marks a failure after the request reached a worker.
+#[derive(Clone)]
+struct Delivered;
 
 async fn forward(
     master: &Master,
@@ -1002,14 +1053,12 @@ async fn forward(
     for (name, value) in headers {
         if name == header::CONTENT_TYPE
             || name == header::ACCEPT
+            || name.as_str() == "x-priority"
             || name.as_str() == "x-no-swap"
             || name.as_str().starts_with("x-rune-")
         {
             request = request.header(name, value);
         }
-    }
-    if crate::telemetry::wants_model_trace() {
-        request = request.header(crate::telemetry::TRACE_REQUEST_HEADER, "1");
     }
     let upstream = match request.send().await {
         Ok(response) => response,
@@ -1017,12 +1066,20 @@ async fn forward(
             disconnect(master, &worker);
             return Err(error);
         }
-        Err(_) => return Ok(unavailable()),
+        Err(_) => {
+            // The worker may already be running it, so nothing else may.
+            let mut lost = unavailable();
+            lost.extensions_mut().insert(Delivered);
+            return Ok(lost);
+        }
     };
     let status = upstream.status();
     let upstream_headers = upstream.headers().clone();
     if let Some(metrics) = upstream_headers.get(RELAY_METRICS_HEADER) {
         crate::telemetry::observe_relay_metrics(metrics.as_bytes());
+    }
+    if let Some(timings) = upstream_headers.get(RELAY_TIMINGS_HEADER) {
+        crate::telemetry::observe_relay_timings(timings.as_bytes());
     }
     if let Some(trace) = upstream_headers
         .get(crate::telemetry::RELAY_MODEL_TRACE_HEADER)
@@ -1030,11 +1087,33 @@ async fn forward(
     {
         crate::telemetry::observe_model_trace(trace);
     }
+    let events = upstream_headers
+        .get(header::CONTENT_TYPE)
+        .is_some_and(|value| value.as_bytes().starts_with(b"text/event-stream"));
     let stream = async_stream::stream! {
         let _lease = worker;
         let mut source = std::pin::pin!(upstream.bytes_stream());
+        // Server-sent events leave whole, so a lost worker cannot leave half of one behind.
+        let mut partial = Vec::new();
         while let Some(result) = source.next().await {
-            yield result;
+            match result {
+                Ok(chunk) if events => {
+                    partial.extend_from_slice(&chunk);
+                    if let Some(end) = complete_events(&partial) {
+                        let rest = partial.split_off(end);
+                        yield Ok(Bytes::from(std::mem::replace(&mut partial, rest)));
+                    }
+                }
+                Err(error) if events => {
+                    tracing::warn!(%error, "Worker disconnected during a stream");
+                    yield Ok(Bytes::from_static(DISCONNECTED_EVENT));
+                    return;
+                }
+                other => yield other,
+            }
+        }
+        if !partial.is_empty() {
+            yield Ok(Bytes::from(partial));
         }
     };
     let mut response = Response::new(Body::from_stream(stream));
@@ -1059,22 +1138,24 @@ async fn forward(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use tower::ServiceExt;
 
-    fn fixture() -> Arc<Master> {
+    pub(super) fn fixture() -> Arc<Master> {
         let cloud = ModelRegistry::default();
         Arc::new(Master {
             api_key: "master-key".into(),
             registration_key: Some("registration-key".into()),
+            private_workers: Default::default(),
             proxy: ProxyService::new(&cloud),
             cloud,
             client: reqwest::Client::new(),
             workers: Mutex::new(HashMap::new()),
+            seen: Mutex::default(),
             next: AtomicUsize::new(0),
             request_history: RequestHistory::default(),
-            traces: Some(("trace-key".into(), TraceHistory::default())),
+            traces: TraceHistory::default(),
             logs: web::LogHistory::default(),
         })
     }
@@ -1100,8 +1181,8 @@ mod tests {
     #[tokio::test]
     async fn route_resolver_requires_reviewed_advertised_models_and_honors_latency_bound() {
         let state = fixture();
-        let mut model = ModelInfo::new("qwen4-35b-a3b-gsq-rco-iq3-s");
-        model.tasks = vec!["text-image-to-text".into()];
+        let mut model = ModelInfo::new("rex-omni-3b-ud-iq4-xs");
+        model.tasks = vec!["text-image-to-detection".into()];
         model.engine = Some("llama-cpp".into());
         model.installed = Some(true);
         let url = Url::parse("http://127.0.0.1:8001").unwrap();
@@ -1113,6 +1194,7 @@ mod tests {
                 url,
                 api_key: "worker-key".into(),
                 models: vec![model],
+                blocked: Default::default(),
                 capacity: None,
                 active: Arc::new(AtomicUsize::new(0)),
                 dispatched: HashMap::new(),
@@ -1129,7 +1211,7 @@ mod tests {
                     .unwrap(),
             )
         };
-        let vision = r#"{"operation":"image_chat"}"#;
+        let vision = r#"{"operation":"object_detection"}"#;
         assert_eq!(
             resolve("wrong", vision).await.unwrap().status(),
             StatusCode::UNAUTHORIZED
@@ -1137,7 +1219,7 @@ mod tests {
         assert_eq!(
             resolve(
                 "master-key",
-                r#"{"operation":"image_chat","max_estimated_latency_ms":1}"#
+                r#"{"operation":"object_detection","max_estimated_latency_ms":1}"#
             )
             .await
             .unwrap()
@@ -1145,7 +1227,7 @@ mod tests {
             StatusCode::SERVICE_UNAVAILABLE
         );
         assert_eq!(
-            resolve("master-key", r#"{"operation":"text_chat"}"#)
+            resolve("master-key", r#"{"operation":"text_draft"}"#)
                 .await
                 .unwrap()
                 .status(),
@@ -1159,7 +1241,7 @@ mod tests {
             response["call"]["headers"][resolve::WORKER_ONLY_HEADER],
             "true"
         );
-        assert_eq!(response["call"]["path"], "/v1/chat/completions");
+        assert_eq!(response["call"]["path"], "/v1/images/detections");
         state.workers.lock().unwrap().clear();
         assert_eq!(
             resolve("master-key", vision).await.unwrap().status(),
@@ -1578,7 +1660,7 @@ mod tests {
         let restricted = router(state.clone())
             .oneshot(
                 Request::get(&route)
-                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .header(header::AUTHORIZATION, "Bearer wrong-key")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1588,7 +1670,7 @@ mod tests {
         let capture = router(state)
             .oneshot(
                 Request::get(&route)
-                    .header(header::AUTHORIZATION, "Bearer trace-key")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -1748,8 +1830,96 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(socket.next().await.unwrap().unwrap().into_data(), "audio");
+        // The worker dropped the session without closing it.
+        let lost = socket.next().await.unwrap().unwrap();
+        assert!(lost.to_text().unwrap().contains("worker_disconnected"));
+
+        // No device is approved, so a sensitive session has nowhere to go.
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            route::SENSITIVE_HEADER,
+            header::HeaderValue::from_static("1"),
+        );
+        let sensitive = reqwest::Client::builder()
+            .default_headers(headers)
+            .build()
+            .unwrap();
+        let mut socket = live::open_worker(&sensitive, &master, false).await.unwrap();
+        socket
+            .send(tungstenite::Message::Text(
+                r#"{"type":"session.start","session":{"model":"shared-model"}}"#.into(),
+            ))
+            .await
+            .unwrap();
+        let denied = socket.next().await.unwrap().unwrap();
+        assert!(denied.to_text().unwrap().contains("model_unavailable"));
         worker_task.abort();
         master_task.abort();
+    }
+
+    #[tokio::test]
+    async fn blocked_models_are_unlisted_and_unavailable_until_one_worker_is_repaired() {
+        let state = fixture();
+        let app = router(state.clone());
+        let register = |url: &str, blocker: Option<&str>| {
+            let mut model = ModelInfo::new("shared-model");
+            model.installed = Some(blocker.is_none());
+            model.blocker = blocker.map(str::to_owned);
+            let body = serde_json::to_vec(&Registration {
+                url: url.into(),
+                api_key: "worker-key".into(),
+                models: vec![model],
+                capacity: None,
+            })
+            .unwrap();
+            app.clone().oneshot(
+                Request::post(REGISTRATION_PATH)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer registration-key")
+                    .body(Body::from(body))
+                    .unwrap(),
+            )
+        };
+        let ask = || {
+            app.clone().oneshot(
+                Request::post("/v1/chat/completions")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::from(r#"{"model":"shared-model","messages":[]}"#))
+                    .unwrap(),
+            )
+        };
+        let reply = |response: Response| async {
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+            (status, String::from_utf8_lossy(&bytes).into_owned())
+        };
+
+        for url in ["http://127.0.0.1:9", "http://127.0.0.1:10"] {
+            register(url, Some("Missing or empty weights"))
+                .await
+                .unwrap();
+        }
+        assert!(!available_models(&state).contains_key("shared-model"));
+        assert!(select_worker(&state, "shared-model").is_none());
+        let (status, body) = reply(ask().await.unwrap()).await;
+        assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+        assert!(body.contains("model_unavailable") && body.contains("Missing or empty weights"));
+        let by_id = app
+            .clone()
+            .oneshot(
+                Request::get("/v1/models/shared-model")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(by_id.status(), StatusCode::SERVICE_UNAVAILABLE);
+
+        register("http://127.0.0.1:10", None).await.unwrap();
+        assert!(available_models(&state).contains_key("shared-model"));
+        let worker = select_worker(&state, "shared-model").expect("repaired worker");
+        assert_eq!(worker.url.port(), Some(10));
     }
 
     fn worker_entry(url: &str, models: Vec<ModelInfo>, capacity: Option<WorkerCapacity>) -> Worker {
@@ -1759,6 +1929,7 @@ mod tests {
             url: Url::parse(url).unwrap(),
             api_key: "worker-key".into(),
             models,
+            blocked: Default::default(),
             capacity,
             active: Arc::new(AtomicUsize::new(0)),
             dispatched: HashMap::new(),
@@ -1965,5 +2136,28 @@ mod tests {
 
         let chosen = select_worker(&state, "model-b").unwrap();
         assert_eq!(chosen.url.host_str(), Some("worker-2"));
+    }
+
+    #[tokio::test]
+    async fn shutdown_closes_the_listener() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let mut cloud = ModelRegistry::default();
+        cloud.server.api_key = Some("master-key".into());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let server = tokio::spawn(serve(cloud, listener, async {
+            let _ = stopped.await;
+        }));
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let url = format!("http://{address}/v1/models");
+        let response = client.get(url).bearer_auth("master-key").send().await;
+        assert_eq!(response.unwrap().status(), StatusCode::OK);
+        stop.send(()).unwrap();
+        tokio::time::timeout(Duration::from_secs(10), server)
+            .await
+            .expect("the listener stops")
+            .unwrap()
+            .unwrap();
+        assert!(tokio::net::TcpStream::connect(address).await.is_err());
     }
 }

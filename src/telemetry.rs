@@ -2,13 +2,16 @@ pub mod payload;
 mod request;
 #[cfg(feature = "master")]
 mod trace;
-pub(crate) use request::{MODEL_TRACE_COMMENT, record_model_trace, relay_model_trace};
+pub(crate) use request::{
+    MODEL_TRACE_COMMENT, record_engine_timings, record_model_trace, relay_model_trace,
+    relay_timings,
+};
 #[cfg(feature = "master")]
 pub(crate) use request::{ModelTelemetryStats, RequestHistory};
 #[cfg(feature = "master")]
 pub(crate) use request::{
-    RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_MODEL_TRACE_HEADER, TRACE_REQUEST_HEADER,
-    observe_model_trace, observe_relay_metrics, wants_model_trace,
+    RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_MODEL_TRACE_HEADER, RELAY_TIMINGS_HEADER,
+    current_request_id, observe_model_trace, observe_relay_metrics, observe_relay_timings,
 };
 pub(crate) use request::{relay_metrics, request_lifecycle, set_request_model, spawn_blocking};
 #[cfg(feature = "master")]
@@ -33,8 +36,9 @@ pub struct LogLine {
     pub message: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RequestPhase {
+    #[default]
     Incoming,
     Processing,
     Succeeded,
@@ -47,7 +51,23 @@ impl RequestPhase {
     }
 }
 
-#[derive(Debug, Clone)]
+/// Timings an engine measured itself, as opposed to wall-clock time around it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EngineTimings {
+    /// Prompt tokens actually evaluated (cached tokens are not counted).
+    pub prompt_tokens: u32,
+    pub prompt_ms: u32,
+    pub decode_ms: u32,
+}
+
+impl EngineTimings {
+    pub fn prompt_tokens_per_second(&self) -> Option<f64> {
+        (self.prompt_ms > 0 && self.prompt_tokens > 0)
+            .then(|| f64::from(self.prompt_tokens) / (f64::from(self.prompt_ms) / 1000.0))
+    }
+}
+
+#[derive(Debug, Clone, Default)]
 pub struct RequestRecord {
     pub id: u64,
     pub endpoint: String,
@@ -60,12 +80,42 @@ pub struct RequestRecord {
     pub completion_tokens: u32,
     pub generation_ms: u64,
     pub error: Option<String>,
+    /// `finish_reason` of the first choice, as sent to the client.
+    pub finish_reason: Option<String>,
+    /// `error.code` sent to the client. Error messages are not kept here.
+    pub error_code: Option<String>,
+    pub timings: Option<EngineTimings>,
+    /// Unix time in milliseconds when the request arrived. Zero when unknown.
+    pub started_ms: i64,
+    /// Time from arrival to the first streamed output.
+    pub first_token_ms: Option<u64>,
+    /// Prompt tokens the engine or provider reused, when it reports them.
+    pub cached_tokens: Option<u32>,
 }
 
 impl RequestRecord {
+    /// Engine-measured decode time, or the wall-clock generation time without it. A
+    /// stream that reports neither is timed from its first output to its end.
+    pub fn decode_ms(&self) -> u64 {
+        match self.timings {
+            Some(timings) if timings.decode_ms > 0 => u64::from(timings.decode_ms),
+            _ if self.generation_ms > 0 => self.generation_ms,
+            _ => self
+                .first_token_ms
+                .map_or(0, |first| self.latency_ms.saturating_sub(first)),
+        }
+    }
+
+    /// Whether `decode_ms` leaves out the time spent reading the prompt.
+    pub fn decode_measured(&self) -> bool {
+        self.timings.is_some_and(|timings| timings.decode_ms > 0)
+            || (self.generation_ms == 0 && self.first_token_ms.is_some())
+    }
+
     pub fn tokens_per_second(&self) -> Option<f64> {
-        (self.generation_ms > 0 && self.completion_tokens > 0)
-            .then(|| self.completion_tokens as f64 / (self.generation_ms as f64 / 1000.0))
+        let decode_ms = self.decode_ms();
+        (decode_ms > 0 && self.completion_tokens > 0)
+            .then(|| self.completion_tokens as f64 / (decode_ms as f64 / 1000.0))
     }
 }
 
@@ -283,6 +333,12 @@ impl<S: Subscriber> Layer<S> for EventLayer {
                         completion_tokens: f.num("completion_tokens"),
                         generation_ms: f.num("generation_ms"),
                         error,
+                        finish_reason: None,
+                        error_code: None,
+                        timings: None,
+                        started_ms: 0,
+                        first_token_ms: None,
+                        cached_tokens: None,
                     }));
                 }
                 _ => {}

@@ -16,6 +16,8 @@ pub(crate) struct Defaults {
     pub(crate) trellis: TrellisDefaults,
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
+    pub(crate) model_wait_seconds: std::num::NonZeroU64,
+    pub(crate) request_log_max_bytes: std::num::NonZeroU64,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,
     pub(crate) worker_heartbeat_seconds: std::num::NonZeroU64,
@@ -321,6 +323,9 @@ pub struct ServerConfig {
     pub model_storage_roots: Vec<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_install_root: Option<std::path::PathBuf>,
+    /// Master only: worker URLs that may receive sensitive requests.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub private_workers: Vec<String>,
 }
 
 impl ServerConfig {
@@ -705,6 +710,7 @@ pub enum EngineKind {
     SherpaOnnx,
     WhisperCpp,
     Encoder,
+    Keyhole,
     Needle,
 }
 
@@ -726,6 +732,7 @@ impl EngineKind {
             EngineKind::SherpaOnnx => "sherpa-onnx",
             EngineKind::WhisperCpp => "whisper-cpp",
             EngineKind::Encoder => "encoder",
+            EngineKind::Keyhole => "keyhole",
             EngineKind::Needle => "needle",
         }
     }

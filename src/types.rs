@@ -586,6 +586,9 @@ pub struct ModelPermission {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelInfo {
+    /// Why this node cannot load the model. Only set together with `installed: false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocker: Option<String>,
     pub id: String,
     pub object: String,
     pub created: u64,
@@ -664,6 +667,7 @@ impl ModelInfo {
             clean_id.split('-').next().unwrap_or(&clean_id)
         );
         Self {
+            blocker: None,
             id: clean_id.clone(),
             object: "model".to_string(),
             created: 1727827200,

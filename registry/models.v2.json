@@ -393,6 +393,84 @@
     },
     {
       "family": "Muse Glimmer",
+      "id": "muse-glimmer-1.5-30b-chips-ud-iq3-m",
+      "name": "Muse Glimmer 1.5 30B CHiPS Abliterated (UD-IQ3_M)",
+      "description": "Kujirachan CHiPS Abliterated GGUF with the Unsloth Muse Glimmer 1.5 Q4_K_M vision projector.",
+      "release_date": "2026-12-19",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF",
+      "param_count": "30B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF",
+      "latest": "aabba3b4719fd57174013a62edaf77c0accb6708",
+      "versions": {
+        "aabba3b4719fd57174013a62edaf77c0accb6708": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf",
+              "size_bytes": 13354025248,
+              "sha256": "2079a0a117b8cf92b16e41ff77e48c89961a8387d3620bc9284d42cc616d0c2a",
+              "url": "https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF/resolve/aabba3b4719fd57174013a62edaf77c0accb6708/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+              "size_bytes": 1664293824,
+              "sha256": "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
+              "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/2dd5a0f81302c37277e463196ef0f0fe71d331ee/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Reasoning",
+          "Tool Call",
+          "Structured Output",
+          "Vision"
+        ],
+        "sampling": {
+          "reasoning_effort": "low"
+        },
+        "local": {
+          "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+          "gpu_layers": 99,
+          "params": 29600000000
+        },
+        "structured_output_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+            }
+          ]
+        },
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "family": "Muse Glimmer",
       "id": "muse-glimmer-1.5-30b-ud-iq2-m",
       "name": "Muse Glimmer 1.5 30B (UD-IQ2_M)",
       "description": "Meta's multimodal reasoning model with Unsloth dynamic IQ2_M weights and a Q4_K_M vision projector.",
@@ -467,6 +545,133 @@
               "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
             }
           ]
+        }
+      }
+    },
+    {
+      "family": "Muse Glimmer",
+      "id": "muse-glimmer-1.5-30b-stq-2.50-attn-3.00",
+      "name": "Muse Glimmer 1.5 30B (Basalt STQ-2.50-ATTN-3.00)",
+      "description": "Muse Basalt STQ with image and sampled video input. Video requires FFmpeg.",
+      "release_date": "2026-12-18",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt",
+      "param_count": "30B",
+      "engine": "basalt",
+      "format": "basalt",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt",
+      "latest": "cadcc54d6a667bc457e7677f520e83c5c95fa77e",
+      "versions": {
+        "cadcc54d6a667bc457e7677f520e83c5c95fa77e": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt",
+              "size_bytes": 13305826627,
+              "sha256": "fcd33cf49ad1472da038bfe1ac203a44bf8358accbc50c67899dd73b681071ea",
+              "url": "https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt/resolve/cadcc54d6a667bc457e7677f520e83c5c95fa77e/Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text",
+          "text-video-to-text",
+          "text-image-video-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Vision",
+          "Reasoning",
+          "Structured Output",
+          "Tool Call"
+        ],
+        "sampling": {
+          "temperature": 1,
+          "top_p": 0.95,
+          "top_k": 64,
+          "reasoning_effort": "low"
+        },
+        "local": {
+          "params": 29600000000,
+          "gpu_layers": 99,
+          "args": "--kv int8 --vram-reserve-mib 384"
+        },
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "0.10.0-88f646f"
+            }
+          ]
+        },
+        "structured_output_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "basalt",
+              "version": "0.10.0-88f646f"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "family": "Muse Glimmer",
+      "id": "muse-glimmer-1.5-30b-nvfp4",
+      "name": "Muse Glimmer 1.5 30B (Basalt NVFP4)",
+      "description": "Experimental Basalt text chat. Requires a Muse-compatible native build.",
+      "release_date": "2026-12-18",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/jesdga/Muse-Glimmer-1.5-Basalt",
+      "param_count": "30B",
+      "engine": "basalt",
+      "format": "basalt",
+      "capabilities": [
+        "Chat"
+      ],
+      "install_dir": "jesdga/Muse-Glimmer-1.5-Basalt",
+      "latest": "cc9927ff66a17699b784c3840ca2537e61a841d3",
+      "versions": {
+        "cc9927ff66a17699b784c3840ca2537e61a841d3": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Muse-Glimmer-1.5-30B-NVFP4.basalt",
+              "size_bytes": 19307681408,
+              "sha256": "81e22de281e86879333edc91f5a0b1c9e0bbd98c58f9a6da013921260cab385e",
+              "url": "https://huggingface.co/jesdga/Muse-Glimmer-1.5-Basalt/resolve/cc9927ff66a17699b784c3840ca2537e61a841d3/Muse-Glimmer-1.5-30B-NVFP4.basalt"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Reasoning"
+        ],
+        "sampling": {
+          "temperature": 1,
+          "top_p": 0.95,
+          "top_k": 64,
+          "reasoning_effort": "low"
+        },
+        "local": {
+          "params": 29600000000,
+          "gpu_layers": 99,
+          "args": "--kv int8"
         }
       }
     },
@@ -7514,7 +7719,7 @@
             "max": 86
           },
           "params": 1500000000,
-          "install_dir": "audio-cpp/audio.cpp-gguf/OmniVoice-GGUF",
+          "install_dir": "audio-cpp/OmniVoice-GGUF",
           "quantizations": [
             {
               "name": "Q8_0",
@@ -7567,7 +7772,7 @@
           }
         }
       ],
-      "install_dir": "audio-cpp/audio.cpp-gguf/OmniVoice-GGUF",
+      "install_dir": "audio-cpp/OmniVoice-GGUF",
       "latest": "b7b9aa1f16c819c3b2d69a602b51786bdfb361a3",
       "versions": {
         "b7b9aa1f16c819c3b2d69a602b51786bdfb361a3": {
@@ -9919,7 +10124,7 @@
             "max": 86
           },
           "params": 1700000000,
-          "install_dir": "audio-cpp/audio.cpp-gguf/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF",
+          "install_dir": "audio-cpp/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF",
           "quantizations": [
             {
               "name": "Q8_0",
@@ -9972,7 +10177,7 @@
           }
         }
       ],
-      "install_dir": "audio-cpp/audio.cpp-gguf/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF",
+      "install_dir": "audio-cpp/Qwen3-TTS-12Hz-1.7B-CustomVoice-GGUF",
       "latest": "b7b9aa1f16c819c3b2d69a602b51786bdfb361a3",
       "versions": {
         "b7b9aa1f16c819c3b2d69a602b51786bdfb361a3": {
@@ -15478,14 +15683,16 @@
       "release_date": "2022-03-07",
       "engine": "onnx",
       "capabilities": [
-        "Vision"
+        "Vision",
+        "Gaze Estimation"
       ],
       "catalog": {
         "tasks": [
           "image-to-classification"
         ],
         "capabilities": [
-          "Vision"
+          "Vision",
+          "Gaze Estimation"
         ],
         "local": {},
         "extra": {
@@ -15530,14 +15737,16 @@
       "release_date": "2022-02-25",
       "engine": "onnx",
       "capabilities": [
-        "Vision"
+        "Vision",
+        "Head Pose Estimation"
       ],
       "catalog": {
         "tasks": [
           "image-to-classification"
         ],
         "capabilities": [
-          "Vision"
+          "Vision",
+          "Head Pose Estimation"
         ],
         "local": {},
         "extra": {
@@ -15763,9 +15972,7 @@
         "max": 83.5
       },
       "param_count": "ResNet/ONNX",
-      "engine": [
-        "onnx"
-      ],
+      "engine": "onnx",
       "hardware_mode": "any",
       "quantizations": [
         {
@@ -16126,6 +16333,7 @@
     "reasoning_profiles": {
       "muse-glimmer-1.5-30b-ud-iq2-m": "llama-muse",
       "muse-glimmer-1.5-30b-stq-2.50-attn-3.00": "basalt-muse",
+      "muse-glimmer-1.5-30b-nvfp4": "basalt-muse",
       "qwen3.5-4b-q4-k-m": "llama-toggle",
       "minicpm-o-4.5-8.2b-q8-0": "llama-toggle",
       "ornith-1.5-9b-q8-0": "llama-toggle",

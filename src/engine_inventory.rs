@@ -124,7 +124,7 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
             .iter()
             .any(|key| std::env::var_os(key).is_some())
     {
-        return Unavailable("Externally managed engine".into());
+        return Unavailable("Set up outside Rune Infer".into());
     }
     if matches!(row.name, "litert" | "onnx") {
         if linux_cpu::SUPPORTED {
@@ -133,6 +133,17 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
             }
         }
         return runtime_action(row, WINDOWS_X64, linux_cpu::SUPPORTED);
+    }
+    if row.name == "keyhole" {
+        let Some(pin) = registry::keyhole_package() else {
+            return Unavailable("Keyhole requires Windows or Linux x64".into());
+        };
+        if row.installed && row.version == pin.version {
+            return Unavailable("Already up to date; no download needed".into());
+        }
+        if row.installed {
+            return Update;
+        }
     }
     if row.name == basalt::NAME && !basalt::supported_host() {
         return Unavailable(
@@ -158,7 +169,16 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
     if supported {
         Install
     } else {
-        Unavailable("No compatible package or missing prerequisite".into())
+        Unavailable(
+            match row.name {
+                speech::NAME => "Only for Windows and Linux on x64",
+                audio_unsloth::NAME | sd_unsloth::NAME => {
+                    "Needs Windows x64 with a recent NVIDIA GPU and driver"
+                }
+                _ => "Only for Windows on x64",
+            }
+            .into(),
+        )
     }
 }
 
@@ -197,6 +217,7 @@ pub(crate) fn supports_update(name: &str) -> bool {
             | "sd-server"
             | "needle"
             | "whisper-cpp"
+            | "keyhole"
             | "basalt"
     )
 }
@@ -245,6 +266,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
         (sd_unsloth::NAME, sd_unsloth::NAME, "sd-server", false),
         ("crispasr", "crispasr", "crispasr", true),
         ("nemo-speech", "nemo-speech", "nemo-speech", true),
+        ("keyhole", "keyhole", "keyhole-engine", false),
         ("needle", "needle", "needle", false),
         ("basalt", "basalt", "basalt", true),
         (speech::NAME, speech::NAME, speech::EXECUTABLE, true),
@@ -314,7 +336,7 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 }
                 None => (base.join(&filename), matches!(name, "litert" | "onnx"), false),
             };
-            let version = if name == "onnx" && installed {
+            let version = if name == "keyhole" && installed {crate::inference::engines::llama_server::keyhole::installed_version(&path)} else if name == "onnx" && installed {
                 crate::inference::engines::onnx::runtime::runtime_version(&path)
             } else if name == "litert" && installed {
                 crate::inference::engines::litert::runtime_version(&path)
@@ -511,6 +533,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "crispasr" => EngineKind::Crispasr,
         "nemo-speech" => EngineKind::NemoSpeech,
         "sherpa-onnx" => EngineKind::SherpaOnnx,
+        "keyhole" => EngineKind::Keyhole,
         "needle" => EngineKind::Needle,
         "basalt" => EngineKind::Basalt,
         speech::NAME => EngineKind::SpeechCpp,

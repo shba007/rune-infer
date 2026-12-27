@@ -2,7 +2,7 @@ services:
   worker:
     gpus: all
     environment:
-      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,graphics
       LD_LIBRARY_PATH: /opt/rune-cuda/lib:/usr/local/nvidia/lib:/usr/local/nvidia/lib64
     volumes:
       - type: bind

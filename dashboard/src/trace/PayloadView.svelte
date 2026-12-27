@@ -2,18 +2,33 @@
   import { boxes, media, readBody, responseText } from './view';
   import type { CapturedBody } from './view';
 
-  let { body, label, image, detection = false }: {
+  let { body, label, image, streamed, detection = false }: {
     body: CapturedBody | null | undefined;
     label: string;
     image?: string;
+    /** The text a streamed body adds up to. */
+    streamed?: string;
     detection?: boolean;
   } = $props();
   const value = $derived(readBody(body));
   const sources = $derived(media(body, value));
   const bounds = $derived(detection ? boxes(value) : []);
-  const text = $derived(responseText(value));
+  const text = $derived(streamed || responseText(value));
   let width = $state(0);
   let height = $state(0);
+  let expanded = $state(false);
+  let copied = $state('');
+  // Longer text would stall the page.
+  const shown = 100_000;
+
+  async function copy(content: string) {
+    try {
+      await navigator.clipboard.writeText(content);
+      copied = body?.truncated ? 'Copied the truncated preview' : 'Copied';
+    } catch {
+      copied = 'Copy unavailable: select the text';
+    }
+  }
 
   const formatted = $derived(value === undefined ? body?.data : JSON.stringify(value, (_, input: unknown) =>
     typeof input === 'string' && input.length > 300 && /^(?:data:|iVBOR|\/9j\/|UklGR)/.test(input)
@@ -52,11 +67,17 @@
       {:else}<video class="max-h-80 max-w-full rounded-lg" src={source} controls preload="none"><track kind="captions" /></video>
       {/if}
     {/each}
-    {#if text}<p class="whitespace-pre-wrap break-words rounded-lg bg-(--secondary) p-3">{text}</p>{/if}
+    {#if text}<p class="whitespace-pre-wrap break-words rounded-lg bg-(--base) p-3">{text}</p>{/if}
     {#if body.encoding === 'utf8' && formatted}
       <details open={!text && !sources.length && !bounds.length}>
         <summary class="cursor-pointer text-sm">{value === undefined ? 'Captured text' : 'Structured body'}</summary>
-        <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-[#191a20] p-3 text-xs">{formatted}</pre>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <button class="control" onclick={() => copy(body.data)}>Copy</button>
+          <button class="control" aria-pressed={expanded} onclick={() => expanded = !expanded}>{expanded ? 'Collapse' : 'Expand'}</button>
+          <span class="muted text-xs" role="status">{copied}</span>
+        </div>
+        <pre class:max-h-80={!expanded} class="mt-2 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-(--base) p-3 text-xs">{formatted.slice(0, shown)}</pre>
+        {#if formatted.length > shown}<p class="muted text-xs">The first {shown.toLocaleString()} characters are shown. Copy takes the whole body.</p>{/if}
       </details>
     {:else if body.bytes === 0}
       <p class="muted text-sm">No body bytes captured.</p>
@@ -70,6 +91,6 @@
 
 <style>
   .detection-preview img { display: block; width: auto; max-width: 100%; max-height: 360px; }
-  .detection-box span { position: absolute; bottom: 100%; left: -2px; max-width: 200px; white-space: nowrap; padding: 1px 3px; font-size: 10px; color: #16211b; background: #7ce9be; }
+  .detection-box span { position: absolute; bottom: 100%; left: -2px; max-width: 200px; white-space: nowrap; padding: 1px 3px; font-size: 12px; color: #16211b; background: #7ce9be; }
   .detection-box span.inside { bottom: auto; top: 0; }
 </style>

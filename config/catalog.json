@@ -2,6 +2,87 @@
   "schema_version": 3,
   "models": [
     {
+      "id": "ben3-fp32",
+      "name": "BEN3 FP32",
+      "description": "PramaLLC BEN3 foreground extraction. Alpha PNG for images and transparent VP9 WebM for short videos. Built with DINOv3.",
+      "release_date": "2026-12-01",
+      "capabilities": [
+        "Portrait Matting"
+      ],
+      "tasks": [
+        "image-to-matting",
+        "video-to-video"
+      ],
+      "engine": [
+        "onnx"
+      ],
+      "local": {
+        "params": null,
+        "bits_per_weight": 32,
+        "gpu_layers": 99,
+        "args": "",
+        "context_length": -1,
+        "path": "D:/Projects/Public/rune/code-models/mohvfx/ben3-onnx/ben3.onnx"
+      },
+      "extra": {}
+    },
+    {
+      "id": "trellis-2-4b-q4",
+      "name": "TRELLIS.2 4B (Q4)",
+      "description": "Single-image generation of a textured GLB with the native trellis.cpp Vulkan engine.",
+      "capabilities": [
+        "Mesh Generation"
+      ],
+      "tasks": [
+        "image-to-mesh"
+      ],
+      "engine": [
+        "trellis-cpp"
+      ],
+      "local": {
+        "params": 4000000000,
+        "context_length": -1,
+        "path": "D:/Projects/Public/rune/code-models/ilintar/trellis2-gguf-q4/ss_flow.gguf"
+      },
+      "extra": {}
+    },
+    {
+      "id": "minimax-h3-image-sakura-33.1b-q3-k-m",
+      "name": "MiniMax H3 Image (Sakura Q4_K_M encoder)",
+      "description": "MiniMax H3 Image with the Sakura text encoder.",
+      "release_date": "2026-11-10",
+      "capabilities": [
+        "High Resolution (4K)",
+        "Multi-Reference Editing"
+      ],
+      "tasks": [
+        "text-to-image",
+        "text-image-to-image",
+        "image-to-image"
+      ],
+      "engine": [
+        "sd-server"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/minimax_h3_image_pruned-Q3_K_M.gguf",
+        "params": 33100000000,
+        "bits_per_weight": 3.5,
+        "context_length": -1,
+        "gpu_layers": 99,
+        "args": "--sigmas minimax-h3-image --flash-attn on --vae-tiling --vae-tile-size 1024"
+      },
+      "extra": {
+        "default_cfg_scale": 1,
+        "default_image_size": "2048x2048",
+        "default_sample_method": "euler",
+        "default_steps": 6,
+        "max_resolution": "4096×4096 (Native DiT)",
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/webmp3/Sakura-MiniMax-H3-Uncensored-GGUF/Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf",
+        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/diffusion_pytorch_model.safetensors"
+      }
+    },
+    {
       "id": "kandinsky-imagesr-2.0-4b-bf16",
       "name": "Kandinsky ImageSR 2.0",
       "description": "Tiled 2x and 4x image super-resolution. Requires sd-cli with Kandinsky ImageSR DGL support.",
@@ -1376,76 +1457,6 @@
       }
     },
     {
-      "id": "embeddinggemma-2-text-740m-ud-q6-k-xl",
-      "name": "Google EmbeddingGemma 2",
-      "description": "Google DeepMind EmbeddingGemma 2 740M multimodal embedding foundation model with Matryoshka Representation Learning (MRL)",
-      "release_date": "2026-10-06",
-      "capabilities": [
-        "Semantic Search",
-        "Code Retrieval",
-        "Matryoshka Representations",
-        "Vision"
-      ],
-      "tasks": [
-        "text-to-embedding"
-      ],
-      "aliases": [
-        "embeddinggemma-2",
-        "embeddinggemma-2-740m-ud-q6-k-xl",
-        "google/embeddinggemma-2"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/unsloth/embeddinggemma-2-GGUF/embeddinggemma-2-UD-Q6_K_XL.gguf",
-        "params": 740000000,
-        "bits_per_weight": 8,
-        "context_length": 8192,
-        "gpu_layers": 99,
-        "args": "-fa on --parallel 1"
-      },
-      "extra": {
-        "mmproj_path": "D:/Projects/Public/rune/code-models/unsloth/embeddinggemma-2-GGUF/mmproj-F16.gguf"
-      },
-      "benchmarks": {
-        "index_name": "MTEB Multilingual Retrieval (NDCG@10)",
-        "score": 64.5,
-        "unit": "NDCG@10",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.05,
-        "output_tokens_per_task": 8192,
-        "results": [
-          {
-            "category": "text-embedding",
-            "domain": "multilingual_embedding",
-            "benchmark": "MTEB Multilingual Mean (Task)",
-            "version": "v2",
-            "score": 61.36,
-            "unit": "score",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-22",
-            "source_url": "https://huggingface.co/google/embeddinggemma-2",
-            "notes": "Card prints 'MTEB (multilingual, v2)' at full 768d; original-precision weights; the Qwen row's benchmark version is not stated, so the two may not be exactly like for like"
-          },
-          {
-            "category": "text-embedding",
-            "domain": "english_embedding",
-            "benchmark": "MTEB English v2 Mean (Task)",
-            "version": "v2",
-            "score": 68.46,
-            "unit": "score",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-22",
-            "source_url": "https://huggingface.co/google/embeddinggemma-2",
-            "notes": "Card, 768d (Full); original-precision weights"
-          }
-        ]
-      }
-    },
-    {
       "id": "apodex-1.1-mini",
       "name": "Apodex 1.1 Mini (Free)",
       "description": "Apodex 1.1 Mini reasoning model hosted on OpenRouter Free Tier",
@@ -1612,316 +1623,6 @@
             "score": null,
             "unit": "%",
             "higher_is_better": true
-          }
-        ]
-      }
-    },
-    {
-      "id": "nemotron-3-diarization-100m-q8-0",
-      "name": "NVIDIA Nemotron-3 Diarization",
-      "description": "Neural speaker diarization model identifying speaker turns, roster, and activity timelines",
-      "release_date": "2026-09-23",
-      "capabilities": [
-        "Speech-Analysis",
-        "Speaker-Diarization",
-        "Multi-Speaker",
-        "Timestamps"
-      ],
-      "tasks": [
-        "audio-to-diarization"
-      ],
-      "engine": [
-        "audio-cpp"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/nvidia/Nemotron-3-Diarization/nemotron-3-diarization-q8_0.gguf",
-        "params": 100000000,
-        "bits_per_weight": 8,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": ""
-      },
-      "benchmarks": {
-        "index_name": "AMI Diarization Accuracy Index (100 - DER)",
-        "score": 92.4,
-        "unit": "% DER Acc",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.25,
-        "output_tokens_per_task": 1200,
-        "results": [
-          {
-            "category": "speaker-diarization",
-            "domain": "meeting_diarization",
-            "benchmark": "AMI Test DER (multi-head mic, collar 0 s, overlap scored)",
-            "version": null,
-            "score": 9.25,
-            "unit": "%",
-            "higher_is_better": false,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-22",
-            "source_url": "https://huggingface.co/nvidia/Nemotron-3-Diarization",
-            "notes": "Card value at the 30.4 s input buffer; single-distant-mic gives 11.14; reference RTTMs are forced-aligned, so not directly comparable with the original AMI annotation"
-          }
-        ]
-      }
-    },
-    {
-      "id": "qwen-image-2.1-uncensored-7b-q8-0",
-      "name": "Qwen-Image-2.1 7B Uncensored",
-      "description": "Qwen-Image-2.1 7B Uncensored variant with bypassed alignment filtering",
-      "release_date": "2026-09-20",
-      "capabilities": [
-        "Uncensored",
-        "Transparency (RGBA)"
-      ],
-      "tasks": [
-        "text-to-image",
-        "text-image-to-image",
-        "image-to-image"
-      ],
-      "engine": [
-        "sd-server"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/abenzerps/Qwen-Image-2.1-Uncensored-GGUF/qwen-image-2.1-Q8_0.gguf",
-        "params": 7000000000,
-        "bits_per_weight": 8.5,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk --vae-tiling"
-      },
-      "extra": {
-        "default_cfg_scale": 4,
-        "default_sample_method": "euler",
-        "default_steps": 30,
-        "llm_vision_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/text_encoder/mmproj-qwen3vl_8b_heretic-f16.gguf",
-        "max_resolution": "2048×2048 (Native DiT)",
-        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/text_encoder/qwen3vl_8b_heretic-Q4_K_M.gguf",
-        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/vae/diffusion_pytorch_model.safetensors"
-      },
-      "benchmarks": {
-        "index_name": "LMSYS Image Arena ELO",
-        "score": 1110,
-        "unit": "ELO",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.45,
-        "output_tokens_per_task": 20,
-        "results": [
-          {
-            "category": "image-generation",
-            "domain": "text_to_image",
-            "benchmark": "AA-Image-T2I",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "AA lists Qwen-Image-2.1 (1047) and Qwen-Image-2.1-Turbo (1026); this is a community variant with filtering removed, a different checkpoint, so no score is entered"
-          },
-          {
-            "category": "image-generation",
-            "domain": "image_editing",
-            "benchmark": "AA-Image-Editing",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "AA lists Qwen-Image-2.1 at 1082 on editing; this is a community variant, a different checkpoint, so no score is entered"
-          },
-          {
-            "category": "image-generation",
-            "domain": "prompt_adherence",
-            "benchmark": "GenEval",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true,
-            "notes": "No GenEval or DPG-Bench result found for this checkpoint; published numbers belong to the original Qwen-Image"
-          }
-        ]
-      }
-    },
-    {
-      "id": "cactus-needle-3",
-      "name": "Cactus Needle 3",
-      "description": "Cactus Needle 3 tool-calling and structured extraction engine",
-      "release_date": "2026-09-17",
-      "capabilities": [
-        "Tool Call",
-        "Structured Output"
-      ],
-      "tasks": [
-        "text-to-text"
-      ],
-      "engine": [
-        "needle"
-      ],
-      "max_context_length": 8192,
-      "sampling": {
-        "temperature": 0.1,
-        "top_p": 0.95,
-        "top_k": 20,
-        "min_p": 0.01,
-        "max_tokens": 2048
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/Cactus-Compute/needle3/needle3.cact",
-        "params": 121000000,
-        "bits_per_weight": 2,
-        "context_length": -1,
-        "gpu_layers": 0,
-        "args": ""
-      },
-      "benchmarks": {
-        "index_name": "Artificial Analysis Intelligence Index",
-        "score": 6,
-        "unit": "index",
-        "mode": "non_reasoning",
-        "reasoning_effort": "none",
-        "domains": {
-          "finance_and_accounting": 11,
-          "strategy_and_ops": 10,
-          "legal": 9,
-          "healthcare_and_medical": 8,
-          "engineering": 12,
-          "economics": 10
-        },
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.8,
-        "output_tokens_per_task": 14000,
-        "results": [
-          {
-            "category": "language-model",
-            "domain": "overall",
-            "benchmark": "Artificial Analysis Intelligence Index",
-            "version": null,
-            "score": 6,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_work",
-            "benchmark": "AA-Briefcase",
-            "version": "1.1",
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "coding",
-            "benchmark": "FrontierCode-AA",
-            "version": "2.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "terminal_agent",
-            "benchmark": "Terminal-Bench",
-            "version": "4.0",
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "science",
-            "benchmark": "CritPt (Hard Subset)",
-            "version": "2",
-            "score": null,
-            "unit": "%",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "knowledge_reliability",
-            "benchmark": "AA-Omniscience",
-            "version": "1.1",
-            "score": null,
-            "unit": "index",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "expert_reasoning",
-            "benchmark": "HLE-Diamond",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "instruction_following",
-            "benchmark": "IFBench",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_calling",
-            "benchmark": "BFCL",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "long_context",
-            "benchmark": "RULER",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "safety_refusal",
-            "benchmark": "XSTest",
-            "version": null,
-            "score": null,
-            "unit": "accuracy",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "chat_preference",
-            "benchmark": "Arena-Hard",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true
-          },
-          {
-            "category": "language-model",
-            "domain": "local_eval",
-            "benchmark": "Rune Local Eval v1 (promptfoo)",
-            "version": "1.1",
-            "score": 0,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-promptfoo",
-            "measured_on": "2026-11-27",
-            "notes": "0/10 passed; avg latency 0.6s/req; 1020 total tokens"
-          },
-          {
-            "category": "language-model",
-            "domain": "tool_eval",
-            "benchmark": "Rune Tool-Call Eval v1 (rune-kit)",
-            "version": "1.0",
-            "score": 0,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "local-rune-kit-mcp",
-            "measured_on": "2026-11-27",
-            "notes": "0/6 passed; avg latency 8.9s/task"
           }
         ]
       }
@@ -2110,30 +1811,6 @@
       }
     },
     {
-      "id": "gnm-head-v3",
-      "name": "Google GNM Head v3.0",
-      "description": "Generates a bind-pose 3D head mesh from identity and expression coefficients.",
-      "release_date": "2026-09-01",
-      "capabilities": [
-        "Mesh Generation"
-      ],
-      "tasks": [
-        "parameters-to-mesh"
-      ],
-      "engine": [
-        "gnm"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/google/gnm-v3/gnm_head.npz",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 0,
-        "args": ""
-      }
-    },
-    {
       "id": "dots-3-note-preview",
       "name": "Dots3-Note Preview (Free)",
       "description": "Dots Studio Dots3-Note Preview 16B/280B MoE multimodal reasoning model with 512K context",
@@ -2302,50 +1979,6 @@
             "higher_is_better": true
           }
         ]
-      }
-    },
-    {
-      "id": "realdenseface-vitb",
-      "name": "RealDenseFace ViT-B",
-      "description": "Returns 5,023 FLAME-indexed landmarks with relative depth from a square crop of one face. Use the image detections endpoint.",
-      "release_date": "2026-08-11",
-      "capabilities": [
-        "Vision",
-        "Pose Estimation"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/LinzhouLi/RealDenseFace/vitb.onnx",
-        "gpu_layers": 0
-      },
-      "extra": {
-        "onnx_recipe": {
-          "dense_face": {
-            "coordinate_scale": 1,
-            "depth_scale": 8,
-            "uv_asset": "flame_assets.npz"
-          },
-          "input_size": [
-            512,
-            512
-          ],
-          "kind": "dense-face-landmarks",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        }
       }
     },
     {
@@ -2773,30 +2406,6 @@
       }
     },
     {
-      "id": "silero-vad",
-      "name": "Silero VAD v6.2.1",
-      "description": "Voice activity detection on mono 16 kHz PCM audio",
-      "release_date": "2026-02-24",
-      "capabilities": [
-        "Voice Activity Detection"
-      ],
-      "tasks": [
-        "audio-to-vad"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/snakers4/silero-vad/silero_vad.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 0,
-        "args": ""
-      }
-    },
-    {
       "id": "minicpm-o-4.5-8.2b-q8-0",
       "name": "MiniCPM-o 4.5 Q8_0",
       "description": "OpenBMB MiniCPM-o 4.5 (an omni model). Wired up for text and image input via the vision encoder in extra.mmproj_path; llama-server loads a single mmproj, so audio input and speech output are not available",
@@ -3152,305 +2761,6 @@
       }
     },
     {
-      "id": "yolo26x",
-      "name": "YOLO26x Object Detection",
-      "description": "YOLO26x COCO object detection, reviewed ONNX export with embedded non-maximum suppression (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "capabilities": [
-        "Object Detection"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x_detect.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 99
-      },
-      "benchmarks": {
-        "index_name": "MS-COCO val2017 mAP50-95",
-        "score": 57.5,
-        "unit": "% mAP",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.02,
-        "output_tokens_per_task": 80,
-        "results": [
-          {
-            "category": "object-detection",
-            "domain": "box_accuracy",
-            "benchmark": "COCO val2017 mAP50-95",
-            "version": null,
-            "score": 57.5,
-            "unit": "mAP",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://docs.ultralytics.com/tasks/detect/",
-            "notes": "Ultralytics docs, YOLO26x at 640 px, single-scale; the end-to-end (NMS-free) figure printed beside it is 56.9"
-          }
-        ]
-      }
-    },
-    {
-      "id": "yolo26x-obb",
-      "name": "YOLO26x Oriented Bounding Boxes",
-      "description": "YOLO26x oriented detection for 15 DOTA aerial-image classes; reviewed ONNX export (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "capabilities": [
-        "Oriented Bounding Boxes"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-obb.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 99
-      },
-      "benchmarks": {
-        "index_name": "DOTA-v1.5 Oriented Bounding Box mAP",
-        "score": 51.3,
-        "unit": "% OBB mAP",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.025,
-        "output_tokens_per_task": 80,
-        "results": [
-          {
-            "category": "oriented-detection",
-            "domain": "oriented_box_accuracy",
-            "benchmark": "DOTAv1 test mAP50-95",
-            "version": null,
-            "score": 56.7,
-            "unit": "mAP",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://docs.ultralytics.com/tasks/obb/",
-            "notes": "Ultralytics docs, YOLO26x-obb at 1024 px on the DOTAv1 test split, multiscale; only the end-to-end figure is printed"
-          }
-        ]
-      }
-    },
-    {
-      "id": "yolo26x-pose",
-      "name": "YOLO26x Pose Estimation",
-      "description": "YOLO26x COCO human pose estimation with 17 keypoints; reviewed ONNX export (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "capabilities": [
-        "Pose Estimation"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-pose.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 99
-      },
-      "benchmarks": {
-        "index_name": "MS-COCO Keypoints val2017 mAP",
-        "score": 71.6,
-        "unit": "% mAP",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.02,
-        "output_tokens_per_task": 17,
-        "results": [
-          {
-            "category": "pose-estimation",
-            "domain": "keypoint_accuracy",
-            "benchmark": "COCO Keypoints val2017 mAP50-95",
-            "version": null,
-            "score": 71.6,
-            "unit": "mAP",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://docs.ultralytics.com/tasks/pose/",
-            "notes": "Ultralytics docs, YOLO26x-pose at 640 px; only the end-to-end figure is printed"
-          }
-        ]
-      }
-    },
-    {
-      "id": "yolo26x-seg",
-      "name": "YOLO26x Instance Segmentation",
-      "description": "YOLO26x COCO instance segmentation with per-object masks; reviewed ONNX export (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "capabilities": [
-        "Instance Segmentation"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-seg.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 99
-      },
-      "benchmarks": {
-        "index_name": "MS-COCO val2017 Mask mAP",
-        "score": 47,
-        "unit": "% Mask mAP",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.025,
-        "output_tokens_per_task": 80,
-        "results": [
-          {
-            "category": "instance-segmentation",
-            "domain": "mask_accuracy",
-            "benchmark": "COCO val2017 mask mAP50-95",
-            "version": null,
-            "score": 47,
-            "unit": "mAP",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://docs.ultralytics.com/tasks/segment/",
-            "notes": "Ultralytics docs, YOLO26x-seg at 640 px; only the end-to-end figure is printed"
-          }
-        ]
-      }
-    },
-    {
-      "id": "yolo26x-sem-ade20k",
-      "name": "YOLO26x Semantic Segmentation ADE20K",
-      "description": "YOLO26x semantic segmentation for 150 ADE20K scene classes; locally exported ONNX model (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "capabilities": [
-        "Semantic Segmentation"
-      ],
-      "tasks": [
-        "image-to-segmentation"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/ultralytics/yolo26x/yolo26x-sem-ade20k.onnx",
-        "params": null,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 99
-      },
-      "benchmarks": {
-        "index_name": "ADE20K Semantic Segmentation mIoU",
-        "score": 51.5,
-        "unit": "% mIoU",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.03,
-        "output_tokens_per_task": 150,
-        "results": [
-          {
-            "category": "semantic-segmentation",
-            "domain": "class_overlap",
-            "benchmark": "ADE20K val mIoU",
-            "version": null,
-            "score": 51.5,
-            "unit": "mIoU",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://docs.ultralytics.com/tasks/semantic/",
-            "notes": "Ultralytics docs, YOLO26x-sem at 640 px, single-scale"
-          }
-        ]
-      }
-    },
-    {
-      "id": "qwen-image-edit-2511-20.4b-q3-k-l",
-      "name": "Qwen Image Edit 2511",
-      "description": "Qwen-Image-Edit 2511 with live-verified instruction edits, one or two reference images and alpha masks preserving protected pixels",
-      "release_date": "2025-12-23",
-      "capabilities": [
-        "Image Editing",
-        "Multi-Reference Editing"
-      ],
-      "tasks": [
-        "text-image-to-image",
-        "image-to-image"
-      ],
-      "engine": [
-        "sd-server"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-Edit-2511-GGUF/qwen-image-edit-2511-Q3_K_L.gguf",
-        "params": 20430401088,
-        "bits_per_weight": 4.14,
-        "context_length": -1,
-        "gpu_layers": 99,
-        "args": "--diffusion-fa --params-backend disk --vae-tiling --model-args qwen_image_zero_cond_t=true"
-      },
-      "extra": {
-        "default_cfg_scale": 5,
-        "default_sample_method": "euler",
-        "default_steps": 30,
-        "llm_vision_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-Edit-2511-GGUF/text_encoder/mmproj-Qwen2.5-VL-7B-Instruct-Q8_0.gguf",
-        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-Edit-2511-GGUF/text_encoder/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
-        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-Edit-2511-GGUF/vae/qwen_image_vae.safetensors"
-      },
-      "benchmarks": {
-        "index_name": "LMSYS Image Arena ELO (Edit Benchmark)",
-        "score": 1085,
-        "unit": "ELO",
-        "cost_per_task_usd": 0,
-        "time_per_task_minutes": 0.35,
-        "output_tokens_per_task": 16,
-        "results": [
-          {
-            "category": "image-generation",
-            "domain": "text_to_image",
-            "benchmark": "AA-Image-T2I",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "Editing model; not on the AA text-to-image leaderboard"
-          },
-          {
-            "category": "image-generation",
-            "domain": "image_editing",
-            "benchmark": "AA-Image-Editing",
-            "version": null,
-            "score": null,
-            "unit": "Elo",
-            "higher_is_better": true,
-            "notes": "AA lists 'Qwen Image Edit Plus 2511' at 996, the hosted API model; it is not shown to be the open Qwen-Image-Edit-2511 weights in the catalog, so no score is entered"
-          },
-          {
-            "category": "image-generation",
-            "domain": "prompt_adherence",
-            "benchmark": "GenEval",
-            "version": null,
-            "score": null,
-            "unit": "score",
-            "higher_is_better": true,
-            "notes": "No GenEval or DPG-Bench result found for this checkpoint; published numbers belong to the original Qwen-Image"
-          }
-        ]
-      }
-    },
-    {
       "id": "parakeet-tdt-v3-0.6b-q8-0",
       "name": "NVIDIA Parakeet TDT 0.6B v3",
       "description": "NVIDIA Parakeet TDT 0.6B v3 FastConformer multilingual speech-to-text model supporting 25 European languages with automatic language detection",
@@ -3671,41 +2981,6 @@
       }
     },
     {
-      "id": "kokoro-82m-q8-0",
-      "name": "Kokoro-82M",
-      "description": "Compact text-to-speech model with built-in voices packaged for audio.cpp",
-      "release_date": "2024-12-25",
-      "capabilities": [
-        "Speech Generation"
-      ],
-      "tasks": [
-        "text-to-audio"
-      ],
-      "engine": [
-        "audio-cpp"
-      ],
-      "max_context_length": null,
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/audio-cpp/Kokoro-82M-GGUF/kokoro-82m-q8_0.gguf",
-        "params": 82000000,
-        "bits_per_weight": null,
-        "context_length": -1,
-        "gpu_layers": 0,
-        "args": "--language en-us --voice-id af_heart"
-      },
-      "audio_operations": {
-        "speech_generation": {
-          "status": "supported",
-          "verified_with": [
-            {
-              "engine": "audio-cpp",
-              "version": "audio.cpp 0.9.3 (rune-gguf1); git: 41c1f8f 2026-10-26"
-            }
-          ]
-        }
-      }
-    },
-    {
       "id": "whisper-large-v3",
       "name": "Whisper Large v3",
       "description": "OpenAI Whisper Large v3 Turbo multilingual speech-to-text transcription with Silero VAD; speech translation remains unverified",
@@ -3889,80 +3164,6 @@
       }
     },
     {
-      "id": "mivolo-v2-age-gender",
-      "name": "MiVOLO v2 Age & Gender Estimator",
-      "description": "Estimates age and gender from face_box and body_box in the image detection request. Use pixel boxes from detections on the same image.",
-      "release_date": "2024-03-05",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/WildChlamydia/MiVOLO-v2-age-gender/mivolo_v2_age_gender.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "fit": "centered-letterbox",
-          "input_size": [
-            384,
-            384
-          ],
-          "kind": "age-gender",
-          "labels": [
-            "male",
-            "female"
-          ],
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        },
-        "sha256": "4f770ed4e4cab580231764d63357ab924f601bff3361a6038bd873330e16f950",
-        "size_bytes": 117773527
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "age-gender",
-            "domain": "age_estimation",
-            "benchmark": "Lagenda age MAE (lower is better)",
-            "version": null,
-            "score": 3.65,
-            "unit": "years",
-            "higher_is_better": false,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/WildChlamydia/MiVOLO",
-            "notes": "MiVOLO README, mivolov2_d1_384x384 face+body on Lagenda"
-          },
-          {
-            "category": "age-gender",
-            "domain": "gender_classification",
-            "benchmark": "Lagenda gender accuracy",
-            "version": null,
-            "score": 97.99,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/WildChlamydia/MiVOLO",
-            "notes": "MiVOLO README, mivolov2_d1_384x384 face+body on Lagenda"
-          }
-        ]
-      }
-    },
-    {
       "id": "rex-omni-3b-ud-iq4-xs",
       "name": "Rex-Omni",
       "description": "3B Multimodal LLM for open-set object detection, visual grounding, and pointing via next-point prediction",
@@ -4012,42 +3213,6 @@
         "context_length": -1,
         "gpu_layers": 0,
         "args": ""
-      }
-    },
-    {
-      "id": "aesthetic-score-mlp",
-      "name": "CLIP Aesthetics Predictor MLP",
-      "description": "Predicts human aesthetic perception and image quality ratings (1 to 10 scale)",
-      "release_date": "2022-08-01",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/custom/aesthetic-score-mlp/aesthetic_score_mlp.onnx"
-      },
-      "extra": {
-        "sha256": "cf90c78f235796692ed7f2ef9c4ed6a07f2052ff8d1be578760d8e30067c708d",
-        "size_bytes": 3713097
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "aesthetic-scoring",
-            "domain": "rating_agreement",
-            "benchmark": "AVA SRCC",
-            "version": null,
-            "score": null,
-            "unit": "SRCC",
-            "higher_is_better": true,
-            "notes": "768-input MLP matches the LAION improved-aesthetic-predictor; Q-Align Table 6 lists 'Aesthetic Predictor (2023)' at AVA SRCC 0.721 / PLCC 0.723, but trained on the AVA train split with no version named, so it is not shown to be these weights"
-          }
-        ]
       }
     },
     {
@@ -4125,237 +3290,6 @@
       }
     },
     {
-      "id": "resnet50-gaze-estimation",
-      "name": "ResNet-50 3D Gaze Estimator",
-      "description": "3D gaze direction and eye vector estimation from face/eye region inputs (MPIIGaze/ETH-XGaze)",
-      "release_date": "2022-03-07",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/yakhyo/resnet50-gaze/resnet50_gaze.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "input_size": [
-            448,
-            448
-          ],
-          "kind": "gaze",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        },
-        "sha256": "bb28d421565adc4dfb665742f8fc80bdef36dd8caa0c87e040e0937f9fdca9a6",
-        "size_bytes": 95425874
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "gaze-estimation",
-            "domain": "gaze_error",
-            "benchmark": "Gaze360 angular error, front 180 deg (lower is better)",
-            "version": null,
-            "score": null,
-            "unit": "degrees",
-            "higher_is_better": false,
-            "notes": "ResNet-50 with 90-bin yaw and pitch heads at 448 px matches L2CS-Net, which reports Gaze360 10.41 (front 180 deg, beta=1) and MPIIGaze 3.92; which weights this export uses is not recorded, so no score is entered"
-          }
-        ]
-      }
-    },
-    {
-      "id": "sixdrepnet-head-pose",
-      "name": "SixDRepNet 6D Head Pose Estimator",
-      "description": "Rotation matrix representation-based continuous 6D head pose estimator (pitch, yaw, roll)",
-      "release_date": "2022-02-25",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/thohemp/6DRepNet/sixdrepnet.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "input_size": [
-            224,
-            224
-          ],
-          "kind": "head-pose",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        },
-        "sha256": "ce107639024cb5bb72a29d789dd95a9cc9db80476ca243483d688c3c7b630c2e",
-        "size_bytes": 157316237
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "head-pose",
-            "domain": "pose_error",
-            "benchmark": "AFLW2000 mean absolute error (lower is better)",
-            "version": null,
-            "score": 3.97,
-            "unit": "degrees",
-            "higher_is_better": false,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/thohemp/6DRepNet",
-            "notes": "6DRepNet README, trained on 300W-LP; the README does not label its two tables, and 3.97 matches the AFLW2000 baseline quoted in a 2026 Sensors paper; this is 6DRepNet, not 6DRepNet360"
-          }
-        ]
-      }
-    },
-    {
-      "id": "enet-b0-emotion-mtl",
-      "name": "HSEmotion EfficientNet-B0 Multitask",
-      "description": "Facial expression classification with valence and arousal scores",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/av-savchenko/enet-b0-8-va-mtl/enet_b0_8_va_mtl.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "heads": [
-            [
-              "Anger",
-              "Contempt",
-              "Disgust",
-              "Fear",
-              "Happy",
-              "Neutral",
-              "Sad",
-              "Surprise"
-            ]
-          ],
-          "input_size": [
-            224,
-            224
-          ],
-          "kind": "classification",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ],
-          "trailing_measurements": [
-            "valence",
-            "arousal"
-          ]
-        },
-        "sha256": "c43e056ad388d4a8dc911832b8291435b2af537f967e5870ebd731574ec7e812",
-        "size_bytes": 16049834
-      }
-    },
-    {
-      "id": "enet-b2-emotion",
-      "name": "EfficientNet-B2 Facial Emotion Classifier",
-      "description": "Facial affect and expression recognition across 8 discrete emotions (HSEmotion based)",
-      "release_date": "2021-10-01",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/av-savchenko/enet-b2-8/enet_b2_8.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "heads": [
-            [
-              "Anger",
-              "Contempt",
-              "Disgust",
-              "Fear",
-              "Happiness",
-              "Neutral",
-              "Sadness",
-              "Surprise"
-            ]
-          ],
-          "input_size": [
-            260,
-            260
-          ],
-          "kind": "classification",
-          "mean": [
-            0.485,
-            0.456,
-            0.406
-          ],
-          "std": [
-            0.229,
-            0.224,
-            0.225
-          ]
-        },
-        "sha256": "180a9d4845b59393de4511598a0d1d34b705034691ea32959ce5009db7cf52b7",
-        "size_bytes": 30779724
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "emotion-recognition",
-            "domain": "emotion_accuracy",
-            "benchmark": "AffectNet 8-class accuracy",
-            "version": null,
-            "score": 63.03,
-            "unit": "%",
-            "higher_is_better": true,
-            "measured_by": "vendor",
-            "measured_on": "2026-11-21",
-            "source_url": "https://github.com/sb-ai-lab/EmotiEffLib",
-            "notes": "EmotiEffLib (HSEmotion) README, enet_b2_8.pt, accuracy on the AffectNet validation set; 7-class 66.29"
-          }
-        ]
-      }
-    },
-    {
       "id": "glintr100-arcface",
       "name": "GlintR100 ArcFace Feature Extractor",
       "description": "ResNet-100 ArcFace embedding model trained on Glint360k (512-dim facial biometric embeddings)",
@@ -4405,113 +3339,6 @@
             "unit": "TAR %",
             "higher_is_better": true,
             "notes": "97.55 IJB-C(1E-4) appears only in the arcface_torch training-results table (Glint360k, r100), not for the released glintr100.onnx"
-          }
-        ]
-      }
-    },
-    {
-      "id": "scrfd-34g-gnkps",
-      "name": "SCRFD 34G Face Detector & Keypoints",
-      "description": "High-accuracy Sample and Computation Redistribution Face Detector (34GF) with 5-point facial landmarks",
-      "release_date": "2021-05-01",
-      "capabilities": [
-        "Vision",
-        "Pose Estimation"
-      ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-34g-gnkps/scrfd_34g_gnkps.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "fit": "letterbox",
-          "input_size": [
-            640,
-            640
-          ],
-          "kind": "face-detection",
-          "mean": [
-            0.5,
-            0.5,
-            0.5
-          ],
-          "std": [
-            0.501961,
-            0.501961,
-            0.501961
-          ]
-        },
-        "sha256": "aa19f0e7f4d120d4cf990086639ab74a0136adceaebd232e0dc4745e0cfd4257",
-        "size_bytes": 39424525
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "face-detection",
-            "domain": "hard_face_accuracy",
-            "benchmark": "WIDER FACE Hard AP (VGA)",
-            "version": null,
-            "score": null,
-            "unit": "AP %",
-            "higher_is_better": true,
-            "notes": "README prints SCRFD_34G without keypoints (WIDER FACE 96.06 / 94.92 / 85.29, VGA input); the keypoint export is a different row, so no score is entered"
-          }
-        ]
-      }
-    },
-    {
-      "id": "minifasnet-v2-liveness",
-      "name": "MiniFASNet v2 Silent Face Anti-Spoofing",
-      "description": "Silent anti-spoofing and liveness detector to prevent 2D photo, video replay, and 3D mask attacks",
-      "release_date": "2020-06-01",
-      "capabilities": [
-        "Vision"
-      ],
-      "tasks": [
-        "image-to-classification"
-      ],
-      "engine": [
-        "onnx"
-      ],
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/yakhyo/minifasnet-v2/minifasnet_v2.onnx"
-      },
-      "extra": {
-        "onnx_recipe": {
-          "channel_order": "bgr",
-          "heads": [
-            [
-              "spoof",
-              "real",
-              "spoof"
-            ]
-          ],
-          "input_size": [
-            80,
-            80
-          ],
-          "kind": "classification",
-          "pixel_scale": 1
-        },
-        "sha256": "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907",
-        "size_bytes": 1743581
-      },
-      "benchmarks": {
-        "results": [
-          {
-            "category": "liveness-detection",
-            "domain": "spoof_detection",
-            "benchmark": "OULU-NPU ACER (lower is better)",
-            "version": null,
-            "score": null,
-            "unit": "ACER %",
-            "higher_is_better": false,
-            "notes": "3-class 80x80 BGR export matches Minivision's MiniFASNetV2; its README prints only FLOPs 0.081G and params 0.435M plus an unnamed APK row (TPR 97.8% at FPR 1e-5); published accuracy figures are for models retrained on other data"
           }
         ]
       }
@@ -4610,75 +3437,15 @@
       }
     },
     {
-      "id": "qwen4-35b-a3b-gsq-rco-iq3-s",
-      "name": "Qwen4 35B A3B (GSQ-RCO IQ3_S)",
-      "description": "ISTA-DASLab's mixed-precision IQ3_S GGUF for text and image input, with the shared Q8_0 n-gram table.",
-      "release_date": "2026-12-05",
-      "capabilities": ["Chat", "Vision"],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\Qwen4-35B-A3B-GSQ-RCO-IQ3_S-00001-of-00002.gguf",
-        "params": 35000000000,
-        "bits_per_weight": 3.5,
-        "context_length": 159402,
-        "gpu_layers": 21,
-        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
-      },
-      "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\ISTA-DASLab\\Qwen4-35B-A3B-GSQ-RCO-GGUF\\mmproj-Qwen4-35B-A3B-BF16.gguf",
-        "sha256": "4177fa7433d4f4d98a079d2520ae85316151ed883b2a2f2fd1ab05d18c2d73c6",
-        "size_bytes": 16613949728
-      }
-    },
-    {
-      "id": "qwen4-unbound-35b-a3b-nvfp4",
-      "name": "Qwen4 35B A3B Unbound 1.4 (Basalt NVFP4)",
-      "description": "Preferred local model for uncensored chat. Includes NVFP4 experts, vision, MTP, and DFlash 2.",
+      "id": "muse-glimmer-1.5-30b-chips-ud-iq3-m",
+      "name": "Muse Glimmer 1.5 30B CHiPS Abliterated (UD-IQ3_M)",
+      "description": "Kujirachan CHiPS Abliterated GGUF with the Unsloth Muse Glimmer 1.5 Q4_K_M vision projector.",
+      "release_date": "2026-12-19",
       "capabilities": [
         "Chat",
-        "Vision"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text"
-      ],
-      "engine": ["basalt"],
-      "sampling": {
-        "reasoning_effort": "high"
-      },
-      "tool_call_support": {
-        "status": "supported",
-        "verified_with": [
-          {
-            "engine": "basalt",
-            "version": "0.7.3"
-          }
-        ]
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/nokeepai/Qwen4-35B-A3B-Unbound-Basalt/Qwen4-35B-A3B-Unbound-NVFP4.basalt",
-        "params": 35000000000,
-        "context_length": 65536,
-        "args": "--kv int8"
-      },
-      "extra": {
-        "sha256": "5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec",
-        "size_bytes": 34384265959
-      }
-    },
-    {
-      "id": "qwen4-heretic-35b-a3b-iq2-m",
-      "name": "Qwen4 35B A3B Heretic (IQ2_M)",
-      "description": "synthetic0x's Heretic IQ2_M GGUF for text and image input. The n-gram table is mapped from disk to leave room for inference on a 16 GB GPU.",
-      "release_date": "2026-12-04",
-      "capabilities": [
-        "Chat",
+        "Reasoning",
+        "Tool Call",
+        "Structured Output",
         "Vision"
       ],
       "tasks": [
@@ -4691,18 +3458,33 @@
       "sampling": {
         "reasoning_effort": "low"
       },
+      "structured_output_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+          }
+        ]
+      },
+      "tool_call_support": {
+        "status": "supported",
+        "verified_with": [
+          {
+            "engine": "llama-server",
+            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
+          }
+        ]
+      },
       "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\synthetic0x\\Qwen4-35B-A3B-Heretic-GGUF\\Qwen4-35B-A3B-Heretic-IQ2_M.gguf",
-        "params": 35000000000,
-        "bits_per_weight": null,
-        "context_length": 65536,
+        "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+        "context_length": 98304,
+        "path": "D:/Projects/Public/rune/code-models/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf",
         "gpu_layers": 99,
-        "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128 --parallel 1"
+        "params": 29600000000
       },
       "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\synthetic0x\\Qwen4-35B-A3B-Heretic-GGUF\\mmproj-Qwen4-35B-A3B-Heretic-BF16.gguf",
-        "sha256": "5e1c617864bac1d6fd6c7c605bc0b29fe6739bdf45875a719353ca7bf46e9528",
-        "size_bytes": 24055844576
+        "mmproj_path": "D:/Projects/Public/rune/code-models/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
       }
     },
     {
@@ -4743,95 +3525,6 @@
         "args": "--kv int8 --vram-reserve-mib 384"
       },
       "extra": {}
-    },
-    {
-      "id": "muse-glimmer-1.5-30b-nvfp4",
-      "name": "Muse Glimmer 1.5 30B (Basalt NVFP4)",
-      "description": "Experimental Basalt text chat. Requires a Muse-compatible native build.",
-      "release_date": "2026-12-18",
-      "capabilities": [
-        "Chat",
-        "Reasoning"
-      ],
-      "tasks": [
-        "text-to-text"
-      ],
-      "engine": [
-        "basalt"
-      ],
-      "sampling": {
-        "temperature": 1,
-        "top_p": 0.95,
-        "top_k": 64,
-        "reasoning_effort": "low"
-      },
-      "local": {
-        "path": "D:/Projects/Public/rune/code-models/jesdga/Muse-Glimmer-1.5-Basalt/Muse-Glimmer-1.5-30B-NVFP4.basalt",
-        "params": 29600000000,
-        "bits_per_weight": null,
-        "context_length": 131072,
-        "gpu_layers": 99,
-        "args": "--kv int8"
-      },
-      "extra": {}
-    },
-    {
-      "id": "muse-glimmer-1.5-30b-ud-iq2-m",
-      "name": "Muse Glimmer 1.5 30B (UD-IQ2_M)",
-      "description": "Meta's multimodal reasoning model with Unsloth dynamic IQ2_M weights and a Q4_K_M vision projector.",
-      "release_date": "2026-12-18",
-      "capabilities": [
-        "Chat",
-        "Vision",
-        "Reasoning",
-        "Tool Call",
-        "Structured Output"
-      ],
-      "tasks": [
-        "text-to-text",
-        "text-image-to-text",
-        "text-video-to-text"
-      ],
-      "engine": [
-        "llama-server"
-      ],
-      "sampling": {
-        "temperature": 1,
-        "top_p": 0.95,
-        "top_k": 64,
-        "reasoning_effort": "low"
-      },
-      "local": {
-        "path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Muse-Glimmer-1.5-30B-GGUF\\Muse-Glimmer-1.5-30B-UD-IQ2_M.gguf",
-        "params": 29600000000,
-        "bits_per_weight": null,
-        "context_length": 62513,
-        "gpu_layers": 99,
-        "args": "--no-mmproj-offload -fa on -ub 128"
-      },
-      "extra": {
-        "mmproj_path": "\\\\?\\D:\\Projects\\Public\\rune\\code-models\\unsloth\\Muse-Glimmer-1.5-30B-GGUF\\mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
-        "sha256": "83973dd66f8775abfddc37c5cf19c84be5e5834fd07ae50c1cfbe0dcfacd5043",
-        "size_bytes": 12251578656
-      },
-      "tool_call_support": {
-        "status": "supported",
-        "verified_with": [
-          {
-            "engine": "llama-server",
-            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
-          }
-        ]
-      },
-      "structured_output_support": {
-        "status": "supported",
-        "verified_with": [
-          {
-            "engine": "llama-server",
-            "version": "Unsloth llama.cpp b13171-mix-ed41b12 (CUDA, 7e35f9827)"
-          }
-        ]
-      }
     }
   ]
 }

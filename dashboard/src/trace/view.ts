@@ -51,7 +51,13 @@ export function responseText(value: unknown): string {
   }).join('');
 }
 
-export function tokenProbabilities(values: unknown[]) {
+export interface TokenProbability {
+  token: string;
+  probability: number;
+  alternatives: { token: string; probability: number }[];
+}
+
+export function tokenProbabilities(values: unknown[]): TokenProbability[] {
   return values.flatMap(value => array(object(value)?.choices).flatMap(choice => {
     const content = array(object(object(choice)?.logprobs)?.content);
     return content.flatMap(entry => {
@@ -121,10 +127,21 @@ export interface ModelSnapshot {
   token_id: number;
   token_position: number;
   layers: ObservedLayer[];
+  /** What enters the first layer. */
+  embedding?: Sample;
+  /** What leaves the last layer, after the final normalisation. */
+  norm?: Sample;
+  /** The likeliest next tokens, before any sampling setting. */
+  head?: { tensor: string; vocabulary: number; tokens: { id: number; text: string; probability: number }[] };
+  /** The vision or audio encoder, one strength for each of a few patches a layer. */
+  encoder?: { tensor: string; width: number; patches: number; layers: { layer: number; strengths: number[] }[] };
 }
+/** The first values of a tensor, at the observed token. */
+export interface Sample { tensor: string; width: number; values: number[] }
 interface ObservedLayer {
   layer: number;
-  activation?: { tensor: string; width: number; values: number[] };
+  attention?: Sample;
+  activation?: Sample;
   expert_ids?: number[];
   expert_weights?: number[];
   matrix?: { tensor: string; shape: [number, number]; rows: number; columns: number; values: number[] };
@@ -134,6 +151,36 @@ const integer = (value: unknown, min: number, max: number): value is number =>
 const numbers = (value: unknown, limit: number): value is number[] =>
   Array.isArray(value) && value.length > 0 && value.length <= limit
   && value.every(item => typeof item === 'number' && Number.isFinite(item));
+
+const sample = (value: unknown): Sample | undefined => {
+  const info = object(value);
+  if (info && typeof info.tensor === 'string' && integer(info.width, 1, 131_072) && numbers(info.values, Math.min(128, info.width))) {
+    return { tensor: info.tensor, width: info.width, values: info.values };
+  }
+};
+
+function readHead(value: unknown): ModelSnapshot['head'] {
+  const head = object(value);
+  if (!head || typeof head.tensor !== 'string' || !integer(head.vocabulary, 1, 4_194_304) || !Array.isArray(head.tokens)) return;
+  const vocabulary = head.vocabulary;
+  const tokens = head.tokens.slice(0, 16).flatMap(item => {
+    const token = object(item);
+    return token && integer(token.id, 0, vocabulary - 1) && typeof token.probability === 'number' && token.probability >= 0 && token.probability <= 1
+      ? [{ id: token.id, text: typeof token.text === 'string' ? token.text : '', probability: token.probability }] : [];
+  });
+  return tokens.length ? { tensor: head.tensor, vocabulary, tokens } : undefined;
+}
+
+function readEncoder(value: unknown): ModelSnapshot['encoder'] {
+  const encoder = object(value);
+  if (!encoder || typeof encoder.tensor !== 'string' || !integer(encoder.width, 1, 131_072)
+      || !integer(encoder.patches, 1, 1_048_576) || !Array.isArray(encoder.layers)) return;
+  const layers = encoder.layers.slice(0, 256).flatMap(item => {
+    const layer = object(item);
+    return layer && integer(layer.layer, 1, 256) && numbers(layer.strengths, 16) ? [{ layer: layer.layer, strengths: layer.strengths }] : [];
+  });
+  return layers.length ? { tensor: encoder.tensor, width: encoder.width, patches: encoder.patches, layers } : undefined;
+}
 
 export function readModelSnapshot(value: unknown): ModelSnapshot | undefined {
   const trace = object(value);
@@ -146,11 +193,8 @@ export function readModelSnapshot(value: unknown): ModelSnapshot | undefined {
     const info = object(item);
     if (!info || !integer(info.layer, 1, layerCount)) return [];
     const layer: ObservedLayer = { layer: info.layer };
-    const activation = object(info.activation);
-    if (activation && typeof activation.tensor === 'string' && integer(activation.width, 1, 131_072)
-        && numbers(activation.values, Math.min(128, activation.width))) {
-      layer.activation = { tensor: activation.tensor, width: activation.width, values: activation.values };
-    }
+    layer.attention = sample(info.attention);
+    layer.activation = sample(info.activation);
     if (numbers(info.expert_ids, 32) && info.expert_ids.every(id => integer(id, 0, 65_535))) {
       layer.expert_ids = info.expert_ids;
       if (numbers(info.expert_weights, info.expert_ids.length) && info.expert_weights.length === info.expert_ids.length) {
@@ -164,9 +208,10 @@ export function readModelSnapshot(value: unknown): ModelSnapshot | undefined {
         && numbers(matrix.values, matrix.rows * matrix.columns) && matrix.values.length === matrix.rows * matrix.columns) {
       layer.matrix = { tensor: matrix.tensor, shape: [matrix.shape[0], matrix.shape[1]], rows: matrix.rows, columns: matrix.columns, values: matrix.values };
     }
-    return layer.activation || layer.expert_ids || layer.matrix ? [layer] : [];
+    return layer.attention || layer.activation || layer.expert_ids || layer.matrix ? [layer] : [];
   });
   if (!layers.length || new Set(layers.map(layer => layer.layer)).size !== layers.length) return;
   return { version: 1, engine: 'llama.cpp', layer_count: layerCount, context_size: trace.context_size,
-    token_id: trace.token_id, token_position: trace.token_position, layers };
+    token_id: trace.token_id, token_position: trace.token_position, layers,
+    embedding: sample(trace.embedding), norm: sample(trace.norm), head: readHead(trace.head), encoder: readEncoder(trace.encoder) };
 }

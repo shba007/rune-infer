@@ -808,6 +808,11 @@ pub(super) fn install_with(
 }
 
 pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
+    Ok(rename_no_replace(source, target)?)
+}
+
+/// Moves a file or folder, failing instead of replacing an existing `target`.
+pub(crate) fn rename_no_replace(source: &Path, target: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
@@ -817,36 +822,39 @@ pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
         }
         let target: Vec<u16> = target.as_os_str().encode_wide().chain(Some(0)).collect();
         let source: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
-        let ok = unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) };
-        if ok == 0 {
-            return Err(std::io::Error::last_os_error().into());
+        if unsafe { MoveFileW(source.as_ptr(), target.as_ptr()) } == 0 {
+            return Err(std::io::Error::last_os_error());
         }
+        Ok(())
     }
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "macos"))]
     {
         use std::os::unix::ffi::OsStrExt;
-        let source = std::ffi::CString::new(source.as_os_str().as_bytes())?;
-        let target = std::ffi::CString::new(target.as_os_str().as_bytes())?;
-        if unsafe {
+        let from = std::ffi::CString::new(source.as_os_str().as_bytes())?;
+        let to = std::ffi::CString::new(target.as_os_str().as_bytes())?;
+        #[cfg(not(target_os = "macos"))]
+        let status = unsafe {
             libc::renameat2(
                 libc::AT_FDCWD,
-                source.as_ptr(),
+                from.as_ptr(),
                 libc::AT_FDCWD,
-                target.as_ptr(),
+                to.as_ptr(),
                 libc::RENAME_NOREPLACE,
             )
-        } != 0
-        {
-            return Err(std::io::Error::last_os_error().into());
+        };
+        #[cfg(target_os = "macos")]
+        let status = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+        if status == 0 {
+            return Ok(());
         }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        let source = std::ffi::CString::new(source.as_os_str().as_bytes())?;
-        let target = std::ffi::CString::new(target.as_os_str().as_bytes())?;
-        if unsafe { libc::renamex_np(source.as_ptr(), target.as_ptr(), libc::RENAME_EXCL) } != 0 {
-            return Err(std::io::Error::last_os_error().into());
+        let error = std::io::Error::last_os_error();
+        // Some filesystems, such as folders Docker Desktop mounts from Windows,
+        // reject the no-replace flag.
+        match error.kind() {
+            std::io::ErrorKind::InvalidInput | std::io::ErrorKind::Unsupported => {
+                move_without_flag(source, target)
+            }
+            _ => Err(error),
         }
     }
     #[cfg(not(any(
@@ -857,7 +865,26 @@ pub(crate) fn move_no_replace(source: &Path, target: &Path) -> Result<()> {
     )))]
     {
         let _ = (source, target);
-        anyhow::bail!("Safe catalog installation is unsupported on this platform");
+        Err(std::io::ErrorKind::Unsupported.into())
     }
-    Ok(())
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub(super) fn move_without_flag(source: &Path, target: &Path) -> std::io::Result<()> {
+    if std::fs::symlink_metadata(source)?.is_dir() {
+        // Folders cannot be hard-linked. A plain rename refuses a folder with
+        // files in it, so only an empty one created after this check could be lost.
+        return match std::fs::symlink_metadata(target) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                std::fs::rename(source, target)
+            }
+            Err(error) => Err(error),
+            Ok(_) => Err(std::io::ErrorKind::AlreadyExists.into()),
+        };
+    }
+    // A hard link never overwrites.
+    std::fs::hard_link(source, target)?;
+    std::fs::remove_file(source).inspect_err(|_| {
+        let _ = std::fs::remove_file(target);
+    })
 }

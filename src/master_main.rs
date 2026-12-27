@@ -65,8 +65,13 @@ async fn main() -> Result<()> {
     let port = args.port.unwrap_or(registry.server.port);
     let listener = rune_infer::server::bind(host, port).await?;
     {
-        use tracing_subscriber::prelude::*;
+        use tracing_subscriber::{EnvFilter, prelude::*};
+        // Dependencies report only warnings and errors, or connection chatter
+        // pushes real problems out of the dashboard log. RUST_LOG overrides.
+        let filter = EnvFilter::try_from_default_env()
+            .unwrap_or_else(|_| EnvFilter::new("warn,rune_infer=info,audit=info"));
         tracing_subscriber::registry()
+            .with(filter)
             .with(tracing_subscriber::fmt::layer())
             .with(rune_infer::master::web::DashboardLogLayer)
             .init();

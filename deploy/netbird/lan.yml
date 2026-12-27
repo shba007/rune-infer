@@ -1,8 +1,0 @@
-# Only the second worker needs a published LAN callback.
-services:
-  worker:
-    ports:
-      - "${LAN_WORKER_IP:?Set worker B LAN IPv4 address}:8082:8080"
-    environment:
-      RUNE_MASTER_URLS: "http://${LAN_MASTER_IP:?Set master A LAN IPv4 address}:8081,${REMOTE_MASTER_URL:-http://${REMOTE_MASTER_IP:?Set remote master NetBird IP}:8081}"
-      RUNE_WORKER_URL: "http://${LAN_WORKER_IP}:8082,http://${WORKER_NETBIRD_IP}:${WORKER_NETBIRD_PORT:-8082}"

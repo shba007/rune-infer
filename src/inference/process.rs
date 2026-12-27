@@ -200,18 +200,155 @@ fn try_attach_to_supervisor(child: &Child) -> std::io::Result<()> {
     Ok(())
 }
 
+const ENGINE_LIST: &str = "logs/.active_pids";
+
+/// A process number is given out again once its process ends, so a process is only
+/// recognised together with its start time, in whatever unit the system counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Process {
+    pid: u32,
+    started: u64,
+}
+
+impl Process {
+    fn running(pid: u32) -> Option<Self> {
+        started(pid).map(|started| Self { pid, started })
+    }
+
+    fn is_running(self) -> bool {
+        started(self.pid) == Some(self.started)
+    }
+}
+
+/// When a running process started. `None` if it has ended or cannot be read.
+#[cfg(target_os = "linux")]
+fn started(pid: u32) -> Option<u64> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    // The name comes second, in brackets, and may itself hold spaces and brackets.
+    let mut fields = stat.rsplit_once(')')?.1.split_whitespace();
+    let state = fields.next()?;
+    if matches!(state, "Z" | "X") {
+        return None;
+    }
+    fields.nth(18)?.parse().ok()
+}
+
+#[cfg(target_os = "macos")]
+fn started(pid: u32) -> Option<u64> {
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of::<libc::proc_bsdinfo>() as libc::c_int;
+    let read = unsafe {
+        libc::proc_pidinfo(
+            libc::c_int::try_from(pid).ok()?,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    (read == size && info.pbi_status != libc::SZOMB)
+        .then(|| info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
+}
+
+#[cfg(windows)]
+fn started(pid: u32) -> Option<u64> {
+    use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut created, mut ended, mut kernel, mut user) = (zero, zero, zero, zero);
+    let mut code = 0;
+    let read = unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let read = GetExitCodeProcess(handle, &mut code) != 0
+            && GetProcessTimes(handle, &mut created, &mut ended, &mut kernel, &mut user) != 0;
+        CloseHandle(handle);
+        read
+    };
+    (read && code == STILL_ACTIVE as u32)
+        .then(|| (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+fn started(_: u32) -> Option<u64> {
+    None
+}
+
+/// An engine and the worker that started it, kept on disk in case that worker crashes.
+/// Several workers can share the list.
+#[derive(Clone, Copy)]
+struct Record {
+    owner: Process,
+    engine: Process,
+}
+
+impl Record {
+    /// `None` for the bare process numbers of older versions, which prove nothing.
+    fn parse(line: &str) -> Option<Self> {
+        let fields: Vec<u64> = line
+            .split_whitespace()
+            .map(|field| field.parse().ok())
+            .collect::<Option<_>>()?;
+        let &[owner, owner_started, engine, engine_started] = fields.as_slice() else {
+            return None;
+        };
+        let process = |pid, started| {
+            Some(Process {
+                pid: u32::try_from(pid).ok()?,
+                started,
+            })
+        };
+        Some(Self {
+            owner: process(owner, owner_started)?,
+            engine: process(engine, engine_started)?,
+        })
+    }
+
+    fn line(self) -> String {
+        let Self { owner, engine } = self;
+        format!(
+            "{} {} {} {}\n",
+            owner.pid, owner.started, engine.pid, engine.started
+        )
+    }
+}
+
+fn rewrite(list: &Path, mut keep: impl FnMut(Record) -> bool) {
+    let Ok(content) = fs::read_to_string(list) else {
+        return;
+    };
+    let kept: String = content
+        .lines()
+        .filter_map(Record::parse)
+        .filter(|record| keep(*record))
+        .map(Record::line)
+        .collect();
+    let _ = fs::write(list, kept);
+}
+
 pub fn register_pid(pid: u32) {
     if crate::embedding::root().is_some() {
         return;
     }
     let _lock = PID_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let (Some(owner), Some(engine)) = (Process::running(std::process::id()), Process::running(pid))
+    else {
+        return;
+    };
     let _ = fs::create_dir_all("logs");
     if let Ok(mut file) = fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open("logs/.active_pids")
+        .open(ENGINE_LIST)
     {
-        let _ = writeln!(file, "{}", pid);
+        let _ = file.write_all(Record { owner, engine }.line().as_bytes());
     }
 }
 
@@ -220,41 +357,36 @@ pub fn unregister_pid(pid: u32) {
         return;
     }
     let _lock = PID_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let path = Path::new("logs/.active_pids");
-    if !path.exists() {
-        return;
-    }
-    if let Ok(content) = fs::read_to_string(path) {
-        let remaining: Vec<&str> = content
-            .lines()
-            .filter(|line| line.trim() != pid.to_string())
-            .collect();
-        let updated = if remaining.is_empty() {
-            String::new()
-        } else {
-            remaining.join("\n") + "\n"
-        };
-        let _ = fs::write(path, updated);
-    }
+    rewrite(Path::new(ENGINE_LIST), |record| {
+        record.owner.pid != std::process::id() || record.engine.pid != pid
+    });
 }
 
+/// Stops the engines that a crashed worker left behind, and at shutdown this worker's own.
+/// Another running worker keeps its engines.
 pub fn cleanup_orphaned_pids() {
     if crate::embedding::root().is_some() {
         return;
     }
     let _lock = PID_LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let path = Path::new("logs/.active_pids");
-    if !path.exists() {
-        return;
-    }
-    if let Ok(content) = fs::read_to_string(path) {
-        for line in content.lines() {
-            if let Ok(pid) = line.trim().parse::<u32>() {
-                kill_pid(pid);
-            }
+    stop_leftovers(Path::new(ENGINE_LIST));
+}
+
+fn stop_leftovers(list: &Path) {
+    rewrite(list, |Record { owner, engine }| {
+        if owner.pid != std::process::id() && owner.is_running() {
+            return true;
         }
-    }
-    let _ = fs::remove_file(path);
+        if engine.is_running() {
+            tracing::warn!(
+                "[Supervisor] Stopping an engine left behind by worker {} (PID: {})",
+                owner.pid,
+                engine.pid
+            );
+            kill_pid(engine.pid);
+        }
+        false
+    });
 }
 
 pub fn kill_pid(pid: u32) {
@@ -409,5 +541,114 @@ pub fn http_probe_success(port: u16, path: &str) -> bool {
         status_part.starts_with('2')
     } else {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A real process that runs for a minute, stopped when the test ends.
+    struct Sleeper(Child);
+    impl Sleeper {
+        fn new() -> Self {
+            #[cfg(windows)]
+            let mut command = {
+                let mut command = system_command("powershell");
+                command.args(["-NoProfile", "-Command", "Start-Sleep -Seconds 60"]);
+                command
+            };
+            #[cfg(not(windows))]
+            let mut command = {
+                let mut command = Command::new("sleep");
+                command.arg("60");
+                configure_death_signal(&mut command);
+                command
+            };
+            command
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null());
+            Self(crate::embedding::no_window(&mut command).spawn().unwrap())
+        }
+        fn process(&self) -> Process {
+            Process::running(self.0.id()).expect("the process has just started")
+        }
+        fn stopped(&mut self) -> bool {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while std::time::Instant::now() < deadline {
+                if self.0.try_wait().unwrap().is_some() {
+                    return true;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            false
+        }
+        fn untouched(&mut self) -> bool {
+            self.0.try_wait().unwrap().is_none()
+        }
+    }
+    impl Drop for Sleeper {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn only_engines_without_a_worker_are_stopped() {
+        let mut crashed_worker = Sleeper::new();
+        let crashed = crashed_worker.process();
+        assert!(crashed.is_running());
+        crashed_worker.0.kill().unwrap();
+        crashed_worker.0.wait().unwrap();
+        assert!(!crashed.is_running());
+
+        let running_worker = Sleeper::new();
+        let mut left_behind = Sleeper::new();
+        let mut in_use = Sleeper::new();
+        let mut reused = Sleeper::new();
+        let mut old_format = Sleeper::new();
+        let mut own = Sleeper::new();
+
+        let kept = Record {
+            owner: running_worker.process(),
+            engine: in_use.process(),
+        };
+        let list =
+            std::env::temp_dir().join(format!("rune-engines-{}", crate::setup::generate_api_key()));
+        let mut content = kept.line();
+        content += &Record {
+            owner: crashed,
+            engine: left_behind.process(),
+        }
+        .line();
+        // The number now belongs to another program, which started at another time.
+        content += &Record {
+            owner: crashed,
+            engine: Process {
+                started: reused.process().started - 1,
+                ..reused.process()
+            },
+        }
+        .line();
+        content += &Record {
+            owner: Process::running(std::process::id()).unwrap(),
+            engine: own.process(),
+        }
+        .line();
+        // What older versions wrote, with two numbers that ran together.
+        content += &format!("{}\n\n3051225868\nnot a number\n", old_format.0.id());
+        fs::write(&list, content).unwrap();
+
+        stop_leftovers(&list);
+
+        assert!(left_behind.stopped(), "its worker crashed");
+        assert!(own.stopped(), "this worker is shutting down");
+        assert!(in_use.untouched(), "its worker is still running");
+        assert!(reused.untouched(), "it is another program");
+        assert!(old_format.untouched(), "nothing proves what it is");
+        assert_eq!(fs::read_to_string(&list).unwrap(), kept.line());
+        fs::remove_file(list).unwrap();
     }
 }

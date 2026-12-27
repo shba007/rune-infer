@@ -1104,6 +1104,7 @@ fn installs_in_the_configured_model_store() {
         schema_version: crate::schema::SCHEMA_VERSION,
         server: crate::config::ServerConfig {
             model_install_root: Some(model_store.clone()),
+            private_workers: Vec::new(),
             ..Default::default()
         },
         bundled_defaults: None,
@@ -1369,6 +1370,8 @@ fn every_installable_registry_model_installs_from_its_verified_files() {
         "qwen4-heretic-35b-a3b-iq2-m",
         "qwen3.5-4b-q4-k-m",
         "qwen4-35b-a3b-nvfp4",
+        "muse-glimmer-1.5-30b-stq-2.50-attn-3.00",
+        "muse-glimmer-1.5-30b-nvfp4",
         "krea-2-raw-12b-q4-k-m",
         "krea-2-nsfw-v5",
         "inkling-2-mini-26.4b-iq4-nl",
@@ -1566,4 +1569,81 @@ fn reviewed_specialists_validate() {
         let model: super::LocalModel = serde_json::from_value(entry.clone()).unwrap();
         super::validate_model(&model).unwrap();
     }
+}
+
+#[test]
+fn every_registry_entry_installs_or_has_a_reviewed_exclusion() {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Exclusion {
+        id: String,
+        todo_cycle: String,
+        why: String,
+        rejection: String,
+    }
+    let reviewed: Vec<Exclusion> = serde_json::from_str(include_str!(
+        "../../tests/fixtures/registry_exclusions.json"
+    ))
+    .unwrap();
+    let parsed = parse_entries(crate::registry_document::MODELS.as_bytes()).unwrap();
+    let total = serde_json::from_str::<serde_json::Value>(crate::registry_document::MODELS)
+        .unwrap()["local_models"]
+        .as_array()
+        .unwrap()
+        .len();
+    assert_eq!(parsed.models.len() + parsed.skipped.len(), total);
+
+    let mut problems = Vec::new();
+    for (id, reason) in &parsed.skipped {
+        match reviewed.iter().find(|row| &row.id == id) {
+            None => problems.push(format!("{id}: unexplained exclusion: {reason}")),
+            Some(row) if !reason.contains(&row.rejection) => {
+                problems.push(format!("{id}: now rejected for another reason: {reason}"))
+            }
+            Some(_) => {}
+        }
+    }
+    let mut seen = HashSet::new();
+    for row in &reviewed {
+        assert!(
+            !row.why.is_empty() && !row.todo_cycle.is_empty(),
+            "{}",
+            row.id
+        );
+        if !seen.insert(&row.id) || !parsed.skipped.iter().any(|(id, _)| id == &row.id) {
+            problems.push(format!("{}: listed twice or no longer excluded", row.id));
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}
+
+#[test]
+fn moving_without_the_rename_flag_never_replaces_a_target() {
+    use super::install::move_without_flag;
+    let root = std::env::temp_dir().join(format!("rune-move-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let path = |name: &str| root.join(name);
+    let read = |name: &str| std::fs::read_to_string(path(name)).unwrap();
+
+    std::fs::write(path("staged"), "new").unwrap();
+    std::fs::write(path("taken"), "old").unwrap();
+    let error = move_without_flag(&path("staged"), &path("taken")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(
+        (read("staged"), read("taken")),
+        ("new".into(), "old".into())
+    );
+    move_without_flag(&path("staged"), &path("free")).unwrap();
+    assert!(!path("staged").exists());
+    assert_eq!(read("free"), "new");
+
+    std::fs::create_dir(path("bundle")).unwrap();
+    std::fs::write(path("bundle/engine"), "binary").unwrap();
+    std::fs::create_dir(path("installed")).unwrap();
+    let error = move_without_flag(&path("bundle"), &path("installed")).unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    move_without_flag(&path("bundle"), &path("published")).unwrap();
+    assert_eq!(read("published/engine"), "binary");
+    std::fs::remove_dir_all(&root).unwrap();
 }

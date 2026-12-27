@@ -73,7 +73,6 @@ pub struct AppState {
     config: Arc<std::sync::RwLock<ModelRegistry>>,
     pub concurrency: Arc<RequestConcurrencyState>,
     pub(crate) management: Option<Arc<management::CatalogStore>>,
-    pub(crate) require_api_key: bool,
     pub(crate) engine_installation: Arc<std::sync::Mutex<Option<management::EngineInstallation>>>,
     pub(crate) checked_engine_versions:
         Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
@@ -99,7 +98,6 @@ impl AppState {
             config: Arc::new(std::sync::RwLock::new(config.into_worker())),
             concurrency: Arc::new(RequestConcurrencyState::default()),
             management: None,
-            require_api_key: false,
             engine_installation: Arc::new(std::sync::Mutex::new(None)),
             checked_engine_versions: Arc::default(),
             model_downloads: Arc::new(crate::model_management::Downloads::default()),
@@ -186,7 +184,11 @@ pub fn create_router(state: AppState) -> Router {
                 .layer(DefaultBodyLimit::max(1_100_000)),
         )
         .route("/management/roles", get(management::roles))
-        .route("/management/storage", get(management::storage))
+        .route(
+            "/management/storage",
+            get(management::storage).delete(management::remove_storage),
+        )
+        .route("/management/resources", get(management::resources))
         .route(
             "/management/model-candidates",
             get(management::model_candidates),
@@ -275,7 +277,7 @@ fn constant_time_eq(provided: &str, expected: &str) -> bool {
 
 async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next: Next) -> Response {
     let configured_key = state.config().server.effective_api_key();
-    let valid = if let Some(expected) = configured_key {
+    let valid = configured_key.is_none_or(|expected| {
         let auth_header = req.headers().get(header::AUTHORIZATION);
         let key = match auth_header.and_then(|value| value.to_str().ok()) {
             Some(value) => Some(value.strip_prefix("Bearer ").unwrap_or(value)),
@@ -285,9 +287,7 @@ async fn auth_middleware(State(state): State<Arc<AppState>>, req: Request, next:
                 .and_then(|value| value.to_str().ok()),
         };
         key.is_some_and(|key| constant_time_eq(key.trim(), expected.trim()))
-    } else {
-        !state.require_api_key
-    };
+    });
 
     if valid {
         next.run(req).await
@@ -363,8 +363,47 @@ async fn health_handler(
     Json(response).into_response()
 }
 
-pub(crate) fn local_model_files_present(model: &crate::config::ModelConfig) -> bool {
-    missing_component(model).is_none()
+/// Why this node cannot load a local model right now, or `None` when it can be served.
+/// It only reads file metadata, so listings, heartbeats and requests can all call it.
+/// A resident model is already loaded and stays available.
+pub(crate) fn unavailable_reason(
+    model: &crate::config::ModelConfig,
+    resident: bool,
+) -> Option<String> {
+    use crate::config::{EngineKind, Modality};
+    if !model.is_local() || resident {
+        return None;
+    }
+    if let Some(part) = missing_component(model) {
+        return Some(format!("Missing or empty {part}"));
+    }
+    if let Some(issue) = crate::inference::integrity::known_failure(model) {
+        return Some(issue.into());
+    }
+    let plan = model.engine_plan();
+    if plan == [EngineKind::Encoder] {
+        return Some("Synthetic encoder disabled. Configure a real inference engine.".into());
+    }
+    if model.modality == Modality::ImageUpscale
+        && plan.contains(&EngineKind::SdServer)
+        && crate::inference::engines::sd_server::upscale::Upscaler::binary().is_err()
+    {
+        return Some("Missing sd-cli with DGL support".into());
+    }
+    None
+}
+
+pub(crate) fn model_unavailable(model: &str, reason: &str) -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(ErrorResponse {
+            error: ApiError::new(format!("Model '{model}' is unavailable: {reason}"))
+                .with_type("server_error")
+                .with_param("model")
+                .with_code("model_unavailable"),
+        }),
+    )
+        .into_response()
 }
 
 fn missing_component(m: &crate::config::ModelConfig) -> Option<&'static str> {
@@ -381,6 +420,19 @@ fn missing_component(m: &crate::config::ModelConfig) -> Option<&'static str> {
         return Some("weights");
     }
     let missing = |path: &str| !std::fs::metadata(path).is_ok_and(|f| f.is_file() && f.len() > 0);
+    // llama.cpp is given the first shard and maps the rest from the same folder.
+    let weights = std::path::Path::new(&m.model_path);
+    if let Some((stem, 1, total)) = weights
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(crate::inference::budget::split_gguf_name)
+        && (2..=total).any(|index| {
+            let shard = weights.with_file_name(format!("{stem}-{index:05}-of-{total:05}.gguf"));
+            missing(&shard.to_string_lossy())
+        })
+    {
+        return Some("weight shard");
+    }
     for (name, path) in [
         ("vision projector", &m.mmproj_path),
         ("MTP", &m.mtp_path),
@@ -444,7 +496,8 @@ pub(crate) fn model_config_to_info(
     } else {
         info.thinking_control = Some(m.thinking_control().into());
     }
-    info.installed = m.is_local().then(|| local_model_files_present(m));
+    info.blocker = unavailable_reason(m, is_resident);
+    info.installed = m.is_local().then_some(info.blocker.is_none());
     info.live_speech_to_speech = live::supports_model(m).then_some(true);
     if m.id == "birefnet-matting"
         && engine == Some(crate::config::EngineKind::Onnx)
@@ -599,7 +652,9 @@ async fn models_handler(
         .config()
         .models
         .iter()
-        .filter(|m| filters.matches(m) && (!m.is_local() || local_model_files_present(m)))
+        .filter(|m| {
+            filters.matches(m) && unavailable_reason(m, loaded_models.contains(&m.id)).is_none()
+        })
         .map(|m| {
             if m.has_mtp() {
                 mtp_models.push(m.id.clone());
@@ -670,6 +725,9 @@ async fn retrieve_model_handler(
             .and_then(|r| r.selected_engine_kind(&m.id));
         let model_info =
             model_config_to_info(m, &loaded_models, &loading_models, load_ms, selected_engine);
+        if let Some(reason) = &model_info.blocker {
+            return model_unavailable(&m.id, reason);
+        }
         Json(model_info).into_response()
     } else {
         (

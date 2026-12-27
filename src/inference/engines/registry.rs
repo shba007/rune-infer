@@ -25,6 +25,8 @@ struct Registry {
 }
 #[derive(Default, Deserialize)]
 struct EngineExtensions {
+    keyhole_linux_x64: Option<KeyholePackage>,
+    keyhole_windows_x64: Option<KeyholePackage>,
     speech_linux_x64: Option<PinnedPackage>,
     speech_windows_x64: Option<PinnedPackage>,
     trellis_windows_x64: Option<PinnedPackage>,
@@ -85,6 +87,27 @@ pub(crate) struct BasaltPackage {
     pub package: File,
 }
 
+#[derive(Deserialize)]
+pub(crate) struct KeyholePackage {
+    pub version: String,
+    pub published_at: String,
+    pub binary_sha256: String,
+    pub warm_sha256: String,
+    pub package: File,
+}
+pub(crate) fn keyhole_package() -> Option<&'static KeyholePackage> {
+    static PIN: std::sync::LazyLock<Option<KeyholePackage>> = std::sync::LazyLock::new(|| {
+        let extensions = serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
+            .expect("invalid bundled engine registry")
+            .extensions;
+        match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("linux", "x86_64") => extensions.keyhole_linux_x64,
+            ("windows", "x86_64") => extensions.keyhole_windows_x64,
+            _ => None,
+        }
+    });
+    PIN.as_ref()
+}
 pub(crate) fn basalt_package() -> Option<&'static BasaltPackage> {
     static PIN: std::sync::LazyLock<Option<BasaltPackage>> = std::sync::LazyLock::new(|| {
         let extensions = serde_json::from_str::<Registry>(crate::registry_document::ENGINES)
@@ -1728,7 +1751,7 @@ mod tests {
             assert_eq!(selected["assets"][0]["browser_download_url"], package.url);
         }
         let release = preferred_llama_release(&preferred, gpu).unwrap();
-        assert_eq!(release["rune_build_tag"], "b13171");
+        assert_eq!(release["rune_build_tag"], "b13656");
         assert!(release["rune_registry_versions"]["12603"].is_null());
         assert_eq!(release["rune_registry_versions"]["12651"], 4);
         assert_eq!(release["rune_registry_versions"]["12776"], 5);
@@ -1736,6 +1759,7 @@ mod tests {
         assert_eq!(release["rune_registry_versions"]["13029"], 7);
         assert_eq!(release["rune_registry_versions"]["13146"], 8);
         assert_eq!(release["rune_registry_versions"]["13171"], 9);
+        assert_eq!(release["rune_registry_versions"]["13656"], 10);
         assert_eq!(
             release["rune_preselected_asset"],
             release["assets"][0]["name"]
@@ -1746,7 +1770,7 @@ mod tests {
         let release = parse_llama_engine(SEED, "llama-server-prism").unwrap();
         let versions: BTreeMap<String, u64> =
             serde_json::from_value(release["rune_registry_revisions"].clone()).unwrap();
-        let latest = "prism-b12368-cefef7c";
+        let latest = "prism-b12397-30256a2";
         assert_eq!(
             compare_prism_revision(&versions, 10831, "9d9efea11", latest),
             Some(std::cmp::Ordering::Less)
@@ -1760,7 +1784,7 @@ mod tests {
             Some(std::cmp::Ordering::Less)
         );
         assert_eq!(
-            compare_prism_revision(&versions, 12368, "cefef7c", latest),
+            compare_prism_revision(&versions, 12397, "30256a2", latest),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
@@ -1780,7 +1804,7 @@ mod tests {
     #[test]
     fn sd_registry_contains_verified_bundles_and_ordered_commits() {
         let release = parse_sd(SEED).unwrap();
-        let latest = "master-1260-4aaf34b";
+        let latest = "master-1307-0a45f1e";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["c6dfa9d"], 1);
         assert_eq!(release["rune_registry_revisions"]["3be2378"], 2);
@@ -1801,7 +1825,7 @@ mod tests {
                 Some(std::cmp::Ordering::Less)
             );
             assert_eq!(
-                compare_sd_registry(&revisions, "commit 4aaf34b", latest),
+                compare_sd_registry(&revisions, "commit 0a45f1e", latest),
                 Some(std::cmp::Ordering::Equal)
             );
             assert_eq!(
@@ -1846,12 +1870,13 @@ mod tests {
     #[test]
     fn audio_registry_requires_complete_verified_bundles() {
         let release = parse_audio(SEED).unwrap();
-        let latest = "v0.9.8-mr3-acemusic";
+        let latest = "v0.9.9";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.9.3"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.9.6"], 2);
         assert_eq!(release["rune_registry_revisions"]["0.9.7"], 3);
         assert_eq!(release["rune_registry_revisions"]["0.9.8"], 4);
+        assert_eq!(release["rune_registry_revisions"]["0.9.9"], 6);
         assert_eq!(release["assets"].as_array().unwrap().len(), 8);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1883,10 +1908,11 @@ mod tests {
     #[test]
     fn nemo_registry_contains_verified_cross_platform_packages() {
         let release = parse_nemo(SEED).unwrap();
-        let latest = "v0.3.1";
+        let latest = "v0.4.0";
         assert_eq!(release["tag_name"], latest);
         assert_eq!(release["rune_registry_revisions"]["0.3.0"], 1);
         assert_eq!(release["rune_registry_revisions"]["0.3.1"], 2);
+        assert_eq!(release["rune_registry_revisions"]["0.4.0"], 3);
         assert!(release["assets"].as_array().unwrap().len() >= 10);
         let mut bad: serde_json::Value = serde_json::from_slice(SEED).unwrap();
         let engine = bad["engines"]
@@ -1937,21 +1963,42 @@ mod tests {
         assert!(parse_onnx(&serde_json::to_vec(&value).unwrap()).is_err());
     }
     #[test]
+    fn keyhole_release_pins_both_native_components() {
+        let pins = serde_json::from_slice::<Registry>(SEED).unwrap().extensions;
+        for (os, pin, ext) in [
+            ("windows", pins.keyhole_windows_x64.unwrap(), "zip"),
+            ("linux", pins.keyhole_linux_x64.unwrap(), "tar.gz"),
+        ] {
+            assert_eq!(
+                pin.package.url,
+                format!(
+                    "https://github.com/iTroy0/Keyhole/releases/download/v{0}/Keyhole-{0}-{os}-x64.{ext}",
+                    pin.version
+                )
+            );
+            assert!(pin.package.size_bytes > 0);
+            for digest in [pin.package.sha256, pin.binary_sha256, pin.warm_sha256] {
+                assert_eq!(digest.len(), 64);
+                assert!(digest.bytes().all(|b| b.is_ascii_hexdigit()));
+            }
+        }
+    }
+    #[test]
     fn seed_is_valid_and_pinned() {
         let intel = parse_llama_for(SEED, "llama-server", "macos", "x86_64").unwrap();
         assert_eq!(intel["tag_name"], "b13146");
         assert_eq!(intel["published_at"], "2026-12-10");
         let r = parse_llama_for(SEED, "llama-server", "linux", "x86_64").unwrap();
-        assert_eq!(r["tag_name"], "b13494");
-        assert_eq!(r["published_at"], "2026-12-19");
+        assert_eq!(r["tag_name"], "b13718");
+        assert_eq!(r["published_at"], "2026-12-26");
         let order: BTreeMap<u64, u64> =
             serde_json::from_value(r["rune_registry_versions"].clone()).unwrap();
         assert_eq!(
-            compare_llama_build(&order, 13494, 13494),
+            compare_llama_build(&order, 13718, 13718),
             Some(std::cmp::Ordering::Equal)
         );
         assert_eq!(
-            compare_llama_build(&order, 13146, 13494),
+            compare_llama_build(&order, 13146, 13718),
             Some(std::cmp::Ordering::Less)
         );
         assert!(!r["assets"].as_array().unwrap().is_empty());
@@ -1976,7 +2023,7 @@ mod tests {
             .iter_mut()
             .find(|e| e["id"] == "llama-server")
             .unwrap();
-        engine["versions"]["b13494"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
+        engine["versions"]["b13718"]["artifacts"][0]["files"][0]["sha256"] = "bad".into();
         assert!(
             parse_llama_for(
                 &serde_json::to_vec(&v).unwrap(),

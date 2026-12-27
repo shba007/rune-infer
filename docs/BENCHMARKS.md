@@ -4,6 +4,7 @@ One page for what each benchmark means and how the catalog models rank. Rules:
 
 - **One benchmark per domain.** Every model of a category is scored on the same benchmark and version for a domain, so rows are directly comparable. Scores of different benchmarks or versions are never mixed in one column.
 - **`null` means not scored**, never a guess. The domain stays in `config/catalog.json` (`benchmarks.results[]`) with `"score": null` so every model of a category lists the same domains.
+- **Dashboard.** The Models page leaves out scores without a date and a source, except our own dated tests.
 - **Provenance.** A score with a `version` and `source_url` was re-checked on the source on `measured_on`. A score with a `null` version was carried over from the earlier catalog and is **unverified**: it predates the version tracking, and may be from an older benchmark version.
 - Language-model and vision-language scores are in the catalog. Other categories below show the values already in the catalog that match the proposed benchmark; the rest are `null` until measured. Their catalog entries are not yet converted to `results[]`.
 - Benchmark picks other than the Artificial Analysis Intelligence Index v5.0.1 are recommendations. Confirm each is current and not saturated before filling scores.

@@ -5,6 +5,8 @@
 
   let authenticated = $state(false);
   let checking = $state(true);
+  // Each page names itself once signed in.
+  $effect(() => { if (!authenticated && !checking) document.title = 'Sign in · Rune Infer'; });
   let message = $state('');
   let remember = $state(false);
   let field = $state<HTMLInputElement>();
@@ -44,16 +46,16 @@
 {#if authenticated}
   <Dashboard />
 {:else if !checking}
-<div class="modal-backdrop" id="auth-modal">
+<main class="modal-backdrop" id="auth-modal">
   <form class="modal" id="auth-form" onsubmit={login}>
-    <div class="text-[16px] font-semibold">Sign in to Rune Infer Master</div>
-    <div class="dim">Enter the master <span class="mono">RUNE_API_KEY</span> to view workers, models, metrics, and controls.</div>
-    <input id="auth-key" bind:this={field} type="password" placeholder="Master API key" autocomplete="current-password" required>
-    <label class="dim flex items-center gap-1.5 text-[12px]">
+    <h1>Sign in to Rune Infer</h1>
+    <p class="dim">Use the key set as <span class="mono">RUNE_API_KEY</span> on the master.</p>
+    <input id="auth-key" bind:this={field} type="password" placeholder="Master API key" aria-label="Master API key" aria-describedby={message ? 'auth-err' : undefined} autocomplete="current-password" required>
+    <label class="check dim flex min-h-6 items-center gap-2 text-[12px]">
       <input id="auth-remember" bind:checked={remember} type="checkbox"> Remember in this browser
     </label>
-    {#if message}<div class="err" id="auth-err">{message}</div>{/if}
+    {#if message}<div class="err" id="auth-err" role="alert">{message}</div>{/if}
     <button type="submit" class="primary">Connect</button>
   </form>
-</div>
+</main>
 {/if}

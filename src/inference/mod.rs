@@ -6,14 +6,75 @@ pub mod registry;
 pub mod traits;
 pub mod types;
 
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 use traits::InferenceEngine;
 use types::{InferenceOutput, InferenceTaskRequest};
+
+/// The models in use did not finish within `model_wait_seconds`.
+pub const BUSY: &str = "Other models are in use; retry later";
+
+/// A model that finishes its last request does not announce it, so waiting requests look.
+const LOOK_AGAIN: Duration = Duration::from_millis(100);
 
 pub struct AppState {
     pub registry: Mutex<registry::ModelRegistry>,
     pub load_slot_condvar: Condvar,
     pub residency_changed: Arc<tokio::sync::Notify>,
+    pub(crate) wait_limit: Duration,
+}
+
+/// A request's place in the line for a model slot, given up on every way out.
+struct Place<'a> {
+    state: &'a AppState,
+    ticket: Option<(u64, Instant)>,
+}
+
+impl Place<'_> {
+    fn number(&self) -> Option<u64> {
+        self.ticket.map(|(number, _)| number)
+    }
+
+    fn leave(&mut self, registry: &mut registry::ModelRegistry) {
+        if let Some((number, _)) = self.ticket.take() {
+            registry.line.retain(|ticket| *ticket != number);
+            self.state.load_slot_condvar.notify_all();
+        }
+    }
+
+    fn wait(
+        &mut self,
+        mut registry: MutexGuard<'_, registry::ModelRegistry>,
+        id: &str,
+    ) -> Result<(), String> {
+        let (_, since) = *self.ticket.get_or_insert_with(|| {
+            tracing::info!("[ModelRegistry] '{id}' waits for the models in use to finish");
+            (registry.join_line(), Instant::now())
+        });
+        if since.elapsed() >= self.state.wait_limit {
+            return Err(BUSY.into());
+        }
+        drop(
+            self.state
+                .load_slot_condvar
+                .wait_timeout(registry, LOOK_AGAIN)
+                .unwrap_or_else(|poisoned| poisoned.into_inner()),
+        );
+        Ok(())
+    }
+}
+
+impl Drop for Place<'_> {
+    fn drop(&mut self) {
+        if self.ticket.is_some() {
+            let mut registry = self
+                .state
+                .registry
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            self.leave(&mut registry);
+        }
+    }
 }
 
 impl AppState {
@@ -22,6 +83,7 @@ impl AppState {
             registry: Mutex::new(registry::ModelRegistry::new(config.clone())),
             load_slot_condvar: Condvar::new(),
             residency_changed: Arc::new(tokio::sync::Notify::new()),
+            wait_limit: Duration::from_secs(crate::config::defaults().model_wait_seconds.get()),
         }
     }
 
@@ -30,7 +92,7 @@ impl AppState {
     }
 
     pub fn get_engine(&self, id: &str) -> Result<Arc<dyn InferenceEngine>, String> {
-        self.get_engine_inner(id, None, false)
+        self.acquire_engine(id, None, false, &|| true)
     }
 
     pub fn load_model(&self, id: &str) -> Result<(), String> {
@@ -96,15 +158,24 @@ impl AppState {
         expected: &crate::config::ModelConfig,
         resident_only: bool,
     ) -> Result<Arc<dyn InferenceEngine>, String> {
-        self.get_engine_inner(&expected.id, Some(expected), resident_only)
+        self.acquire_engine(&expected.id, Some(expected), resident_only, &|| true)
     }
 
-    fn get_engine_inner(
+    /// Returns the engine for `id`, loading it if needed. While other models are in use the
+    /// request waits in line, until `wanted` says that its client has left.
+    pub(crate) fn acquire_engine(
         &self,
         id: &str,
         expected: Option<&crate::config::ModelConfig>,
         resident_only: bool,
+        wanted: &dyn Fn() -> bool,
     ) -> Result<Arc<dyn InferenceEngine>, String> {
+        let mut place = Place {
+            state: self,
+            ticket: None,
+        };
+        let mut just_loaded = false;
+        let mut in_use = None;
         loop {
             let mut registry = self
                 .registry
@@ -132,7 +203,13 @@ impl AppState {
                 }
             }
 
-            if let Some(engine) = registry.get_loaded(id) {
+            // Requests for a loaded model queue too once another model is waiting for its slot,
+            // or a steady stream of them would keep that model out.
+            let may_use_loaded = resident_only
+                || just_loaded
+                || !registry.loading.is_empty()
+                || registry.is_next(place.number());
+            if may_use_loaded && let Some(engine) = registry.get_loaded(id) {
                 return Ok(engine);
             }
             if resident_only {
@@ -148,6 +225,7 @@ impl AppState {
                     .iter()
                     .any(|kind| registry.updating_engines.contains(kind))
                 {
+                    place.leave(&mut registry);
                     drop(
                         self.load_slot_condvar
                             .wait(registry)
@@ -171,6 +249,7 @@ impl AppState {
                         if expected.is_none() || res.is_err() {
                             return res.clone();
                         }
+                        just_loaded = true;
                         continue;
                     }
                     registry::LoadState::Loading => unreachable!(),
@@ -185,7 +264,27 @@ impl AppState {
                 continue;
             }
 
+            if !wanted() {
+                return Err("The client left before the model could load".into());
+            }
+            if !registry.is_next(place.number()) {
+                place.wait(registry, id)?;
+                continue;
+            }
+            // Measuring GPU memory is slow, so look again only once something has changed.
+            let unchanged = in_use == Some(registry.engines.len()) && registry.all_in_use();
+            if unchanged
+                || !registry.make_room(id, || {
+                    budget::detect_total_gpu_vram().zip(budget::detect_used_gpu_vram())
+                })
+            {
+                in_use = Some(registry.engines.len());
+                place.wait(registry, id)?;
+                continue;
+            }
+
             let (model_config, server_config, vram_before, barrier) = registry.prepare_load(id)?;
+            place.leave(&mut registry);
             self.notify_residency_changed();
 
             let canonical_id = model_config.id.clone();
@@ -683,5 +782,163 @@ mod tests {
         assert_eq!(evicted, Some("e2".to_string()));
         assert!(reg.engines.contains_key("e1"));
         assert!(!reg.engines.contains_key("e2"));
+
+        assert_eq!(reg.evict_lru(), None, "a model in use stays");
+        assert!(reg.engines.contains_key("e1"));
+    }
+
+    /// One slot, held by model `a` for as long as the returned engine lives. Loading `b`
+    /// fails on its missing file, which still shows when its turn came.
+    fn one_busy_slot() -> (AppState, Arc<dyn InferenceEngine>) {
+        let mut config = crate::config::ModelRegistry::default();
+        config.server.max_loaded_models = 1;
+        for id in ["a", "b"] {
+            let entry: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "tasks": ["text-to-text"], "engine": ["llama-server"],
+                "local": {"path": "missing-model.gguf"}
+            }))
+            .unwrap();
+            config.models.push(entry.try_into().unwrap());
+        }
+        let state = AppState::new(&config);
+        let engine: Arc<dyn InferenceEngine> = Arc::new(MockEngine("a"));
+        let mut registry = state.registry.lock().unwrap();
+        registry.engines.insert("a".into(), engine.clone());
+        registry.touch_lru("a");
+        drop(registry);
+        (state, engine)
+    }
+
+    fn wait_for_line(state: &AppState, length: usize) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while state.registry.lock().unwrap().line.len() != length {
+            assert!(Instant::now() < deadline, "the line never had {length}");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    fn a_load_waits_until_the_model_in_use_has_finished() {
+        let (state, in_use) = one_busy_slot();
+        std::thread::scope(|scope| {
+            let load = scope.spawn(|| state.get_engine("b").map(drop));
+            wait_for_line(&state, 1);
+            std::thread::sleep(LOOK_AGAIN * 2);
+            assert!(!load.is_finished());
+            assert_eq!(state.loaded_models(), ["a"]);
+
+            drop(in_use);
+            assert!(load.join().unwrap().unwrap_err().contains("not found"));
+        });
+        let registry = state.registry.lock().unwrap();
+        assert!(registry.engines.is_empty() && registry.line.is_empty());
+        assert_eq!(registry.last_evicted().as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn new_requests_for_a_loaded_model_queue_behind_a_waiting_load() {
+        let (state, in_use) = one_busy_slot();
+        std::thread::scope(|scope| {
+            let load = scope.spawn(|| state.get_engine("b").map(drop));
+            wait_for_line(&state, 1);
+            let newcomer = scope.spawn(|| state.get_engine("a").map(drop));
+            wait_for_line(&state, 2);
+            // Background work never swaps models, so it does not queue.
+            let model = state.registry.lock().unwrap().config.find("a").cloned();
+            state
+                .registry
+                .lock()
+                .unwrap()
+                .engine_configs
+                .insert("a".into(), model.clone().unwrap());
+            assert!(state.get_local_engine(&model.unwrap(), true).is_ok());
+
+            drop(in_use);
+            load.join().unwrap().unwrap_err();
+            // Its model was unloaded for the first in line, so it had to load it again.
+            assert!(newcomer.join().unwrap().unwrap_err().contains("not found"));
+        });
+        assert!(state.registry.lock().unwrap().line.is_empty());
+    }
+
+    #[test]
+    fn a_waiting_request_gives_up_when_its_client_leaves_or_time_is_up() {
+        let (mut state, _in_use) = one_busy_slot();
+        let here = std::sync::atomic::AtomicBool::new(true);
+        std::thread::scope(|scope| {
+            let load = scope.spawn(|| {
+                let wanted = || here.load(std::sync::atomic::Ordering::Relaxed);
+                state.acquire_engine("b", None, false, &wanted).map(drop)
+            });
+            wait_for_line(&state, 1);
+            here.store(false, std::sync::atomic::Ordering::Relaxed);
+            assert!(load.join().unwrap().unwrap_err().contains("client left"));
+        });
+        state.wait_limit = Duration::ZERO;
+        assert_eq!(state.get_engine("b").map(drop).unwrap_err(), BUSY);
+        assert_eq!(state.loaded_models(), ["a"]);
+        assert!(state.registry.lock().unwrap().line.is_empty());
+        assert!(state.get_engine("a").is_ok(), "the line is open again");
+    }
+
+    #[test]
+    fn room_is_made_by_gpu_memory_and_not_only_by_slots() {
+        const GIB: u64 = 1024 * 1024 * 1024;
+        let mut config = crate::config::ModelRegistry::default();
+        config.server.max_loaded_models = 0;
+        config.server.vram_budget_ratio = 1.0;
+        for (id, engine, gib) in [
+            ("small", "llama-server", 2),
+            ("large", "llama-server", 10),
+            ("huge", "llama-server", 40),
+            ("cpu", "litert", 40),
+        ] {
+            let entry: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+                "id": id, "name": id, "tasks": ["text-to-text"], "engine": [engine],
+                "local": {"path": "missing-model.gguf", "params": gib * GIB, "bits_per_weight": 8.0}
+            }))
+            .unwrap();
+            config.models.push(entry.try_into().unwrap());
+        }
+        let with = |ids: &[&'static str]| {
+            let mut registry = registry::ModelRegistry::new(config.clone());
+            for id in ids {
+                let model = config.find(id).unwrap().clone();
+                registry
+                    .engines
+                    .insert(id.to_string(), Arc::new(MockEngine(id)));
+                registry.engine_configs.insert(id.to_string(), model);
+                registry.touch_lru(id);
+            }
+            registry
+        };
+        let gpu = |used: u64| move || Some((16 * GIB, used * GIB));
+
+        let mut registry = with(&["small"]);
+        assert!(registry.make_room("large", gpu(2)));
+        assert_eq!(registry.loaded_models(), ["small"], "both fit");
+        assert!(registry.make_room("large", || None));
+        assert_eq!(registry.loaded_models(), ["small"], "nothing to measure");
+        assert!(registry.make_room("large", gpu(7)));
+        assert!(
+            registry.engines.is_empty(),
+            "the GPU is fuller than planned"
+        );
+
+        let mut registry = with(&["large", "small"]);
+        assert!(registry.make_room("cpu", gpu(16)));
+        assert_eq!(registry.engines.len(), 2, "it needs no GPU memory");
+        // The engine has not claimed its 10 GiB yet, but it will.
+        assert!(registry.make_room("large", gpu(1)));
+        assert_eq!(registry.loaded_models(), ["small"], "the oldest left");
+        let in_use = registry.engines["small"].clone();
+        assert!(!registry.make_room("huge", gpu(2)));
+        assert_eq!(registry.loaded_models(), ["small"]);
+        drop(in_use);
+        assert!(registry.make_room("huge", gpu(2)));
+        assert!(
+            registry.engines.is_empty(),
+            "too large, but nothing is left"
+        );
     }
 }

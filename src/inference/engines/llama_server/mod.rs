@@ -1,5 +1,6 @@
 pub(crate) mod audio;
 pub mod install;
+pub(crate) mod keyhole;
 pub mod tools;
 
 use crate::inference::process::{ProcessGuard, spawn_resident};
@@ -282,9 +283,21 @@ impl LlamaServerEngine {
         }
         cmd.arg("-c").arg(context_limit.to_string());
 
+        Self::start_chat_server(cmd, &bin_path, id, context_limit, inventory_name, port)
+    }
+
+    fn start_chat_server(
+        cmd: Command,
+        bin_path: &Path,
+        id: String,
+        context_limit: u32,
+        inventory_name: Option<&'static str>,
+        port: u16,
+    ) -> Result<Self, Box<dyn Error>> {
+        let label = inventory_name.unwrap_or("llama-server");
         let mut child = spawn_resident(cmd).map_err(|e| {
             format!(
-                "Failed to spawn llama-server binary at '{}': {e}",
+                "Failed to spawn {label} binary at '{}': {e}",
                 bin_path.display()
             )
         })?;
@@ -293,7 +306,7 @@ impl LlamaServerEngine {
         let last_stderr_lines = Arc::new(Mutex::new(Vec::new()));
         if let Some(pipe) = stderr_pipe {
             let lines_clone = last_stderr_lines.clone();
-            let label = format!("llama-server-{}", id);
+            let label = format!("{label}-{id}");
             std::thread::spawn(move || {
                 let reader = std::io::BufReader::new(pipe);
                 for line in reader.lines().map_while(Result::ok) {
@@ -307,8 +320,17 @@ impl LlamaServerEngine {
             });
         }
 
-        let guard = ProcessGuard::try_new(child, format!("llama-server-{}", id))?;
-        Self::wait_for_server(port, &guard, &last_stderr_lines)?;
+        let guard = ProcessGuard::try_new(child, format!("{label}-{id}"))?;
+        Self::wait_for_server(
+            port,
+            &guard,
+            &last_stderr_lines,
+            if label == "keyhole" {
+                "/v1/models"
+            } else {
+                "/health"
+            },
+        )?;
 
         let client = reqwest::blocking::Client::builder()
             .tcp_nodelay(true)
@@ -335,6 +357,7 @@ impl LlamaServerEngine {
         port: u16,
         guard_mutex: &Arc<Mutex<ProcessGuard>>,
         stderr_lines: &Arc<Mutex<Vec<String>>>,
+        probe: &str,
     ) -> Result<(), Box<dyn Error>> {
         let start = Instant::now();
         let timeout = Duration::from_secs(120);
@@ -348,7 +371,7 @@ impl LlamaServerEngine {
                     );
                 }
             }
-            if crate::inference::process::http_probe_success(port, "/health") {
+            if crate::inference::process::http_probe_success(port, probe) {
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(500));
@@ -453,6 +476,9 @@ impl InferenceEngine for LlamaServerEngine {
     }
 
     fn cancel(&self) {
+        if self.inventory_name == Some("keyhole") {
+            return;
+        }
         let port = self.port;
         if tokio::runtime::Handle::try_current().is_ok() {
             drop(tokio::task::spawn_blocking(move || {
@@ -670,6 +696,9 @@ impl InferenceEngine for LlamaServerEngine {
                     });
                 }
 
+                if self.inventory_name == Some("keyhole") {
+                    body["model"] = serde_json::json!(self.id);
+                }
                 let resp = self.client.post(&endpoint).json(&body).send()?;
                 if !resp.status().is_success() {
                     if resp.status().is_server_error() {
@@ -719,6 +748,7 @@ impl InferenceEngine for LlamaServerEngine {
                                     stream_usage = Some(usage);
                                 }
                                 crate::telemetry::record_model_trace(v.get("rune_model_trace"));
+                                crate::telemetry::record_engine_timings(v.get("timings"));
 
                                 let choice = &v["choices"][0];
                                 if let Some(reason) = choice["finish_reason"].as_str() {
@@ -840,6 +870,20 @@ impl InferenceEngine for LlamaServerEngine {
                     }
 
                     let mut final_usage = stream_usage.unwrap_or_default();
+                    if self.inventory_name == Some("keyhole")
+                        && !cancelled
+                        && accumulated.is_empty()
+                        && structured_content.trim().is_empty()
+                        && finish_reason.as_deref() == Some("stop")
+                        && !has_tools
+                    {
+                        let answer = self.retry_keyhole(&endpoint, &body, &mut final_usage)?;
+                        full_output.push_str(&answer);
+                        structured_content.push_str(&answer);
+                        if let Some(cb) = on_token.as_mut() {
+                            cb(&answer);
+                        }
+                    }
                     if !images.is_empty() || !audios.is_empty() {
                         final_usage.prompt_tokens_details =
                             Some(crate::types::PromptTokensDetails {
@@ -880,6 +924,7 @@ impl InferenceEngine for LlamaServerEngine {
 
                 let result: serde_json::Value = resp.json()?;
                 crate::telemetry::record_model_trace(result.get("rune_model_trace"));
+                crate::telemetry::record_engine_timings(result.get("timings"));
                 if has_tools {
                     record_tool_diagnostic(&tool_diagnostic(&result));
                 }
@@ -891,7 +936,20 @@ impl InferenceEngine for LlamaServerEngine {
                     .unwrap_or("")
                     .trim();
 
-                let raw_content = choice["message"]["content"].as_str().unwrap_or("").trim();
+                let mut non_stream_usage = upstream_usage(&result).unwrap_or_default();
+                let mut raw_content = choice["message"]["content"].as_str().unwrap_or("").trim();
+                let recovered;
+                if self.inventory_name == Some("keyhole")
+                    && raw_content.is_empty()
+                    && choice["finish_reason"] == "stop"
+                    && !has_tools
+                    && !choice["message"]["tool_calls"]
+                        .as_array()
+                        .is_some_and(|calls| !calls.is_empty())
+                {
+                    recovered = self.retry_keyhole(&endpoint, &body, &mut non_stream_usage)?;
+                    raw_content = &recovered;
+                }
 
                 let combined_content = if !reasoning.is_empty() && !raw_content.is_empty() {
                     format!("<think>\n{}\n</think>\n{}", reasoning, raw_content)
@@ -901,7 +959,6 @@ impl InferenceEngine for LlamaServerEngine {
                     raw_content.to_string()
                 };
 
-                let mut non_stream_usage = upstream_usage(&result).unwrap_or_default();
                 if !images.is_empty() || !audios.is_empty() {
                     non_stream_usage.prompt_tokens_details =
                         Some(crate::types::PromptTokensDetails {

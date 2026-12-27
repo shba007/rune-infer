@@ -469,7 +469,15 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
                 && model.catalog.as_ref().is_some_and(|catalog| {
                     (model.capabilities == ["Chat"] && catalog.tasks == ["text-to-text"])
                         || (model.capabilities == ["Chat", "Vision"]
-                            && catalog.tasks == ["text-to-text", "text-image-to-text"])
+                            && (catalog.tasks == ["text-to-text", "text-image-to-text"]
+                                // Video reaches Basalt as sampled frames.
+                                || catalog.tasks
+                                    == [
+                                        "text-to-text",
+                                        "text-image-to-text",
+                                        "text-video-to-text",
+                                        "text-image-video-to-text",
+                                    ]))
                 }),
             "Basalt requires a single .basalt pack with a reviewed chat profile"
         );

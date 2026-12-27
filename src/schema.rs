@@ -444,6 +444,7 @@ pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
             "max_resolution",
             "llama_backend",
         ],
+        EngineKind::Keyhole => &["mmproj_path"],
         EngineKind::LlamaServerPrism => &["mmproj_path", "mtp_path", "mtp_heads", "max_resolution"],
         EngineKind::SdServer => &[
             "vae_path",

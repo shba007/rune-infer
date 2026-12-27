@@ -40,6 +40,9 @@ pub struct Status {
     pub filename: Option<String>,
     pub downloaded: u64,
     pub total: Option<u64>,
+    /// Bytes of all files so far, and of the whole model. Files that were there count too.
+    pub received: Option<u64>,
+    pub size: Option<u64>,
     pub error: Option<String>,
 }
 
@@ -284,6 +287,14 @@ pub fn available_disk(_root: &std::path::Path) -> Option<u64> {
     None
 }
 
+/// Files are fetched in order, so everything before the current one is there already.
+fn overall(files: &[(String, u64)], current: &str, downloaded: u64) -> Option<(u64, u64)> {
+    let at = files.iter().position(|(name, _)| name == current)?;
+    let before: u64 = files[..at].iter().map(|(_, size)| size).sum();
+    let size = files.iter().map(|(_, size)| size).sum();
+    Some(((before + downloaded).min(size), size))
+}
+
 #[derive(Default)]
 pub struct Downloads {
     state: Arc<Mutex<Status>>,
@@ -429,6 +440,16 @@ impl Downloads {
             ..Status::default()
         };
         let state = self.state.clone();
+        let files: Vec<_> = model
+            .versions
+            .get(&model.latest)
+            .map(|version| {
+                let sizes = version.files.iter();
+                sizes
+                    .map(|file| (file.filename.clone(), file.size_bytes))
+                    .collect()
+            })
+            .unwrap_or_default();
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 if let Some(directory) = directory {
@@ -440,8 +461,12 @@ impl Downloads {
                     import::stage(&models, &model, &directory, &cancel)?;
                 }
                 let report = |state: Arc<Mutex<Status>>| {
+                    let files = files.clone();
                     move |progress: crate::inference::engines::download::DownloadProgress| {
                         let mut status = state.lock().unwrap_or_else(|e| e.into_inner());
+                        let overall = overall(&files, &progress.filename, progress.downloaded);
+                        status.received = overall.map(|(received, _)| received);
+                        status.size = overall.map(|(_, size)| size);
                         status.filename = Some(progress.filename);
                         status.downloaded = progress.downloaded;
                         status.total = progress.total;
@@ -467,6 +492,8 @@ impl Downloads {
                         status.filename = None;
                         status.downloaded = 0;
                         status.total = None;
+                        status.received = None;
+                        status.size = None;
                     }
                     crate::inference::engines::download::with_install_bin(
                         crate::engine_inventory::bin_dir(&root),
@@ -511,6 +538,14 @@ impl Drop for Downloads {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overall_progress_counts_the_files_before_the_current_one() {
+        let files = [("a".to_owned(), 100), ("b".to_owned(), 50)];
+        assert_eq!(overall(&files, "a", 40), Some((40, 150)));
+        assert_eq!(overall(&files, "b", 10), Some((110, 150)));
+        assert_eq!(overall(&files, "engine.zip", 10), None);
+    }
 
     #[test]
     fn cancellation_only_matches_the_current_active_id() {
