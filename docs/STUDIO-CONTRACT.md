@@ -12,6 +12,13 @@ error type `server_busy`, code `busy`. Cold background work returns HTTP 503
 503 `background_unsupported`. Llama-server and llama-server-prism implement
 cancellation; real slot-release latency remains unmeasured.
 
+A foreground request whose model has no free slot, or not enough GPU memory, waits
+until the models in use finish. Waiting requests are served in arrival order, and
+new requests for a loaded model queue behind them. A model in use is never
+unloaded. After ten minutes (`model_wait_seconds` in the bundled defaults) the
+answer is HTTP 503, `Retry-After: 1`, error type `server_busy`, code `busy`. A
+client that disconnects gives up its place.
+
 Running background work yields with HTTP 503 and code `yielded`. An open SSE
 response retains HTTP 200 and sends an `error` event with code `yielded`.
 Clients must inspect SSE events. `x-no-swap` checks residency and does not grant
@@ -36,6 +43,40 @@ Use `session.provenance` on the `session.started` and `session.closed` WebSocket
 events to attribute live audio and transcript deltas. It includes the canonical
 model, execution, and provider. The session's `model` field retains the requested value.
 The provenance tests use fixture engines and a mock upstream.
+
+## Placement, fallback and sensitive requests
+
+These apply to requests sent to `rune-infer-master`.
+
+**Fallback.** A JSON request may add `fallback_models`, up to eight model IDs
+tried after `model`, in order. Each ID is tried on every worker that serves it,
+then, for chat only, in the cloud. The master moves on after a refused connection
+or a 401, 403, 404, 408, 409, 413, 429 or 5xx answer. Other errors are final. If
+nothing answers, the last answer is returned. Multipart requests and live
+sessions have no fallback.
+
+Nothing is replayed once a response has started, or when a worker disconnects
+after receiving the request (HTTP 502 `worker_unavailable`). A stream that loses
+its worker keeps the events already sent and ends with an `error` event, code
+`worker_disconnected`. A live session sends an `error` message with the same
+code. Ask again if you want another attempt.
+
+A model ID belongs either to workers or to the master's cloud catalog, never
+both. To allow a cloud answer, name the cloud model in `fallback_models`.
+
+**Sensitive requests.** Send `x-rune-sensitive: 1` to keep a request on devices
+the owner approved. List their worker URLs in the master's
+`server.private_workers`, or in `RUNE_PRIVATE_WORKERS` (comma-separated). A URL
+matches by scheme, host and port. None are approved by default. Such a request
+never reaches the cloud or another worker; when no approved device can take it,
+the master answers 403 `private_placement_unavailable`. Live sessions accept the
+header on the WebSocket upgrade. The master itself handles the content, so run it on
+hardware you control. A worker reached directly runs its own models and ignores
+the header.
+
+**Placement.** Answers from the master carry `x-rune-placement`:
+`personal-device` (an approved worker), `worker` or `cloud`. `x-model-served`
+names the model that answered.
 
 ## Audio, decisions and grounding
 

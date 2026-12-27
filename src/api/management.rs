@@ -192,15 +192,107 @@ pub(super) async fn storage(
         )
     })?;
     let config = state.config().clone();
-    tokio::task::spawn_blocking(move || crate::model_storage::scan(root.join("models"), &config))
-        .await
-        .map(Json)
-        .map_err(|_| {
-            (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "Model storage scan failed",
-            )
+    tokio::task::spawn_blocking(move || {
+        let catalog = saved_catalog(&state);
+        crate::model_storage::scan(&root.join("models"), &config, catalog.as_ref())
+    })
+    .await
+    .map(Json)
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Model storage scan failed",
+        )
+    })
+}
+
+/// The catalog as it is on disk, which can be ahead of the one in use.
+fn saved_catalog(state: &AppState) -> Option<serde_json::Value> {
+    let store = store(state).ok()?;
+    let bytes = crate::model_registry::read_regular(&store.catalog).ok()??;
+    serde_json::from_slice(&bytes).ok()
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StorageRemoval {
+    path: String,
+    /// The size that was shown, so that something that changed since is not deleted.
+    bytes: u64,
+}
+
+pub(super) async fn remove_storage(
+    State(state): State<Arc<AppState>>,
+    Json(request): Json<StorageRemoval>,
+) -> Reply<StatusCode> {
+    use crate::model_storage::Refusal;
+    store(&state)?;
+    let root = crate::engine_inventory::managed_root().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Cannot resolve model storage",
+        )
+    })?;
+    tokio::task::spawn_blocking(move || {
+        // Also keeps an install from starting, whose files no model names yet.
+        let _guard = removal_guard(&state)?;
+        let catalog = saved_catalog(&state).ok_or((
+            StatusCode::CONFLICT,
+            "Cannot read the catalog, so nothing was deleted",
+        ))?;
+        let config = state.config().clone();
+        crate::model_storage::remove(
+            &root.join("models"),
+            &config,
+            Some(&catalog),
+            &request.path,
+            request.bytes,
+        )
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|refusal| match refusal {
+            Refusal::Changed => (
+                StatusCode::CONFLICT,
+                "These files changed since they were listed. Scan again.",
+            ),
+            Refusal::Kept => (
+                StatusCode::CONFLICT,
+                "A model may need these files, or this worker cannot delete them",
+            ),
+            Refusal::Failed(error) => {
+                tracing::warn!(path = request.path, %error, "Model files could not be deleted");
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    "Some of these files could not be deleted. Scan again to see what is left.",
+                )
+            }
         })
+    })
+    .await
+    .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Deleting files failed"))?
+}
+
+#[derive(Deserialize)]
+pub(super) struct ResourceQuery {
+    #[serde(default)]
+    after: i64,
+}
+
+pub(super) async fn resources(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<ResourceQuery>,
+) -> Reply<Json<crate::resources::Report>> {
+    store(&state)?;
+    let models = state
+        .config()
+        .server
+        .model_install_root
+        .clone()
+        .or_else(|| {
+            crate::engine_inventory::managed_root()
+                .ok()
+                .map(|root| root.join("models"))
+        });
+    Ok(Json(crate::resources::read(query.after, models)))
 }
 
 #[derive(Serialize)]
@@ -221,6 +313,9 @@ struct EngineEntry {
     release_check_available: bool,
     installation_available: bool,
     update_available: bool,
+    /// Why there is no install or update, when there is none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unavailable_reason: Option<String>,
 }
 
 pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<EngineInventory>> {
@@ -244,6 +339,10 @@ pub(super) async fn engines(State(state): State<Arc<AppState>>) -> Reply<Json<En
                 EngineEntry {
                     installation_available: action == EngineAction::Install,
                     update_available: action == EngineAction::Update,
+                    unavailable_reason: match action {
+                        EngineAction::Unavailable(reason) => Some(reason),
+                        _ => None,
+                    },
                     name: row.name,
                     display_name: crate::engine_inventory::display_name(row.name),
                     installed: row.installed,
@@ -291,6 +390,9 @@ pub(crate) struct EngineInstallation {
     operation: &'static str,
     status: &'static str,
     message: String,
+    /// Bytes of the file being fetched, while one is.
+    downloaded: Option<u64>,
+    total: Option<u64>,
     #[serde(skip)]
     stop: Arc<std::sync::atomic::AtomicBool>,
 }
@@ -311,6 +413,12 @@ fn engine_progress(
             .filter(|job| Arc::ptr_eq(&job.stop, &identity))
         else {
             return;
+        };
+        (job.downloaded, job.total) = match &event {
+            UpdateEvent::Download(progress) if !progress.extracting => {
+                (Some(progress.downloaded), progress.total)
+            }
+            _ => (None, None),
         };
         job.message = match event {
             UpdateEvent::Progress(message) => message,
@@ -482,6 +590,8 @@ pub(super) async fn start_engine_installation(
         operation: "install",
         status: "running",
         message: "Installing engine".into(),
+        downloaded: None,
+        total: None,
         stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     {
@@ -612,6 +722,8 @@ pub(super) async fn start_engine_update(
         operation: "update",
         status: "running",
         message: "Checking and updating engine".into(),
+        downloaded: None,
+        total: None,
         stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
     };
     {
@@ -720,6 +832,9 @@ fn can_check_engine_release(name: &str) -> bool {
     }
     if name == crate::inference::engines::trellis::NAME {
         return crate::inference::engines::registry::trellis_windows().is_some();
+    }
+    if name == "keyhole" {
+        return crate::inference::engines::registry::keyhole_package().is_some();
     }
     if name == "basalt" {
         return crate::inference::engines::registry::basalt_package().is_some();
@@ -884,22 +999,17 @@ pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<Catal
         let mut blockers = std::collections::BTreeMap::new();
         for m in models.iter().filter(|m| m.is_local()) {
             let plan = m.engine_plan();
-            let issue = if let Some(part) = super::missing_component(m) {
-                format!("Missing or empty {part}")
-            } else if m.modality == crate::config::Modality::ImageUpscale
-                && plan.contains(&EngineKind::SdServer)
+            let issue = if let Some(reason) = super::unavailable_reason(m, false) {
+                reason
+            // Upscalers run sd-cli, which the check above has already looked for.
+            } else if (m.modality == crate::config::Modality::ImageUpscale
+                && plan.contains(&EngineKind::SdServer))
+                || plan.iter().any(|kind| {
+                    matches!(kind, EngineKind::Gnm | EngineKind::SherpaOnnx)
+                        || available.as_ref().is_some_and(|list| list.contains(kind))
+                })
             {
-                if crate::inference::engines::sd_server::upscale::Upscaler::binary().is_ok() {
-                    continue;
-                }
-                "Missing sd-cli with DGL support".into()
-            } else if plan.iter().any(|kind| {
-                matches!(kind, EngineKind::Gnm | EngineKind::SherpaOnnx)
-                    || available.as_ref().is_some_and(|list| list.contains(kind))
-            }) {
                 continue;
-            } else if plan == [EngineKind::Encoder] {
-                "Synthetic encoder disabled. Configure a real inference engine.".into()
             } else if available.is_none() {
                 "Cannot verify engine storage".into()
             } else {
@@ -1141,7 +1251,8 @@ pub(super) struct Removal {
     failed: Vec<String>,
 }
 
-fn strings(value: &serde_json::Value, out: &mut Vec<String>) {
+/// Every text in a JSON value.
+pub(crate) fn strings(value: &serde_json::Value, out: &mut Vec<String>) {
     match value {
         serde_json::Value::String(text) => out.push(text.clone()),
         serde_json::Value::Array(items) => items.iter().for_each(|item| strings(item, out)),
@@ -1438,23 +1549,37 @@ fn residency_error(message: &str) -> (StatusCode, &'static str) {
         )
     } else if message.contains("exact local model") {
         (StatusCode::UNPROCESSABLE_ENTITY, "Select a local model")
-    } else if message.contains("still loading") || message.contains("in use") {
+    } else if message == crate::inference::BUSY
+        || message.contains("still loading")
+        || message.contains("in use")
+    {
         (StatusCode::CONFLICT, "Model is busy; retry shortly")
     } else {
         (StatusCode::BAD_GATEWAY, "Model could not be changed")
     }
 }
 
+/// Unlike a client's request, this answers the owner, so a failure says why.
 pub(super) async fn load_model(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
-) -> Reply<Json<Residency>> {
-    store(&state)?;
+) -> Result<Json<Residency>, (StatusCode, String)> {
+    let plain = |(status, message): (StatusCode, &'static str)| (status, message.to_owned());
+    store(&state).map_err(plain)?;
     let inference = state.inference.clone();
     tokio::task::spawn_blocking(move || inference.load_model(&id))
         .await
-        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Load was interrupted"))?
-        .map_err(|message| residency_error(&message))?;
+        .map_err(|_| plain((StatusCode::INTERNAL_SERVER_ERROR, "Load was interrupted")))?
+        .map_err(|message| match residency_error(&message) {
+            (StatusCode::BAD_GATEWAY, _) => (
+                StatusCode::BAD_GATEWAY,
+                format!(
+                    "Could not load: {}",
+                    message.chars().take(600).collect::<String>()
+                ),
+            ),
+            known => plain(known),
+        })?;
     Ok(Json(Residency { changed: true }))
 }
 
@@ -1644,6 +1769,8 @@ mod tests {
             operation: "update",
             status: "running",
             message: "Updating".into(),
+            downloaded: None,
+            total: None,
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         });
         let blocked = router
@@ -1876,6 +2003,8 @@ mod tests {
             operation: "install",
             status: "running",
             message: "Installing engine".into(),
+            downloaded: None,
+            total: None,
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         });
         assert_eq!(
@@ -1976,6 +2105,8 @@ mod tests {
             operation: "update",
             status: "running",
             message: "Updating engine".into(),
+            downloaded: None,
+            total: None,
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
         });
         assert_eq!(
@@ -2386,6 +2517,12 @@ mod tests {
         }))
         .unwrap();
         config.models.push(dialogue.try_into().unwrap());
+        let broken: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+            "id":"broken-fixture", "name":"Broken", "engine":["onnx"],
+            "tasks":["image-to-detection"], "local":{"path":"missing-weights.onnx"}
+        }))
+        .unwrap();
+        config.models.push(broken.try_into().unwrap());
         let mut state = AppState::new(
             Arc::new(crate::inference::AppState::new(&config)),
             Arc::new(crate::proxy::ProxyService::new(&config)),
@@ -2424,15 +2561,27 @@ mod tests {
                 StatusCode::UNPROCESSABLE_ENTITY
             );
         }
-        let request = Request::builder()
-            .method("POST")
-            .uri("/v1/management/models/dialogue-fixture/load")
-            .header("authorization", "Bearer test-key")
-            .body(Body::empty())
-            .unwrap();
-        let response = router.oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
-        let body = to_bytes(response.into_body(), 1024).await.unwrap();
-        assert!(String::from_utf8_lossy(&body).contains("/v1/live/sessions"));
+        for (id, status, reason) in [
+            (
+                "dialogue-fixture",
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "/v1/live/sessions",
+            ),
+            // The owner reads why it failed, not only that it did.
+            ("broken-fixture", StatusCode::BAD_GATEWAY, "missing-weights"),
+        ] {
+            let request = Request::builder()
+                .method("POST")
+                .uri(format!("/v1/management/models/{id}/load"))
+                .header("authorization", "Bearer test-key")
+                .body(Body::empty())
+                .unwrap();
+            let response = router.clone().oneshot(request).await.unwrap();
+            let (got, body) = (response.status(), response.into_body());
+            let body = to_bytes(body, 4096).await.unwrap();
+            let body = String::from_utf8_lossy(&body);
+            assert_eq!(got, status, "{body}");
+            assert!(body.contains(reason), "{body}");
+        }
     }
 }

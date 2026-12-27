@@ -7,7 +7,7 @@ use anyhow::{Context, Result, ensure};
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 
-use crate::api::{AppState, local_model_files_present, model_config_to_info};
+use crate::api::{AppState, model_config_to_info};
 use crate::config::defaults;
 use crate::types::ModelInfo;
 
@@ -299,7 +299,7 @@ pub(crate) fn build_registration(
     let models = config
         .models
         .iter()
-        .filter(|model| local_model_files_present(model))
+        // Blocked models are sent too, so the master can tell them from unknown ones.
         .map(|model| {
             model_config_to_info(
                 model,

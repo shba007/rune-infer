@@ -88,6 +88,18 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
             whisper_gpu: None,
         });
     }
+    if name == "keyhole" {
+        let pin = registry::keyhole_package().ok_or("Keyhole requires Windows or Linux x64")?;
+        return Ok(AvailableRelease {
+            tag: pin.version.clone(),
+            build_tag: None,
+            registry_versions: None,
+            registry_revisions: None,
+            published_at: Some(pin.published_at.clone()),
+            detail: "Native Keyhole · Vulkan · Qwen4 35B".into(),
+            whisper_gpu: None,
+        });
+    }
     if name == "basalt" {
         let pin = crate::inference::engines::registry::basalt_package()
             .ok_or("Basalt requires Windows or Linux x64")?;
@@ -450,6 +462,8 @@ pub(crate) fn perform_update(
             expected_registry_release,
             tx.clone(),
         )
+    } else if engine.name == "keyhole" {
+        crate::inference::engines::update::update_keyhole(state, cancel, engine.latest, tx)
     } else if engine.name == crate::inference::engines::basalt::NAME {
         crate::inference::engines::update::update_basalt(state, cancel, engine.latest, tx)
     } else if engine.name == "needle" {

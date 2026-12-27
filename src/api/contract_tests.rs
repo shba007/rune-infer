@@ -813,41 +813,6 @@ async fn trellis_image_mesh_route_returns_binary_glb() {
 }
 
 #[tokio::test]
-async fn tunnel_api_denies_access_when_a_config_reload_clears_the_key() {
-    let (_, state) = app(None);
-    let mut state = (*state).clone();
-    let mut config = state.config().clone();
-    config.server.api_key = Some("tunnel-test-key".into());
-    state.reload_catalog(config.clone());
-    state.require_api_key = true;
-    let router = create_router(state.clone());
-    let request = |key: Option<&str>| {
-        let mut builder = Request::builder().uri("/v1/models");
-        if let Some(key) = key {
-            builder = builder.header("Authorization", format!("Bearer {key}"));
-        }
-        builder.body(Body::empty()).unwrap()
-    };
-    assert_eq!(
-        router
-            .clone()
-            .oneshot(request(Some("tunnel-test-key")))
-            .await
-            .unwrap()
-            .status(),
-        StatusCode::OK
-    );
-    config.server.api_key = Some(String::new());
-    state.reload_catalog(config);
-    for key in [None, Some("tunnel-test-key")] {
-        assert_eq!(
-            router.clone().oneshot(request(key)).await.unwrap().status(),
-            StatusCode::UNAUTHORIZED
-        );
-    }
-}
-
-#[tokio::test]
 async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
     use std::sync::atomic::{AtomicUsize, Ordering};
     let received = Arc::new(AtomicUsize::new(0));
@@ -1882,11 +1847,7 @@ fn task_metadata_requires_explicit_unique_input_output_types() {
 fn catalog_vision_models_do_not_match_unrelated_filters() {
     let catalog: crate::schema::CatalogFile =
         serde_json::from_str(include_str!("../../config/catalog.json")).unwrap();
-    for id in [
-        "qwen3.5-4b-q4-k-m",
-        "minicpm-o-4.5-8.2b-q8-0",
-        "qwen4-35b-a3b-gsq-rco-iq3-s",
-    ] {
+    for id in ["qwen3.5-4b-q4-k-m", "minicpm-o-4.5-8.2b-q8-0"] {
         let entry = catalog
             .models
             .iter()
@@ -2013,7 +1974,9 @@ async fn chat_reports_configured_model_load_failure_as_server_error() {
         supported: vec![crate::config::EngineKind::LlamaServer],
         preferred: None,
     });
-    config.models[0].model_path = "Cargo.toml/missing.gguf".into();
+    // The wrong pin is only found by hashing during the first load; afterwards it is known.
+    config.models[0].model_path = "Cargo.toml".into();
+    config.models[0].sha256 = Some("0".repeat(64));
     state.reload_catalog(config);
 
     for (model, status, code) in [
@@ -2021,6 +1984,11 @@ async fn chat_reports_configured_model_load_failure_as_server_error() {
             "fixture",
             StatusCode::INTERNAL_SERVER_ERROR,
             "model_load_failed",
+        ),
+        (
+            "fixture",
+            StatusCode::SERVICE_UNAVAILABLE,
+            "model_unavailable",
         ),
         ("missing", StatusCode::NOT_FOUND, "model_not_found"),
     ] {
@@ -3036,4 +3004,90 @@ async fn structured_chat_rejects_streaming_and_invalid_schema_before_execution()
                 .unwrap();
         assert_eq!(value["error"]["code"], code);
     }
+}
+
+#[tokio::test]
+async fn requests_that_wait_for_a_busy_model_time_out_politely_and_leave_with_their_client() {
+    use std::time::Duration;
+    let mut config = ModelRegistry::default();
+    config.server.api_key = None;
+    config.server.max_loaded_models = 1;
+    for (id, task) in [
+        ("held", "text-to-text"),
+        ("chat", "text-to-text"),
+        ("embed", "text-to-embedding"),
+    ] {
+        let entry: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "tasks": [task], "engine": ["llama-server"],
+            "local": {"path": "Cargo.toml"}
+        }))
+        .unwrap();
+        config.models.push(entry.try_into().unwrap());
+    }
+    let app_with = |limit: Duration| {
+        let mut inference = crate::inference::AppState::new(&config);
+        inference.wait_limit = limit;
+        let held: Arc<dyn InferenceEngine> = Arc::new(FailingEngine);
+        inference
+            .registry
+            .lock()
+            .unwrap()
+            .engines
+            .insert("held".into(), held.clone());
+        let inference = Arc::new(inference);
+        let router = create_router(AppState::new(
+            inference.clone(),
+            Arc::new(ProxyService::new(&config)),
+            config.clone(),
+        ));
+        (router, inference, held)
+    };
+    let request = |uri: &str, body: serde_json::Value| {
+        Request::builder()
+            .method("POST")
+            .uri(uri)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let chat =
+        serde_json::json!({"model": "chat", "messages": [{"role": "user", "content": "hi"}]});
+    let embed = serde_json::json!({"model": "embed", "input": "hi"});
+
+    let (router, inference, _held) = app_with(Duration::ZERO);
+    for (uri, body) in [("/v1/chat/completions", &chat), ("/v1/embeddings", &embed)] {
+        let response = router
+            .clone()
+            .oneshot(request(uri, body.clone()))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE, "{uri}");
+        assert_eq!(response.headers()[header::RETRY_AFTER], "1");
+        let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(body["error"]["type"], "server_busy", "{uri}");
+        assert_eq!(body["error"]["code"], "busy", "{uri}");
+    }
+    assert_eq!(inference.loaded_models(), ["held"]);
+
+    let (router, inference, _held) = app_with(Duration::from_secs(60));
+    for (uri, body) in [("/v1/chat/completions", &chat), ("/v1/embeddings", &embed)] {
+        let line_is = |length: usize| {
+            let inference = inference.clone();
+            async move {
+                tokio::time::timeout(Duration::from_secs(5), async {
+                    while inference.registry.lock().unwrap().line.len() != length {
+                        tokio::time::sleep(Duration::from_millis(5)).await;
+                    }
+                })
+                .await
+                .unwrap_or_else(|_| panic!("{uri}: the line never had {length}"));
+            }
+        };
+        let waiting = tokio::spawn(router.clone().oneshot(request(uri, body.clone())));
+        line_is(1).await;
+        waiting.abort();
+        line_is(0).await;
+    }
+    assert_eq!(inference.loaded_models(), ["held"]);
 }

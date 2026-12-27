@@ -14,7 +14,7 @@ export default defineConfig(({ command, mode }) => {
       host: '127.0.0.1',
       proxy: {
         '/dashboard/api/': { target: master, changeOrigin: false },
-        '/v1/telemetry/': { target: master, changeOrigin: false },
+        '/dashboard/model-icon/': { target: master, changeOrigin: false },
       },
     },
     build: {

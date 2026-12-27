@@ -9,7 +9,20 @@ use tokio_stream::StreamExt;
 
 // Keep the payload window and byte limit separate from the metadata history.
 const TRACE_LIMIT: usize = 64;
-const PREVIEW_BYTES: usize = 256 * 1024;
+// Images, audio and meshes have to arrive whole to be shown, so one body may be
+// large while the total stays bounded: the oldest traces make room.
+const PREVIEW_BYTES: usize = 8 * 1024 * 1024;
+const HELD_BYTES: usize = 64 * 1024 * 1024;
+
+fn evict(traces: &mut BTreeMap<u64, Trace>) {
+    let held = |trace: &Trace| {
+        trace.request.preview.len() + trace.response.as_ref().map_or(0, |body| body.preview.len())
+    };
+    let mut total: usize = traces.values().map(held).sum();
+    while total > HELD_BYTES && traces.len() > 1 {
+        total -= traces.pop_first().map_or(0, |(_, trace)| held(&trace));
+    }
+}
 
 #[derive(Clone, Default)]
 pub(crate) struct TraceHistory(Arc<Mutex<BTreeMap<u64, Trace>>>);
@@ -82,13 +95,10 @@ impl Payload {
 
 impl TraceHistory {
     fn update(&self, id: u64, update: impl FnOnce(&mut Trace)) {
-        if let Some(trace) = self
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .get_mut(&id)
-        {
+        let mut traces = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(trace) = traces.get_mut(&id) {
             update(trace);
+            evict(&mut traces);
         }
     }
 
@@ -235,5 +245,25 @@ impl TraceHistory {
                 }
             });
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn oldest_traces_make_room_for_new_bodies() {
+        let history = TraceHistory::default();
+        let body = vec![0_u8; PREVIEW_BYTES + 1];
+        let count = (HELD_BYTES / PREVIEW_BYTES) as u64 + 2;
+        for id in 1..=count {
+            drop(history.request(id, &HeaderMap::new(), Body::empty()));
+            history.update(id, |trace| trace.request.add(&body));
+        }
+        assert!(history.view(1).is_none());
+        let newest = history.view(count).expect("newest trace is kept");
+        assert_eq!(newest["request"]["truncated"], true);
+        assert!(history.0.lock().unwrap().len() <= HELD_BYTES / PREVIEW_BYTES);
     }
 }

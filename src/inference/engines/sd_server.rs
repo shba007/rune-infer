@@ -1,4 +1,4 @@
-use super::download;
+use super::{download, engine_model_path};
 pub(crate) mod edit;
 pub(crate) mod unsloth;
 pub(crate) mod upscale;
@@ -94,19 +94,6 @@ pub(crate) fn companion_path_available(path: &Path) -> bool {
             ]
             .iter()
             .any(|marker| path.join(marker).is_file()))
-}
-
-fn engine_model_path(path: &str) -> &str {
-    // sd-server's file policy rejects Windows verbatim paths. Use the ordinary
-    // path when both forms resolve to the same file or directory.
-    #[cfg(windows)]
-    if let Some(ordinary) = path.strip_prefix(r"\\?\")
-        && Path::new(ordinary).is_absolute()
-        && std::fs::canonicalize(ordinary).is_ok_and(|resolved| resolved == Path::new(path))
-    {
-        return ordinary;
-    }
-    path
 }
 
 fn attach_tokenizer(cmd: &mut Command, tokenizer: Option<&str>) -> Result<(), Box<dyn Error>> {

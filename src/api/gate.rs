@@ -9,6 +9,20 @@ use crate::inference::traits::InferenceEngine;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest};
 use crate::types::{ApiError, ErrorResponse};
 
+/// The answer when the models in use did not make room in time.
+pub(super) fn models_in_use() -> Response {
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        [(header::RETRY_AFTER, "1")],
+        Json(ErrorResponse {
+            error: ApiError::new(crate::inference::BUSY)
+                .with_type("server_busy")
+                .with_code("busy"),
+        }),
+    )
+        .into_response()
+}
+
 pub struct ConcurrencyGuard {
     pub concurrency: Arc<crate::api::RequestConcurrencyState>,
     pub is_background: bool,
@@ -79,6 +93,12 @@ impl ModelExecutionGate {
         &self,
         state: &Arc<AppState>,
     ) -> Result<Arc<dyn InferenceEngine>, Response> {
+        if let Some(reason) = super::unavailable_reason(&self.model_config, self.was_resident) {
+            return Err(self.attach_headers(
+                state,
+                super::model_unavailable(&self.model_config.id, &reason),
+            ));
+        }
         if self.is_background && self.model_config.is_local() && !self.was_resident {
             return Err(self.attach_headers(state, (
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -113,8 +133,19 @@ impl ModelExecutionGate {
         }
         let inference = state.inference.clone();
         let id = self.model_config.id.clone();
-        match crate::telemetry::spawn_blocking(move || inference.get_engine(&id)).await {
+        // Dropped with this future when the client disconnects.
+        let caller = Arc::new(());
+        let watch = Arc::downgrade(&caller);
+        let loaded = crate::telemetry::spawn_blocking(move || {
+            inference.acquire_engine(&id, None, false, &|| watch.strong_count() > 0)
+        })
+        .await;
+        drop(caller);
+        match loaded {
             Ok(Ok(engine)) => Ok(engine),
+            Ok(Err(err)) if err == crate::inference::BUSY => {
+                Err(self.attach_headers(state, models_in_use()))
+            }
             result => Err(self.attach_headers(
                 state,
                 (

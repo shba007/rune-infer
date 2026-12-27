@@ -13,7 +13,8 @@ mod validation;
 
 pub use install::{download_for_cli, download_from_folder_for_cli, install, install_observed};
 pub(crate) use install::{
-    model_install_lock, model_install_root, move_no_replace, read_regular, regular_dir, write_new,
+    model_install_lock, model_install_root, move_no_replace, read_regular, regular_dir,
+    rename_no_replace, write_new,
 };
 use validation::validate_model;
 pub(crate) use validation::{bundle_path, valid_model_id, validate_install_path};

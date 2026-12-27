@@ -1,6 +1,6 @@
 use crate::config::{EngineKind, ModelConfig, ModelRegistry as ConfigRegistry, ServerConfig};
 use crate::inference::traits::InferenceEngine;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -42,6 +42,9 @@ pub struct ModelRegistry {
     pub(crate) load_evictions: HashMap<String, Option<String>>,
     pub(crate) engine_leases: Vec<(EngineKind, std::sync::Weak<dyn InferenceEngine>)>,
     pub(crate) updating_engines: std::collections::HashSet<EngineKind>,
+    /// Requests waiting for a model in use to finish, in arrival order.
+    pub(crate) line: VecDeque<u64>,
+    next_ticket: u64,
 }
 
 impl ModelRegistry {
@@ -75,6 +78,8 @@ impl ModelRegistry {
             load_evictions: HashMap::new(),
             engine_leases: Vec::new(),
             updating_engines: std::collections::HashSet::new(),
+            line: VecDeque::new(),
+            next_ticket: 0,
         }
     }
 
@@ -156,12 +161,6 @@ impl ModelRegistry {
             .find(id)
             .ok_or_else(|| format!("Model '{}' not found in the model catalog", id))?
             .clone();
-        self.last_evicted = None;
-        let max_loaded = self.config.server.max_loaded_models;
-        if max_loaded > 0 && self.engines.len() >= max_loaded {
-            self.evict_lru();
-        }
-
         tracing::info!(
             "[ModelRegistry] Lazy-loading model '{}' ({}) on demand...",
             model_config.id,
@@ -254,35 +253,77 @@ impl ModelRegistry {
         }
     }
 
-    pub fn evict_lru(&mut self) -> Option<String> {
-        if self.lru_keys.is_empty() {
-            return None;
-        }
-        let victim_idx = self
-            .lru_keys
-            .iter()
-            .position(|id| {
-                self.engines
-                    .get(id)
-                    .is_none_or(|eng| Arc::strong_count(eng) <= 1)
-            })
-            .unwrap_or(0);
+    pub(crate) fn join_line(&mut self) -> u64 {
+        self.next_ticket += 1;
+        self.line.push_back(self.next_ticket);
+        self.next_ticket
+    }
 
-        let victim_id = self.lru_keys.remove(victim_idx);
-        self.last_used.remove(&victim_id);
-        if let Some(_removed) = self.engines.remove(&victim_id) {
-            self.engine_configs.remove(&victim_id);
-            self.last_evicted = Some(victim_id.clone());
-            crate::telemetry::model_evicted(&victim_id, "least recently used");
-            tracing::info!(
-                "[ModelRegistry] Evicted least-recently-used model '{}' to respect max_loaded_models ({})",
-                victim_id,
-                self.config.server.max_loaded_models
-            );
-            Some(victim_id)
-        } else {
-            None
+    /// Whether nobody is ahead of this request.
+    pub(crate) fn is_next(&self, ticket: Option<u64>) -> bool {
+        self.line.front().is_none_or(|first| ticket == Some(*first))
+    }
+
+    pub(crate) fn all_in_use(&self) -> bool {
+        self.engines
+            .values()
+            .all(|engine| Arc::strong_count(engine) > 1)
+    }
+
+    /// Unloads idle models until `id` has a slot and enough GPU memory. `false` means the
+    /// models left are in use, so the caller has to wait. `gpu` measures total and used bytes.
+    pub(crate) fn make_room(&mut self, id: &str, gpu: impl Fn() -> Option<(u64, u64)>) -> bool {
+        let server = self.config.server.clone();
+        let Some(model) = self.config.find(id) else {
+            return true;
+        };
+        let need = crate::inference::budget::required_vram(model, &server);
+        self.last_evicted = None;
+        while !self.engines.is_empty() {
+            let slot =
+                server.max_loaded_models == 0 || self.engines.len() < server.max_loaded_models;
+            if slot && (need == 0 || self.fits(need, &server, gpu())) {
+                break;
+            }
+            if self.evict_lru().is_none() {
+                return false;
+            }
         }
+        true
+    }
+
+    fn fits(&self, need: u64, server: &ServerConfig, gpu: Option<(u64, u64)>) -> bool {
+        let Some((total, used)) = gpu else {
+            return true;
+        };
+        // Some engines take most of their memory at the first request, not when they load.
+        let promised: u64 = self
+            .engine_configs
+            .values()
+            .map(|model| crate::inference::budget::required_vram(model, server))
+            .sum();
+        let usable = (total as f64 * server.vram_budget_ratio.clamp(0.0, 1.0)) as u64;
+        need <= usable.saturating_sub(used.max(promised))
+    }
+
+    /// Unloads the model that has been idle longest. A model in use is never unloaded: its
+    /// process would keep its GPU memory while the next model loads.
+    pub fn evict_lru(&mut self) -> Option<String> {
+        let victim_id = self
+            .engines
+            .iter()
+            .filter(|(_, engine)| Arc::strong_count(engine) <= 1)
+            .map(|(id, _)| id)
+            .min_by_key(|id| self.lru_keys.iter().position(|key| key == *id))
+            .cloned()?;
+        self.engines.remove(&victim_id);
+        self.engine_configs.remove(&victim_id);
+        self.last_used.remove(&victim_id);
+        self.lru_keys.retain(|key| key != &victim_id);
+        self.last_evicted = Some(victim_id.clone());
+        crate::telemetry::model_evicted(&victim_id, "least recently used");
+        tracing::info!("[ModelRegistry] Evicted '{victim_id}' to make room for another model");
+        Some(victim_id)
     }
 
     #[inline]
@@ -396,6 +437,11 @@ impl ModelRegistry {
         if kind == EngineKind::TrellisCpp {
             return Ok(Arc::new(
                 crate::inference::engines::trellis::TrellisEngine::new(model, server)?,
+            ));
+        }
+        if kind == EngineKind::Keyhole {
+            return Ok(Arc::new(
+                crate::inference::engines::llama_server::LlamaServerEngine::keyhole(model)?,
             ));
         }
         if kind == EngineKind::Basalt {

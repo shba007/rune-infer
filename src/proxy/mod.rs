@@ -51,6 +51,8 @@ impl ProxyService {
             .pool_idle_timeout(Duration::from_secs(90))
             .tcp_nodelay(true)
             .timeout(Duration::from_secs(300))
+            // A redirect to another host would take the provider key headers along.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("Failed to initialize proxy HTTP client");
 
@@ -282,5 +284,126 @@ mod catalog_reload_tests {
             proxy.execute_chat(&changed, &request).await.status(),
             StatusCode::SERVICE_UNAVAILABLE
         );
+    }
+}
+
+#[cfg(test)]
+mod key_tests {
+    use super::*;
+    use axum::{Router, body::to_bytes, extract::Request, http::header::LOCATION};
+    use std::sync::Mutex;
+
+    const KEY: &str = "fixture-provider-key";
+
+    /// What a provider received: the address, and the headers that held the key.
+    type Seen = Arc<Mutex<Vec<(String, Vec<String>)>>>;
+
+    async fn provider(
+        answer: impl Fn() -> Response + Clone + Send + Sync + 'static,
+    ) -> (String, Seen) {
+        let seen = Seen::default();
+        let record = seen.clone();
+        let app = Router::new().fallback(move |request: Request| {
+            let holders = request
+                .headers()
+                .iter()
+                .filter(|(_, value)| value.to_str().is_ok_and(|value| value.contains(KEY)))
+                .map(|(name, _)| name.to_string())
+                .collect();
+            record
+                .lock()
+                .unwrap()
+                .push((request.uri().to_string(), holders));
+            let answer = answer();
+            async move { answer }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        (address, seen)
+    }
+
+    async fn ask(provider: &str, base_url: &str, stream: bool) -> (StatusCode, String) {
+        let entry: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+            "id": "remote", "name": "Remote", "modality": "Text",
+            "remote": {
+                "provider": provider, "upstream_model": "example", "api_key": KEY,
+                "base_url": base_url, "rate_limit": {"max_retries": 0}
+            }
+        }))
+        .unwrap();
+        let model: ModelConfig = entry.try_into().unwrap();
+        let request = serde_json::from_value(serde_json::json!({
+            "model": "remote", "stream": stream,
+            "messages": [{"role": "user", "content": "hi"}]
+        }))
+        .unwrap();
+        let response = ProxyService::new(&ModelRegistry::new())
+            .execute_chat(&model, &request)
+            .await;
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 100_000).await.unwrap();
+        (status, String::from_utf8_lossy(&body).into_owned())
+    }
+
+    #[tokio::test]
+    async fn gemini_takes_its_key_in_a_header_and_not_in_the_address() {
+        for (stream, address) in [
+            (false, "/v1beta/models/example:generateContent"),
+            (true, "/v1beta/models/example:streamGenerateContent?alt=sse"),
+        ] {
+            let (url, seen) = provider(|| {
+                Json(serde_json::json!({"candidates": [{"content": {"parts": [{"text": "hello"}]}}]}))
+                    .into_response()
+            })
+            .await;
+            let (status, body) = ask("google", &format!("{url}/v1beta"), stream).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            assert!(stream || body.contains("hello"), "{body}");
+            assert_eq!(
+                *seen.lock().unwrap(),
+                [(address.to_owned(), vec!["x-goog-api-key".to_owned()])]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_failed_connection_does_not_repeat_the_key() {
+        // Bound and closed again, so nothing answers there.
+        let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", closed.local_addr().unwrap());
+        drop(closed);
+        let check = async |provider: &str, stream: bool| {
+            let (status, body) = ask(provider, &url, stream).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{provider}");
+            assert!(body.contains("Failed to connect"), "{provider}: {body}");
+            assert!(!body.contains(KEY), "{provider}: {body}");
+        };
+        tokio::join!(
+            check("google", false),
+            check("google", true),
+            check("anthropic", false),
+            check("openai", false),
+        );
+    }
+
+    #[tokio::test]
+    async fn a_redirect_does_not_take_the_key_to_another_host() {
+        for name in ["google", "anthropic", "openai"] {
+            let (elsewhere, stolen) = provider(|| StatusCode::OK.into_response()).await;
+            let (url, seen) = provider(move || {
+                (
+                    StatusCode::TEMPORARY_REDIRECT,
+                    [(LOCATION, elsewhere.clone())],
+                )
+                    .into_response()
+            })
+            .await;
+            let (status, body) = ask(name, &url, false).await;
+            assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{name}");
+            assert!(body.contains("307"), "{name}: {body}");
+            assert_eq!(seen.lock().unwrap().len(), 1, "{name}");
+            assert!(stolen.lock().unwrap().is_empty(), "{name}");
+        }
     }
 }

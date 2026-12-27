@@ -66,12 +66,24 @@ pub(crate) fn binary_in(root: &Path) -> Option<PathBuf> {
     download::find_executable_recursive(root, EXECUTABLE)
 }
 
+fn matches_release(version: &str, tag: &str) -> bool {
+    // Basalt 0.11 appends the source revision to its release tag.
+    version == tag
+        || version
+            .strip_prefix(tag)
+            .and_then(|suffix| suffix.strip_prefix(" ("))
+            .and_then(|hash| hash.strip_suffix(')'))
+            .is_some_and(|hash| {
+                (7..=40).contains(&hash.len()) && hash.bytes().all(|b| b.is_ascii_hexdigit())
+            })
+}
+
 pub(crate) fn verify_binary(binary: &Path) -> Result<()> {
     let pin = registry::basalt_package().context("Basalt requires Windows or Linux x64")?;
     let version = crate::engine_inventory::probe_engine_version(binary)
         .context("Cannot start Basalt. Check the CUDA 13 runtime libraries on PATH")?;
     ensure!(
-        version == pin.tag,
+        matches_release(&version, &pin.tag),
         "Expected Basalt {}, got {version}",
         pin.tag
     );
@@ -1274,6 +1286,16 @@ impl InferenceEngine for BasaltEngine {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn release_accepts_only_matching_tag_and_optional_git_hash() {
+        let tag = "v0.11.0";
+        assert!(super::matches_release(tag, tag));
+        assert!(super::matches_release("v0.11.0 (14a54d7236)", tag));
+        for other in ["v0.11.01", "v0.11.0-dev", "v0.11.0 (invalid)", "v0.10.0"] {
+            assert!(!super::matches_release(other, tag));
+        }
+    }
+
     use super::*;
 
     #[test]

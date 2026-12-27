@@ -22,6 +22,7 @@ mod pool;
 pub mod proxy;
 mod reasoning;
 mod registry_document;
+mod resources;
 mod routing;
 pub mod schema;
 pub mod server;

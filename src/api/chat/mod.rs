@@ -294,6 +294,14 @@ pub async fn chat_completions_handler(
     if let Err(response) = requirements.check(&state, &model_config, None) {
         return response;
     }
+    let resident = state
+        .inference
+        .registry
+        .lock()
+        .is_ok_and(|registry| registry.is_model_loaded(&model_config.id));
+    if let Some(reason) = crate::api::unavailable_reason(&model_config, resident) {
+        return crate::api::model_unavailable(&model_config.id, &reason);
+    }
 
     let no_swap = headers
         .get("x-no-swap")
@@ -395,9 +403,18 @@ pub async fn chat_completions_handler(
     let inference = state.inference.clone();
     let model_target = request.model.clone();
     let pinned_model = model_config.clone();
-    let engine = match tokio::task::spawn_blocking(move || {
+    // Dropped with this future when the client disconnects.
+    let caller = std::sync::Arc::new(());
+    let watch = std::sync::Arc::downgrade(&caller);
+    let loaded = tokio::task::spawn_blocking(move || {
+        let wanted = || watch.strong_count() > 0;
         if local_only {
-            inference.get_local_engine(&pinned_model, no_swap || is_background)
+            inference.acquire_engine(
+                &pinned_model.id,
+                Some(&pinned_model),
+                no_swap || is_background,
+                &wanted,
+            )
         } else if no_swap || is_background {
             inference
                 .registry
@@ -406,13 +423,17 @@ pub async fn chat_completions_handler(
                 .get_loaded(&model_target)
                 .ok_or_else(|| "Model is no longer resident".to_string())
         } else {
-            inference.get_engine(&model_target)
+            inference.acquire_engine(&model_target, None, false, &wanted)
         }
     })
-    .await
-    {
+    .await;
+    drop(caller);
+    let engine = match loaded {
         Ok(Ok(e)) => e,
         Ok(Err(err)) => {
+            if !local_only && err == crate::inference::BUSY {
+                return crate::api::gate::models_in_use();
+            }
             if local_only {
                 return super::local_execution::error(
                     StatusCode::CONFLICT,

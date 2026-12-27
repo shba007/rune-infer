@@ -37,7 +37,7 @@ See the [system design](system-design.excalidraw) for the request flow, project 
 - **Inference API** for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
 - **Managed local engines** with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
 - **Cloud routing** for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
-- **Master web dashboard** served at `/` and `/dashboard` for worker inspection, model/engine management, disk usage, request latency, token throughput, activity logs, and GPU memory usage.
+- **Master web dashboard** served at `/` and `/dashboard` with a live monitor of generation speed, CPU, memory, GPU, disk and network, plus request inspection, model and engine management, storage, workers and logs.
 - **Multi-master registration & warm-preserving placement** letting one worker connect to multiple masters with per-master advertise URLs and locality hints while avoiding unnecessary evictions across workers.
 - **JSON configuration** with schema validation and environment variable interpolation.
 
@@ -280,6 +280,18 @@ the workers. Never put real keys in Compose files or Git.
   after registration. Verify callbacks with a chat request to each master.
 
 
+### Fallback and private devices
+
+Ask the master for other models in order if the first cannot answer, and keep a request on your own hardware:
+
+```bash
+curl http://127.0.0.1:8081/v1/chat/completions \
+  -H "Authorization: Bearer $RUNE_API_KEY" -H "x-rune-sensitive: 1" \
+  -d '{"model":"first-model","fallback_models":["second-model"],"messages":[{"role":"user","content":"Hi"}]}'
+```
+
+A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080` (`MASTER_PRIVATE_WORKERS` in the `deploy/netbird` files). The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
+
 ## Works out of the box with
 
 Start the Rune Infer master with a registered worker and an installed chat model. These recipes use the master API key (`RUNE_API_KEY`) and the example model ID `qwen3.5-4b-q4-k-m`. To use another model, copy its ID from `GET /v1/models`.
@@ -417,9 +429,10 @@ Rune Infer accepts media inputs in messages through:
 
 ## Logging & Auditing
 
-Rune Infer writes dual output:
+Rune Infer writes three outputs:
 - **Console (`stdout`)**: Real-time diagnostic traces.
-- **Audit Log (`<home>/logs/rune-infer.log`)**: Compact, structured audit trail containing HTTP status, latency, media count, and token usage. Request/response payload bodies are omitted to protect privacy and prevent disk bloat.
+- **Audit Log (`<home>/logs/rune-infer.log`)**: Compact, structured audit trail containing HTTP status, latency, media count, and token usage. Request and response bodies are left out.
+- **Request log (`<home>/logs/rune-infer-requests.log`, worker only)**: Every request and response with its full body, so prompts and replies are readable to anyone who can open the file. Authentication headers and query strings are left out. It holds at most 1 GB in ten files: the newest entries are in `rune-infer-requests.log`, older ones in `.1` to `.9`, and the oldest file is deleted first.
 
 ```text
 2026-10-16T08:29:38.272845Z  INFO rune_infer: Starting Rune Infer v0.4.0...

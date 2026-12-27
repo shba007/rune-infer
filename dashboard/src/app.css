@@ -1,82 +1,91 @@
 @import "tailwindcss";
+@import "./tokens.css";
 
-:host {
-  display: block;
-  color-scheme: dark;
-  font: 14px/1.5 Inter, "Segoe UI", system-ui, sans-serif;
-  --base: #17181c;
-  --panel: #222328;
-  --secondary: #292b31;
-  --line: #32343c;
-  --text: #f0eff4;
-  --muted: #b1b0bc;
-  --accent: #c4b7fb;
-  --good: #53d6a6;
-  --warn: #e8bb70;
-  --bad: #ff858f;
-  background: var(--base);
-  color: var(--text);
-}
+/* Tailwind counts from the 13px of the page, which would make its small sizes 9.75px and 11.4px. */
+@theme { --text-xs: 12px; --text-sm: 13px; }
+
+:host { display: block; font: 13px/1.45 var(--sans); background: var(--base); color: var(--text); }
 
 button, select, input { font: inherit; }
+input:not([type="range"], [type="checkbox"]), select { @apply rounded-full py-[7px] px-3.5 min-w-0; color: var(--text); background: var(--secondary); border: 0; }
+select option { background: var(--panel); }
+input::placeholder { color: var(--muted); }
+input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 button, select { @apply cursor-pointer; }
-button:disabled { @apply cursor-wait; opacity: .6; }
+button:disabled { @apply cursor-not-allowed; opacity: .45; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); }
-.page { width: min(1440px, calc(100% - 80px)); margin-inline: auto; }
-.api-mark { @apply grid place-items-center rounded-[10px]; background: #383145; color: var(--accent); font-weight: 800; }
-.api-mark { @apply w-[42px] h-[42px]; font: 700 11px ui-monospace, monospace; }
-.control, .filter { @apply py-[7px] px-[12px] rounded-[9px] whitespace-nowrap; color: var(--muted); text-decoration: none; }
-.control:hover, .filter:hover, .filter.chosen { background: #36333f; color: var(--text); }
-.control { background: var(--secondary); }
-.page { padding-block: 34px 25px; }
-.title-row { @apply mb-[22px]; }
-h1 { font-size: clamp(28px,4vw,36px); font-weight: 650; letter-spacing: -.045em; line-height: 1.2; }
-.subtitle { @apply mt-[7px]; color: var(--muted); }
-.pill { @apply inline-flex items-center gap-[7px] rounded-[999px] py-[4px] px-[10px] text-[12px] whitespace-nowrap; background: var(--secondary); width: fit-content; }
-.pill i, .dot { @apply w-[7px] h-[7px]; border-radius: 50%; flex: 0 0 7px; display: inline-block; background: #8d8b98; }
-.pill i.live, .dot.completed { background: var(--good); }
-.dot.in_flight, .dot.cancelled { background: var(--warn); }
-.dot.failed { background: var(--bad); }
-.surface { @apply rounded-[17px] overflow-hidden; background: var(--panel); border: 1px solid var(--line); }
-.connection { @apply py-[15px] px-[18px] mb-[15px]; }
-.base-url { @apply text-[13px]; color: var(--text); overflow-wrap: anywhere; }
-.connection-error { @apply py-[10px] px-[14px] rounded-[9px] mb-[15px]; background: #3c2b31; color: #ffd3d8; }
-.stat-grid { @apply gap-[1px] mb-[16px]; background: var(--line); }
-.stat { @apply py-[13px] px-[16px] grid gap-[2px]; background: var(--panel); }
+.control, .filter { @apply py-[7px] px-3.5 rounded-full whitespace-nowrap font-medium; background: var(--secondary); transition: background .15s; }
+.control:hover, .filter:hover { background: var(--hover); }
+.filter { @apply py-[3px] px-2.5; min-height: 24px; }
+.tools > .control { @apply font-normal text-[12px]; background: var(--panel); font-family: var(--mono); }
+.surface { @apply rounded-[26px]; overflow: clip; background: var(--panel); }
+.filters .seg { background: var(--secondary); }
+.connection-error { @apply py-[10px] px-4 rounded-[16px] mb-3.5; background: #3a2527; color: #ffc9cc; }
+
+/* What went wrong, before anything else about the request. */
+.failure { @apply py-3 px-4 rounded-[16px]; background: #3a2527; overflow-wrap: anywhere; }
+.failure p { @apply font-semibold text-[15px] whitespace-pre-wrap; color: #ffd9db; }
+.failure small { @apply text-[12px]; color: #e5b3b6; }
+
+.stat-grid { @apply mb-3.5; }
+.stat { @apply py-3.5 px-[22px] grid min-w-0; box-shadow: -1px 0 var(--line), 0 -1px var(--line); }
 .stat span, .stat small { @apply text-[12px]; color: var(--muted); }
-.stat strong { @apply text-[22px] tabular-nums; font-weight: 650; line-height: 1.25; }
-.filters { @apply p-[11px]; border-bottom: 1px solid var(--line); }
-.filters input, .filters select, .atlas-select { @apply py-[8px] px-[10px] rounded-[9px] min-w-0; color: var(--text); background: var(--secondary); border: 1px solid var(--line); }
-.filters input::placeholder, .filter span { color: var(--muted); }
-.filter span { margin-inline-start: 4px; }
+.stat strong { @apply tabular-nums; font: 650 21px/1.4 var(--display); }
+
+.filters { @apply p-3.5; border-bottom: 1px solid var(--line); }
 .filters select { max-width: min(100%, 270px); }
-.request-workspace { @apply grid min-h-[455px]; grid-template-columns: minmax(245px, 29%) minmax(0, 1fr); }
-.request-list { @apply p-[8px] max-h-[62vh] overflow-auto; border-right: 1px solid var(--line); }
-.request-row { @apply w-full grid gap-[3px] py-[10px] px-[11px] rounded-[10px] mb-[2px] text-start; }
+.request-workspace { @apply grid min-h-[455px] items-start; grid-template-columns: minmax(240px, 290px) minmax(0, 1fr); }
+/* The list stays in view while the chosen request is read. */
+.request-list { @apply sticky top-0 p-2.5 overflow-auto self-stretch; max-height: 100vh; border-right: 1px solid var(--line); }
+.fresh { @apply sticky top-0 z-10 w-full mb-1 py-2 px-3 rounded-full font-semibold; background: var(--accent); color: #10231b; }
+.request-row { @apply w-full grid gap-[2px] py-[9px] px-3 rounded-[16px] mb-[2px] text-start; transition: background .15s; }
 .request-row:hover { background: var(--secondary); }
-.request-row.chosen { background: #393443; }
+.request-row.chosen { background: var(--chosen); }
 .request-title { @apply flex gap-[8px] items-center min-w-0; }
+.request-title strong { @apply font-semibold; }
 .request-title strong, .request-model { @apply text-ellipsis overflow-hidden whitespace-nowrap; }
-.request-title time { @apply ml-auto shrink-0 text-[11px]; color: var(--muted); }
+.request-title time { @apply ml-auto shrink-0 text-[12px]; color: var(--muted); }
 .request-model, .request-meta { @apply ml-[15px] text-[12px]; color: var(--muted); }
-.request-detail { @apply p-[22px] min-w-0; }
-.detail-empty { @apply h-full min-h-[180px] text-center grid content-center justify-items-center gap-[4px]; }
-.detail-empty span { @apply grid place-items-center mb-[7px] w-[40px] h-[40px] rounded-[14px] text-[20px]; background: var(--secondary); color: var(--accent); }
-.detail-empty small, .list-empty, .footnote { color: var(--muted); }
-.list-empty { @apply py-[14px] px-[8px] text-[13px]; }
-.endpoint-title { @apply text-[19px]; font-weight: 650; margin: 11px 0 3px; overflow-wrap: anywhere; }
-.endpoint-title small { @apply text-[12px]; color: var(--accent); }
-.request-detail h3 { margin: 22px 0 7px; font-weight: 550; }
-.detail-grid { @apply gap-[1px] rounded-[11px] overflow-hidden; background: var(--line); }
-.detail-grid > div { @apply py-[10px] px-[12px] min-w-0; background: var(--secondary); }
+.request-detail { @apply p-5 min-w-0; }
+.detail-empty { @apply min-h-[180px] text-center grid content-center gap-[4px]; }
+.detail-empty small, .list-empty { color: var(--muted); }
+.list-empty { @apply py-[14px] px-3; }
+
+/* One request. Its parts arrive one after another. */
+.detail > * { animation: rise .4s cubic-bezier(.2,.8,.2,1) both; min-width: 0; }
+.detail > :nth-child(2) { animation-delay: 50ms; }
+.detail > :nth-child(3) { animation-delay: 100ms; }
+.detail > :nth-child(4) { animation-delay: 150ms; }
+.detail .pill { background: var(--secondary); }
+.eyebrow { @apply text-[12px]; color: var(--muted); font-family: var(--mono); overflow-wrap: anywhere; }
+.title { @apply mt-[2px]; font: 600 clamp(20px, 2.2vw, 28px)/1.2 var(--display); letter-spacing: -.02em; overflow-wrap: anywhere; }
+.title .logo { width: .8em; height: .8em; margin-inline-end: .35em; vertical-align: -.06em; }
+.hero { @apply grid gap-[14px]; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.hero > div { @apply min-w-0; }
+.hero dd { font: 650 clamp(18px, 1.8vw, 24px)/1.35 var(--display); }
+.timeline { @apply flex h-[6px] overflow-hidden rounded-full gap-[2px]; background: var(--secondary); }
+.timeline i { min-width: 3px; }
+.exchange { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.key { @apply inline-block w-[8px] h-[8px] mr-[6px] rounded-full; }
+.card { @apply grid content-start gap-[8px] rounded-[20px] p-4 min-w-0; background: var(--secondary); }
+.card h3 { font-weight: 600; }
+.card .seg { background: var(--panel); width: fit-content; }
+.card .control, .card .filter, .card select { background: var(--panel); }
+.detail-grid { @apply rounded-[20px] overflow-hidden; background: var(--secondary); }
+.detail-grid > div { @apply py-[10px] px-4 min-w-0; box-shadow: 0 -1px var(--line); }
 dt { @apply text-[12px]; color: var(--muted); }
 dd { @apply tabular-nums; overflow-wrap: anywhere; }
-.token-split { @apply h-[5px] rounded-[4px] mt-[12px]; background: linear-gradient(90deg, var(--accent) var(--input), var(--good) var(--input)); }
-.footnote { @apply text-[12px] mt-[12px]; }
-@media (max-width: 700px) {
-  .page { width: calc(100% - 28px); }
-  .request-workspace { grid-template-columns: 1fr; }
-  .request-list { @apply max-h-[250px]; border-right: 0; border-bottom: 1px solid var(--line); }
-  .request-detail { @apply p-[16px]; }
+
+/* A finger needs more room than a mouse pointer. The rest of this is in tokens.css. */
+@media (pointer: coarse) {
+  .control, .filter { min-width: 44px; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail > * { animation: none; }
+}
+@media (max-width: 899px) {
+  .request-workspace { grid-template-columns: minmax(0, 1fr); }
+  .request-list { @apply static max-h-[240px]; border-right: 0; border-bottom: 1px solid var(--line); }
+  .request-detail { @apply p-3.5; }
 }

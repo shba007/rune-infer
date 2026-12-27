@@ -33,6 +33,7 @@ pub(super) fn router(master: Arc<Master>) -> Router<Arc<Master>> {
         .route("/v1/models", get(super::models))
         .route("/v1/workers", get(super::workers))
         .route("/v1/telemetry", get(super::telemetry))
+        .route("/v1/telemetry/{id}/trace", get(super::request_trace))
         .route("/session", get(|| async { StatusCode::NO_CONTENT }))
         .route_layer(from_fn_with_state(sessions.clone(), authenticate))
         .merge(

@@ -144,19 +144,17 @@ pub async fn execute_chat(
         .as_deref()
         .unwrap_or("https://generativelanguage.googleapis.com/v1beta");
 
-    let (action, query_sep) = if request.stream {
-        ("streamGenerateContent?alt=sse", "&")
+    let action = if request.stream {
+        "streamGenerateContent?alt=sse"
     } else {
-        ("generateContent", "?")
+        "generateContent"
     };
 
     let endpoint = format!(
-        "{}/models/{}:{}{}key={}",
+        "{}/models/{}:{}",
         base_url.trim_end_matches('/'),
         upstream_model,
         action,
-        query_sep,
-        api_key
     );
 
     let mut system_instruction_parts = Vec::new();
@@ -349,6 +347,8 @@ pub async fn execute_chat(
 
     let resp = client
         .post(&endpoint)
+        // Never in the address, which connection errors repeat to clients and logs.
+        .header("x-goog-api-key", api_key)
         .header("Content-Type", "application/json")
         .json(&body)
         .send()

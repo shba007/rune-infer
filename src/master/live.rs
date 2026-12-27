@@ -37,15 +37,19 @@ pub(super) async fn upgrade(
             "A master cannot run models on this device",
         );
     }
+    let sensitive = match super::route::sensitive(&headers) {
+        Ok(sensitive) => sensitive,
+        Err(response) => return *response,
+    };
     let limit = crate::api::live::message_limit();
     upgrade
         .max_message_size(limit)
         .max_frame_size(limit)
         .max_write_buffer_size(limit * 2)
-        .on_upgrade(move |socket| relay(master, socket))
+        .on_upgrade(move |socket| relay(master, socket, sensitive))
 }
 
-async fn relay(master: Arc<Master>, mut socket: WebSocket) {
+async fn relay(master: Arc<Master>, mut socket: WebSocket, sensitive: bool) {
     let limits = &defaults().speech_dialogue;
     let idle = Duration::from_secs(limits.idle_timeout_seconds);
     let io = Duration::from_secs(limits.io_timeout_seconds);
@@ -58,7 +62,11 @@ async fn relay(master: Arc<Master>, mut socket: WebSocket) {
         .filter(|kind| *kind == "session.start")
         .and_then(|_| event.pointer("/session/model"))
         .and_then(serde_json::Value::as_str)
-        .and_then(|model| worker_for(&master, model, true));
+        .and_then(|model| {
+            worker_for(&master, model, true, &|url| {
+                !sensitive || master.is_private(url)
+            })
+        });
     let Some(worker) = selected else {
         emit_error(
             &mut socket,
@@ -114,7 +122,17 @@ async fn relay(master: Arc<Master>, mut socket: WebSocket) {
                 }
             }
             upstream = upstream.next() => {
-                let Some(Ok(upstream)) = upstream else { break };
+                // Ending without a close frame means the worker was lost. Nothing is replayed.
+                let Some(Ok(upstream)) = upstream else {
+                    emit_error(
+                        &mut socket,
+                        io,
+                        "worker_disconnected",
+                        "The worker disconnected during the live session",
+                    )
+                    .await;
+                    break;
+                };
                 let (message, closing) = match upstream {
                     ws::Message::Text(text) => (Message::Text(text.to_string().into()), false),
                     ws::Message::Binary(data) => (Message::Binary(data), false),

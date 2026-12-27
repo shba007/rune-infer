@@ -20,11 +20,7 @@
     },
     "response_content_type": "application/json",
     "profiles": [
-      {
-        "model": "qwen4-35b-a3b-gsq-rco-iq3-s",
-        "engine": "llama-cpp",
-        "evidence": "Completed text reasoning checks through master with the installed IQ3_S export."
-      }
+      { "model": "qwen3.5-4b-q4-k-m", "engine": "llama-cpp", "evidence": "Reviewed local text-chat model." }
     ]
   },
   "image_chat": {
@@ -59,11 +55,7 @@
     },
     "response_content_type": "application/json",
     "profiles": [
-      {
-        "model": "qwen4-35b-a3b-gsq-rco-iq3-s",
-        "engine": "llama-cpp",
-        "evidence": "Catalog declares vision support with the shared BF16 projector. Image latency is unmeasured."
-      }
+      { "model": "qwen3.5-4b-q4-k-m", "engine": "llama-cpp", "evidence": "Catalog declares vision support with its projector. Image latency is unmeasured." }
     ]
   },
   "text_draft": {
@@ -131,7 +123,7 @@
     "path": "/v1/images/generations",
     "request_schema": {"type":"object","required":["model","prompt"],"properties":{"model":{"type":"string"},"prompt":{"type":"string"},"response_format":{"const":"b64_json"}}},
     "response_content_type": "application/json",
-    "profiles": [{"model":"qwen-image-2.1-uncensored-7b-q8-0","engine":"sd-cpp","evidence":"Reviewed Qwen Image 2.1 text-to-image profile."}]
+    "profiles": []
   },
   "speech_generation": {
     "task": "text-to-audio",

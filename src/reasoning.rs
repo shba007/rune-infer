@@ -6,6 +6,7 @@ use std::{collections::BTreeMap, sync::LazyLock};
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum Profile {
+    Keyhole,
     LlamaQwen4,
     LlamaMuse,
     LlamaToggle,
@@ -20,6 +21,9 @@ impl ModelConfig {
             return None;
         }
         let engine = selected.or_else(|| self.engine_plan().first().copied())?;
+        if engine == EngineKind::Keyhole {
+            return Some(Profile::Keyhole);
+        }
         let profile = *profiles().get(self.id.as_str())?;
         (profile.engine() == engine).then_some(profile)
     }
@@ -49,6 +53,7 @@ fn profiles() -> &'static BTreeMap<String, Profile> {
 impl Profile {
     fn engine(self) -> EngineKind {
         match self {
+            Self::Keyhole => EngineKind::Keyhole,
             Self::LlamaQwen4 | Self::LlamaMuse | Self::LlamaToggle => EngineKind::LlamaServer,
             Self::BasaltMuse | Self::BasaltQwen4 | Self::BasaltNone => EngineKind::Basalt,
         }
@@ -56,6 +61,7 @@ impl Profile {
 
     fn levels(self) -> &'static [&'static str] {
         match self {
+            Self::Keyhole => &["none", "low", "medium", "high", "xhigh"],
             Self::LlamaMuse | Self::BasaltMuse => &["low", "medium", "high", "xhigh"],
             Self::BasaltNone | Self::LlamaToggle => &["none"],
             _ => &["none", "low", "high", "xhigh"],
@@ -121,6 +127,7 @@ mod tests {
             let mut info = ModelInfo::new(id);
             profile.advertise(&mut info, None);
             let expected: &[&str] = match profile {
+                Profile::Keyhole => &["none", "low", "medium", "high", "xhigh"],
                 Profile::LlamaMuse | Profile::BasaltMuse => &["low", "medium", "high", "xhigh"],
                 Profile::BasaltNone | Profile::LlamaToggle => &["none"],
                 Profile::BasaltQwen4 | Profile::LlamaQwen4 => &["none", "low", "high", "xhigh"],

@@ -1,0 +1,78 @@
+/* The palette and the pieces every page shares. `:host` covers the shadow root of API activity. */
+:root, :host {
+  color-scheme: dark;
+  --base: #181818;
+  --panel: #262626;
+  --secondary: #303030;
+  --well: #1f1f1f;
+  --hover: #3a3a3a;
+  --chosen: #3b3b3b;
+  --line: rgba(255,255,255,.075);
+  --text: #f6f6f6;
+  --muted: #a6a6a6;
+  --accent: #3cc391;
+  --accent-soft: #21392f;
+  --good: #3cc391;
+  --info: #12bcc6;
+  --warn: #e6b450;
+  --bad: #ff6b72;
+  --pink: #e88bc4;
+  /* Height of the bar fixed to the top of the window. Only a narrow window has one. */
+  --bar: 0px;
+  --mono: ui-monospace, "Cascadia Code", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: "Inter Variable", Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --display: "Inter Variable", Inter, "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* A page's name and purpose, with its controls beside them. */
+.page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px 20px; margin-bottom: 18px; }
+.page-head h1 { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0; font: 600 32px/1.15 var(--display); letter-spacing: -.02em; }
+.page-head p { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* One choice out of a few. */
+.seg { display: inline-flex; padding: 0; border-radius: 999px; background: var(--panel); }
+.seg button { padding: 7px 13px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.seg button:hover:not(:disabled) { background: transparent; color: var(--text); }
+.seg button[aria-pressed="true"] { background: #444; color: var(--text); font-weight: 600; }
+
+.pill { display: inline-flex; align-items: center; gap: 8px; width: fit-content; padding: 4px 12px; border-radius: 999px; background: var(--panel); font: 600 12px/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+.dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7d7d7d; }
+.dot.completed, .dot.live { background: var(--good); }
+.dot.ready { background: var(--info); }
+.dot.in_flight { background: #3b82f6; }
+.dot.limited, .dot.cancelled { background: var(--warn); }
+.dot.failed { background: var(--bad); }
+
+/* A model family's logo, shaped by a mask so it takes the colour of the text. */
+.logo { display: inline-block; flex: none; width: 14px; height: 14px; margin-inline-end: 6px; vertical-align: -2px; background: currentColor; mask: var(--logo) center / contain no-repeat; }
+
+/* On or off, beside its name. */
+.switch { display: inline-flex; align-items: center; gap: 12px; padding: 7px 14px; border-radius: 999px; background: transparent; box-shadow: inset 0 0 0 1px var(--line); font-weight: 600; white-space: nowrap; cursor: pointer; }
+.switch i { position: relative; width: 28px; height: 16px; border-radius: 999px; background: #555; transition: background .2s; }
+.switch i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .2s; }
+.switch[aria-checked="true"] i { background: var(--accent); }
+.switch[aria-checked="true"] i::after { left: 14px; }
+
+summary { padding-block: 3px; }
+
+/* Line icons drawn in the colour of the text. */
+.stroke { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* A finger needs more room than a mouse pointer. */
+@media (pointer: coarse) {
+  button, select, input:not([type="checkbox"], [type="range"]) { min-height: 44px; }
+  /* Smaller text in a field makes a phone zoom in on it. */
+  select, input { font-size: 16px; }
+  .seg button { min-width: 44px; }
+  .switch { padding-block: 9px; }
+  summary { padding-block: 12px; }
+}
+
+@media (max-width: 899px) {
+  :root { --bar: 60px; }
+}
+@media (max-width: 640px) {
+  .page-head h1 { font-size: 26px; }
+}

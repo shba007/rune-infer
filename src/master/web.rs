@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -21,7 +22,7 @@ use super::{
 };
 use crate::config::ModelConfig;
 use crate::model_management::Candidate;
-use crate::schema::BenchmarkMetrics;
+use crate::schema::{BenchmarkMetrics, BenchmarkResult};
 use crate::types::ModelInfo;
 
 const DASHBOARD_HTML: &str = include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/index.html"));
@@ -40,13 +41,33 @@ fn management_timeout(method: &Method, path: &str) -> Duration {
 const MODELS_CANDIDATES_PATH: &str = "/v1/management/model-candidates";
 const MODEL_DOWNLOAD_PATH: &str = "/v1/management/model-download";
 const ENGINES_PATH: &str = "/v1/management/engines";
+const STORAGE_PATH: &str = "/v1/management/storage";
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MasterLogEntry {
-    pub(crate) ts: String,
+    /// Tells lines apart, so that a page can keep the ones it shows.
+    pub(crate) id: u64,
+    /// Unix time in milliseconds, for the reader's own clock.
+    pub(crate) at: i64,
     pub(crate) level: String,
     pub(crate) target: String,
     pub(crate) message: String,
+    /// The request this line is about.
+    pub(crate) request_id: Option<u64>,
+}
+
+impl MasterLogEntry {
+    fn new(level: &str, target: &str, message: String, request_id: Option<u64>) -> Self {
+        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+        Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
+            at: chrono::Utc::now().timestamp_millis(),
+            level: level.to_owned(),
+            target: target.to_owned(),
+            message,
+            request_id,
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -65,13 +86,11 @@ impl LogHistory {
     }
 
     pub(crate) fn push(&self, level: &str, target: &str, message: impl Into<String>) {
-        let entry = MasterLogEntry {
-            ts: chrono::Local::now().format("%H:%M:%S").to_string(),
-            level: level.to_string(),
-            target: target.to_string(),
-            message: message.into(),
-        };
-        Self::push_entry(&self.0, entry);
+        let request = crate::telemetry::current_request_id();
+        Self::push_entry(
+            &self.0,
+            MasterLogEntry::new(level, target, message.into(), request),
+        );
     }
 
     fn push_entry(inner: &Mutex<VecDeque<MasterLogEntry>>, entry: MasterLogEntry) {
@@ -96,31 +115,84 @@ impl LogHistory {
     }
 }
 
+/// The text of an event's fields.
 #[derive(Default)]
-struct LogVisitor {
-    message: String,
-    model: Option<String>,
-    error: Option<String>,
-}
+struct LogVisitor(HashMap<&'static str, String>);
 
 impl Visit for LogVisitor {
     fn record_debug(&mut self, field: &Field, value: &dyn std::fmt::Debug) {
-        let formatted = format!("{value:?}");
-        self.record(field.name(), formatted.trim_matches('"'));
+        let text = format!("{value:?}");
+        self.0
+            .insert(field.name(), text.trim_matches('"').to_owned());
     }
 
     fn record_str(&mut self, field: &Field, value: &str) {
-        self.record(field.name(), value);
+        self.0.insert(field.name(), value.to_owned());
     }
 }
 
 impl LogVisitor {
-    fn record(&mut self, name: &str, value: &str) {
-        match name {
-            "message" => self.message = value.to_string(),
-            "model" => self.model = Some(value.to_string()),
-            "error" if !value.is_empty() => self.error = Some(value.to_string()),
-            _ => {}
+    fn text(&self, name: &str) -> &str {
+        self.0.get(name).map_or("", String::as_str)
+    }
+
+    fn number(&self, name: &str) -> u64 {
+        self.text(name).parse().unwrap_or(0)
+    }
+
+    /// What became of a request, once it has ended.
+    fn outcome(&self) -> Option<(&'static str, String)> {
+        let (model, endpoint) = (self.text("model"), self.text("endpoint"));
+        // Until the model is known, a request carries its endpoint in that place.
+        let named = !model.is_empty() && model != endpoint;
+        let took = match self.number("latency_ms") {
+            ms if ms < 1000 => format!("{ms} ms"),
+            ms => format!("{:.1} s", ms as f64 / 1000.0),
+        };
+        match (self.text("phase"), self.number("status")) {
+            ("succeeded", _) => {
+                let who = if named { model } else { "The master" };
+                let (read, wrote) = (
+                    self.number("prompt_tokens"),
+                    self.number("completion_tokens"),
+                );
+                let tokens = match (read, wrote) {
+                    (0, 0) => String::new(),
+                    (read, 0) => format!(", {read} tokens in"),
+                    (0, wrote) => format!(", {wrote} tokens out"),
+                    (read, wrote) => format!(", {read} tokens in and {wrote} out"),
+                };
+                Some((
+                    "INFO",
+                    format!("{who} answered {endpoint} in {took}{tokens}"),
+                ))
+            }
+            ("failed", 499) => {
+                let what = if named { model } else { "it" };
+                Some((
+                    "INFO",
+                    format!("The client cancelled {endpoint} after {took}, before {what} finished"),
+                ))
+            }
+            ("failed", status) => {
+                let code = self.text("error_code");
+                let why = if code.is_empty() {
+                    self.text("error").to_owned()
+                } else {
+                    code.replace('_', " ")
+                };
+                let whom = if named {
+                    format!(" for {model}")
+                } else {
+                    String::new()
+                };
+                let level = if status >= 500 { "ERROR" } else { "WARN" };
+                Some((
+                    level,
+                    format!("{endpoint} failed{whom} after {took}: {why} (HTTP {status})"),
+                ))
+            }
+            _ => None,
         }
     }
 }
@@ -135,29 +207,39 @@ impl<S: Subscriber> Layer<S> for DashboardLogLayer {
         let meta = event.metadata();
         let mut visitor = LogVisitor::default();
         event.record(&mut visitor);
-        let mut message = visitor.message;
-        if let Some(err) = visitor.error {
-            message.push_str(&format!(" — {err}"));
-        }
-        if let Some(model) = visitor.model
-            && meta.target() == crate::telemetry::AUDIT_TARGET
-            && !model.is_empty()
-        {
-            message = format!("[{model}] {message}");
-        }
-        let level_str = match *meta.level() {
+        let request = Some(visitor.number("request_id"))
+            .filter(|&id| id > 0)
+            .or_else(crate::telemetry::current_request_id);
+        let level = match *meta.level() {
             Level::ERROR => "ERROR",
             Level::WARN => "WARN",
             Level::INFO => "INFO",
             Level::DEBUG => "DEBUG",
             Level::TRACE => "TRACE",
         };
-        let entry = MasterLogEntry {
-            ts: chrono::Local::now().format("%H:%M:%S").to_string(),
-            level: level_str.to_string(),
-            target: meta.target().to_string(),
-            message,
+        let (level, message) = if visitor.text("event") == "request_state" {
+            // The activity page follows a running request; the log says how it ended.
+            let Some(outcome) = visitor.outcome() else {
+                return;
+            };
+            outcome
+        } else if meta.target() == crate::telemetry::AUDIT_TARGET
+            && visitor.number("request_id") > 0
+        {
+            // The end of the request says the same and more.
+            return;
+        } else {
+            let mut message = visitor.text("message").to_owned();
+            for (name, before) in [("model", ": "), ("detail", " — "), ("error", " — ")] {
+                let text = visitor.text(name);
+                if !text.is_empty() {
+                    message.push_str(before);
+                    message.push_str(text);
+                }
+            }
+            (level, message)
         };
+        let entry = MasterLogEntry::new(level, meta.target(), message, request);
         let mut list = sinks.lock().unwrap_or_else(|e| e.into_inner());
         list.retain(|weak| {
             if let Some(arc) = weak.upgrade() {
@@ -175,6 +257,7 @@ pub(super) fn router(state: Arc<Master>) -> Router<Arc<Master>> {
         .route("/", get(index))
         .route("/dashboard/activity.css", get(activity_styles))
         .route("/dashboard/activity.js", get(activity_script))
+        .route("/dashboard/model-icon/{*model}", get(model_icon))
         .route("/dashboard", get(index))
         .route("/dashboard/", get(index))
         .merge(management())
@@ -187,7 +270,11 @@ pub(super) fn management() -> Router<Arc<Master>> {
         .route("/v1/dashboard/logs", get(dashboard_logs))
         .route("/v1/dashboard/logs/clear", post(clear_logs))
         .route("/v1/dashboard/worker/engines", get(worker_engines))
-        .route("/v1/dashboard/worker/storage", get(worker_storage))
+        .route(
+            "/v1/dashboard/worker/storage",
+            get(worker_storage).delete(remove_storage),
+        )
+        .route("/v1/dashboard/monitor", get(monitor))
         .route("/v1/dashboard/worker/transfers", get(worker_transfers))
         .route(
             "/v1/dashboard/worker/transfers/{id}",
@@ -237,6 +324,19 @@ async fn activity_script() -> impl IntoResponse {
     )
 }
 
+/// The dashboard shapes these with a CSS mask, which cannot send the API key.
+/// A model without a family logo gets a plain hexagon.
+async fn model_icon(Path(model): Path<String>) -> impl IntoResponse {
+    const PLAIN: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/></svg>"##;
+    (
+        [
+            (header::CONTENT_TYPE, "image/svg+xml"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        crate::api::icons::svg(&model).unwrap_or(PLAIN),
+    )
+}
+
 async fn index() -> impl IntoResponse {
     ([(header::CACHE_CONTROL, "no-store")], Html(DASHBOARD_HTML))
 }
@@ -270,155 +370,119 @@ struct WorkerCatalogResponse {
     catalog: String,
 }
 
-fn infer_parameter_count(id: &str, name: &str, explicit_params: Option<u64>) -> Option<u64> {
-    if let Some(p) = explicit_params.filter(|&p| p > 0) {
-        return Some(p);
-    }
-    let lower = format!("{} {}", id.to_lowercase(), name.to_lowercase());
-    if lower.contains("gemini-4") {
-        return Some(200_000_000_000);
-    }
-    if lower.contains("gemini-3.8") || lower.contains("flash") {
-        return Some(35_000_000_000);
-    }
-    if lower.contains("nemotron-3.5-super-vl") {
-        return Some(120_000_000_000);
-    }
-    if lower.contains("minicpm-o-4") || lower.contains("minicpm-o-4_5") {
-        return Some(4_500_000_000);
-    }
-    if lower.contains("space-bunny") || lower.contains("dots-3") || lower.contains("apodex") {
-        return Some(8_000_000_000);
-    }
-    for token in lower.split(|c: char| !c.is_alphanumeric() && c != '.') {
-        if let Some(num_str) = token.strip_suffix('b')
-            && let Ok(val) = num_str.parse::<f64>()
-        {
-            return Some((val * 1_000_000_000.0) as u64);
-        }
-        if let Some(num_str) = token.strip_suffix('m')
-            && let Ok(val) = num_str.parse::<f64>()
-        {
-            return Some((val * 1_000_000.0) as u64);
-        }
-    }
-    if lower.contains("yolo")
-        || lower.contains("depth")
-        || lower.contains("sam2")
-        || lower.contains("dino")
-        || lower.contains("matting")
-        || lower.contains("bert")
-    {
-        return Some(250_000_000);
-    }
-    None
+/// The parameter count, or the size a model states in its own name. Never a guess.
+fn parameter_count(id: &str, name: &str, known: Option<u64>) -> Option<u64> {
+    known.filter(|&count| count > 0).or_else(|| {
+        let lower = format!("{id} {name}").to_lowercase();
+        lower
+            .split(|c: char| !c.is_alphanumeric() && c != '.')
+            .find_map(|word| {
+                [('b', 1e9), ('m', 1e6)].iter().find_map(|(unit, scale)| {
+                    let count: f64 = word.strip_suffix(*unit)?.parse().ok()?;
+                    Some((count * scale) as u64)
+                })
+            })
+    })
 }
 
-fn size_tier(
-    id: &str,
-    name: &str,
-    explicit_params: Option<u64>,
-) -> (&'static str, &'static str, u8, Option<u64>) {
-    let p = infer_parameter_count(id, name, explicit_params);
-    match p {
-        Some(v) if v <= 4_000_000_000 => ("TINY", "Tiny (≤4B)", 1, p),
-        Some(v) if v <= 40_000_000_000 => ("SMALL", "Small (4B–40B)", 2, p),
-        Some(v) if v <= 150_000_000_000 => ("MEDIUM", "Medium (40B–150B)", 3, p),
-        Some(_) => ("LARGE", "Large (>150B)", 4, p),
-        None => ("-", "Unknown", 0, None),
-    }
-}
-
-fn classify_real_life_tasks(
-    id: &str,
-    tasks: &[String],
-    capabilities: &[String],
-) -> Vec<(&'static str, &'static str, usize)> {
-    let lower = format!("{} {} {}", id, tasks.join(" "), capabilities.join(" ")).to_lowercase();
-    let mut list = Vec::new();
-    if tasks
-        .iter()
-        .any(|t| t == "text-image-to-image" || t == "image-to-image")
-        || lower.contains("image-edit")
-    {
-        list.push(("Image Edit", "Image Editing", 1));
-    }
-    if tasks.iter().any(|t| t == "text-video-to-text")
-        || lower.contains("video tracking")
-        || lower.contains("video")
-    {
-        list.push(("Video", "Video & Motion", 2));
-    }
-    if lower.contains("3d")
-        || lower.contains("scad")
-        || tasks.iter().any(|t| t == "image-to-depth")
-        || capabilities
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case("depth estimation"))
-    {
-        list.push(("3D & Depth", "3D Modeling & Depth", 3));
-    }
-    if lower.contains("code") || lower.contains("coding") || lower.contains("coder") {
-        list.push(("Code", "Code & CAD", 4));
-    }
-    if lower.contains("agent")
-        || lower.contains("terminal")
-        || lower.contains("computer use")
-        || lower.contains("needle")
-        || (capabilities
-            .iter()
-            .any(|c| c.to_lowercase().contains("tool"))
-            && lower.contains("reasoning"))
-    {
-        list.push(("Agent/Tools", "Computer Use & Tools", 5));
-    }
-    if tasks.iter().any(|t| t.contains("audio"))
-        || capabilities.iter().any(|c| {
-            let cl = c.to_lowercase();
-            cl.contains("audio")
-                || cl.contains("voice")
-                || cl.contains("speech")
-                || cl.contains("diarization")
+/// What a model can do, in the order that matters most. It follows the declared
+/// tasks; capabilities only tell apart models that share a task.
+fn abilities(tasks: &[String], capabilities: &[String]) -> Vec<String> {
+    // Some catalogs repeat the tasks among the capabilities.
+    let says = |word: &str| {
+        capabilities.iter().any(|capability| {
+            !tasks.contains(capability) && capability.to_lowercase().contains(word)
         })
-    {
-        list.push(("Audio", "Audio & Voice", 6));
+    };
+    let mut list: Vec<String> = Vec::new();
+    let mut add = |label: &str| {
+        if !list.iter().any(|known| known == label) {
+            list.push(label.to_owned());
+        }
+    };
+    let chats = tasks.iter().any(|task| {
+        task.ends_with("-to-text") && !matches!(task.as_str(), "audio-to-text" | "speech-to-text")
+    });
+    for task in tasks {
+        let Some((input, output)) = task.rsplit_once("-to-") else {
+            add(task);
+            continue;
+        };
+        let takes = |kind: &str| input.split('-').any(|part| part == kind);
+        match output {
+            "text" if matches!(input, "audio" | "speech") => add("Transcription"),
+            "text" => {
+                if takes("text") {
+                    add("Chat");
+                }
+                if takes("image") {
+                    add("Vision");
+                }
+                if takes("video") {
+                    add("Video input");
+                }
+                if takes("audio") {
+                    add("Audio input");
+                }
+            }
+            "image" if says("upscale") => add("Upscaling"),
+            "image" if takes("image") => add("Image editing"),
+            "image" => add("Image generation"),
+            // A matting model returns the same video with its background removed.
+            "video" if says("matting") => add("Background removal"),
+            "video" if takes("video") => add("Video editing"),
+            "video" => add("Video generation"),
+            "audio" | "speech" if takes("audio") || takes("speech") => add("Voice chat"),
+            "audio" | "speech" if says("music") => add("Music"),
+            "audio" | "speech" => add("Speech"),
+            "matting" => add("Background removal"),
+            "mesh" => add("3D models"),
+            "depth" => add("Depth"),
+            // Several image models answer in the detection format without finding objects.
+            "detection" if says("segmentation") => add("Segmentation"),
+            "detection" if says("pose") => add("Keypoints"),
+            "detection" if says("detect") || says("box") => add("Detection"),
+            "detection" => add("Image analysis"),
+            "segmentation" => add("Segmentation"),
+            // Some models answer in the class format with angles instead of classes.
+            "classification" if says("gaze") => add("Gaze"),
+            "classification" if says("head pose") => add("Head pose"),
+            "classification" => add("Classification"),
+            "embedding" => add("Embeddings"),
+            "ranking" => add("Reranking"),
+            "moderation" => add("Moderation"),
+            "intent" => add("Intents"),
+            "decision" => add("Decisions"),
+            "wakeword" => add("Wake word"),
+            "diarization" => add("Speaker labels"),
+            "vad" => add("Voice detection"),
+            other => add(other),
+        }
     }
-    if tasks.iter().any(|t| t == "text-to-image")
-        || capabilities
-            .iter()
-            .any(|c| c.contains("Photorealism") || c.contains("Turbo Generation"))
-    {
-        list.push(("Image Gen", "Image Generation", 7));
+    if chats && says("tool") {
+        add("Tools");
     }
-    if tasks.iter().any(|t| t == "text-image-to-text")
-        || capabilities
-            .iter()
-            .any(|c| c.eq_ignore_ascii_case("vision"))
-    {
-        list.push(("Vision", "Vision & Multimodal", 8));
-    }
-    if tasks
-        .iter()
-        .any(|t| t.contains("detection") || t.contains("segmentation") || t.contains("matting"))
-        || capabilities.iter().any(|c| {
-            let cl = c.to_lowercase();
-            cl.contains("segmentation") || cl.contains("detection") || cl.contains("matting")
-        })
-    {
-        list.push(("Detection", "Detection & Seg", 9));
-    }
-    if tasks.iter().any(|t| t == "text-to-embedding")
-        || capabilities.iter().any(|c| {
-            let cl = c.to_lowercase();
-            cl.contains("search") || cl.contains("retrieval") || cl.contains("embedding")
-        })
-    {
-        list.push(("Embedding", "Embeddings & Search", 10));
-    }
-    if list.is_empty() {
-        list.push(("Reasoning", "Text & Reasoning", 11));
+    if chats && (says("coding") || says("coder")) {
+        add("Code");
     }
     list
+}
+
+/// Scores that say where they come from: a published source, or a run of our own.
+fn traceable_scores(benchmarks: Option<&BenchmarkMetrics>) -> Vec<&BenchmarkResult> {
+    benchmarks
+        .into_iter()
+        .flat_map(|metrics| &metrics.results)
+        .filter(|result| {
+            let measured_here = result
+                .measured_by
+                .as_deref()
+                .is_some_and(|by| by.starts_with("local"));
+            result.score.is_some()
+                && result.measured_on.is_some()
+                && (result.source_url.is_some() || measured_here)
+        })
+        .collect()
 }
 
 fn resolve_worker(master: &Master, requested: Option<&str>) -> Option<(Url, String)> {
@@ -572,7 +636,10 @@ struct WorkerSummary {
     warm_model_ids: Vec<String>,
     loading_model_ids: Vec<String>,
     capacity: Option<crate::routing::WorkerCapacity>,
-    expires_in_ms: u64,
+    /// Whether it answered lately. A worker that left stays listed as offline.
+    online: bool,
+    /// Time since it last registered or answered.
+    silent_ms: u64,
 }
 
 #[derive(Default, Clone)]
@@ -644,7 +711,7 @@ impl InventoryCache {
                 .filter_map(|entry| entry.try_into().ok())
                 .collect();
         } else {
-            inventory.error = Some(format!("Could not verify catalog on {target}"));
+            inventory.error = Some("Could not read this worker's model catalog.".to_owned());
         }
         if let Ok(resp) = candidates
             && let Ok(list) = resp.json::<Vec<Candidate>>().await
@@ -654,7 +721,7 @@ impl InventoryCache {
                 .map(|item| (item.id.clone(), item))
                 .collect();
         } else {
-            inventory.error = Some(format!("Could not verify install candidates on {target}"));
+            inventory.error = Some("Could not read what this worker can install.".to_owned());
         }
         let inventory = Arc::new(inventory);
         *slot = inventory.error.is_none().then(|| CachedInventory {
@@ -675,6 +742,10 @@ async fn dashboard_state(
     }
 
     let now = Instant::now();
+    let lease = Duration::from_secs(crate::config::defaults().worker_lease_seconds.get());
+    // Two heartbeats may be late before a worker counts as offline.
+    let missed =
+        Duration::from_secs(crate::config::defaults().worker_heartbeat_seconds.get()) * 5 / 2;
     let mut workers_snapshot = Vec::new();
     let mut model_warm_on: HashMap<String, Vec<String>> = HashMap::new();
     let mut model_available_on: HashMap<String, Vec<String>> = HashMap::new();
@@ -708,6 +779,7 @@ async fn dashboard_state(
                     loading_model_ids.push(m.id.clone());
                 }
             }
+            let silent = lease.saturating_sub(worker.expires.saturating_duration_since(now));
             workers_snapshot.push(WorkerSummary {
                 url: url_str,
                 locality: locality_label(locality_rank(worker)),
@@ -716,7 +788,25 @@ async fn dashboard_state(
                 warm_model_ids,
                 loading_model_ids,
                 capacity: worker.capacity.clone(),
-                expires_in_ms: worker.expires.saturating_duration_since(now).as_millis() as u64,
+                online: silent < missed,
+                silent_ms: silent.as_millis() as u64,
+            });
+        }
+        let seen = master
+            .seen
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        for (url, last) in seen.iter().filter(|(url, _)| !pool.contains_key(*url)) {
+            workers_snapshot.push(WorkerSummary {
+                url: url.clone(),
+                locality: last.locality,
+                active_requests: 0,
+                model_ids: Vec::new(),
+                warm_model_ids: Vec::new(),
+                loading_model_ids: Vec::new(),
+                capacity: None,
+                online: false,
+                silent_ms: now.saturating_duration_since(last.at).as_millis() as u64,
             });
         }
         workers_snapshot.sort_by(|a, b| a.url.cmp(&b.url));
@@ -724,8 +814,8 @@ async fn dashboard_state(
         // expired selection leaves the dashboard in fleet-only mode.
         focused_target = match query.worker.as_deref() {
             None => workers_snapshot
-                .first()
-                .and_then(|first| pool.get(&first.url)),
+                .iter()
+                .find_map(|summary| pool.get(&summary.url)),
             Some(requested) => Url::parse(requested)
                 .ok()
                 .and_then(|url| pool.get(url.as_str())),
@@ -739,12 +829,25 @@ async fn dashboard_state(
         });
     }
 
+    // The chosen worker, even while it is offline, so the page can wait for it.
+    let focused = match (&focused_target, query.worker.as_deref()) {
+        (Some((url, ..)), _) => Some(url.to_string()),
+        (None, Some(requested)) => Url::parse(requested)
+            .ok()
+            .map(|url| url.to_string())
+            .filter(|url| workers_snapshot.iter().any(|worker| worker.url == *url)),
+        (None, None) => workers_snapshot.first().map(|worker| worker.url.clone()),
+    };
     let mut remote_models = Vec::new();
     let mut inventory = Arc::new(Inventory::default());
     let mut vram_used_bytes = None;
     let mut vram_total_bytes = None;
     let mut vram_free_bytes = None;
     let mut worker_error = None;
+    let mut answered = None;
+    if focused_target.is_none() && focused.is_some() {
+        worker_error = Some("This worker is offline.".to_owned());
+    }
 
     if let Some((target, api_key, cache)) = &focused_target {
         let models_fut =
@@ -757,18 +860,42 @@ async fn dashboard_state(
         worker_error = inventory.error.clone();
         match models_res {
             Ok(resp) => {
+                answered = Some(true);
                 if let Ok(parsed) = resp.json::<crate::types::ModelsResponse>().await {
                     vram_used_bytes = parsed.vram_used_bytes;
                     vram_total_bytes = parsed.vram_total_bytes;
                     vram_free_bytes = parsed.vram_free_bytes;
                     remote_models = parsed.data;
                 } else {
-                    worker_error = Some(format!("Invalid model inventory from {target}"));
+                    worker_error = Some("This worker sent an unreadable model list.".to_owned());
                 }
             }
-            Err(_) => {
-                worker_error = Some(format!("Could not query models on worker {target}"));
+            Err(reply)
+                if matches!(
+                    reply.status(),
+                    StatusCode::BAD_GATEWAY | StatusCode::GATEWAY_TIMEOUT
+                ) =>
+            {
+                answered = Some(false);
+                worker_error = Some("This worker is not answering.".to_owned());
             }
+            Err(reply) => {
+                worker_error = Some(format!(
+                    "This worker refused to list its models (HTTP {}).",
+                    reply.status().as_u16()
+                ));
+            }
+        }
+    }
+    // A reply just now says more than the last heartbeat.
+    if let Some(online) = answered
+        && let Some(worker) = workers_snapshot
+            .iter_mut()
+            .find(|worker| Some(&worker.url) == focused.as_ref())
+    {
+        worker.online = online;
+        if online {
+            worker.silent_ms = 0;
         }
     }
 
@@ -795,6 +922,13 @@ async fn dashboard_state(
                 "model": record.model,
                 "phase": phase,
                 "ts": record.ts,
+                "started_ms": (record.started_ms > 0).then_some(record.started_ms),
+                "first_token_ms": record.first_token_ms,
+                "cached_tokens": record.cached_tokens,
+                "finish_reason": record.finish_reason,
+                "error_code": record.error_code,
+                "prompt_ms": record.timings.map(|t| t.prompt_ms),
+                "prompt_tokens_per_second": record.timings.and_then(|t| t.prompt_tokens_per_second()),
                 "status": record.status,
                 "latency_ms": record.latency_ms,
                 "prompt_tokens": record.prompt_tokens,
@@ -850,8 +984,8 @@ async fn dashboard_state(
             "server": {
                 "version": env!("CARGO_PKG_VERSION"),
                 "mode": "master",
-                "worker_count": workers_snapshot.len(),
-                "focused_worker": focused_target.as_ref().map(|(u, ..)| u.as_str()),
+                "worker_count": workers_snapshot.iter().filter(|worker| worker.online).count(),
+                "focused_worker": focused,
                 "worker_error": worker_error,
             },
             "performance": {
@@ -922,17 +1056,6 @@ fn build_model_rows(
             .find(|entry| entry.id == model.id);
         let info = local.unwrap_or(&model);
         let name = config.map_or_else(|| model.id.clone(), |m| m.name.clone());
-        let modality = config
-            .map(|m| m.modality.as_str().to_owned())
-            .unwrap_or_else(|| {
-                let input = info.modalities_in.as_deref().unwrap_or_default().join("+");
-                let output = info.modalities_out.as_deref().unwrap_or_default().join("+");
-                if input.is_empty() || output.is_empty() {
-                    "—".into()
-                } else {
-                    format!("{input} → {output}")
-                }
-            });
         let locality = model
             .locality
             .as_deref()
@@ -961,7 +1084,6 @@ fn build_model_rows(
         rows.push(format_model_json(ModelRowArgs {
             id: &model.id,
             name: &name,
-            modality: &modality,
             provider: provider.as_deref(),
             engine: engine.as_deref(),
             engine_display: engine_display.as_deref(),
@@ -974,6 +1096,7 @@ fn build_model_rows(
             loading,
             load_ms,
             vram_mb_estimate: info.vram_mb_estimate,
+            context_tokens: info.context_tokens,
             installed,
             download_bytes,
             requires_live_session,
@@ -988,13 +1111,11 @@ fn build_model_rows(
         if seen.contains(&item.id) {
             continue;
         }
-        let modality = item.tasks.first().cloned().unwrap_or_default();
         let engine_opt = (!item.engine.is_empty()).then_some(item.engine.as_str());
         let engine_display = engine_opt.map(crate::engine_inventory::display_name);
         rows.push(format_model_json(ModelRowArgs {
             id: &item.id,
             name: &item.name,
-            modality: &modality,
             provider: None,
             engine: engine_opt,
             engine_display,
@@ -1007,6 +1128,7 @@ fn build_model_rows(
             loading: false,
             load_ms: None,
             vram_mb_estimate: None,
+            context_tokens: None,
             installed: false,
             download_bytes: Some(item.bytes),
             requires_live_session: engine_opt == Some(crate::inference::engines::speech::NAME),
@@ -1023,7 +1145,6 @@ fn build_model_rows(
 struct ModelRowArgs<'a> {
     id: &'a str,
     name: &'a str,
-    modality: &'a str,
     provider: Option<&'a str>,
     engine: Option<&'a str>,
     engine_display: Option<&'a str>,
@@ -1036,6 +1157,7 @@ struct ModelRowArgs<'a> {
     loading: bool,
     load_ms: Option<u64>,
     vram_mb_estimate: Option<u64>,
+    context_tokens: Option<usize>,
     installed: bool,
     download_bytes: Option<u64>,
     requires_live_session: bool,
@@ -1046,10 +1168,6 @@ struct ModelRowArgs<'a> {
 }
 
 fn format_model_json(args: ModelRowArgs<'_>) -> Value {
-    let (size_badge, size_display, size_rank, inferred_params) =
-        size_tier(args.id, args.name, args.total_params);
-    let real_tasks = classify_real_life_tasks(args.id, args.tasks, args.capabilities);
-    let (primary_task_short, primary_task_display, primary_task_prio) = real_tasks[0];
     let avg_tps = args
         .stats
         .filter(|s| s.tps_n > 0)
@@ -1058,30 +1176,20 @@ fn format_model_json(args: ModelRowArgs<'_>) -> Value {
     json!({
         "id": args.id,
         "name": args.name,
-        "modality": args.modality,
         "provider": args.provider,
         "engine": args.engine,
         "engine_display": args.engine_display,
         "locality": args.locality,
         "capabilities": args.capabilities,
         "tasks": args.tasks,
-        "real_life_tasks": real_tasks.iter().map(|t| t.1).collect::<Vec<_>>(),
-        "primary_task": {
-            "short": primary_task_short,
-            "display": primary_task_display,
-            "priority": primary_task_prio,
-        },
-        "size": {
-            "badge": size_badge,
-            "display": size_display,
-            "rank": size_rank,
-            "params": inferred_params,
-        },
-        "benchmarks": args.benchmarks,
+        "abilities": abilities(args.tasks, args.capabilities),
+        "params": parameter_count(args.id, args.name, args.total_params),
+        "scores": traceable_scores(args.benchmarks),
         "resident": args.resident,
         "loading": args.loading,
         "load_ms": args.load_ms,
         "vram_mb_estimate": args.vram_mb_estimate,
+        "context_tokens": args.context_tokens,
         "installed": args.installed,
         "download_bytes": args.download_bytes,
         "requires_live_session": args.requires_live_session,
@@ -1182,6 +1290,7 @@ async fn worker_engines(
                 "version": if item["installed"] == false { "Not installed" } else { version },
                 "available": item["available_display_version"].as_str(),
                 "action": action,
+                "reason": item["unavailable_reason"].as_str(),
                 "operation": action.and_then(|a| engine_mgmt_path(id, Some(a))),
                 "release": (item["release_check_available"] == true).then(|| engine_mgmt_path(id, Some("release-check"))).flatten(),
                 "remove": (item["installed"] == true && item["managed"] == true).then(|| engine_mgmt_path(id, None)).flatten(),
@@ -1211,7 +1320,7 @@ async fn worker_storage(
         &target,
         &api_key,
         Method::GET,
-        "/v1/management/storage",
+        STORAGE_PATH,
         None,
     )
     .await
@@ -1230,6 +1339,105 @@ async fn worker_storage(
         );
     };
     Json(json!({ "worker": target.as_str(), "entries": entries, "skipped": skipped }))
+        .into_response()
+}
+
+#[derive(Deserialize)]
+struct RemoveStorageBody {
+    path: String,
+    bytes: u64,
+}
+
+/// Deletes files that no model needs. The worker checks that itself.
+async fn remove_storage(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    Query(query): Query<WorkerQuery>,
+    Json(body): Json<RemoveStorageBody>,
+) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let Some((target, api_key)) = action_target(&master, query.worker.as_deref()) else {
+        return api_error(
+            StatusCode::NOT_FOUND,
+            "worker_not_found",
+            "Select a registered worker for this action",
+        );
+    };
+    let payload = json!({ "path": body.path, "bytes": body.bytes });
+    let reply = send_worker_request(
+        &master,
+        &target,
+        &api_key,
+        Method::DELETE,
+        STORAGE_PATH,
+        Some(&payload),
+    );
+    match reply.await {
+        Ok(_) => {
+            master.logs.push(
+                "INFO",
+                "dashboard",
+                format!("Deleted {} on {}", body.path, host(&target)),
+            );
+            Json(json!({ "note": "Deleted" })).into_response()
+        }
+        Err(error) => {
+            let (response, reason) = explained(*error).await;
+            master.logs.push(
+                "WARN",
+                "dashboard",
+                format!(
+                    "{} could not be deleted on {}: {reason}",
+                    body.path,
+                    host(&target)
+                ),
+            );
+            response
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct MonitorQuery {
+    worker: Option<String>,
+    #[serde(default)]
+    after: i64,
+}
+
+/// Tokens written per second on this master, with the hardware readings of one worker.
+async fn monitor(
+    State(master): State<Arc<Master>>,
+    headers: HeaderMap,
+    Query(query): Query<MonitorQuery>,
+) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let path = format!("/v1/management/resources?after={}", query.after);
+    let (mut resources, mut error) = (None, None);
+    if let Some((target, api_key)) = resolve_worker(&master, query.worker.as_deref()) {
+        match send_worker_request(&master, &target, &api_key, Method::GET, &path, None).await {
+            Ok(reply) => match reply.json::<crate::resources::Report>().await {
+                Ok(report) => resources = Some(report),
+                Err(_) => error = Some("The worker sent unreadable hardware data."),
+            },
+            Err(reply) if reply.status() == StatusCode::NOT_FOUND => {
+                error = Some("Update this worker to see its hardware.");
+            }
+            Err(_) => error = Some("This worker is not answering."),
+        }
+    }
+    (
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({
+            "now": chrono::Utc::now().timestamp_millis(),
+            "output": master.request_history.output(),
+            "resources": resources,
+            "error": error,
+        })),
+    )
         .into_response()
 }
 
@@ -1257,7 +1465,7 @@ async fn worker_install_model(
     master.logs.push(
         "INFO",
         "dashboard",
-        format!("Installing model {} on {}", body.id, target),
+        format!("Installing {} on {}", body.id, host(&target)),
     );
     let resp = match send_worker_request(
         &master,
@@ -1294,6 +1502,27 @@ async fn worker_unload_model(
     worker_residency_action(master, headers, id, query, false).await
 }
 
+/// A worker's address without the parts every address has.
+pub(super) fn host(url: &Url) -> &str {
+    url.as_str()
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .trim_end_matches('/')
+}
+
+/// An error response, and the reason it gives.
+async fn explained(response: Response) -> (Response, String) {
+    let (parts, body) = response.into_parts();
+    let body = axum::body::to_bytes(body, 64 * 1024)
+        .await
+        .unwrap_or_default();
+    let reason = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| Some(value.pointer("/error/message")?.as_str()?.to_owned()))
+        .unwrap_or_else(|| format!("HTTP {}", parts.status.as_u16()));
+    (Response::from_parts(parts, body.into()), reason)
+}
+
 async fn worker_residency_action(
     master: Arc<Master>,
     headers: HeaderMap,
@@ -1321,19 +1550,36 @@ async fn worker_residency_action(
     let action_word = if load { "loaded" } else { "unloaded" };
     match send_worker_request(&master, &target, &api_key, Method::POST, &path, None).await {
         Ok(_) => {
+            // The next heartbeat says the same, but only seconds later.
+            let mut pool = master
+                .workers
+                .lock()
+                .unwrap_or_else(|poison| poison.into_inner());
+            let models = pool
+                .values_mut()
+                .filter(|worker| worker.url == target)
+                .flat_map(|worker| &mut worker.models);
+            for model in models.filter(|model| model.id == id) {
+                model.resident = Some(load);
+            }
+            drop(pool);
             let note = format!("{id} {action_word}");
             master
                 .logs
-                .push("INFO", "dashboard", format!("{note} on {target}"));
+                .push("INFO", "dashboard", format!("{note} on {}", host(&target)));
             Json(json!({ "note": note })).into_response()
         }
         Err(e) => {
+            let (response, reason) = explained(*e).await;
             master.logs.push(
                 "WARN",
                 "dashboard",
-                format!("Failed to {action_word} {id} on {target}"),
+                format!(
+                    "{id} could not be {action_word} on {}: {reason}",
+                    host(&target)
+                ),
             );
-            *e
+            response
         }
     }
 }
@@ -1381,7 +1627,7 @@ async fn worker_remove_model(
     };
     master
         .logs
-        .push("INFO", "dashboard", format!("{note} ({target})"));
+        .push("INFO", "dashboard", format!("{note} on {}", host(&target)));
     Json(json!({ "note": note })).into_response()
 }
 
@@ -1424,13 +1670,15 @@ async fn worker_engine_action(
             "Available {} · {detail}",
             available.as_deref().unwrap_or("unknown")
         );
-        master.logs.push("INFO", "dashboard", note.clone());
+        master
+            .logs
+            .push("INFO", "dashboard", format!("{name}: {note}"));
         Json(json!({ "available": available, "detail": detail, "note": note })).into_response()
     } else {
         master.logs.push(
             "INFO",
             "dashboard",
-            format!("Engine {name} {action} started on {target}"),
+            format!("Engine {name} {action} started on {}", host(&target)),
         );
         Json(json!({ "path": path, "status": body })).into_response()
     }
@@ -1467,7 +1715,7 @@ async fn worker_remove_engine(
     let note = format!("Uninstalled {name}");
     master
         .logs
-        .push("INFO", "dashboard", format!("{note} ({target})"));
+        .push("INFO", "dashboard", format!("{note} on {}", host(&target)));
     Json(json!({ "note": note })).into_response()
 }
 
@@ -1617,13 +1865,15 @@ mod tests {
         Arc::new(Master {
             api_key: "master-key".into(),
             registration_key: Some("reg-key".into()),
+            private_workers: Default::default(),
             proxy: ProxyService::new(&cloud),
             cloud,
             client: reqwest::Client::new(),
             workers: Mutex::new(HashMap::new()),
+            seen: Mutex::default(),
             next: AtomicUsize::new(0),
             request_history: RequestHistory::default(),
-            traces: Some(("trace-key".into(), TraceHistory::default())),
+            traces: TraceHistory::default(),
             logs: LogHistory::default(),
         })
     }
@@ -1651,15 +1901,32 @@ mod tests {
         }
         let bundle = include_str!(concat!(env!("RUNE_DASHBOARD_DIST"), "/activity.js"));
         for feature in [
-            "Models Catalog",
-            "Disk Usage",
+            "Speed and requests cover everything this master serves",
+            "Everything this master can run",
+            "Files the models use on disk",
             "API activity",
-            "Request trace",
+            "3D inspector",
         ] {
             assert!(
                 bundle.contains(feature),
                 "missing dashboard feature {feature}"
             );
+        }
+        for (model, mark) in [
+            ("qwen3.5-4b", "<title>Qwen</title>"),
+            ("unsloth%2FQwen3.8-27B", "<title>Qwen</title>"),
+            ("apodex-1.1-mini", "M12 3l8 4.5"),
+        ] {
+            let path = format!("/dashboard/model-icon/{model}");
+            let res = app
+                .clone()
+                .oneshot(AxumRequest::get(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(res.status(), StatusCode::OK);
+            assert_eq!(res.headers()[header::CONTENT_TYPE], "image/svg+xml");
+            let body = axum::body::to_bytes(res.into_body(), 8192).await.unwrap();
+            assert!(String::from_utf8_lossy(&body).contains(mark), "{model}");
         }
         for path in ["/", "/dashboard", "/dashboard/"] {
             let res = app
@@ -1703,6 +1970,235 @@ mod tests {
             management_timeout(&Method::POST, MODEL_DOWNLOAD_PATH),
             inventory
         );
+    }
+
+    #[test]
+    fn log_lines_say_what_happened_and_to_which_request() {
+        use tracing_subscriber::layer::SubscriberExt;
+        let logs = LogHistory::default();
+        logs.register_global();
+        let state = |id: u64, phase: &str, model: &str, status: u64, ms: u64, code: &str| {
+            tracing::info!(target: "audit", event = "request_state", request_id = id, phase,
+                endpoint = %"/v1/log-test", model = %model, status, latency_ms = ms,
+                prompt_tokens = 12_u64, completion_tokens = 34_u64, error = "Not Found",
+                error_code = code, "Request state changed");
+        };
+        tracing::subscriber::with_default(
+            tracing_subscriber::registry().with(DashboardLogLayer),
+            || {
+                state(1, "incoming", "/v1/log-test", 0, 0, "");
+                state(1, "processing", "small", 0, 0, "");
+                tracing::warn!(target: "audit", event = "failed", request_id = 1_u64, "Request failed");
+                state(1, "succeeded", "small", 200, 2140, "");
+                state(2, "failed", "small", 404, 3, "model_not_found");
+                state(3, "failed", "/v1/log-test", 502, 3, "");
+                state(4, "failed", "small", 499, 900, "");
+                tracing::info!(target: "log-test", model = %"small", detail = %"8 GB", "Loaded");
+            },
+        );
+        let lines: Vec<_> = logs
+            .snapshot()
+            .into_iter()
+            .filter(|line| line.message.contains("log-test") || line.target == "log-test")
+            .collect();
+        let shown: Vec<_> = lines
+            .iter()
+            .map(|line| (line.level.as_str(), line.request_id, line.message.as_str()))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                (
+                    "INFO",
+                    Some(1),
+                    "small answered /v1/log-test in 2.1 s, 12 tokens in and 34 out"
+                ),
+                (
+                    "WARN",
+                    Some(2),
+                    "/v1/log-test failed for small after 3 ms: model not found (HTTP 404)"
+                ),
+                (
+                    "ERROR",
+                    Some(3),
+                    "/v1/log-test failed after 3 ms: Not Found (HTTP 502)"
+                ),
+                (
+                    "INFO",
+                    Some(4),
+                    "The client cancelled /v1/log-test after 900 ms, before small finished"
+                ),
+                ("INFO", None, "Loaded: small — 8 GB"),
+            ]
+        );
+        assert!(lines.windows(2).all(|pair| pair[0].id < pair[1].id));
+    }
+
+    #[test]
+    fn abilities_follow_the_declared_tasks() {
+        let of = |tasks: &[&str], capabilities: &[&str]| {
+            let owned = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
+            abilities(&owned(tasks), &owned(capabilities)).join(", ")
+        };
+        for (tasks, capabilities, expected) in [
+            (&["text-to-text"][..], &["Chat"][..], "Chat"),
+            (
+                &["text-to-text", "text-image-to-text", "text-video-to-text"],
+                &["Tool Call", "Agentic Coding"],
+                "Chat, Vision, Video input, Tools, Code",
+            ),
+            // Its capability names code, but it only returns vectors.
+            (&["text-to-embedding"], &["Code Retrieval"], "Embeddings"),
+            (&["text-to-ranking"], &["Reranking"], "Reranking"),
+            (&["text-to-audio"], &["Music Generation"], "Music"),
+            (&["text-to-audio"], &["Speech Generation"], "Speech"),
+            (&["audio-to-text"], &["Multilingual"], "Transcription"),
+            (&["image-to-image"], &["Image Upscale"], "Upscaling"),
+            (
+                &["text-to-image", "text-image-to-image", "image-to-image"],
+                &[],
+                "Image generation, Image editing",
+            ),
+            (
+                &["image-to-matting", "video-to-video"],
+                &["Portrait Matting"],
+                "Background removal",
+            ),
+            (&["image-to-mesh"], &[], "3D models"),
+            (&["image-to-classification"], &["Vision"], "Classification"),
+            (
+                &["image-to-classification"],
+                &["Vision", "Gaze Estimation"],
+                "Gaze",
+            ),
+            (
+                &["image-to-classification"],
+                &["Vision", "Head Pose Estimation"],
+                "Head pose",
+            ),
+            (
+                &["image-to-detection"],
+                &["Object Detection", "image-to-detection"],
+                "Detection",
+            ),
+            (
+                &["image-to-detection"],
+                &["Instance Segmentation"],
+                "Segmentation",
+            ),
+            (&["image-to-detection"], &["Pose Estimation"], "Keypoints"),
+            (
+                &["image-to-detection"],
+                &["Vision", "image-to-detection"],
+                "Image analysis",
+            ),
+            (&[], &["Vision"], ""),
+        ] {
+            assert_eq!(of(tasks, capabilities), expected, "{tasks:?}");
+        }
+    }
+
+    #[test]
+    fn sizes_and_scores_are_never_made_up() {
+        assert_eq!(parameter_count("a-7b", "", Some(9)), Some(9));
+        assert_eq!(
+            parameter_count("kokoro-82m-q8-0", "", None),
+            Some(82_000_000)
+        );
+        assert_eq!(parameter_count("qwen3.5-0.8b", "", None), Some(800_000_000));
+        for id in ["gemini-4-carbon", "dinov2-giant", "yolo26x"] {
+            assert_eq!(parameter_count(id, "", None), None, "{id}");
+        }
+        let metrics: BenchmarkMetrics = serde_json::from_value(json!({
+            "index_name": "Headline", "score": 99.0,
+            "results": [
+                {"domain": "a", "benchmark": "Published", "score": 1.0, "measured_by": "vendor",
+                 "measured_on": "2026-11-21", "source_url": "https://example.com"},
+                {"domain": "b", "benchmark": "Measured here", "score": 2.0,
+                 "measured_by": "local-promptfoo", "measured_on": "2026-11-21"},
+                {"domain": "c", "benchmark": "Unsourced", "score": 3.0},
+                {"domain": "d", "benchmark": "Unscored", "score": null}
+            ]
+        }))
+        .unwrap();
+        let kept: Vec<_> = traceable_scores(Some(&metrics))
+            .iter()
+            .map(|result| result.benchmark.as_str())
+            .collect();
+        assert_eq!(kept, ["Published", "Measured here"]);
+        assert!(traceable_scores(None).is_empty());
+    }
+
+    #[tokio::test]
+    async fn stopped_workers_stay_listed_as_offline() {
+        // A port that was just free, so nothing answers on it.
+        let port = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        let origin = format!("http://127.0.0.1:{port}/");
+        let master = test_master();
+        let app = crate::master::router(master.clone());
+        let registered = app
+            .clone()
+            .oneshot(
+                AxumRequest::post(crate::routing::REGISTRATION_PATH)
+                    .header(header::AUTHORIZATION, "Bearer reg-key")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        json!({"url": origin, "api_key": "worker-key", "models": [{
+                            "id": "silent-model", "object": "model", "created": 0,
+                            "owned_by": "test", "permission": [], "root": "silent-model"
+                        }]})
+                        .to_string(),
+                    ))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(registered.status(), StatusCode::NO_CONTENT);
+        let state = |query: String| {
+            let app = app.clone();
+            async move {
+                let reply = app
+                    .oneshot(
+                        AxumRequest::get(format!("/v1/dashboard/state{query}"))
+                            .header(header::AUTHORIZATION, "Bearer master-key")
+                            .body(Body::empty())
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap();
+                let body = to_bytes(reply.into_body(), 128 * 1024).await.unwrap();
+                serde_json::from_slice::<Value>(&body).unwrap()
+            }
+        };
+
+        // Still registered, but it does not answer.
+        let body = state(String::new()).await;
+        assert_eq!(body["server"]["focused_worker"], origin.as_str());
+        assert_eq!(
+            body["server"]["worker_error"],
+            "This worker is not answering."
+        );
+        assert_eq!(body["workers"][0]["online"], false);
+        assert_eq!(body["workers"][0]["model_ids"][0], "silent-model");
+
+        // Dropped from routing. It stays listed and chosen until it returns.
+        master.workers.lock().unwrap().clear();
+        for query in [String::new(), format!("?worker={origin}")] {
+            let body = state(query).await;
+            assert_eq!(body["server"]["worker_count"], 0);
+            assert_eq!(body["server"]["focused_worker"], origin.as_str());
+            assert_eq!(body["server"]["worker_error"], "This worker is offline.");
+            assert_eq!(body["workers"][0]["url"], origin.as_str());
+            assert_eq!(body["workers"][0]["online"], false);
+            assert_eq!(body["workers"][0]["locality"], "local");
+        }
+        let body = state("?worker=http://never.invalid/".into()).await;
+        assert!(body["server"]["focused_worker"].is_null());
+        assert!(body["server"]["worker_error"].is_null());
     }
 
     #[tokio::test]
@@ -1772,12 +2268,22 @@ mod tests {
                         "available_display_version": "b13100",
                         "update_available": true,
                         "release_check_available": true
+                    }, {
+                        "name": "trellis-cpp",
+                        "installed": false,
+                        "unavailable_reason": "Only for Windows on x64"
                     }]
                 })),
                 (Method::GET, "/v1/management/storage") => Json(json!([
                     [{"label": "qwen/unbound", "bytes": 4096, "children": []}],
                     0
                 ])),
+                (Method::DELETE, STORAGE_PATH) => {
+                    let body = to_bytes(req.into_body(), 1024).await.unwrap();
+                    let body: Value = serde_json::from_slice(&body).unwrap();
+                    assert_eq!(body, json!({ "path": "/models/old", "bytes": 4096 }));
+                    Json(Value::Null)
+                }
                 (Method::POST, "/v1/management/models/qwen4-unbound-35b-a3b-nvfp4/load") => {
                     Json(json!({"changed": true}))
                 }
@@ -1809,6 +2315,7 @@ mod tests {
                 url: origin.clone(),
                 api_key: "worker-key".into(),
                 models: vec![model_info],
+                blocked: Default::default(),
                 capacity: Some(crate::routing::WorkerCapacity {
                     max_loaded_models: 1,
                     loaded_count: 1,
@@ -1837,6 +2344,8 @@ mod tests {
                 .unwrap();
         assert_eq!(body["server"]["worker_count"], 1);
         assert_eq!(body["performance"]["vram_total_bytes"], 24_000_000_000u64);
+        assert_eq!(body["workers"][0]["online"], true);
+        assert_eq!(body["workers"][0]["silent_ms"], 0);
         assert!(
             body["models"]
                 .as_array()
@@ -1883,6 +2392,8 @@ mod tests {
             serde_json::from_slice(&to_bytes(eng_res.into_body(), 16 * 1024).await.unwrap())
                 .unwrap();
         assert_eq!(eng_json["engines"][0]["action"], "update");
+        assert!(eng_json["engines"][0]["reason"].is_null());
+        assert_eq!(eng_json["engines"][1]["reason"], "Only for Windows on x64");
 
         let sto_res = app
             .clone()
@@ -1895,6 +2406,29 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(sto_res.status(), StatusCode::OK);
+        // A worker from before files were judged offers nothing to delete.
+        let sto_json: Value =
+            serde_json::from_slice(&to_bytes(sto_res.into_body(), 16 * 1024).await.unwrap())
+                .unwrap();
+        assert_eq!(sto_json["entries"][0]["removable"], false);
+        assert!(sto_json["entries"][0].get("usage").is_none());
+        for (suffix, expected) in [
+            (String::new(), StatusCode::NOT_FOUND),
+            (format!("?worker={origin}"), StatusCode::OK),
+        ] {
+            let result = app
+                .clone()
+                .oneshot(
+                    AxumRequest::delete(format!("/v1/dashboard/worker/storage{suffix}"))
+                        .header(header::AUTHORIZATION, "Bearer master-key")
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{"path":"/models/old","bytes":4096}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(result.status(), expected);
+        }
 
         for suffix in ["", "?worker=", "?worker=http://offline.invalid/"] {
             let result = app

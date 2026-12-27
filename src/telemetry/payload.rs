@@ -4,7 +4,7 @@ use base64::Engine;
 use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -15,27 +15,103 @@ use tokio_stream::StreamExt;
 static LOG: OnceLock<PayloadLog> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// The log is a queue of this many files, so dropping the oldest loses a tenth of it.
+const PARTS: u64 = 10;
+
 #[derive(Clone)]
 struct PayloadLog(Arc<Writer>);
 struct Writer {
-    file: Mutex<File>,
+    file: Mutex<Queue>,
     session: String,
     failed: AtomicBool,
 }
+
+/// The newest entries are in `path`, older ones in `path.1` to `path.9`.
+struct Queue {
+    path: PathBuf,
+    file: File,
+    size: u64,
+    max_bytes: u64,
+}
+impl Queue {
+    fn open(path: &Path, max_bytes: u64) -> io::Result<Self> {
+        let file = open_file(path)?;
+        let mut queue = Self {
+            path: path.to_owned(),
+            size: file.metadata()?.len(),
+            file,
+            max_bytes,
+        };
+        if queue.size > queue.part_bytes() {
+            queue.start_file()?;
+        }
+        queue.drop_oldest()?;
+        Ok(queue)
+    }
+    fn part_bytes(&self) -> u64 {
+        self.max_bytes / PARTS
+    }
+    fn older(&self, part: u64) -> PathBuf {
+        let mut name = self.path.clone().into_os_string();
+        name.push(format!(".{part}"));
+        name.into()
+    }
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        if self.size > 0 && self.size + bytes.len() as u64 > self.part_bytes() {
+            self.start_file()?;
+            self.drop_oldest()?;
+        }
+        self.file.write_all(bytes)?;
+        self.size += bytes.len() as u64;
+        Ok(())
+    }
+    /// Moves every file one place back. The one in the last place is overwritten.
+    fn start_file(&mut self) -> io::Result<()> {
+        for part in (1..PARTS - 1).rev() {
+            if self.older(part).exists() {
+                std::fs::rename(self.older(part), self.older(part + 1))?;
+            }
+        }
+        std::fs::rename(&self.path, self.older(1))?;
+        self.file = open_file(&self.path)?;
+        self.size = 0;
+        Ok(())
+    }
+    /// Files from before there was a limit, or from a higher one, can still be too large.
+    fn drop_oldest(&self) -> io::Result<()> {
+        let mut total = self.part_bytes();
+        for part in 1..PARTS {
+            let path = self.older(part);
+            let Ok(metadata) = std::fs::metadata(&path) else {
+                continue;
+            };
+            total += metadata.len();
+            if total > self.max_bytes {
+                std::fs::remove_file(path)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn open_file(path: &Path) -> io::Result<File> {
+    if std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.file_type().is_file()) {
+        return Err(io::Error::other("Payload log must be a regular file"));
+    }
+    let mut options = OpenOptions::new();
+    options.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 impl PayloadLog {
-    fn open(path: &Path) -> io::Result<Self> {
-        if std::fs::symlink_metadata(path).is_ok_and(|metadata| !metadata.file_type().is_file()) {
-            return Err(io::Error::other("Payload log must be a regular file"));
-        }
-        let mut options = OpenOptions::new();
-        options.create(true).append(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
+    fn open(path: &Path, max_bytes: u64) -> io::Result<Self> {
         Ok(Self(Arc::new(Writer {
-            file: Mutex::new(options.open(path)?),
+            file: Mutex::new(Queue::open(path, max_bytes)?),
             session: format!(
                 "{}-{}",
                 std::process::id(),
@@ -57,12 +133,11 @@ impl PayloadLog {
         let result = (|| -> io::Result<()> {
             let mut bytes = serde_json::to_vec(&record)?;
             bytes.push(b'\n');
-            let mut file = self
-                .0
+            self.0
                 .file
                 .lock()
-                .map_err(|_| io::Error::other("Payload log lock poisoned"))?;
-            file.write_all(&bytes)
+                .map_err(|_| io::Error::other("Payload log lock poisoned"))?
+                .write(&bytes)
         })();
         if let Err(error) = result {
             if !self.0.failed.swap(true, Ordering::Relaxed) {
@@ -73,7 +148,8 @@ impl PayloadLog {
 }
 
 pub fn init(path: impl AsRef<Path>) -> io::Result<()> {
-    let log = PayloadLog::open(path.as_ref())?;
+    let max_bytes = crate::config::defaults().request_log_max_bytes.get();
+    let log = PayloadLog::open(path.as_ref(), max_bytes)?;
     LOG.set(log).map_err(|_| {
         io::Error::new(
             io::ErrorKind::AlreadyExists,
@@ -189,8 +265,71 @@ mod tests {
             "rune-payload-{}.log",
             crate::setup::generate_api_key()
         ));
-        let log = PayloadLog::open(&path).unwrap();
+        let log = PayloadLog::open(&path, u64::MAX).unwrap();
         (path, log)
+    }
+
+    #[test]
+    fn the_log_is_a_queue_that_drops_its_oldest_entries() {
+        let folder =
+            std::env::temp_dir().join(format!("rune-log-{}", crate::setup::generate_api_key()));
+        std::fs::create_dir(&folder).unwrap();
+        let path = folder.join("requests.log");
+        let files = || {
+            let mut files: Vec<_> = std::fs::read_dir(&folder)
+                .unwrap()
+                .map(|file| file.unwrap())
+                .map(|file| (file.file_name(), file.metadata().unwrap().len()))
+                .collect();
+            files.sort();
+            files
+        };
+        let ids = || -> Vec<u64> {
+            (1..PARTS)
+                .rev()
+                .map(|part| folder.join(format!("requests.log.{part}")))
+                .chain([path.clone()])
+                .filter(|file| file.exists())
+                .flat_map(|file| records(&file))
+                .map(|record| record["request_id"].as_u64().unwrap())
+                .collect()
+        };
+        let add = |log: &PayloadLog, range: std::ops::Range<u64>| {
+            for id in range {
+                log.record(id, "request", "start", serde_json::json!({}));
+            }
+        };
+
+        // A log from before there was a limit is dropped whole.
+        std::fs::write(&path, vec![b'x'; 60_000]).unwrap();
+        let log = PayloadLog::open(&path, 20_000).unwrap();
+        assert_eq!(files(), [("requests.log".into(), 0)]);
+
+        add(&log, 0..500);
+        assert_eq!(files().len() as u64, PARTS);
+        assert!(files().iter().map(|(_, size)| size).sum::<u64>() <= 20_000);
+        let kept = ids();
+        assert!(kept[0] > 0, "the oldest left");
+        assert!(kept.len() > 80, "most of the space is used: {}", kept.len());
+        assert_eq!(
+            kept,
+            (kept[0]..500).collect::<Vec<_>>(),
+            "nothing in between is lost"
+        );
+
+        // A restart goes on where the log ended.
+        drop(log);
+        let log = PayloadLog::open(&path, 20_000).unwrap();
+        assert_eq!(ids(), kept);
+        add(&log, 500..501);
+        assert_eq!(ids().last(), Some(&500));
+
+        // So does a lower limit, with fewer entries.
+        drop(log);
+        drop(PayloadLog::open(&path, 10_000).unwrap());
+        assert!(files().iter().map(|(_, size)| size).sum::<u64>() <= 10_000);
+        assert_eq!(ids().last(), Some(&500));
+        std::fs::remove_dir_all(folder).unwrap();
     }
     fn records(path: &Path) -> Vec<serde_json::Value> {
         std::fs::read_to_string(path)
