@@ -6,5 +6,8 @@
     "build": "bun run --filter @rune-demo/web build",
     "check": "bun run --filter @rune-demo/web check",
     "start": "bun run build && bun run packages/server/index.ts"
+  },
+  "overrides": {
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4001"
   }
 }

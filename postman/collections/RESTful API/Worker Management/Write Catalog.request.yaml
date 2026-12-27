@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Replace the worker catalog. Send the revision from Read Catalog."
+url: "{{worker_url}}/v1/management/catalog"
+method: PUT
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "revision": "<revision from Read Catalog>",
+      "catalog": "<catalog.json text from Read Catalog>"
+    }
+examples: ".resources/Write Catalog.resources/examples"
+order: 20030

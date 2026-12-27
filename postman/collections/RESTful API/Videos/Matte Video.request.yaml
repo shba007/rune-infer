@@ -1,0 +1,28 @@
+$kind: http-request
+name: Matte Video
+description: |-
+  BEN3 requires FFmpeg on the worker. Override matting_video_data_url with MP4 or WebM, up to 16 MiB, 1080p, 60 frames and 1–30 fps. Returns transparent VP9 WebM.
+url: "{{base_url}}/v1/inference"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{api_key}}
+body:
+  type: json
+  content: |-
+    {
+      "type": "video_matting",
+      "model": "{{portrait_matting_model}}",
+      "video": "{{matting_video_data_url}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Matte Video", () => {
+        pm.response.to.have.status(200);
+        const m = pm.response.json();
+        pm.expect(m.video).to.match(/^data:video[/]webm;base64,.+/);
+        pm.expect(m.frame_count).to.be.above(0);
+      });
+order: 5110
+examples: ".resources/Matte Video.resources/examples"

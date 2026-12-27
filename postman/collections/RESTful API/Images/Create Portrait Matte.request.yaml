@@ -1,0 +1,29 @@
+$kind: http-request
+name: Create Portrait Matte
+description: |-
+  BEN3 returns a grayscale PNG aligned to the input. Override portrait_image_data_url with a PNG, JPEG or WebP data URI. White is foreground.
+url: "{{base_url}}/v1/inference"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{api_key}}
+body:
+  type: json
+  content: |-
+    {
+      "type": "portrait_matting",
+      "model": "{{portrait_matting_model}}",
+      "image": "{{portrait_image_data_url}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Create Portrait Matte", () => {
+        pm.response.to.have.status(200);
+        const m = pm.response.json();
+        pm.expect(m.alpha_matte).to.match(/^data:image[/]png;base64,.+/);
+        pm.expect(m.width).to.be.above(0);
+        pm.expect(m.height).to.be.above(0);
+      });
+order: 3306
+examples: ".resources/Create Portrait Matte.resources/examples"

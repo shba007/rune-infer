@@ -1,71 +1,71 @@
 name: Globals
 values:
   - key: base_url
-    value: http://127.0.0.1:8080
+    value: "http://127.0.0.1:8081"
     enabled: true
   - key: api_key
-    value: sk-rune-local-test-key
+    value: ""
     enabled: true
   - key: chat_model
-    value: gemma-4-12b-it
+    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
     enabled: true
   - key: omni_model
-    value: gemma-4-12b-it
+    value: ""
     enabled: true
   - key: vision_model
-    value: qwen3.8-27b
+    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
     enabled: true
   - key: image_model
-    value: z-image
+    value: "minimax-h3-image-33.1b-q3-k-m"
     enabled: true
   - key: video_model
-    value: wan2.2-ti2v-5b
+    value: "wan2.2-ti2v-5b-q8-0"
     enabled: true
   - key: depth_model
-    value: depth-anything-v2-small-fp32
+    value: "depth-anything-v2-large"
     enabled: true
   - key: asr_model
-    value: parakeet-tdt-0.6b-v3
+    value: "whisper-large-v3"
     enabled: true
   - key: tts_model
-    value: audio8-tts-preview-0.6b
+    value: "fish-audio-s2-pro"
     enabled: true
   - key: embedding_model
-    value: granite-embedding-311m-multilingual-r2
+    value: "qwen3-embedding-4b-q4-k-m"
     enabled: true
   - key: moderation_model
-    value: gliguard-LLMGuardrails-300M
+    value: "gliguard-llmguardrails-300m"
     enabled: true
   - key: decision_model
-    value: liquid-d1-3b
+    value: bison-1-31b-q2-k
     enabled: true
   - key: detection_model
-    value: yolo-11x-detection
+    value: "rex-omni-3b-ud-iq4-xs"
     enabled: true
   - key: grounding_model
-    value: grounding-dino-base
+    value: ""
     enabled: true
   - key: image_embedding_model
-    value: clip-vit-large-patch14
+    value: ""
     enabled: true
   - key: ocr_model
-    value: got-ocr-2.0
+    value: "paddleocr-vl-1.6-0.9b-bf16"
     enabled: true
   - key: upscale_model
-    value: real-esrgan-x4plus
+    value: "kandinsky-imagesr-2.0-4b-bf16"
     enabled: true
   - key: restoration_model
-    value: codeformer-v0.1
+    value: ""
     enabled: true
   - key: style_model
-    value: neural-style-v2
+    value: ""
     enabled: true
   - key: nlu_model
     value: mmbert32k-intent-classifier-merged
     enabled: true
   - key: s2st_model
-    value: seamless-m4t-v2-large
+    value: ""
     enabled: true
   - key: diarization_model
-    value: nemotron-3-diarization
+    value: "nemotron-3-diarization-100m-q8-0"
     enabled: true

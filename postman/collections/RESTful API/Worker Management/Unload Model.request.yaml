@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Unload a model from memory."
+url: "{{worker_url}}/v1/management/models/{{worker_model_id}}/unload"
+method: POST
+examples: ".resources/Unload Model.resources/examples"
+order: 20180

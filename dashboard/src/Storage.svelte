@@ -107,7 +107,7 @@
         <button aria-pressed={idle} onclick={() => idle = true}>Not used</button>
       </div>
     {/if}
-    <button id="sto-rescan" class="icon" aria-label="Scan again" title="Scan again" disabled={!view.ready || storage.reading} onclick={onscan}><svg viewBox="0 0 24 24" class="stroke"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg></button>
+    <button id="sto-rescan" class="icon" aria-label="Scan again" title="Scan again" disabled={!view.ready || storage.reading} onclick={onscan}><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M17.7 6.300A8 8 0 1 0 19.800 14h-2.200A6 6 0 1 1 16.200 7.800L13 11h7V4z" /></svg></button>
   </div>
 </header>
 {#if storage.error && storage.entries.length}<p class="warn mb-3" role="status">Could not scan again: {storage.error} Showing the last list.</p>{/if}

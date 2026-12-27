@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Dedicated route. Takes the same fields as /v1/inference with type mesh_generation, without type."
+url: "{{base_url}}/v1/meshes/generations"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "{{mesh_model}}",
+      "image": "{{portrait_image_data_url}}"
+    }
+examples: ".resources/Generate Mesh Route.resources/examples"
+order: 9110

@@ -1,0 +1,19 @@
+$kind: http-example
+name: "409 Conflict"
+request:
+  url: "{{worker_url}}/v1/management/transfers/unknown-transfer"
+  method: DELETE
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      Transfer finished or was replaced. Refresh the transfer list.
+order: 4090

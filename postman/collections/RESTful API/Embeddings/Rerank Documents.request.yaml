@@ -1,0 +1,22 @@
+$kind: http-request
+description: "Order documents by relevance to a query."
+url: "{{base_url}}/v1/rerank"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "qwen3-reranker-0.6b-q4-k-m",
+      "query": "outdoor seating",
+      "documents": [
+        "Garden benches",
+        "Indoor lighting",
+        "Patio chairs"
+      ],
+      "top_n": 2
+    }
+examples: ".resources/Rerank Documents.resources/examples"
+order: 5100

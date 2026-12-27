@@ -170,10 +170,9 @@ async fn live_native_cpu_depth_through_primitive_api() {
         listing["data"][0]["tasks"],
         serde_json::json!(["image-to-depth"])
     );
-    let definition = include_str!(
-        "../postman/collections/Rune Infer REST API/Images/Estimate Depth.request.yaml"
-    )
-    .replace("\r\n", "\n");
+    let definition =
+        include_str!("../postman/collections/RESTful API/Images/Estimate Depth.request.yaml")
+            .replace("\r\n", "\n");
     assert!(definition.contains("    value: '{{depth_model}}'\n    disabled: false"));
     let body = definition
         .split("  content: |-\n")

@@ -1,0 +1,180 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/resources?after=0"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "machine": {
+          "cpu": "12th Gen Intel(R) Core(TM) i5-12400F",
+          "cores": 6,
+          "threads": 12,
+          "container": false
+        },
+        "threads": [
+          79.84496124031008,
+          57.36434108527132,
+          80.62015503875969,
+          63.565891472868216,
+          72.86821705426357,
+          65.89147286821705,
+          82.94573643410853,
+          63.565891472868216
+        ],
+        "models_total": 536870903808,
+        "models_free": 64435838976,
+        "samples": [
+          {
+            "at": 1798375803347,
+            "cpu": 55.912596401028274,
+            "own_cpu": 10.089974293059125,
+            "own_memory": 444243968,
+            "memory_used": 28179484672,
+            "memory_total": 34186326016,
+            "swap_used": 15523024896,
+            "swap_total": 66224529408,
+            "disk_read": 50387549.704190984,
+            "disk_write": 2661391.980024652,
+            "net_in": 4963.604364799892,
+            "net_out": 26298.429835747567,
+            "gpus": [
+              {
+                "name": "NVIDIA GeForce RTX 5060 Ti",
+                "load": 100,
+                "memory_used": 3080716288,
+                "memory_total": 17103323136,
+                "temperature": 59.92,
+                "power": 138.35,
+                "power_limit": 180,
+                "clock_mhz": 2895,
+                "fan": 37,
+                "pcie": "PCIe 4.0 x8"
+              }
+            ]
+          },
+          {
+            "at": 1798375805367,
+            "cpu": 78.35051546391753,
+            "own_cpu": 4.832474226804123,
+            "own_memory": 443498496,
+            "memory_used": 28557500416,
+            "memory_total": 34186326016,
+            "swap_used": 15523016704,
+            "swap_total": 66224529408,
+            "disk_read": 67586338.62237139,
+            "disk_write": 4280799.328867533,
+            "net_in": 1898.637510987715,
+            "net_out": 2008.5456015846569,
+            "gpus": [
+              {
+                "name": "NVIDIA GeForce RTX 5060 Ti",
+                "load": 100,
+                "memory_used": 3078619136,
+                "memory_total": 17103323136,
+                "temperature": 60.44,
+                "power": 138.11,
+                "power_limit": 180,
+                "clock_mhz": 2895,
+                "fan": 38,
+                "pcie": "PCIe 4.0 x8"
+              }
+            ]
+          },
+          {
+            "at": 1798375807388,
+            "cpu": 99.8062015503876,
+            "own_cpu": 2.9069767441860463,
+            "own_memory": 443518976,
+            "memory_used": 28757762048,
+            "memory_total": 34186326016,
+            "swap_used": 15523016704,
+            "swap_total": 66224529408,
+            "disk_read": 71242802.85197896,
+            "disk_write": 15357939.399159731,
+            "net_in": 6773.029264812969,
+            "net_out": 9057.107398700342,
+            "gpus": [
+              {
+                "name": "NVIDIA GeForce RTX 5060 Ti",
+                "load": 99,
+                "memory_used": 3016753152,
+                "memory_total": 17103323136,
+                "temperature": 60.61,
+                "power": 135.77,
+                "power_limit": 180,
+                "clock_mhz": 2887,
+                "fan": 38,
+                "pcie": "PCIe 4.0 x8"
+              }
+            ]
+          },
+          {
+            "at": 1798375809402,
+            "cpu": 79.06976744186046,
+            "own_cpu": 3.8113695090439275,
+            "own_memory": 443518976,
+            "memory_used": 28280258560,
+            "memory_total": 34186326016,
+            "swap_used": 15520239616,
+            "swap_total": 66224529408,
+            "disk_read": 14230423.880223533,
+            "disk_write": 10709677.707642326,
+            "net_in": 22325.89591923216,
+            "net_out": 88757.93554351445,
+            "gpus": [
+              {
+                "name": "NVIDIA GeForce RTX 5060 Ti",
+                "load": 99,
+                "memory_used": 3072327680,
+                "memory_total": 17103323136,
+                "temperature": 60.82,
+                "power": 137.62,
+                "power_limit": 180,
+                "clock_mhz": 2880,
+                "fan": 38,
+                "pcie": "PCIe 4.0 x8"
+              }
+            ]
+          },
+          {
+            "at": 1798375811417,
+            "cpu": 39.715394566623544,
+            "own_cpu": 1.6817593790426908,
+            "own_memory": 443518976,
+            "memory_used": 28352802816,
+            "memory_total": 34186326016,
+            "swap_used": 15520231424,
+            "swap_total": 66224529408,
+            "disk_read": 3155045.5548166716,
+            "disk_write": 14463314.154220784,
+            "net_in": 21170.49317732156,
+            "net_out": 15333.300055444402,
+            "gpus": [
+              {
+                "name": "NVIDIA GeForce RTX 5060 Ti",
+                "load": 100,
+                "memory_used": 3169845248,
+                "memory_total": 17103323136,
+                "temperature": 59.23,
+                "power": 137.29,
+                "power_limit": 180,
+                "clock_mhz": 2895,
+                "fan": 38,
+                "pcie": "PCIe 4.0 x8"
+              }
+            ]
+          }
+        ]
+      }
+order: 2000

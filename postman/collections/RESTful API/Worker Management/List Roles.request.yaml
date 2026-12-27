@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Model used for each role when a request omits model."
+url: "{{worker_url}}/v1/management/roles"
+method: GET
+examples: ".resources/List Roles.resources/examples"
+order: 20040

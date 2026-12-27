@@ -30,7 +30,7 @@ if [[ $master_port == "$worker_port" ]]; then
   exit 2
 fi
 
-cargo build --locked --features master-tui --bins
+cargo build --locked --features master --bins
 target=${CARGO_TARGET_DIR:-target}
 if [[ -n ${CARGO_BUILD_TARGET:-} ]]; then
   target="$target/$CARGO_BUILD_TARGET"

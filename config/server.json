@@ -71,6 +71,7 @@
     },
     "nlu_max_input_tokens": 512,
     "model_wait_seconds": 600,
+    "llama_startup_timeout_seconds": 900,
     "request_log_max_bytes": 1000000000,
     "event_stream_keep_alive_seconds": 15,
     "config_poll_seconds": 2,

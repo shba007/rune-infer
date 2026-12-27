@@ -1,0 +1,35 @@
+$kind: http-example
+name: "401 Unauthorized"
+request:
+  url: "{{base_url}}/v1/inference"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer invalid-token"
+  body:
+    type: json
+    content: |-
+      {
+        "type": "portrait_matting",
+        "model": "{{portrait_matting_model}}",
+        "image": "{{portrait_image_data_url}}"
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "An authorized API key is required",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      }
+order: 4010

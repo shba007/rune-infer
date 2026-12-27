@@ -1,0 +1,43 @@
+$kind: http-example
+name: "502 Bad Gateway"
+request:
+  url: "{{base_url}}/v1/audio/transcriptions"
+  method: POST
+  headers:
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: formdata
+    content:
+      - key: "file"
+        type: file
+        src: "tests/fixtures/audio/speech-test.wav"
+      - key: "model"
+        type: text
+        value: "whisper-large-v3"
+      - key: "diarization_model"
+        type: text
+        value: "nemotron-3-diarization-100m-q8-0"
+      - key: "response_format"
+        type: text
+        value: "diarized_json"
+      - key: "language"
+        type: text
+        value: "en"
+response:
+  statusCode: 502
+  statusText: Bad Gateway
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "Could not reach the selected worker",
+          "param": null,
+          "code": "worker_unavailable"
+        }
+      }
+order: 5020

@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Cancel a running engine update."
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/update"
+method: DELETE
+examples: ".resources/Cancel Engine Update.resources/examples"
+order: 20150

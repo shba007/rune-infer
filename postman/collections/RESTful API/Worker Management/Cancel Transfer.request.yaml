@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Cancel one transfer by its ID from List Transfers."
+url: "{{worker_url}}/v1/management/transfers/unknown-transfer"
+method: DELETE
+examples: ".resources/Cancel Transfer.resources/examples"
+order: 20110

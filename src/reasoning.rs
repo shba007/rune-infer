@@ -120,6 +120,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_registry_model_with_a_default_effort_has_a_profile() {
+        let registry: serde_json::Value =
+            serde_json::from_str(crate::registry_document::MODELS).unwrap();
+        for model in registry["local_models"].as_array().unwrap() {
+            let id = model["id"].as_str().unwrap();
+            if let Some(effort) = model["catalog"]["sampling"]["reasoning_effort"].as_str() {
+                let profile = profiles().get(id).unwrap_or_else(|| panic!("{id}"));
+                assert!(profile.resolve(effort).is_ok(), "{id}: {effort}");
+            }
+        }
+    }
+
+    #[test]
     fn every_advertised_profile_accepts_only_its_levels_and_disable_aliases() {
         let registry = profiles();
         assert!(!registry.is_empty());

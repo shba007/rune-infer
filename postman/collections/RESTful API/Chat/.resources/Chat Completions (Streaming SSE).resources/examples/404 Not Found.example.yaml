@@ -1,0 +1,45 @@
+$kind: http-example
+name: "404 Not Found"
+request:
+  url: "{{base_url}}/v1/chat/completions"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Accept
+      value: "text/event-stream"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "model": "unknown-model",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Count from 1 to 5 and explain each number briefly."
+          }
+        ],
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      }
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "No worker or cloud provider can serve this model and operation",
+          "param": null,
+          "code": "model_not_found"
+        }
+      }
+order: 4040

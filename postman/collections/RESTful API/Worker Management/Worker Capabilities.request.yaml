@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Operation schemas and execution limits of one worker. The master combines these for all its workers."
+url: "{{worker_url}}/v1/capabilities"
+method: GET
+examples: ".resources/Worker Capabilities.resources/examples"
+order: 20010

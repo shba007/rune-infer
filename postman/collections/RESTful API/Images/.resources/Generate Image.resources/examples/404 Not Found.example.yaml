@@ -1,0 +1,38 @@
+$kind: http-example
+name: "404 Not Found"
+request:
+  url: "{{base_url}}/v1/images/generations"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "model": "unknown-model",
+        "prompt": "A serene mountain landscape at sunset with golden light reflecting off a calm lake, surrounded by pine trees",
+        "n": 1,
+        "size": "1024x1024",
+        "quality": "standard",
+        "response_format": "b64_json"
+      }
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "No worker or cloud provider can serve this model and operation",
+          "param": null,
+          "code": "model_not_found"
+        }
+      }
+order: 4040

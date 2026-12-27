@@ -1,0 +1,47 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/catalog"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "revision": "41e1904ec68148a08468c60eb43148e61c2d34d0dbf887388648941fe7695354",
+        "catalog": "{\"schema_version\":3,\"models\":[{\"id\":\"ben3-fp32\",\"name\":\"BEN3 FP32\",\"description\":\"PramaLLC BEN3 ...",
+        "blockers": {
+          "depth-anything-v2-large": "No installed engine for litert"
+        },
+        "unsupported": [
+          [
+            "underdog-woof",
+            "Unsupported model format or engine"
+          ],
+          [
+            "qwen-image-2.1-turbo-7b-q8-0",
+            "missing field `license`"
+          ],
+          [
+            "qwen-image-2.1-uncensored-7b-q8-0",
+            "missing field `license`"
+          ],
+          [
+            "cactus-needle-3",
+            "Unsupported model format or engine"
+          ],
+          [
+            "audio8-tts-preview-0.6b",
+            "Model has missing or unsupported companion files"
+          ]
+        ]
+      }
+order: 2000

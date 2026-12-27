@@ -4,6 +4,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 project="rune-infer-check-$$-$RANDOM"
 export MSYS_NO_PATHCONV=1
+export COMPOSE_FILE=docker-compose.yml
 export RUNE_MASTER_IMAGE=${RUNE_MASTER_IMAGE:-$project-master}
 export RUNE_WORKER_IMAGE=${RUNE_WORKER_IMAGE:-$project-worker}
 export RUNE_MASTER_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')

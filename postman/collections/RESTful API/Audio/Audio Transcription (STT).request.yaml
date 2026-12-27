@@ -1,0 +1,34 @@
+$kind: http-request
+url: "{{base_url}}/v1/audio/transcriptions"
+description: Select a local WAV file in Body and set the language to match the recording.
+method: POST
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src:
+        - ""
+      disabled: false
+    - type: text
+      key: model
+      value: "{{asr_model}}"
+      disabled: false
+    - type: text
+      key: language
+      value: en
+      disabled: false
+    - type: text
+      key: response_format
+      value: json
+      disabled: false
+    - type: text
+      key: temperature
+      value: "0.0"
+      disabled: false
+    - type: text
+      key: diarization
+      value: "true"
+      disabled: true
+examples: .resources/Audio Transcription (STT).resources/examples
+order: 4000

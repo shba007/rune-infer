@@ -1,0 +1,122 @@
+name: Stage
+values:
+  - key: base_url
+    value: "http://127.0.0.1:8081"
+    enabled: true
+    type: default
+    description: "Local Docker: run `docker compose up --build -d --wait`."
+  - key: api_key
+    value: ""
+    enabled: true
+    type: default
+    description: "Master client key. Keep it as a local value."
+  - key: worker_url
+    value: ""
+    enabled: true
+    type: default
+    description: "docker-compose.yml does not publish the worker port."
+  - key: worker_api_key
+    value: ""
+    enabled: true
+    type: default
+    description: "Worker key. Keep it as a local value."
+  - key: live_ws_url
+    value: "ws://127.0.0.1:8081"
+    enabled: true
+    type: default
+  - key: chat_model
+    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+    enabled: true
+    type: default
+  - key: omni_model
+    value: ""
+    enabled: true
+    type: default
+  - key: vision_model
+    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+    enabled: true
+    type: default
+  - key: image_model
+    value: "minimax-h3-image-33.1b-q3-k-m"
+    enabled: true
+    type: default
+  - key: video_model
+    value: "wan2.2-ti2v-5b-q8-0"
+    enabled: true
+    type: default
+  - key: depth_model
+    value: "depth-anything-v2-large"
+    enabled: true
+    type: default
+  - key: asr_model
+    value: "whisper-large-v3"
+    enabled: true
+    type: default
+  - key: tts_model
+    value: "fish-audio-s2-pro"
+    enabled: true
+    type: default
+  - key: embedding_model
+    value: "qwen3-embedding-4b-q4-k-m"
+    enabled: true
+    type: default
+  - key: moderation_model
+    value: "gliguard-llmguardrails-300m"
+    enabled: true
+    type: default
+  - key: decision_model
+    value: "bison-1-31b-q2-k"
+    enabled: true
+    type: default
+  - key: detection_model
+    value: "rex-omni-3b-ud-iq4-xs"
+    enabled: true
+    type: default
+  - key: grounding_model
+    value: ""
+    enabled: true
+    type: default
+  - key: image_embedding_model
+    value: ""
+    enabled: true
+    type: default
+  - key: ocr_model
+    value: "paddleocr-vl-1.6-0.9b-bf16"
+    enabled: true
+    type: default
+  - key: upscale_model
+    value: "kandinsky-imagesr-2.0-4b-bf16"
+    enabled: true
+    type: default
+  - key: restoration_model
+    value: ""
+    enabled: true
+    type: default
+  - key: style_model
+    value: ""
+    enabled: true
+    type: default
+  - key: nlu_model
+    value: "mmbert32k-intent-classifier-merged"
+    enabled: true
+    type: default
+  - key: s2st_model
+    value: ""
+    enabled: true
+    type: default
+  - key: diarization_model
+    value: "nemotron-3-diarization-100m-q8-0"
+    enabled: true
+    type: default
+  - key: portrait_matting_model
+    value: "ben3-fp32"
+    enabled: true
+    type: default
+  - key: mesh_model
+    value: "trellis-2-4b-q4"
+    enabled: true
+    type: default
+  - key: sakura_model
+    value: "minimax-h3-image-sakura-33.1b-q3-k-m"
+    enabled: true
+    type: default

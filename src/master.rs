@@ -191,6 +191,7 @@ fn router(state: Arc<Master>) -> Router {
         .route("/v1/workers", get(workers))
         .route("/v1/telemetry", get(telemetry))
         .route("/v1/telemetry/{id}/trace", get(request_trace))
+        .route("/v1/capabilities", get(capabilities))
         .route("/v1/models", get(models))
         .route("/v1/models/{*id}", get(model))
         .route("/v1/routes/resolve", post(resolve::handler))
@@ -593,6 +594,54 @@ fn available_models(master: &Master) -> BTreeMap<String, ModelInfo> {
         });
     }
     models
+}
+
+/// Combines what the workers report. A worker that does not answer in time is left out.
+async fn capabilities(State(master): State<Arc<Master>>, headers: HeaderMap) -> Response {
+    if !has_key(&headers, &master.api_key) {
+        return unauthorized();
+    }
+    let targets: Vec<_> = {
+        let mut workers = master
+            .workers
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner());
+        remove_expired(&mut workers);
+        workers
+            .values()
+            .map(|worker| (worker.url.clone(), worker.api_key.clone()))
+            .collect()
+    };
+    let timeout = Duration::from_secs(defaults().dashboard_fetch_timeout_seconds.get());
+    let mut requests = tokio::task::JoinSet::new();
+    for (url, api_key) in targets {
+        let Ok(url) = url.join("/v1/capabilities") else {
+            continue;
+        };
+        let request = master
+            .client
+            .get(url)
+            .bearer_auth(api_key)
+            .timeout(timeout)
+            .send();
+        requests.spawn(async move {
+            let response = request.await?.error_for_status()?;
+            response.json::<serde_json::Value>().await
+        });
+    }
+    let mut documents = Vec::new();
+    while let Some(result) = requests.join_next().await {
+        match result {
+            Ok(Ok(document)) => documents.push(document),
+            Ok(Err(error)) => tracing::warn!("Could not read a worker's capabilities: {error}"),
+            Err(error) => tracing::warn!("A capabilities request stopped: {error}"),
+        }
+    }
+    let models = available_models(&master);
+    Json(crate::api::discovery::combined(&documents, |id| {
+        models.contains_key(id)
+    }))
+    .into_response()
 }
 
 async fn models(State(master): State<Arc<Master>>, headers: HeaderMap) -> Response {
@@ -1176,6 +1225,75 @@ pub(super) mod tests {
                 .unwrap(),
             ))
             .unwrap()
+    }
+
+    #[tokio::test]
+    async fn capabilities_combine_worker_models_and_require_the_client_key() {
+        let state = fixture();
+        let app = router(state.clone());
+        let ask = |key: &str| {
+            let request = Request::get("/v1/capabilities")
+                .header(header::AUTHORIZATION, format!("Bearer {key}"))
+                .body(Body::empty())
+                .unwrap();
+            app.clone().oneshot(request)
+        };
+        assert_eq!(
+            ask("wrong").await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        // One worker answers with a model it no longer advertises; the other one is unreachable.
+        for (reported, reachable) in [
+            (vec!["embed-b", "gone"], true),
+            (vec!["embed-a"], true),
+            (vec!["embed-c"], false),
+        ] {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let url = Url::parse(&format!("http://{}", listener.local_addr().unwrap())).unwrap();
+            let models = vec![ModelInfo::new(reported[0])];
+            if reachable {
+                let reply =
+                    json!({"operations":{"endpoints":[{"id":"embeddings","model_ids":reported}]}});
+                let stub = Router::new().route(
+                    "/v1/capabilities",
+                    get(move |headers: HeaderMap| async move {
+                        assert!(has_key(&headers, "worker-key"));
+                        Json(reply)
+                    }),
+                );
+                tokio::spawn(async move { axum::serve(listener, stub).await.unwrap() });
+            }
+            state.workers.lock().unwrap().insert(
+                url.to_string(),
+                Worker {
+                    instance: None,
+                    inventory: Default::default(),
+                    url,
+                    api_key: "worker-key".into(),
+                    models,
+                    blocked: Default::default(),
+                    capacity: None,
+                    active: Arc::default(),
+                    dispatched: HashMap::new(),
+                    expires: Instant::now() + Duration::from_secs(60),
+                },
+            );
+        }
+        let response = ask("master-key").await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await.unwrap())
+                .unwrap();
+        assert_eq!(body["local_execution"]["endpoints"], json!([]));
+        assert!(body["operations"]["specialist_inference"].is_object());
+        let endpoints = body["operations"]["endpoints"].as_array().unwrap();
+        let find = |id: &str| endpoints.iter().find(|entry| entry["id"] == id).unwrap();
+        assert_eq!(
+            find("embeddings")["model_ids"],
+            json!(["embed-a", "embed-b"])
+        );
+        assert_eq!(find("embeddings")["request_example"]["model"], "embed-a");
+        assert_eq!(find("rerank")["model_ids"], json!([]));
     }
 
     #[tokio::test]

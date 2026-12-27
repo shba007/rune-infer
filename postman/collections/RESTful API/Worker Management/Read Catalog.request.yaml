@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Worker catalog and its revision."
+url: "{{worker_url}}/v1/management/catalog"
+method: GET
+examples: ".resources/Read Catalog.resources/examples"
+order: 20020

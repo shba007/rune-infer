@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Ask which installed model serves an operation within a latency limit."
+url: "{{base_url}}/v1/routes/resolve"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "operation": "text_chat",
+      "max_estimated_latency_ms": 60000
+    }
+examples: ".resources/Resolve Route.resources/examples"
+order: 1300

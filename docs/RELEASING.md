@@ -135,9 +135,9 @@ through develop/preparation/promotion rather than assuming an old rerun uses it.
 ## Scope and remaining tooling
 
 Bootstrap install.sh/install.ps1 stay usable without a Rust SDK; runtime home
-resolution is in Rust. Optional Python live-model/visual helpers and
-PowerShell/VHS demos remain outside CI release generation. They are not duplicate
-version/changelog generators. Infer stays an HTTP inference server with its TUI;
+resolution is in Rust. Optional Python live-model helpers remain outside
+CI release generation. They are not duplicate
+version/changelog generators. Infer stays an HTTP inference server with a web dashboard;
 Screen Insight remains Studio orchestration. No model/modality scope expanded.
 
 Tests cover package-calculated pre/post-1.0 versions, all semantic types, exclusions,

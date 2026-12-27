@@ -1,0 +1,133 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{base_url}}/v1/telemetry"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "data": [
+          {
+            "cached_tokens": null,
+            "completion_tokens": null,
+            "decode_measured": false,
+            "endpoint": "/v1/inference",
+            "error_code": null,
+            "finish_reason": null,
+            "first_token_ms": null,
+            "generation_ms": null,
+            "id": 123,
+            "latency_ms": 219,
+            "method": "POST",
+            "model": "depth-anything-v2-large",
+            "phase": "failed",
+            "prompt_ms": null,
+            "prompt_tokens": null,
+            "prompt_tokens_per_second": null,
+            "started_at": "18:26:59",
+            "started_ms": 1798376219264,
+            "status": 500,
+            "tokens_per_second": null
+          },
+          {
+            "cached_tokens": null,
+            "completion_tokens": null,
+            "decode_measured": false,
+            "endpoint": "/v1/rerank",
+            "error_code": null,
+            "finish_reason": null,
+            "first_token_ms": null,
+            "generation_ms": 125,
+            "id": 122,
+            "latency_ms": 2984,
+            "method": "POST",
+            "model": "qwen3-reranker-0.6b-q4-k-m",
+            "phase": "completed",
+            "prompt_ms": null,
+            "prompt_tokens": 228,
+            "prompt_tokens_per_second": null,
+            "started_at": "18:26:56",
+            "started_ms": 1798376216276,
+            "status": 200,
+            "tokens_per_second": null
+          },
+          {
+            "cached_tokens": null,
+            "completion_tokens": null,
+            "decode_measured": false,
+            "endpoint": "/v1/audio/speech-to-speech",
+            "error_code": "model_required",
+            "finish_reason": null,
+            "first_token_ms": null,
+            "generation_ms": null,
+            "id": 121,
+            "latency_ms": 15,
+            "method": "POST",
+            "model": null,
+            "phase": "failed",
+            "prompt_ms": null,
+            "prompt_tokens": null,
+            "prompt_tokens_per_second": null,
+            "started_at": "18:26:56",
+            "started_ms": 1798376216259,
+            "status": 400,
+            "tokens_per_second": null
+          },
+          {
+            "cached_tokens": null,
+            "completion_tokens": null,
+            "decode_measured": false,
+            "endpoint": "/v1/images/segmentations",
+            "error_code": null,
+            "finish_reason": null,
+            "first_token_ms": null,
+            "generation_ms": 12937,
+            "id": 120,
+            "latency_ms": 16254,
+            "method": "POST",
+            "model": "sam2.1-hiera-large",
+            "phase": "completed",
+            "prompt_ms": null,
+            "prompt_tokens": null,
+            "prompt_tokens_per_second": null,
+            "started_at": "18:26:39",
+            "started_ms": 1798376199951,
+            "status": 200,
+            "tokens_per_second": null
+          },
+          {
+            "cached_tokens": null,
+            "completion_tokens": null,
+            "decode_measured": false,
+            "endpoint": "/v1/images/recognize",
+            "error_code": "model_required",
+            "finish_reason": null,
+            "first_token_ms": null,
+            "generation_ms": null,
+            "id": 119,
+            "latency_ms": 0,
+            "method": "POST",
+            "model": null,
+            "phase": "failed",
+            "prompt_ms": null,
+            "prompt_tokens": null,
+            "prompt_tokens_per_second": null,
+            "started_at": "18:26:39",
+            "started_ms": 1798376199950,
+            "status": 400,
+            "tokens_per_second": null
+          }
+        ],
+        "limit": 512
+      }
+order: 2000

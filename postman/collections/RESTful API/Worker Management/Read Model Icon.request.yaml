@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Icon of a model."
+url: "{{worker_url}}/v1/management/model-icon/{{worker_model_id}}"
+method: GET
+examples: ".resources/Read Model Icon.resources/examples"
+order: 20190

@@ -1,0 +1,24 @@
+$kind: http-request
+description: "Dedicated route. Takes the same fields as /v1/inference with type video_generation, without type."
+url: "{{base_url}}/v1/videos/generations"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "{{video_model}}",
+      "prompt": "A red fox running through fresh snow in a pine forest, cinematic, soft morning light",
+      "negative_prompt": "blurry, low quality, watermark",
+      "size": "832x480",
+      "frames": 33,
+      "fps": 24,
+      "steps": 20,
+      "cfg_scale": 5,
+      "seed": 42,
+      "output_format": "webm"
+    }
+examples: ".resources/Generate Video Route.resources/examples"
+order: 9120

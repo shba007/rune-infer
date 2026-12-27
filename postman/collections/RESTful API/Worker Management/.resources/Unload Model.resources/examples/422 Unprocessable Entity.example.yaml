@@ -1,0 +1,19 @@
+$kind: http-example
+name: "422 Unprocessable Entity"
+request:
+  url: "{{worker_url}}/v1/management/models/{{worker_model_id}}/unload"
+  method: POST
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      Select a local model
+order: 4220

@@ -34,13 +34,13 @@
     return data.server.worker_error ? { text: data.server.worker_error, more: 'Trying again every two seconds.' } : null;
   });
   const tabs = [
-    { id: 'overview', name: 'Monitor', icon: 'M3 12h4l3-8 4 16 3-8h4' },
-    { id: 'activity', name: 'API activity', icon: 'M8 7 3 12l5 5M16 7l5 5-5 5' },
-    { id: 'catalog', name: 'Models', icon: 'm12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9' },
-    { id: 'workers', name: 'Workers', icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01' },
-    { id: 'engines', name: 'Engines', icon: 'M13 3 5 14h6l-1 7 8-11h-6z' },
-    { id: 'storage', name: 'Storage', icon: 'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0' },
-    { id: 'logs', name: 'Logs', icon: 'M5 6h14M5 12h14M5 18h9' },
+    { id: 'overview', name: 'Monitor', icon: 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z' },
+    { id: 'activity', name: 'API activity', icon: 'M8.600 5 2 12l6.600 7 2.200-2.100L6.200 12l4.600-4.900zM15.400 5l-2.200 2.100 4.600 4.900-4.600 4.900 2.200 2.100L22 12z' },
+    { id: 'catalog', name: 'Models', icon: 'M12 2 3.500 6.800 12 11.600l8.500-4.800zM3 8.700v8.800l8 4.500v-8.800zM21 8.700l-8 4.500V22l8-4.500z' },
+    { id: 'workers', name: 'Workers', icon: 'M3 4h18v7H3zM6 6.500v2h2v-2zM3 13h18v7H3zM6 15.500v2h2v-2z' },
+    { id: 'engines', name: 'Engines', icon: 'M14 2 4 14h7l-1 8 10-12h-7z' },
+    { id: 'storage', name: 'Storage', icon: 'M12 2c5 0 9 1.300 9 3s-4 3-9 3-9-1.300-9-3 4-3 9-3zM3 7.500C4.800 9.100 8.200 10 12 10s7.200-.9 9-2.500V12c0 1.700-4 3-9 3s-9-1.300-9-3zM3 14.500c1.800 1.600 5.200 2.500 9 2.500s7.200-.9 9-2.500V19c0 1.700-4 3-9 3s-9-1.300-9-3z' },
+    { id: 'logs', name: 'Logs', icon: 'M4 5h16v3H4zM4 10.500h16v3H4zM4 16h10v3H4z' },
   ];
   const shortcuts = [
     { name: 'Go to', keys: [['o', 'Monitor'], ['a', 'API activity'], ['m', 'Models'], ['w', 'Workers'], ['e', 'Engines'], ['d', 'Storage'], ['l', 'Logs']] },
@@ -127,7 +127,7 @@
     <nav id="nav-tabs" aria-label="Dashboard">
       {#each tabs as item (item.id)}
         <a href={address(item.id)} data-tab={item.id} class:active={tab === item.id} aria-current={tab === item.id ? 'page' : undefined} onclick={() => { menu = false; scrollTo(0, 0); }}>
-          <svg viewBox="0 0 24 24" class="stroke" aria-hidden="true"><path d={item.icon} /></svg>{item.name}
+          <svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d={item.icon} /></svg>{item.name}
         </a>
       {/each}
     </nav>
