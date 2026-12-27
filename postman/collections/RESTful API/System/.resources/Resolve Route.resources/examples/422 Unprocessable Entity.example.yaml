@@ -1,0 +1,27 @@
+$kind: http-example
+name: "422 Unprocessable Entity"
+request:
+  url: "{{base_url}}/v1/routes/resolve"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "max_estimated_latency_ms": 60000
+      }
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      Failed to deserialize the JSON body into the target type: missing field `operation` at line 3 column 1
+order: 4220

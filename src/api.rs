@@ -1,7 +1,7 @@
 pub mod audio;
 pub mod chat;
 pub mod decisions;
-mod discovery;
+pub(crate) mod discovery;
 pub mod embeddings;
 pub mod gate;
 pub(crate) mod icons;
@@ -386,9 +386,9 @@ pub(crate) fn unavailable_reason(
     }
     if model.modality == Modality::ImageUpscale
         && plan.contains(&EngineKind::SdServer)
-        && crate::inference::engines::sd_server::upscale::Upscaler::binary().is_err()
+        && let Err(error) = crate::inference::engines::sd_server::upscale::Upscaler::binary()
     {
-        return Some("Missing sd-cli with DGL support".into());
+        return Some(error.to_string());
     }
     None
 }

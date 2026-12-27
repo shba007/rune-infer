@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Live CPU, memory, GPU, disk and network measurements."
+url: "{{worker_url}}/v1/management/resources?after=0"
+method: GET
+examples: ".resources/Read Resources.resources/examples"
+order: 20070

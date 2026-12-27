@@ -360,7 +360,12 @@ impl LlamaServerEngine {
         probe: &str,
     ) -> Result<(), Box<dyn Error>> {
         let start = Instant::now();
-        let timeout = Duration::from_secs(120);
+        // Large weights load slowly from Docker bind mounts. An engine that exits is caught below.
+        let timeout = Duration::from_secs(
+            crate::config::defaults()
+                .llama_startup_timeout_seconds
+                .get(),
+        );
 
         while start.elapsed() < timeout {
             if let Ok(mut guard) = guard_mutex.try_lock() {
@@ -376,7 +381,11 @@ impl LlamaServerEngine {
             }
             std::thread::sleep(Duration::from_millis(500));
         }
-        Err("Timed out waiting for managed llama-server".into())
+        Err(format!(
+            "Timed out after {} seconds waiting for managed llama-server",
+            timeout.as_secs()
+        )
+        .into())
     }
 
     pub fn release_slots_tcp(port: u16) {

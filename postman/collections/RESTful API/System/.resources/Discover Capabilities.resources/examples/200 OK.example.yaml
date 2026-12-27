@@ -1,0 +1,379 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{base_url}}/v1/capabilities"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "local_execution": {
+          "endpoints": [],
+          "request_header": "x-rune-local-only",
+          "request_value": "1",
+          "version": 1
+        },
+        "operations": {
+          "endpoints": [
+            {
+              "id": "embeddings",
+              "method": "POST",
+              "model_ids": [
+                "qwen3-embedding-4b-q4-k-m"
+              ],
+              "path": "/v1/embeddings",
+              "request_example": {
+                "input": [
+                  "Garden benches",
+                  "Indoor lighting"
+                ],
+                "model": "qwen3-embedding-4b-q4-k-m"
+              },
+              "request_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "dimensions": {
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "encoding_format": {
+                    "description": "The route returns numeric vectors.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "input": {
+                    "oneOf": [
+                      {
+                        "pattern": "\\S",
+                        "type": "string"
+                      },
+                      {
+                        "items": {
+                          "pattern": "\\S",
+                          "type": "string"
+                        },
+                        "minItems": 1,
+                        "type": "array"
+                      }
+                    ]
+                  },
+                  "model": {
+                    "description": "Pass an eligible model ID to avoid implicit selection.",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "input"
+                ],
+                "type": "object"
+              },
+              "response_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "data": {
+                    "items": {
+                      "properties": {
+                        "embedding": {
+                          "items": {
+                            "type": "number"
+                          },
+                          "type": "array"
+                        },
+                        "index": {
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "object": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "object",
+                        "index",
+                        "embedding"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "model": {
+                    "type": "string"
+                  },
+                  "object": {
+                    "type": "string"
+                  },
+                  "usage": {
+                    "properties": {
+                      "completion_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "prompt_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "prompt_tokens_details": {
+                        "properties": {
+                          "audio_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "cached_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "image_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "total_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "prompt_tokens",
+                      "completion_tokens",
+                      "total_tokens"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "object",
+                  "data",
+                  "model",
+                  "usage"
+                ],
+                "type": "object"
+              }
+            },
+            {
+              "id": "rerank",
+              "method": "POST",
+              "model_ids": [
+                "qwen3-reranker-0.6b-q4-k-m"
+              ],
+              "path": "/v1/rerank",
+              "request_example": {
+                "documents": [
+                  "A garden bench",
+                  "An indoor lamp"
+                ],
+                "model": "qwen3-reranker-0.6b-q4-k-m",
+                "query": "outdoor seating",
+                "top_n": 1
+              },
+              "request_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "additionalProperties": false,
+                "properties": {
+                  "documents": {
+                    "items": {
+                      "pattern": "\\S",
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
+                  "model": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "query": {
+                    "pattern": "\\S",
+                    "type": "string"
+                  },
+                  "top_n": {
+                    "minimum": 1,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "model",
+                  "query",
+                  "documents"
+                ],
+                "type": "object"
+              },
+              "response_schema": {
+                "$schema": "https://json-schema.org/draft/2020-12/schema",
+                "properties": {
+                  "model": {
+                    "type": "string"
+                  },
+                  "object": {
+                    "type": "string"
+                  },
+                  "results": {
+                    "description": "Results sorted by descending relevance.",
+                    "items": {
+                      "properties": {
+                        "index": {
+                          "description": "Zero-based index into the submitted documents.",
+                          "minimum": 0,
+                          "type": "integer"
+                        },
+                        "relevance_score": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "index",
+                        "relevance_score"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "usage": {
+                    "properties": {
+                      "completion_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "prompt_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "prompt_tokens_details": {
+                        "properties": {
+                          "audio_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "cached_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "image_tokens": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "total_tokens": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "prompt_tokens",
+                      "completion_tokens",
+                      "total_tokens"
+                    ],
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "object",
+                  "results",
+                  "model",
+                  "usage"
+                ],
+                "type": "object"
+              }
+            }
+          ],
+          "model_ids_description": "Configured local models eligible for the operation. Engine and model installation, resource availability, and successful execution are checked at inference time.",
+          "specialist_inference": {
+            "json_tasks": {
+              "detect_objects": {
+                "equivalent_route": "/v1/images/detections",
+                "result": "Detection labels, scores and boxes"
+              },
+              "image_classification": {
+                "equivalent_route": "/v1/images/classifications",
+                "result": "Classification heads or measurements"
+              },
+              "image_embedding": {
+                "equivalent_route": "/v1/images/embeddings",
+                "result": "Numeric vectors and region metadata"
+              },
+              "image_grounding": {
+                "equivalent_route": "/v1/images/grounding",
+                "result": "Point, bounding box and confidence"
+              },
+              "image_restoration": {
+                "equivalent_route": "/v1/images/restorations",
+                "result": "Restored image"
+              },
+              "image_segmentation": {
+                "equivalent_route": "/v1/images/segmentations",
+                "result": "Segmentation mask and classes"
+              },
+              "image_style_transfer": {
+                "equivalent_route": "/v1/images/style-transfers",
+                "result": "Image with transferred style"
+              },
+              "image_upscale": {
+                "equivalent_route": "/v1/images/upscales",
+                "result": "Upscaled image and dimensions"
+              },
+              "mesh_generation": {
+                "equivalent_route": "/v1/meshes/generations",
+                "result": "OBJ or GLB bytes"
+              },
+              "nlu_intent": {
+                "equivalent_route": "/v1/nlu/intents",
+                "result": "Intent scores and extracted entities"
+              },
+              "portrait_matting": {
+                "equivalent_route": "/v1/images/portrait-mattings",
+                "result": "Alpha matte and image dimensions"
+              },
+              "recognize_objects": {
+                "equivalent_route": "/v1/images/recognize",
+                "result": "Recognition matches and similarity scores"
+              },
+              "video_generation": {
+                "equivalent_route": "/v1/videos/generations",
+                "result": "Encoded video and playback metadata"
+              },
+              "video_matting": {
+                "input": "Base64 MP4 or WebM data URI in the video field. Up to 16 MiB, 1080p and 60 frames at 1–30 fps.",
+                "result": "Transparent VP9 WebM data URI, dimensions and frame count"
+              }
+            },
+            "method": "POST",
+            "model_selector": "model",
+            "multipart_tasks": {
+              "speech_to_speech": {
+                "equivalent_route": "/v1/audio/speech-to-speech",
+                "query_selector": "type",
+                "result": "WAV audio"
+              }
+            },
+            "path": "/v1/inference",
+            "version": 1
+          },
+          "version": 1
+        }
+      }
+order: 2000

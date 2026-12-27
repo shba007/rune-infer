@@ -199,8 +199,8 @@
     </div>
     <button class="switch" role="switch" aria-checked={live} onclick={() => { live = !live; }}>Live monitor <i></i></button>
     <button class="icon" aria-label="Copy the current readings" title={copied || 'Copy the current readings'} onclick={copy}>
-      {#if copied === 'Copied'}<svg viewBox="0 0 24 24" class="stroke"><path d="m5 12 5 5 9-10" /></svg>
-      {:else}<svg viewBox="0 0 24 24" class="stroke"><rect x="9" y="9" width="11" height="11" rx="2.5" /><path d="M5 15V6.500A2.500 2.500 0 0 1 7.500 4H15" /></svg>{/if}
+      {#if copied === 'Copied'}<svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M9 16.200 4.800 12l-2 2L9 20.200 21.200 8l-2-2z" /></svg>
+      {:else}<svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M4 2h12v3H7v12H4zM9 7h12v15H9z" /></svg>{/if}
     </button>
   </div>
 </header>
@@ -236,7 +236,7 @@
   {:else if last || !(problem || offline || lost)}
     <div class="hardware">
       <section class="card meter">
-        <header><span class="chip"><svg viewBox="0 0 24 24" class="stroke"><rect x="6" y="6" width="12" height="12" rx="2" /><path d="M9.500 9.500h5v5h-5zM9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" /></svg></span><h2>CPU</h2></header>
+        <header><span class="chip"><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M8 2h2v3h4V2h2v3h3v3h3v2h-3v4h3v2h-3v3h-3v3h-2v-3h-4v3H8v-3H5v-3H2v-2h3v-4H2V8h3V5h3zM9 9v6h6V9z" /></svg></span><h2>CPU</h2></header>
         <div class="big">{fixed(last?.cpu, '%')}</div>
         {#if resources?.machine.cpu}<p class="dim text-[12px]">{[cpuName(resources.machine.cpu), resources.machine.cores && `${resources.machine.cores} cores`, `${resources.machine.threads} threads`].filter(Boolean).join(' · ')}</p>{/if}
         <div class="threads" aria-hidden="true">{#each resources?.threads ?? [] as load}<span title={fixed(load, '%')}><i style:height={`${load}%`}></i></span>{/each}</div>
@@ -245,7 +245,7 @@
       </section>
 
       <section class="card meter">
-        <header><span class="chip"><svg viewBox="0 0 24 24" class="stroke"><rect x="3" y="7" width="18" height="10" rx="2" /><path d="M7 10.500v3M12 10.500v3M17 10.500v3M7 17v2.500M12 17v2.500M17 17v2.500" /></svg></span><h2>Memory</h2><span>{fixed(share(last?.memory_used, last?.memory_total), '% used')}</span></header>
+        <header><span class="chip"><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M2 6h20v10H2zM6 9v4h2V9zM11 9v4h2V9zM16 9v4h2V9zM5 17.500h3V20H5zM10.500 17.500h3V20h-3zM16 17.500h3V20h-3z" /></svg></span><h2>Memory</h2><span>{fixed(share(last?.memory_used, last?.memory_total), '% used')}</span></header>
         <div class="big">{bytes(last?.memory_used)} <small>/ {bytes(last?.memory_total)}</small></div>
         {#if last?.memory_total}<p class="dim text-[12px]">{bytes(last.memory_total - (last.memory_used ?? 0))} available</p>{/if}
         <div class="track mt-1"><i style:width={`${share(last?.own_memory, last?.memory_total) ?? 0}%`}></i><i style:background="var(--info)" style:width={`${share(Math.max(0, (last?.memory_used ?? 0) - (last?.own_memory ?? 0)), last?.memory_total) ?? 0}%`}></i></div>
@@ -258,7 +258,7 @@
       </section>
 
       <section class="card meter">
-        <header><span class="chip"><svg viewBox="0 0 24 24" class="stroke"><rect x="3" y="6" width="18" height="11" rx="2" /><circle cx="12" cy="11.500" r="2.800" /><path d="M6.500 9.500v4M17.500 9.500v4M6 17v2.500M10 17v2.500" /></svg></span><h2>GPU</h2><span>{gpus[0]?.pcie ?? ''}</span></header>
+        <header><span class="chip"><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M2 5h20v12H2zM12 7.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM5 18h3v2H5zM10 18h3v2h-3z" /></svg></span><h2>GPU</h2><span>{gpus[0]?.pcie ?? ''}</span></header>
         {#if gpus[0]}
           <div class="big">{fixed(gpus[0].load, '%')} <small>load</small></div>
           <p class="dim text-[12px]">{gpus[0].name}</p>
@@ -272,7 +272,7 @@
       </section>
 
       <section class="card meter">
-        <header><span class="chip"><svg viewBox="0 0 24 24" class="stroke"><path d="M4 13h16M6.500 5h11L20 13v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4zM16 16h.01" /></svg></span><h2>Disk and network</h2></header>
+        <header><span class="chip"><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M6 4h12l3 8H3zM3 13.500h18V20H3zM16 15.700v2h2v-2z" /></svg></span><h2>Disk and network</h2></header>
         {#if resources?.models_total != null}
           <p class="pair"><span>Models drive</span><b>{bytes(resources.models_free)} free</b></p>
           <div class="track"><i style:background="var(--warn)" style:width={`${share(resources.models_total - (resources.models_free ?? 0), resources.models_total) ?? 0}%`}></i></div>

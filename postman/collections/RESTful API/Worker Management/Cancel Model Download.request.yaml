@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Cancel the current model download."
+url: "{{worker_url}}/v1/management/model-download"
+method: DELETE
+examples: ".resources/Cancel Model Download.resources/examples"
+order: 20090

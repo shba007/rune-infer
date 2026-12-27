@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Load a model into memory."
+url: "{{worker_url}}/v1/management/models/{{worker_model_id}}/load"
+method: POST
+examples: ".resources/Load Model.resources/examples"
+order: 20170

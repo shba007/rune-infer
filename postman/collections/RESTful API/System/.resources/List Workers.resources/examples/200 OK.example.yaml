@@ -1,0 +1,49 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{base_url}}/v1/workers"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "data": [
+          {
+            "active_requests": 0,
+            "capacity": {
+              "loaded_count": 1,
+              "loading_count": 0,
+              "max_idle_ms": 103,
+              "max_loaded_models": 1,
+              "vram_budget_ratio": 0.98,
+              "vram_free_bytes": 12661555200,
+              "vram_total_bytes": 17103323136,
+              "vram_used_bytes": 4441767936
+            },
+            "loading_model_ids": [],
+            "locality": "local",
+            "model_ids": [
+              "ben3-fp32",
+              "trellis-2-4b-q4",
+              "minimax-h3-image-sakura-33.1b-q3-k-m",
+              "kandinsky-imagesr-2.0-4b-bf16",
+              "ming-image-0.2-design-6b-q8-0"
+            ],
+            "url": "http://127.0.0.1:18180/",
+            "warm_model_ids": [
+              "qwen3-reranker-0.6b-q4-k-m"
+            ]
+          }
+        ],
+        "object": "list"
+      }
+order: 2000

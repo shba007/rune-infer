@@ -38,25 +38,36 @@ impl Upscaler {
         } else {
             "sd-cli"
         };
-        let binary = std::env::var_os("SD_CLI_PATH")
-            .map(PathBuf::from)
-            .or_else(|| {
-                std::env::var_os("SD_SERVER_PATH").map(|p| PathBuf::from(p).with_file_name(name))
-            })
-            .or_else(|| {
-                let base = crate::inference::engines::download::engine_bin()
-                    .ok()?
-                    .join("sd-server");
-                crate::inference::engines::download::find_executable_recursive(&base, name)
-            })
-            .ok_or("Missing sd-cli with DGL support. Set SD_CLI_PATH.")?;
-        if !binary.is_absolute() || !binary.is_file() {
+        if let Some(path) = std::env::var_os("SD_CLI_PATH").map(PathBuf::from) {
+            if path.is_absolute() && path.is_file() && crate::engine_inventory::supports_dgl(&path)
+            {
+                return Ok(path);
+            }
             return Err(
-                "Set SD_CLI_PATH to an absolute sd-cli executable with Kandinsky DGL support"
-                    .into(),
+                "SD_CLI_PATH must point to an absolute, runnable sd-cli with DGL support".into(),
             );
         }
-        Ok(binary)
+        let root = crate::inference::engines::download::engine_bin()?;
+        let sibling = std::env::var_os("SD_SERVER_PATH")
+            .map(|server| PathBuf::from(server).with_file_name(name));
+        let managed = ["sd-cli", "sd-server", super::unsloth::NAME]
+            .into_iter()
+            .filter_map(|dir| {
+                crate::inference::engines::download::find_executable_recursive(
+                    &root.join(dir),
+                    name,
+                )
+            });
+        sibling
+            .into_iter()
+            .chain(managed)
+            .find(|path| {
+                path.is_absolute() && path.is_file() && crate::engine_inventory::supports_dgl(path)
+            })
+            .ok_or_else(|| {
+                "Install standard sd-cpp with DGL support or set SD_CLI_PATH to a compatible sd-cli"
+                    .into()
+            })
     }
     pub(crate) fn new(model: &ModelConfig) -> Result<Self, Box<dyn Error>> {
         let binary = Self::binary()?;

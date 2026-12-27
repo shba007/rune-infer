@@ -1,0 +1,16 @@
+$kind: http-request
+description: "Dedicated route. Takes the same fields as /v1/inference with type portrait_matting, without type."
+url: "{{base_url}}/v1/images/portrait-mattings"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "{{portrait_matting_model}}",
+      "image": "{{portrait_image_data_url}}"
+    }
+examples: ".resources/Portrait Matte Route.resources/examples"
+order: 9040

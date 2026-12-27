@@ -1,0 +1,40 @@
+$kind: http-example
+name: "401 Unauthorized"
+request:
+  url: "{{base_url}}/v1/audio/transcriptions"
+  method: POST
+  headers:
+    - key: Authorization
+      value: "Bearer invalid-token"
+  body:
+    type: formdata
+    content:
+      - key: "file"
+        type: file
+        src: "tests/fixtures/audio/speech-test.wav"
+      - key: "model"
+        type: text
+        value: "lfm3-omni-2b"
+      - key: "response_format"
+        type: text
+        value: "json"
+      - key: "temperature"
+        type: text
+        value: "0"
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "An authorized API key is required",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      }
+order: 4010

@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Files the worker stores and which models use them."
+url: "{{worker_url}}/v1/management/storage"
+method: GET
+examples: ".resources/Read Storage.resources/examples"
+order: 20050

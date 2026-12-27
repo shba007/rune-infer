@@ -1,0 +1,15 @@
+$kind: http-request
+description: "Find model files in a worker directory."
+url: "{{worker_url}}/v1/management/model-scan"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "directory": "tests/fixtures"
+    }
+examples: ".resources/Scan Models.resources/examples"
+order: 20080

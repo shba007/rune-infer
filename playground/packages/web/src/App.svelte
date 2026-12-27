@@ -5,6 +5,7 @@
   import type { VisualResult } from './SpecialResult.svelte';
   import { meshPrompt, presets, retrievalInput, retrieve } from './presets';
   import type { PresetId } from './presets';
+  import logo from '../../../../public/logo.svg';
   import sampleImage from '../../../../tests/fixtures/studio/off-center.png?inline';
 
   type ImageTool = 'object_detection' | 'image_segmentation' | 'portrait_matting' | 'document_read';
@@ -316,7 +317,7 @@
 
 <main class:engaged={turns.length > 0}>
   <header class="topline">
-    <div class="wordmark"><span class="mark" aria-hidden="true">✦</span> Rune Infer</div>
+    <div class="wordmark"><img class="mark" src={logo} alt="" /> Rune Infer</div>
   </header>
 
   {#if turns.length}
@@ -433,7 +434,7 @@
   main { min-height: 100dvh; }
   .topline { position: absolute; inset: 0 0 auto; padding: 22px clamp(18px, 4vw, 38px); }
   .wordmark { display: flex; align-items: center; gap: 9px; color: #d0cce1; font-size: .84rem; font-weight: 650; }
-  .mark { color: var(--accent); font-size: 1.15rem; }
+  .mark { width: 22px; height: 22px; }
   .workspace { width: min(calc(100% - 36px), 720px); margin-inline: auto; padding-top: max(110px, calc(43dvh - 86px)); }
   h1 { text-align: center; font-size: clamp(1.65rem, 4.3vw, 2.45rem); line-height: 1.1; letter-spacing: -.052em; font-weight: 640; margin: 0 0 27px; }
   form { background: var(--panel); border: 1px solid var(--line); border-radius: 21px; padding: 9px 13px 11px; box-shadow: 0 12px 32px #06061232; }

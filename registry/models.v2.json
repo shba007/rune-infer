@@ -16331,6 +16331,7 @@
   ],
   "extensions": {
     "reasoning_profiles": {
+      "muse-glimmer-1.5-30b-chips-ud-iq3-m": "llama-muse",
       "muse-glimmer-1.5-30b-ud-iq2-m": "llama-muse",
       "muse-glimmer-1.5-30b-stq-2.50-attn-3.00": "basalt-muse",
       "muse-glimmer-1.5-30b-nvfp4": "basalt-muse",

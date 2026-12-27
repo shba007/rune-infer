@@ -1,94 +1,46 @@
 <div align="center">
 
-<p align="center">
-  <img src="./public/logo.svg" alt="Rune Infer ASCII logo" width="180" height="120">
-</p>
+<img src="./public/logo.svg" alt="Rune Infer logo" width="80" height="80">
 
-# Rune Infer
+<h1>Rune Infer</h1>
 
-**An OpenAI-compatible inference gateway and local model server written in Rust.**
+<strong>An OpenAI-compatible inference gateway and local model server written in Rust.</strong>
 
-[![Rust CI](https://github.com/shba007/rune-infer/actions/workflows/integrate.yml/badge.svg)](https://github.com/shba007/rune-infer/actions/workflows/integrate.yml)
-[![GitHub Release](https://img.shields.io/github/v/release/shba007/rune-infer?color=blue)](https://github.com/shba007/rune-infer/releases)
-[![Rust Edition](https://img.shields.io/badge/Rust-2024%20(1.98.1%2B)-orange.svg)](https://www.rust-lang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/shba007/rune-infer/blob/main/LICENSE)
-[![Platform](https://img.shields.io/badge/platform-linux%20%7C%20macos%20%7C%20windows-lightgrey.svg)](https://github.com/shba007/rune-infer/releases/latest)
+[![Release](https://img.shields.io/github/v/release/shba007/rune-infer?style=flat-square)](https://github.com/shba007/rune-infer/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/shba007/rune-infer/integrate.yml?style=flat-square&label=CI)](https://github.com/shba007/rune-infer/actions/workflows/integrate.yml)
+[![CD](https://img.shields.io/github/actions/workflow/status/shba007/rune-infer/deploy.yml?style=flat-square&label=CD)](https://github.com/shba007/rune-infer/actions/workflows/deploy.yml)
+[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
 
-<br>
-
-<p align="center">
-  <img src="./public/demo.gif" alt="Rune Infer Terminal Screencast - Live Dashboard, Lazy Loading, and VRAM Swapping" width="850">
-</p>
+[![Rust](https://img.shields.io/badge/Rust-1.98.1%2B-000000?style=flat-square&logo=rust)](https://www.rust-lang.org/)
+[![Axum](https://img.shields.io/badge/Axum-HTTP-000000?style=flat-square)](https://github.com/tokio-rs/axum)
+[![Svelte](https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte)](https://svelte.dev/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker)](#docker-deployment)
 
 </div>
 
+<p align="center">
+  <img src="./public/preview/demo.gif" alt="Rune Infer dashboard: monitor, models and API activity" width="800">
+</p>
+
 The master routes requests to cloud providers and registered workers while serving an embedded web dashboard. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master web dashboard to manage workers, or embed either role in a Rust application.
-
-## Goal
-
-See the [system design](system-design.excalidraw) for the request flow, project goals, and feature checklist.
-
-**Current goal.** Infer is the only part of Rune, a local, Jarvis-like AI harness, that runs a model or an engine, including specialist operations such as OCR, detection, generation and speech. It is to publish a schema for each operation and to decide where a named model runs: on this device, then on the user's PC, then in the cloud. Rune Studio always talks to an embedded Infer, so Infer is also to run on weak devices as a forwarder.
-
-**Not goals.** An agent or tool loop, choosing which model a step uses (the caller names it), running MCP servers, storing memory, and model families that do not serve the harness. A non-goal is not a removal order: existing code outside these goals stays until the owner explicitly approves removing it.
 
 ### Features
 
-- **Inference API** for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
-- **Managed local engines** with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
-- **Cloud routing** for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
-- **Master web dashboard** served at `/` and `/dashboard` with a live monitor of generation speed, CPU, memory, GPU, disk and network, plus request inspection, model and engine management, storage, workers and logs.
-- **Multi-master registration & warm-preserving placement** letting one worker connect to multiple masters with per-master advertise URLs and locality hints while avoiding unnecessary evictions across workers.
-- **JSON configuration** with schema validation and environment variable interpolation.
+- **Inference API**: for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
+- **Managed local engines**: with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
+- **Cloud routing**: for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
+- **Master web dashboard**: served at `/` and `/dashboard` with a live monitor of generation speed, CPU, memory, GPU, disk and network, plus request inspection, model and engine management, storage, workers and logs.
+- **Multi-master registration & warm-preserving placement**: letting one worker connect to multiple masters with per-master advertise URLs and locality hints while avoiding unnecessary evictions across workers.
+- **JSON configuration**: with schema validation and environment variable interpolation.
 
 ---
 
-## Architecture
+## Quick Start
 
-```text
-Client → Master API ─┬→ Registered worker → Local engine → Model
-                     └→ Cloud adapter → Provider
-```
+### 1. Install
 
-See [AGENTS.md](AGENTS.md) for architectural guidelines, design philosophy, and engine details.
-
----
-
-## Benchmarks & VRAM Protection
-
-<details>
-<summary>Gateway overhead and model residency results</summary>
-
-### 1. Gateway Overhead (Rust Routing & Pre-flight Budgeting)
-
-Micro-benchmarked using [Divan](https://github.com/nvzqz/divan) on `POST /v1/chat/completions` in memory (zero TCP/socket jitter, 100 samples per benchmark):
-
-| Benchmark Operation | Fastest | Median | Mean | What It Measures |
-|:---|:---:|:---:|:---:|:---|
-| **`router_chat_request_in_memory`** | **5.49 µs** | **5.79 µs** | **8.72 µs** | Full Axum HTTP routing, auth check, JSON parsing & dispatch |
-| **`vram_preflight_budget_calculation`** | **4.99 µs** | **5.09 µs** | **436.3 µs** | Pre-flight layer offload, headroom & dynamic context calculation |
-| **`kv_cache_bytes_estimation`** | **1.09 µs** | **1.19 µs** | **1.43 µs** | Quantization scaling and KV cache footprint per token |
-| **`model_registry_find_lookup`** | **3.63 ns** | **7.08 ns** | **7.00 ns** | Zero-allocation catalog model lookup by ID |
-| **`model_layer_estimation`** | **0.91 ns** | **0.96 ns** | **1.09 ns** | Layer count resolution heuristic |
-
-> **Key Result:** Rune Infer adds only **~0.012 ms (~12 µs)** of gateway overhead on top of raw engine inference—beating our `< 1.8 ms` target by over **150×**.
-
-### 2. VRAM Protection & OOM Crash Prevention Test
-
-Tested with **`qwen3.8-27b`** (~13.8 GiB) and **`ternary-bonsai-2-27b-pq2-0`** (~8.5 GiB) under a **16 GiB VRAM ceiling**:
-
-| Runner / Gateway Architecture | Concurrent / Sequential Heavy Requests | Combined VRAM Attempted | Host Outcome |
-|:---|:---|:---:|:---|
-| **Standard Unmanaged Runners**<br>*(e.g. raw scripts, concurrent engine instances)* | Attempts to allocate both models into GPU memory simultaneously | **~22.3 GiB**<br>*(exceeds 16 GiB ceiling)* | ❌ **OOM Crash**<br>`CUDA error: out of memory`<br>`SIGABRT` |
-| **Rune Infer**<br>*(Host-Safe VRAM Budgeting + LRU Swapping)* | Enforces `max_loaded_models = 1`, intercepts memory pressure, drains in-flight requests, LRU-evicts idle models, and swaps gracefully | **Bounded ≤ 16 GiB** | ✅ **Zero Host Crashes**<br>Smooth request completion |
-
-</details>
-
----
-
-## Installation
-
-### Prebuilt Binaries
+#### Prebuilt Binaries
 
 Prebuilt binaries are available for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64).
 
@@ -112,9 +64,8 @@ containing `{"master": "https://master.example.com", "model": "<model-id>"}`
 and `rune-infer-worker worker-start` (`worker-stop` pauses). The selected
 binaries go in `~/.rune` beside Kit after checksum verification. Workers use
 native runtime prerequisites for inference and media decoding.
-See [installation](docs/INSTALLATION.md).
 
-### Build from source
+#### Build from source
 
 Master builds use Bun 1.4.5 and Node.js 24 to compile the embedded dashboard automatically. Worker-only builds need neither.
 
@@ -123,16 +74,16 @@ cargo build --release --locked --bin rune-infer-worker
 cargo build --release --locked --no-default-features --features master --bin rune-infer-master
 ```
 
-### Self-update
+#### Self-update
 
 ```sh
 rune-infer-worker self-update --check
 rune-infer-worker self-update
 ```
 
-The updater verifies the release checksum and executable version before replacing the worker binary. It preserves configuration and models. `--check` verifies the archive without installing it. Use `--version <release>` to select a release, then restart the worker after updating. See [installation](docs/INSTALLATION.md).
+The updater verifies the release checksum and executable version before replacing the worker binary. It preserves configuration and models. `--check` verifies the archive without installing it. Use `--version <release>` to select a release, then restart the worker after updating.
 
-## Quick Start
+### 2. Start the worker and master
 
 In separate terminals, run:
 
@@ -170,127 +121,7 @@ victim, and locality). Sign in to the web dashboard using the master `RUNE_API_K
 to inspect workers, install/load/unload models, manage engines, browse storage, and
 follow live logs.
 
-## Docker Compose
-
-Deploy both roles from GitHub Container Registry on Linux amd64 or arm64. Save
-this as `compose.yaml`. The master listens on host port 8081, and the worker
-registers over the private Compose network. [Release tags](https://github.com/shba007/rune-infer/releases)
-
-```yaml
-services:
-  master:
-    image: ghcr.io/shba007/rune-infer-master:${RUNE_VERSION:-v0.23.0}
-    restart: unless-stopped
-    ports: ["127.0.0.1:${RUNE_MASTER_PUBLISH_PORT:-8081}:8080"]
-    environment:
-      RUNE_API_KEY: ${RUNE_MASTER_API_KEY:?Set RUNE_MASTER_API_KEY}
-      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
-  worker:
-    image: ghcr.io/shba007/rune-infer-worker:${RUNE_VERSION:-v0.23.0}
-    restart: unless-stopped
-    depends_on:
-      master:
-        condition: service_healthy
-    environment:
-      RUNE_API_KEY: ${RUNE_WORKER_API_KEY:?Set RUNE_WORKER_API_KEY}
-      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY:?Set RUNE_REGISTRATION_KEY}
-      RUNE_MASTER_URL: http://master:8080
-      RUNE_WORKER_URL: http://worker:8080
-    volumes: ["worker-config:/app/config", "worker-engines:/app/bin", "worker-models:/app/models"]
-volumes:
-  worker-config:
-  worker-engines:
-  worker-models:
-```
-
-Set `RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY`, and `RUNE_REGISTRATION_KEY`
-to three distinct secrets in your shell or a local `.env` file. Set `RUNE_VERSION`
-to select another published release for both images. If port 8081 is in use,
-set `RUNE_MASTER_PUBLISH_PORT` and use that port in the client URL and health check.
-
-```sh
-docker compose up -d --wait
-curl -fsS http://127.0.0.1:8081/health
-docker compose exec worker rune-infer-worker download
-```
-
-The last command lists installable models. Run it again with a model ID to
-install that model. Clients use the master API key at `http://127.0.0.1:8081/v1`.
-Use `docker compose logs -f` to follow both services.
-
-For source builds and existing data mounts, use the repository's
-[Compose file](docker-compose.yml) with `docker compose up --build -d --wait`.
-Add the [NVIDIA GPU override](docker-compose.cuda.yml) with the host's NVIDIA
-container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
-directory. Add the [FFmpeg override](docker-compose.ffmpeg.yml) with
-`RUNE_FFMPEG_MOUNT` set to a Linux FFmpeg executable for media workflows.
-
-### Two masters and two workers
-
-Use the [per-host Compose files](deploy/netbird/) with the official GHCR images.
-Workers register with each master and advertise the address that master can call back.
-Each master routes requests independently. Neither master needs to proxy through the other.
-
-```text
-Local clients -> Master A :8081  -- Compose DNS --> Worker A (GPU, same PC)
-                      |                              ^
-                      +-- Ethernet --> Worker B      | NetBird
-                                           ^         |
-                                           | NetBird |
-Open WebUI ----> infer-kernel-master -------+---------+
-```
-
-Run from `deploy/netbird`. Copy the example for each host to its own private
-`.env`. Use distinct random API keys for all four services. Generate one secret
-at a time with `openssl rand -hex 32`. Share only the registration keys with
-the workers. Never put real keys in Compose files or Git.
-
-| Host | Environment | Compose command |
-| --- | --- | --- |
-| A, local master and GPU worker | [a.env.example](deploy/netbird/a.env.example) | `docker compose -p rune-a -f master.yml -f worker.yml -f gpu.yml up -d --wait` |
-| B, LAN worker | [b.env.example](deploy/netbird/b.env.example) | `docker compose -p rune-b -f worker.yml -f lan.yml up -d --wait` |
-| C, remote master | [c.env.example](deploy/netbird/c.env.example) | `docker compose -p rune-c -f master.yml up -d --wait` |
-
-- Set A's `MASTER_IP` and B's `LAN_MASTER_IP` to the same Ethernet IPv4.
-  Set B's `LAN_WORKER_IP` to its Ethernet address. Allow B to reach A on
-  TCP 8081 and A to reach B on TCP 8082. Use HTTP only on a trusted private link.
-- Set each worker's `WORKER_NETBIRD_IP` to its own NetBird address.
-  `WORKER_NETBIRD_PORT` defaults to 8082. Use 18081 if Windows reserves 8082.
-  Allow C to reach each worker on that port. For an existing deployment keep
-  the actual published callback port, such as 8080.
-- Set `REMOTE_MASTER_IP` to C's NetBird IPv4 or override it with
-  `REMOTE_MASTER_URL=https://infer.example.com` for an HTTPS reverse proxy.
-  Worker registration uses the origin without `/v1`. Route the proxy to master port 8080.
-- On both workers set `LOCAL_REGISTRATION_KEY` to A's `MASTER_REGISTRATION_KEY`
-  and `REMOTE_REGISTRATION_KEY` to C's. In Dokploy, pair comma-separated
-  `RUNE_MASTER_URLS`, `RUNE_WORKER_URL` and `RUNE_REGISTRATION_KEY` in the
-  same order. For B the first pair is `http://10.10.10.1:8081` and
-  `http://10.10.10.2:8080` when reusing port 8080. The second pair is
-  the remote HTTPS origin and B's NetBird callback.
-- For A's existing CUDA engines and read-only weights, run
-  `pwsh ./prepare-gpu.ps1` first. See [GPU prerequisites](deploy/netbird/README.md#host-a-gpu-reuse).
-  Omit `-f gpu.yml` for a fresh CPU worker. Append `-f loopback.yml` before
-  `up` when Ethernet is disconnected. B cannot register with A in that mode.
-- In Open WebUI set `OPENAI_API_BASE_URLS=https://infer.example.com/v1`
-  and `OPENAI_API_KEYS` to C's **client API key**. Use the actual HTTPS origin.
-  With Dokploy, route the WebUI domain to container port 8080 and omit host
-  port 3000. Existing installations may retain provider settings in Admin Settings.
-- Check `GET /v1/workers` and `GET /v1/models` on both masters with
-  `Authorization: Bearer <that master's API key>`. Expect two worker addresses
-  after registration. Verify callbacks with a chat request to each master.
-
-
-### Fallback and private devices
-
-Ask the master for other models in order if the first cannot answer, and keep a request on your own hardware:
-
-```bash
-curl http://127.0.0.1:8081/v1/chat/completions \
-  -H "Authorization: Bearer $RUNE_API_KEY" -H "x-rune-sensitive: 1" \
-  -d '{"model":"first-model","fallback_models":["second-model"],"messages":[{"role":"user","content":"Hi"}]}'
-```
-
-A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080` (`MASTER_PRIVATE_WORKERS` in the `deploy/netbird` files). The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
+---
 
 ## Works out of the box with
 
@@ -344,16 +175,7 @@ models:
   - {name: Rune Infer, provider: openai, model: qwen3.5-4b-q4-k-m, apiBase: 'http://127.0.0.1:8081/v1', apiKey: '${{ secrets.RUNE_API_KEY }}'}
 ```
 
-## Programmatic Usage (Rust Library API)
-
-Rune Infer can be embedded directly into Rust services.
-
-### Embedding the HTTP servers
-
-Use `worker::serve_embedded` with a local catalog and its two configuration
-paths. Use `master::serve_embedded` with Cargo feature `master`, a cloud catalog
-and an optional worker registration key. Each role accepts a bound TCP listener
-and a shutdown future. An application can run both on different listeners.
+---
 
 ## Configuration
 
@@ -362,9 +184,34 @@ Rune Infer loads two schema 3 files from the selected role's config directory.
 - `server.json` holds server settings and runtime limits. The worker also uses it for install locations and resource budgets.
 - `catalog.json` holds models. Workers load local entries and their context windows. Masters load cloud entries and discover local models through worker registration.
 
-Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Model entries reject unknown fields. Installation uses the separate v2 model and engine registries. See the [installation guide](docs/INSTALLATION.md) for home selection.
+Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Model entries reject unknown fields. Installation uses the separate v2 model and engine registries.
+
+### Environment Variables
+
+| Variable | Description | Default |
+|---|---|---|
+| `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
+| `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
+| `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
+| `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
+| `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration | — |
+| `RUNE_MASTERS` | JSON array of `{master, worker_url, registration_key, locality}` overrides | — |
+| `RUNE_LOCALITY` | Worker locality hint (`local`, `lan`, or `vpn`, optionally comma-separated) | Auto-detected |
+| `LLAMA_SERVER_PATH` | Path to upstream `llama-server` binary override | `<home>/bin/llama-server` |
+| `SD_SERVER_PATH` | Path to `sd-server` binary override | `<home>/bin/sd-server` |
+| `CRISPASR_PATH` | Path to `crispasr` binary override | `<home>/bin/crispasr` |
+| `NEMO_SPEECH_PATH` | Path to `nemo-speech` binary override | `<home>/bin/nemo-speech` |
+| `AUDIO8_PATH` | Path to `audio-cpp` binary override | `<home>/bin/audio-cpp` |
+| `S3_ENDPOINT` / `RUSTFS_ENDPOINT` | Endpoint for S3-compatible object storage | `http://127.0.0.1:9000` |
+| `S3_ACCESS_KEY` / `AWS_ACCESS_KEY_ID` | Access key for S3 bucket requests | — |
+| `S3_SECRET_KEY` / `AWS_SECRET_ACCESS_KEY` | Secret key for S3 bucket requests | — |
+| `S3_REGION` / `AWS_REGION` | S3 signing region | `us-east-1` |
+
+---
 
 ## API Endpoints
+
+[Try the Postman collection](postman/documents/WORKSPACE-README.md) for working examples of vision chat, BEN3 matting, TRELLIS.2 mesh generation and MiniMax H3 with the Sakura encoder.
 
 All endpoints except `/health` require authentication when `server.api_key` or `RUNE_API_KEY` is configured (`Authorization: Bearer <token>` or `x-api-key: <token>`).
 
@@ -390,7 +237,8 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/images/detections` | `POST` | Object detection. |
 | `/v1/images/upscales`<br>`/v1/images/restorations` | `POST` | Super-resolution upscaling and restoration. |
 
-`GET /v1/capabilities` returns `operations.endpoints`. Each entry has a method,
+`GET /v1/capabilities` returns `operations.endpoints`. A master combines what its workers
+report and leaves out a worker that does not answer in time. Each entry has a method,
 path, request and response JSON Schemas, and eligible configured `model_ids`.
 When an eligible model exists, `request_example` supplies a body for the route.
 Eligibility describes the configuration. Inference checks model installation and
@@ -415,8 +263,6 @@ dedicated route's format, including raw WAV, OBJ, and GLB when applicable.
 `GET /v1/capabilities` lists the supported task names under `operations.specialist_inference`.
 The typed requests and dedicated routes share validation, model selection, and provenance.
 
-See the [Screen Insight integration](docs/SCREEN-INSIGHT.md) for the tested image API.
-
 ### Multimodal & Media Ingestion
 
 Rune Infer accepts media inputs in messages through:
@@ -424,6 +270,100 @@ Rune Infer accepts media inputs in messages through:
 - **S3 / RustFS / MinIO / R2**: `s3://bucket/key` paths or S3 endpoints signed on-the-fly via HMAC-SHA256 SigV4.
 - **Base64 Data URIs**: `data:image/png;base64,...` or `data:video/mp4;base64,...`.
 - **Local File Paths**: Direct paths to image files or video containers (`.mp4`, `.mkv`, `.mov`, `.webm`, `.avi`). Video frames are sampled via FFmpeg.
+
+---
+
+## Programmatic API
+
+Rune Infer can be embedded directly into Rust services.
+
+### Embedding the HTTP servers
+
+Use `worker::serve_embedded` with a local catalog and its two configuration
+paths. Use `master::serve_embedded` with Cargo feature `master`, a cloud catalog
+and an optional worker registration key. Each role accepts a bound TCP listener
+and a shutdown future. An application can run both on different listeners.
+
+---
+
+## Docker Deployment
+
+| File | Use |
+|---|---|
+| [docker-compose.yml](docker-compose.yml) | Build and test both roles locally. The master is published on `127.0.0.1:8081`. |
+| [docker-compose.prod.yml](docker-compose.prod.yml) | Production Docker Swarm stack with the released [GHCR images](https://github.com/shba007/rune-infer/releases) for Linux amd64 and arm64. |
+
+Both files read every value from `.env` and have no built-in defaults. Copy the example, then set
+`RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY` and `RUNE_REGISTRATION_KEY` to three different secrets.
+Neither role starts with an empty key.
+
+```sh
+cp .env.example .env
+openssl rand -hex 32
+```
+
+### Local build
+
+```sh
+docker compose up --build -d --wait
+curl -fsS http://127.0.0.1:8081/health
+docker compose exec worker rune-infer-worker download
+```
+
+The last command lists installable models. Run it again with a model ID to
+install that model. Clients use the master API key at `http://127.0.0.1:8081/v1`.
+Use `docker compose logs -f` to follow both services. If port 8081 is in use, change
+`RUNE_MASTER_PUBLISH_PORT`. The `RUNE_*_MOUNT` values accept a volume name or a host path.
+
+Add the [NVIDIA GPU override](docker-compose.cuda.yml) with the host's NVIDIA
+container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
+directory. Add the [FFmpeg override](docker-compose.ffmpeg.yml) with
+`RUNE_FFMPEG_MOUNT` set to a Linux FFmpeg executable for media workflows.
+
+### Production
+
+Set `RUNE_VERSION` to a published release. Swarm does not read `.env`, so export it first.
+
+```sh
+docker swarm init
+set -a; . ./.env; set +a
+docker stack deploy -c docker-compose.prod.yml rune-infer
+```
+
+The stack publishes no host port. Attach your reverse proxy to the `rune-infer_front-tier` network and
+route it to `master:8080`. The worker is reachable only by the master. Both roles run one replica,
+because worker registrations are held in the master's memory and models live in volumes on one node.
+
+### Several masters
+
+A worker can register with more than one master, for example one on the same network and one
+behind HTTPS. Each master routes on its own and must be able to reach the worker at the address
+listed for it. Give the worker comma-separated values in the same order:
+
+```dotenv
+RUNE_MASTER_URLS=http://192.168.1.10:8081,https://infer.example.com
+RUNE_WORKER_URL=http://192.168.1.11:8080,http://100.90.0.11:8080
+RUNE_REGISTRATION_KEY=<key of the first master>,<key of the second master>
+```
+
+- Use a separate random API key for every master and worker, and a separate registration key for
+  every master. Generate each one with `openssl rand -hex 32`, and keep them out of Git.
+- Use origins without `/v1`. HTTP sends the keys in clear text, so use it only on a trusted
+  private network or VPN.
+- Check `GET /v1/workers` on each master with that master's API key. Then send a chat request to
+  each one, because registration alone does not prove that the master can reach the worker.
+
+### Fallback and private devices
+
+Ask the master for other models in order if the first cannot answer, and keep a request on your own hardware:
+
+```bash
+curl http://127.0.0.1:8081/v1/chat/completions \
+  -H "Authorization: Bearer $RUNE_API_KEY" -H "x-rune-sensitive: 1" \
+  -d '{"model":"first-model","fallback_models":["second-model"],"messages":[{"role":"user","content":"Hi"}]}'
+```
+
+A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080`. The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
 
 ---
 
@@ -439,6 +379,57 @@ Rune Infer writes three outputs:
 2026-10-16T08:29:38.273508Z  INFO rune_infer: Server listening on 0.0.0.0:8080
 2026-10-16T08:36:36.481767Z  INFO audit: Request completed event="completed" status=200 model=qwen3.8-27b latency_ms=1240 prompt_tokens=42 completion_tokens=18 generation_ms=980
 ```
+
+---
+
+## Goals & Architecture
+
+See the [system design](system-design.excalidraw) for the request flow, project goals, and feature checklist.
+
+**Current goal.** Infer is the only part of Rune, a local, Jarvis-like AI harness, that runs a model or an engine, including specialist operations such as OCR, detection, generation and speech. It is to publish a schema for each operation and to decide where a named model runs: on this device, then on the user's PC, then in the cloud. Rune Studio always talks to an embedded Infer, so Infer is also to run on weak devices as a forwarder.
+
+**Not goals.** An agent or tool loop, choosing which model a step uses (the caller names it), running MCP servers, storing memory, and model families that do not serve the harness. A non-goal is not a removal order: existing code outside these goals stays until the owner explicitly approves removing it.
+
+### Request flow
+
+```text
+Client → Master API ─┬→ Registered worker → Local engine → Model
+                     └→ Cloud adapter → Provider
+```
+
+See [AGENTS.md](AGENTS.md) for architectural guidelines, design philosophy, and engine details.
+
+---
+
+## Benchmarks & VRAM Protection
+
+<details>
+<summary>Gateway overhead and model residency results</summary>
+
+### 1. Gateway Overhead (Rust Routing & Pre-flight Budgeting)
+
+Micro-benchmarked using [Divan](https://github.com/nvzqz/divan) on `POST /v1/chat/completions` in memory (zero TCP/socket jitter, 100 samples per benchmark):
+
+| Benchmark Operation | Fastest | Median | Mean | What It Measures |
+|:---|:---:|:---:|:---:|:---|
+| **`router_chat_request_in_memory`** | **5.49 µs** | **5.79 µs** | **8.72 µs** | Full Axum HTTP routing, auth check, JSON parsing & dispatch |
+| **`vram_preflight_budget_calculation`** | **4.99 µs** | **5.09 µs** | **436.3 µs** | Pre-flight layer offload, headroom & dynamic context calculation |
+| **`kv_cache_bytes_estimation`** | **1.09 µs** | **1.19 µs** | **1.43 µs** | Quantization scaling and KV cache footprint per token |
+| **`model_registry_find_lookup`** | **3.63 ns** | **7.08 ns** | **7.00 ns** | Zero-allocation catalog model lookup by ID |
+| **`model_layer_estimation`** | **0.91 ns** | **0.96 ns** | **1.09 ns** | Layer count resolution heuristic |
+
+> **Key Result:** Rune Infer adds only **~0.012 ms (~12 µs)** of gateway overhead on top of raw engine inference—beating our `< 1.8 ms` target by over **150×**.
+
+### 2. VRAM Protection & OOM Crash Prevention Test
+
+Tested with **`qwen3.8-27b`** (~13.8 GiB) and **`ternary-bonsai-2-27b-pq2-0`** (~8.5 GiB) under a **16 GiB VRAM ceiling**:
+
+| Runner / Gateway Architecture | Concurrent / Sequential Heavy Requests | Combined VRAM Attempted | Host Outcome |
+|:---|:---|:---:|:---|
+| **Standard Unmanaged Runners**<br>*(e.g. raw scripts, concurrent engine instances)* | Attempts to allocate both models into GPU memory simultaneously | **~22.3 GiB**<br>*(exceeds 16 GiB ceiling)* | ❌ **OOM Crash**<br>`CUDA error: out of memory`<br>`SIGABRT` |
+| **Rune Infer**<br>*(Host-Safe VRAM Budgeting + LRU Swapping)* | Enforces `max_loaded_models = 1`, intercepts memory pressure, drains in-flight requests, LRU-evicts idle models, and swaps gracefully | **Bounded ≤ 16 GiB** | ✅ **Zero Host Crashes**<br>Smooth request completion |
+
+</details>
 
 ---
 
@@ -501,37 +492,14 @@ cargo run --locked --manifest-path xtask/Cargo.toml -- prepare
 
 The repository uses `.cargo-husky` to enforce:
 1. **Commit Message Format**: Verified with `cog verify` against Conventional Commits.
-2. **Secret Scanning**: Executed before commit using `gitleaks`. Secrets must never be committed; use `{{VAR}}` references backed by `.env`.
+2. **Secret Scanning**: Executed before commit using `betterleaks`. Secrets must never be committed; use `{{VAR}}` references backed by `.env`.
 3. **Clippy & rustfmt**: Automatically formatted and verified on staged Rust files.
 
 </details>
 
 ---
 
-## Environment Variables
-
-| Variable | Description | Default |
-|---|---|---|
-| `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
-| `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
-| `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
-| `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
-| `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration | — |
-| `RUNE_MASTERS` | JSON array of `{master, worker_url, registration_key, locality}` overrides | — |
-| `RUNE_LOCALITY` | Worker locality hint (`local`, `lan`, or `vpn`, optionally comma-separated) | Auto-detected |
-| `LLAMA_SERVER_PATH` | Path to upstream `llama-server` binary override | `<home>/bin/llama-server` |
-| `SD_SERVER_PATH` | Path to `sd-server` binary override | `<home>/bin/sd-server` |
-| `CRISPASR_PATH` | Path to `crispasr` binary override | `<home>/bin/crispasr` |
-| `NEMO_SPEECH_PATH` | Path to `nemo-speech` binary override | `<home>/bin/nemo-speech` |
-| `AUDIO8_PATH` | Path to `audio-cpp` binary override | `<home>/bin/audio-cpp` |
-| `S3_ENDPOINT` / `RUSTFS_ENDPOINT` | Endpoint for S3-compatible object storage | `http://127.0.0.1:9000` |
-| `S3_ACCESS_KEY` / `AWS_ACCESS_KEY_ID` | Access key for S3 bucket requests | — |
-| `S3_SECRET_KEY` / `AWS_SECRET_ACCESS_KEY` | Secret key for S3 bucket requests | — |
-| `S3_REGION` / `AWS_REGION` | S3 signing region | `us-east-1` |
-
----
-
-### License & Contributors
+## License
 
 Published under the [MIT license](LICENSE).
 

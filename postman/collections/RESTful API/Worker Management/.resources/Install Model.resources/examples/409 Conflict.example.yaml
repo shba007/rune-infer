@@ -1,0 +1,31 @@
+$kind: http-example
+name: "409 Conflict"
+request:
+  url: "{{worker_url}}/v1/management/model-download"
+  method: POST
+  headers:
+    - key: Accept
+      value: "application/json"
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "id": "{{worker_model_id}}",
+        "revision": "{{worker_model_revision}}",
+        "manifest": "{{worker_model_manifest}}"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      Model changed, is unavailable, or another download is in progress
+order: 4090

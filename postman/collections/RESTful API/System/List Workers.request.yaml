@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Workers registered with the master."
+url: "{{base_url}}/v1/workers"
+method: GET
+examples: ".resources/List Workers.resources/examples"
+order: 1200

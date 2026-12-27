@@ -1,0 +1,43 @@
+$kind: http-example
+name: "404 Not Found"
+request:
+  url: "{{base_url}}/v1/inference?type=speech_to_speech"
+  method: POST
+  headers:
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: formdata
+    content:
+      - key: "file"
+        type: file
+        src: "tests/fixtures/audio/speech-test.wav"
+      - key: "model"
+        type: text
+        value: "unknown-model"
+      - key: "target_language"
+        type: text
+        value: "fra"
+      - key: "source_language"
+        type: text
+        value: "auto"
+      - key: "response_format"
+        type: text
+        value: "wav"
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "No worker or cloud provider can serve this model and operation",
+          "param": null,
+          "code": "model_not_found"
+        }
+      }
+order: 4040

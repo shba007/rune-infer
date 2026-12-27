@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Current engine and model transfers."
+url: "{{worker_url}}/v1/management/transfers"
+method: GET
+examples: ".resources/List Transfers.resources/examples"
+order: 20100

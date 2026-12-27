@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Update an installed engine."
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/update"
+method: POST
+examples: ".resources/Update Engine.resources/examples"
+order: 20140

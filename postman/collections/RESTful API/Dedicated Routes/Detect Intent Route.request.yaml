@@ -1,0 +1,27 @@
+$kind: http-request
+description: "Dedicated route. Takes the same fields as /v1/inference with type nlu_intent, without type."
+url: "{{base_url}}/v1/nlu/intents"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "{{nlu_model}}",
+      "text": "Book a business flight to New York for Dr. Jane tomorrow at 9 AM",
+      "candidate_intents": [
+        "book_flight",
+        "check_weather",
+        "cancel_reservation"
+      ],
+      "candidate_entities": [
+        "destination",
+        "passenger",
+        "time",
+        "date"
+      ]
+    }
+examples: ".resources/Detect Intent Route.resources/examples"
+order: 9130

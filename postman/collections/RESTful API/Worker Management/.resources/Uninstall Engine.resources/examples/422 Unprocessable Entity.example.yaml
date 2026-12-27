@@ -1,0 +1,21 @@
+$kind: http-example
+name: "422 Unprocessable Entity"
+request:
+  url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}"
+  method: DELETE
+  headers:
+    - key: Accept
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 422
+  statusText: Unprocessable Entity
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      This engine cannot be uninstalled
+order: 4220

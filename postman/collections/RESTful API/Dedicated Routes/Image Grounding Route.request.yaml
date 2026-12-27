@@ -1,0 +1,17 @@
+$kind: http-request
+description: "Dedicated route. Takes the same fields as /v1/inference with type image_grounding, without type."
+url: "{{base_url}}/v1/images/grounding"
+method: POST
+headers:
+  - key: Content-Type
+    value: application/json
+body:
+  type: json
+  content: |-
+    {
+      "model": "{{grounding_model}}",
+      "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "query": "Save button"
+    }
+examples: ".resources/Image Grounding Route.resources/examples"
+order: 9100

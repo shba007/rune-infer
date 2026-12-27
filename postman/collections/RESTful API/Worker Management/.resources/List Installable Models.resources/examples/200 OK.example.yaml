@@ -1,0 +1,136 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/model-candidates"
+  method: GET
+  headers:
+    - key: Accept
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      [
+        {
+          "id": "kandinsky-imagesr-2.0-4b-bf16",
+          "name": "Kandinsky ImageSR 2.0",
+          "license": "MIT",
+          "bytes": 8097598126,
+          "availableBytes": 64919158784,
+          "revision": "8282a763d733ca85c05ec239f0b8056b8248c0bd",
+          "manifest": "model:kandinsky-imagesr-2.0.safetensors:https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/8282a763d733ca85c05ec239f0b8056b8248c0bd/transformer/diffusion_pytorch_model.safetensors:ec04f8d456b197bb0281d0ea7bb263f096d4ba3899233fa5c2ff8aceea8796af:7929931224|vae:flux-vae.safetensors:https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/8282a763d733ca85c05ec239f0b8056b8248c0bd/vae/diffusion_pytorch_model.safetensors:f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3:167666902",
+          "sourceUrl": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0",
+          "localFiles": [],
+          "recommended": false,
+          "recommendationBasis": "Estimated from 15 GiB of GPU memory",
+          "engine": "sd-server",
+          "capabilities": [
+            "Image Upscale"
+          ],
+          "tasks": [
+            "image-to-image"
+          ],
+          "params": 4000000000
+        },
+        {
+          "id": "muse-glimmer-1.5-30b-chips-ud-iq3-m",
+          "name": "Muse Glimmer 1.5 30B CHiPS Abliterated (UD-IQ3_M)",
+          "license": "apache-2.0",
+          "bytes": 15018319072,
+          "availableBytes": 64919158784,
+          "revision": "aabba3b4719fd57174013a62edaf77c0accb6708",
+          "manifest": "model:Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf:https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF/resolve/aabba3b4719fd57174013a62edaf77c0accb6708/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf:2079a0a117b8cf92b16e41ff77e48c89961a8387d3620bc9284d42cc616d0c2a:13354025248|projector:mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf:https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/2dd5a0f81302c37277e463196ef0f0fe71d331ee/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf:117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629:1664293824",
+          "sourceUrl": "https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF",
+          "localFiles": [],
+          "recommended": false,
+          "recommendationBasis": "Estimated from 15 GiB of GPU memory",
+          "engine": "llama-server",
+          "capabilities": [
+            "Chat",
+            "Vision"
+          ],
+          "tasks": [
+            "text-to-text",
+            "text-image-to-text"
+          ],
+          "params": 29600000000
+        },
+        {
+          "id": "muse-glimmer-1.5-30b-ud-iq2-m",
+          "name": "Muse Glimmer 1.5 30B (UD-IQ2_M)",
+          "license": "apache-2.0",
+          "bytes": 13915872480,
+          "availableBytes": 64919158784,
+          "revision": "2dd5a0f81302c37277e463196ef0f0fe71d331ee",
+          "manifest": "model:Muse-Glimmer-1.5-30B-UD-IQ2_M.gguf:https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/2dd5a0f81302c37277e463196ef0f0fe71d331ee/Muse-Glimmer-1.5-30B-UD-IQ2_M.gguf:83973dd66f8775abfddc37c5cf19c84be5e5834fd07ae50c1cfbe0dcfacd5043:12251578656|projector:mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf:https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/2dd5a0f81302c37277e463196ef0f0fe71d331ee/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf:117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629:1664293824",
+          "sourceUrl": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF",
+          "localFiles": [],
+          "recommended": false,
+          "recommendationBasis": "Estimated from 15 GiB of GPU memory",
+          "engine": "llama-server",
+          "capabilities": [
+            "Chat",
+            "Vision"
+          ],
+          "tasks": [
+            "text-to-text",
+            "text-image-to-text",
+            "text-video-to-text"
+          ],
+          "params": 29600000000
+        },
+        {
+          "id": "muse-glimmer-1.5-30b-stq-2.50-attn-3.00",
+          "name": "Muse Glimmer 1.5 30B (Basalt STQ-2.50-ATTN-3.00)",
+          "license": "apache-2.0",
+          "bytes": 13305826627,
+          "availableBytes": 64919158784,
+          "revision": "cadcc54d6a667bc457e7677f520e83c5c95fa77e",
+          "manifest": "model:Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt:https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt/resolve/cadcc54d6a667bc457e7677f520e83c5c95fa77e/Muse-Glimmer-1.5-30B-STQ-2.50bpw-Attn3.00.basalt:fcd33cf49ad1472da038bfe1ac203a44bf8358accbc50c67899dd73b681071ea:13305826627",
+          "sourceUrl": "https://huggingface.co/florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt",
+          "localFiles": [],
+          "recommended": false,
+          "recommendationBasis": "Estimated from 15 GiB of GPU memory",
+          "engine": "basalt",
+          "capabilities": [
+            "Chat",
+            "Vision"
+          ],
+          "tasks": [
+            "text-to-text",
+            "text-image-to-text",
+            "text-video-to-text",
+            "text-image-video-to-text"
+          ],
+          "params": 29600000000
+        },
+        {
+          "id": "muse-glimmer-1.5-30b-nvfp4",
+          "name": "Muse Glimmer 1.5 30B (Basalt NVFP4)",
+          "license": "apache-2.0",
+          "bytes": 19307681408,
+          "availableBytes": 64919158784,
+          "revision": "cc9927ff66a17699b784c3840ca2537e61a841d3",
+          "manifest": "model:Muse-Glimmer-1.5-30B-NVFP4.basalt:https://huggingface.co/jesdga/Muse-Glimmer-1.5-Basalt/resolve/cc9927ff66a17699b784c3840ca2537e61a841d3/Muse-Glimmer-1.5-30B-NVFP4.basalt:81e22de281e86879333edc91f5a0b1c9e0bbd98c58f9a6da013921260cab385e:19307681408",
+          "sourceUrl": "https://huggingface.co/jesdga/Muse-Glimmer-1.5-Basalt",
+          "localFiles": [],
+          "recommended": false,
+          "recommendationBasis": "Estimated from 15 GiB of GPU memory",
+          "engine": "basalt",
+          "capabilities": [
+            "Chat"
+          ],
+          "tasks": [
+            "text-to-text"
+          ],
+          "params": 29600000000
+        }
+      ]
+order: 2000

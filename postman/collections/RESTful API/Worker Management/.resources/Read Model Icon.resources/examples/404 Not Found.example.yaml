@@ -1,0 +1,18 @@
+$kind: http-example
+name: "404 Not Found"
+request:
+  url: "{{worker_url}}/v1/management/model-icon/{{worker_model_id}}"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    - key: Content-Type
+      value: "text/plain"
+  body:
+    type: text
+    content: ''
+order: 4040

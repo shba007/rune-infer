@@ -58,7 +58,7 @@
 summary { padding-block: 3px; }
 
 /* Line icons drawn in the colour of the text. */
-.stroke { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.glyph { width: 17px; height: 17px; flex-shrink: 0; fill: currentColor; fill-rule: evenodd; }
 
 /* A finger needs more room than a mouse pointer. */
 @media (pointer: coarse) {

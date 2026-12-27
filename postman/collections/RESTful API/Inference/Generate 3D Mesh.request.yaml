@@ -1,0 +1,27 @@
+$kind: http-request
+name: Generate 3D Mesh
+description: |-
+  TRELLIS.2 uses the image in portrait_image_data_url. Allow several minutes. Use Send and Download and save as model.glb.
+url: "{{base_url}}/v1/inference"
+method: POST
+headers:
+  Content-Type: application/json
+  Authorization: Bearer {{api_key}}
+body:
+  type: json
+  content: |-
+    {
+      "type": "mesh_generation",
+      "model": "{{mesh_model}}",
+      "image": "{{portrait_image_data_url}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test("Generate 3D Mesh", () => {
+        pm.response.to.have.status(200);
+        pm.expect(pm.response.headers.get("Content-Type")).to.include("model/gltf-binary");
+        pm.expect(pm.response.stream.slice(0,4).toString()).to.equal("glTF");
+      });
+order: 1200
+examples: ".resources/Generate 3D Mesh.resources/examples"

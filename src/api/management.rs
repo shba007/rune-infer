@@ -989,13 +989,9 @@ pub(super) async fn read(State(state): State<Arc<AppState>>) -> Reply<Json<Catal
     let models = state.config().models.clone();
     tokio::task::spawn_blocking(move || {
         use crate::{config::EngineKind, engine_inventory as engines};
-        let available = engines::managed_root().ok().map(|root| {
-            engines::discover_engines(&root)
-                .into_iter()
-                .filter(|row| row.installed)
-                .filter_map(|row| engines::install_engine_kind(row.name))
-                .collect::<Vec<_>>()
-        });
+        let available = engines::managed_root()
+            .ok()
+            .map(|root| engines::installed_engine_kinds(&root));
         let mut blockers = std::collections::BTreeMap::new();
         for m in models.iter().filter(|m| m.is_local()) {
             let plan = m.engine_plan();

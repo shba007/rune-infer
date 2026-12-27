@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Layer trace of one request, when the worker records traces."
+url: "{{base_url}}/v1/telemetry/1/trace"
+method: GET
+examples: ".resources/Request Trace.resources/examples"
+order: 1500

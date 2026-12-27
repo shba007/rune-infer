@@ -577,6 +577,18 @@ async fn send_worker_request(
     Ok(response)
 }
 
+/// Reads the whole reply at once. The timeout also covers the body, so a caller that waits
+/// for something else before reading it can lose a reply that arrived in time.
+async fn read_worker_json<T: serde::de::DeserializeOwned>(
+    master: &Master,
+    target: &Url,
+    api_key: &str,
+    path: &str,
+) -> std::result::Result<reqwest::Result<T>, Box<Response>> {
+    let response = send_worker_request(master, target, api_key, Method::GET, path, None).await?;
+    Ok(response.json().await)
+}
+
 fn model_mgmt_path(id: &str, action: Option<&str>) -> Option<String> {
     if matches!(id, "" | "." | "..") {
         return None;
@@ -681,26 +693,16 @@ impl InventoryCache {
             return value.clone();
         }
         let (catalog, candidates) = tokio::join!(
-            send_worker_request(
+            read_worker_json::<WorkerCatalogResponse>(
                 master,
                 target,
                 api_key,
-                Method::GET,
-                "/v1/management/catalog",
-                None
+                "/v1/management/catalog"
             ),
-            send_worker_request(
-                master,
-                target,
-                api_key,
-                Method::GET,
-                MODELS_CANDIDATES_PATH,
-                None
-            )
+            read_worker_json::<Vec<Candidate>>(master, target, api_key, MODELS_CANDIDATES_PATH)
         );
         let mut inventory = Inventory::default();
-        if let Ok(resp) = catalog
-            && let Ok(doc) = resp.json::<WorkerCatalogResponse>().await
+        if let Ok(Ok(doc)) = catalog
             && let Ok(parsed) = serde_json::from_str::<crate::schema::CatalogFile>(&doc.catalog)
         {
             inventory.blockers = doc.blockers;
@@ -713,9 +715,7 @@ impl InventoryCache {
         } else {
             inventory.error = Some("Could not read this worker's model catalog.".to_owned());
         }
-        if let Ok(resp) = candidates
-            && let Ok(list) = resp.json::<Vec<Candidate>>().await
-        {
+        if let Ok(Ok(list)) = candidates {
             inventory.candidates = list
                 .into_iter()
                 .map(|item| (item.id.clone(), item))
@@ -850,8 +850,12 @@ async fn dashboard_state(
     }
 
     if let Some((target, api_key, cache)) = &focused_target {
-        let models_fut =
-            send_worker_request(&master, target, api_key, Method::GET, "/v1/models", None);
+        let models_fut = read_worker_json::<crate::types::ModelsResponse>(
+            &master,
+            target,
+            api_key,
+            "/v1/models",
+        );
         let (models_res, snapshot) = tokio::join!(
             models_fut,
             cache.read(&master, target, api_key, query.refresh)
@@ -859,16 +863,24 @@ async fn dashboard_state(
         inventory = snapshot;
         worker_error = inventory.error.clone();
         match models_res {
-            Ok(resp) => {
+            Ok(Ok(parsed)) => {
                 answered = Some(true);
-                if let Ok(parsed) = resp.json::<crate::types::ModelsResponse>().await {
-                    vram_used_bytes = parsed.vram_used_bytes;
-                    vram_total_bytes = parsed.vram_total_bytes;
-                    vram_free_bytes = parsed.vram_free_bytes;
-                    remote_models = parsed.data;
-                } else {
-                    worker_error = Some("This worker sent an unreadable model list.".to_owned());
-                }
+                vram_used_bytes = parsed.vram_used_bytes;
+                vram_total_bytes = parsed.vram_total_bytes;
+                vram_free_bytes = parsed.vram_free_bytes;
+                remote_models = parsed.data;
+            }
+            Ok(Err(error)) => {
+                answered = Some(true);
+                tracing::warn!("Could not read the model list of {target}: {error}");
+                worker_error = Some(
+                    if error.is_decode() {
+                        "This worker sent an unreadable model list."
+                    } else {
+                        "This worker's model list did not arrive in full."
+                    }
+                    .to_owned(),
+                );
             }
             Err(reply)
                 if matches!(
@@ -2199,6 +2211,71 @@ mod tests {
         let body = state("?worker=http://never.invalid/".into()).await;
         assert!(body["server"]["focused_worker"].is_null());
         assert!(body["server"]["worker_error"].is_null());
+    }
+
+    #[tokio::test]
+    async fn a_slow_inventory_does_not_spoil_the_model_list() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let stub = Router::new().fallback(any(|req: AxumRequest| async move {
+            match req.uri().path() {
+                "/v1/models" => Json(json!({
+                    "object": "list",
+                    "data": [crate::types::ModelInfo::new("ready-model")],
+                    "vram_total_bytes": 24_000_000_000u64
+                })),
+                "/v1/management/catalog" => Json(json!({
+                    "revision": "rev1",
+                    "catalog": r#"{"schema_version":3,"models":[]}"#
+                })),
+                _ => Json(json!([])),
+            }
+        }));
+        tokio::spawn(async move { axum::serve(listener, stub).await.unwrap() });
+        let master = test_master();
+        let inventory = InventoryCache::default();
+        master.workers.lock().unwrap().insert(
+            origin.to_string(),
+            crate::master::Worker {
+                instance: None,
+                inventory: inventory.clone(),
+                url: origin.clone(),
+                api_key: "worker-key".into(),
+                models: vec![crate::types::ModelInfo::new("ready-model")],
+                blocked: Default::default(),
+                capacity: None,
+                active: Arc::default(),
+                dispatched: HashMap::new(),
+                expires: Instant::now() + Duration::from_secs(60),
+            },
+        );
+        // Another reader holds the inventory for longer than a worker may take to answer.
+        let held = inventory.0.clone().lock_owned().await;
+        let limit = crate::config::defaults()
+            .dashboard_fetch_timeout_seconds
+            .get();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(limit) + Duration::from_millis(500)).await;
+            drop(held);
+        });
+        let response = crate::master::router(master)
+            .oneshot(
+                AxumRequest::get("/v1/dashboard/state")
+                    .header(header::AUTHORIZATION, "Bearer master-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        let body: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 1 << 20).await.unwrap())
+                .unwrap();
+        assert!(
+            body["server"]["worker_error"].is_null(),
+            "{}",
+            body["server"]
+        );
+        assert!(body.to_string().contains("24000000000"));
     }
 
     #[tokio::test]

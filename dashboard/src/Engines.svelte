@@ -32,7 +32,7 @@
 
 <header class="page-head">
   <div><h1>Engines</h1><p>{worker ? `Programs that run the models on ${host(worker)}.` : 'Programs that run the models.'}</p></div>
-  <div class="tools"><button class="icon" aria-label="Refresh engines" title="Refresh engines" disabled={!ready} onclick={onrefresh}><svg viewBox="0 0 24 24" class="stroke"><path d="M20 11a8 8 0 1 0-2.300 6.300M20 5v6h-6" /></svg></button></div>
+  <div class="tools"><button class="icon" aria-label="Refresh engines" title="Refresh engines" disabled={!ready} onclick={onrefresh}><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M17.7 6.300A8 8 0 1 0 19.800 14h-2.200A6 6 0 1 1 16.200 7.800L13 11h7V4z" /></svg></button></div>
 </header>
 {#if error && rows.length}<p class="warn mb-3" role="status">Could not read the engines again: {error} Showing the last list.</p>{/if}
 {#if rows.length}

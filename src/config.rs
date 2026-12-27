@@ -17,6 +17,7 @@ pub(crate) struct Defaults {
     #[cfg_attr(not(any(windows, test)), allow(dead_code))]
     pub(crate) nlu_max_input_tokens: std::num::NonZeroUsize,
     pub(crate) model_wait_seconds: std::num::NonZeroU64,
+    pub(crate) llama_startup_timeout_seconds: std::num::NonZeroU64,
     pub(crate) request_log_max_bytes: std::num::NonZeroU64,
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,

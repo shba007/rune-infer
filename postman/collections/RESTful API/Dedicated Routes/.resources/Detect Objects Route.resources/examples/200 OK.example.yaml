@@ -1,0 +1,51 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{base_url}}/v1/images/detections"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "model": "{{detection_model}}",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "prompt": "pink mug, person with sunglasses, car",
+        "categories": [
+          "face",
+          "jewellery",
+          "car"
+        ],
+        "confidence_threshold": 0.25,
+        "iou_threshold": 0.45,
+        "features": [
+          "boxes"
+        ]
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "id": "det_1798375898",
+        "object": "list",
+        "created": 1798375898,
+        "model": "rex-omni-3b-ud-iq4-xs",
+        "execution_provider": "llama-server",
+        "data": [],
+        "usage": {
+          "image_width": 32,
+          "image_height": 32,
+          "total_objects": 0
+        }
+      }
+order: 2000

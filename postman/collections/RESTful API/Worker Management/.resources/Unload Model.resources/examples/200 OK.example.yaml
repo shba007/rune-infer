@@ -1,0 +1,21 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/models/{{worker_model_id}}/unload"
+  method: POST
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "changed": true
+      }
+order: 2000

@@ -112,11 +112,6 @@ than serialized as null or invented zero. Device usage is not per-process usage.
 Co-residency, real model quality, GPU timing and other-platform behavior require
 separate hardware acceptance checks.
 
-For synthetic TUI frame export, see the [review harness](../scripts/tui-review/README.md).
-Known review gaps include clipping at narrow widths, lack of a distinct in-flight
-busy state, idle dots without status words, and incomplete font coverage in PNGs.
-`NO_COLOR` and `RUNE_ASCII=1` are tested as full-frame fallbacks.
-
 ## Development checks
 
 ```text

@@ -1,0 +1,26 @@
+$kind: http-example
+name: "401 Unauthorized"
+request:
+  url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/installation"
+  method: DELETE
+  headers:
+    - key: Authorization
+      value: "Bearer invalid-token"
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "Incorrect API key provided or authorization header is missing.",
+          "type": "authentication_error",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      }
+order: 4010

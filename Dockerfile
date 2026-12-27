@@ -3,6 +3,7 @@ FROM oven/bun:1.4.5 AS bun
 FROM node:24-bookworm-slim AS dashboard-builder
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 WORKDIR /dashboard
+COPY public/logo.svg /public/logo.svg
 COPY dashboard/package.json dashboard/bun.lock ./
 RUN bun install --frozen-lockfile
 COPY dashboard/index.html dashboard/vite.config.ts dashboard/tsconfig.json ./

@@ -1,0 +1,19 @@
+$kind: http-example
+name: "404 Not Found"
+request:
+  url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/update"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      No engine update found
+order: 4040

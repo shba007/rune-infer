@@ -90,7 +90,8 @@ Cargo workspace, neither of which is how the project turned out.)
   config-defined pipelines/DAGs. (`/v1/audio/speech-to-speech` exists as a
   legacy convenience; do not extend that pattern.)
 - Not a chat UI. Not a training/fine-tuning tool. Not a distributed server —
-  single process, single machine.
+  single process, single machine. `docker-compose.prod.yml` is a Swarm stack for
+  deployment only: one master and one worker replica (decided 2026-12-27).
 - Not hardened for multi-tenant public internet in the near term (single API
   key today; per-key quotas are not planned yet).
 
@@ -170,7 +171,7 @@ Known issues worth fixing:
   not decode-only.
 
 Behaviour notes:
-- **Studio priority contract:** Background work requires a resident model and a cancellation-capable engine; uncancellable engines/cloud chat refuse it with 503. Foreground arrival yields running background work (503, or an SSE error after HTTP 200). Full-frame `NO_COLOR` and `RUNE_ASCII=1` fallbacks are supported. See `docs/STUDIO-CONTRACT.md` for the contract and remaining hardware/UX gaps.
+- **Studio priority contract:** Background work requires a resident model and a cancellation-capable engine; uncancellable engines/cloud chat refuse it with 503. Foreground arrival yields running background work (503, or an SSE error after HTTP 200). See `docs/STUDIO-CONTRACT.md` for the contract and remaining hardware/UX gaps.
 - **Sampling** (`temperature`, `top_p`, `top_k`, `min_p`, `max_tokens`) is
   layered: request value > model `sampling` block > engine default. It applies
   to local chat/responses and to remote providers (`top_k`/`min_p` are only
@@ -360,9 +361,9 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 
 ---
 
-## 6. Terminal UX & install
+## 6. Startup & install
 
-- `rune-infer-master serve` opens the dashboard on an interactive terminal.
+- `rune-infer-master serve` serves the web dashboard and prints its address.
   `rune-infer serve` from the native installer and `cargo serve` launch the same
   dashboard. Use `--headless` for automation.
 - `rune-infer-worker serve` is headless. Its `download [id]` command lists
@@ -371,8 +372,6 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 - Each native binary initializes its own config with `setup` and binds to
   loopback by default. The master dashboard sends install, progress and
   cancellation requests to an active registered worker using its credential.
-- While the dashboard is active, keep stdout and stderr available for terminal
-  rendering.
 - Releases package each role as `rune-infer-{master,worker}-{platform}.zip`
   or `.tar.gz` with a `.sha256` companion. Native installers offer both roles or
   either role alone. Worker self-update validates the role-specific archive,

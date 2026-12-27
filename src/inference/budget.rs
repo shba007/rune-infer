@@ -780,7 +780,7 @@ pub fn evaluate_machine_sweet_spot(
             )
         } else if is_sweet_spot {
             format!(
-                "★ CPU Sweet Spot: Fits within {ram_percent:.0}% RAM limit ({:.1} GiB / {:.1} GiB budget) with high-efficiency integer vector decoding.",
+                "CPU Sweet Spot: Fits within {ram_percent:.0}% RAM limit ({:.1} GiB / {:.1} GiB budget) with high-efficiency integer vector decoding.",
                 total_estimated as f64 / 1_073_741_824.0,
                 ram_budget as f64 / 1_073_741_824.0
             )
@@ -837,7 +837,7 @@ pub fn evaluate_machine_sweet_spot(
 
             let text = if is_sweet {
                 format!(
-                    "★ Sweet Spot for your {:.0} GiB GPU: Fits VRAM ({:.1} GiB used) at 99%+ quality & peak decode speed with full context.",
+                    "Sweet Spot for your {:.0} GiB GPU: Fits VRAM ({:.1} GiB used) at 99%+ quality & peak decode speed with full context.",
                     vram_gib,
                     total_estimated as f64 / 1_073_741_824.0
                 )

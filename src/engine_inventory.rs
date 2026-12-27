@@ -239,6 +239,19 @@ pub(crate) struct EngineRow {
 }
 
 pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
+    discover(root, true)
+}
+
+/// Engine kinds present on disk. It starts no engine, so it is quick enough for every page load.
+pub(crate) fn installed_engine_kinds(root: &std::path::Path) -> Vec<crate::config::EngineKind> {
+    discover(root, false)
+        .into_iter()
+        .filter(|row| row.installed)
+        .filter_map(|row| install_engine_kind(row.name))
+        .collect()
+}
+
+fn discover(root: &std::path::Path, probe_versions: bool) -> Vec<EngineRow> {
     let suffix = if cfg!(windows) { ".exe" } else { "" };
     let bin = bin_dir(root);
     let upstream = bin.join(UPSTREAM_DIRECTORY);
@@ -336,7 +349,9 @@ pub(crate) fn discover_engines(root: &std::path::Path) -> Vec<EngineRow> {
                 }
                 None => (base.join(&filename), matches!(name, "litert" | "onnx"), false),
             };
-            let version = if name == "keyhole" && installed {crate::inference::engines::llama_server::keyhole::installed_version(&path)} else if name == "onnx" && installed {
+            let version = if !probe_versions {
+                None
+            } else if name == "keyhole" && installed {crate::inference::engines::llama_server::keyhole::installed_version(&path)} else if name == "onnx" && installed {
                 crate::inference::engines::onnx::runtime::runtime_version(&path)
             } else if name == "litert" && installed {
                 crate::inference::engines::litert::runtime_version(&path)
@@ -409,17 +424,36 @@ pub(crate) fn probe_engine_version(path: &std::path::Path) -> Option<String> {
     parse_engine_version(&stdout, &stderr)
 }
 
-struct VersionProbe {
+struct EngineProbe<T> {
     modified: SystemTime,
     size: u64,
     checked: Instant,
-    version: Option<String>,
+    value: Option<T>,
 }
 
 // Discovery can reuse a recent observation. Installation and update still probe the binary directly.
 fn inventory_version(path: &Path) -> Option<String> {
-    static CACHE: OnceLock<Mutex<HashMap<PathBuf, VersionProbe>>> = OnceLock::new();
-    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    static CACHE: ProbeCache<String> = OnceLock::new();
+    cached_probe(&CACHE, path, probe_engine_version)
+}
+
+type ProbeCache<T> = OnceLock<Mutex<HashMap<PathBuf, EngineProbe<T>>>>;
+
+pub(crate) fn supports_dgl(path: &Path) -> bool {
+    static CACHE: ProbeCache<()> = OnceLock::new();
+    // Parse the mode without loading weights or printing the full help into a pipe.
+    cached_probe(&CACHE, path, |cli| {
+        probe_engine_command(cli, &["-M", "dgl", "--list-devices"]).map(|_| ())
+    })
+    .is_some()
+}
+
+fn cached_probe<T: Clone>(
+    cache: &ProbeCache<T>,
+    path: &Path,
+    probe: impl FnOnce(&Path) -> Option<T>,
+) -> Option<T> {
+    let cache = cache.get_or_init(|| Mutex::new(HashMap::new()));
     let file = std::fs::metadata(path).ok()?;
     let modified = file.modified().ok()?;
     let size = file.len();
@@ -429,22 +463,22 @@ fn inventory_version(path: &Path) -> Option<String> {
         && probe.size == size
         && probe.checked.elapsed() < Duration::from_secs(120)
     {
-        return probe.version.clone();
+        return probe.value.clone();
     }
-    let version = probe_engine_version(path);
+    let value = probe(path);
     if let Ok(mut entries) = cache.lock() {
         entries.retain(|_, probe| probe.checked.elapsed() < Duration::from_secs(120));
         entries.insert(
             path.to_owned(),
-            VersionProbe {
+            EngineProbe {
                 modified,
                 size,
                 checked: Instant::now(),
-                version: version.clone(),
+                value: value.clone(),
             },
         );
     }
-    version
+    value
 }
 
 pub(crate) fn probe_engine_command(
@@ -550,6 +584,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn capability_probe_rechecks_replaced_binary_and_caches_failures() {
+        let cache = ProbeCache::new();
+        let path = std::env::temp_dir().join(format!("rune-infer-probe-{}", std::process::id()));
+        std::fs::write(&path, b"old").unwrap();
+        assert_eq!(cached_probe(&cache, &path, |_| None), None);
+        assert_eq!(cached_probe(&cache, &path, |_| panic!("cached")), None);
+        std::fs::write(&path, b"updated").unwrap();
+        assert_eq!(cached_probe(&cache, &path, |_| Some(())), Some(()));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(cached_probe(&cache, &path, |_| panic!("missing")), None);
+    }
+
+    #[test]
     fn runtime_installation_distinguishes_missing_cpu_and_complete_bundles() {
         use crate::inference::engines::{litert, onnx};
         for (name, cpu, gpu) in [
@@ -637,6 +684,17 @@ mod tests {
             "needle"
         });
         std::fs::write(&file, b"fixture").unwrap();
+        // The quick check must agree with the full inventory about what is installed.
+        let mut quick = installed_engine_kinds(&root);
+        let mut full: Vec<_> = discover_engines(&root)
+            .into_iter()
+            .filter(|row| row.installed)
+            .filter_map(|row| install_engine_kind(row.name))
+            .collect();
+        quick.sort_by_key(ToString::to_string);
+        full.sort_by_key(ToString::to_string);
+        assert_eq!(quick, full);
+        assert!(quick.contains(&crate::config::EngineKind::Needle));
         let engines = discover_engines(&root);
         let needle = engines
             .iter()

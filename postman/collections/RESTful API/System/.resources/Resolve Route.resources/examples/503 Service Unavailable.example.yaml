@@ -1,0 +1,34 @@
+$kind: http-example
+name: "503 Service Unavailable"
+request:
+  url: "{{base_url}}/v1/routes/resolve"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "operation": "text_chat",
+        "max_estimated_latency_ms": 60000
+      }
+response:
+  statusCode: 503
+  statusText: Service Unavailable
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "No registered worker advertises a reviewed model matching this operation and latency constraint.",
+          "param": null,
+          "code": "no_eligible_route"
+        }
+      }
+order: 5030

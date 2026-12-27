@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Progress of an engine update."
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/update"
+method: GET
+examples: ".resources/Check Engine Update.resources/examples"
+order: 20130

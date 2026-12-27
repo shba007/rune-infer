@@ -27,6 +27,7 @@ fn build_dashboard(output: &Path) -> Result<(), Box<dyn std::error::Error>> {
         println!("cargo:rerun-if-changed={}", Path::new(&path).display());
         std::fs::canonicalize(path)?
     } else {
+        println!("cargo:rerun-if-changed=public/logo.svg");
         for input in [
             "package.json",
             "bun.lock",

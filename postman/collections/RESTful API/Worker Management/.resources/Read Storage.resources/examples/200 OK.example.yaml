@@ -1,0 +1,240 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/storage"
+  method: GET
+  headers:
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      [
+        [
+          {
+            "label": "minimax-h3-image-sakura-33.1b-q3-k-m",
+            "bytes": 27843354624,
+            "children": [
+              {
+                "label": "Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf",
+                "bytes": 15084126208,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\webmp3\\Sakura-MiniMax-H3-Uncensored-GGUF\\Sakura-MiniMax-H3-TextEncoder-Uncensored-Q4_K_M-14.05GiB.gguf",
+                "usage": "used",
+                "models": [
+                  "minimax-h3-image-sakura-33.1b-q3-k-m"
+                ],
+                "removable": false
+              },
+              {
+                "label": "minimax_h3_image_pruned-Q3_K_M.gguf",
+                "bytes": 10422259712,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MiniMax-H3-Image-GGUF\\minimax_h3_image_pruned-Q3_K_M.gguf",
+                "usage": "used",
+                "models": [
+                  "minimax-h3-image-33.1b-q3-k-m",
+                  "minimax-h3-image-sakura-33.1b-q3-k-m"
+                ],
+                "removable": false
+              },
+              {
+                "label": "diffusion_pytorch_model.safetensors",
+                "bytes": 2336968704,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MiniMax-H3-Image-GGUF\\diffusion_pytorch_model.safetensors",
+                "usage": "used",
+                "models": [
+                  "minimax-h3-image-33.1b-q3-k-m",
+                  "minimax-h3-image-sakura-33.1b-q3-k-m"
+                ],
+                "removable": false
+              }
+            ],
+            "removable": false
+          },
+          {
+            "label": "ming-image-0.2-design-6b-q8-0",
+            "bytes": 17326637056,
+            "children": [
+              {
+                "label": "ming_image_0.2_ling_mini_2.0-Q4_K.gguf",
+                "bytes": 10518622208,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\voltaire321\\Ming-Image-0.2-Design-GGUF\\ming_image_0.2_ling_mini_2.0-Q4_K.gguf",
+                "usage": "used",
+                "models": [
+                  "ming-image-0.2-design-6b-q8-0"
+                ],
+                "removable": false
+              },
+              {
+                "label": "ming_image_0.2_design-Q8_0.gguf",
+                "bytes": 6541983744,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\voltaire321\\Ming-Image-0.2-Design-GGUF\\ming_image_0.2_design-Q8_0.gguf",
+                "usage": "used",
+                "models": [
+                  "ming-image-0.2-design-6b-q8-0"
+                ],
+                "removable": false
+              },
+              {
+                "label": "ming_image_vae_bf16.safetensors",
+                "bytes": 253816832,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\voltaire321\\Ming-Image-0.2-Design-GGUF\\ming_image_vae_bf16.safetensors",
+                "usage": "used",
+                "models": [
+                  "ming-image-0.2-design-6b-q8-0"
+                ],
+                "removable": false
+              },
+              {
+                "label": "tokenizer.json",
+                "bytes": 12214272,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\voltaire321\\Ming-Image-0.2-Design-GGUF\\tokenizer.json",
+                "usage": "used",
+                "models": [
+                  "ming-image-0.2-design-6b-q8-0"
+                ],
+                "removable": false
+              }
+            ],
+            "removable": false
+          },
+          {
+            "label": "moss-image-sft-uncensored",
+            "bytes": 15353606144,
+            "children": [
+              {
+                "label": "Qwen3.5-9B-Q8_0.gguf",
+                "bytes": 9527504896,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MOSS-Image-SFT-GGUF\\text_encoder\\Qwen3.5-9B-Q8_0.gguf",
+                "usage": "used",
+                "models": [
+                  "moss-image-sft-5.1b-q8-0",
+                  "moss-image-sft-uncensored"
+                ],
+                "removable": false
+              },
+              {
+                "label": "MOSS-Image-SFT-Q8_0.gguf",
+                "bytes": 5482217472,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MOSS-Image-SFT-GGUF\\MOSS-Image-SFT-Q8_0.gguf",
+                "usage": "used",
+                "models": [
+                  "moss-image-sft-5.1b-q8-0",
+                  "moss-image-sft-uncensored"
+                ],
+                "removable": false
+              },
+              {
+                "label": "diffusion_pytorch_model.safetensors",
+                "bytes": 249524224,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MOSS-Image-SFT-GGUF\\vae\\diffusion_pytorch_model.safetensors",
+                "usage": "used",
+                "models": [
+                  "moss-image-sft-5.1b-q8-0",
+                  "moss-image-sft-uncensored"
+                ],
+                "removable": false
+              },
+              {
+                "label": "MOSS-Image-NSFW-Uncensored-LoRA-Alternative-1750-F16.gguf",
+                "bytes": 74366976,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\axiomofmind\\moss-image-sft-uncensored\\MOSS-Image-NSFW-Uncensored-LoRA-Alternative-1750-F16.gguf",
+                "usage": "used",
+                "models": [
+                  "moss-image-sft-uncensored"
+                ],
+                "removable": false
+              },
+              {
+                "label": "tokenizer.json",
+                "bytes": 19992576,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\unsloth\\MOSS-Image-SFT-GGUF\\tokenizer\\tokenizer.json",
+                "usage": "used",
+                "models": [
+                  "moss-image-sft-5.1b-q8-0",
+                  "moss-image-sft-uncensored"
+                ],
+                "removable": false
+              }
+            ],
+            "removable": false
+          },
+          {
+            "label": "muse-glimmer-1.5-30b-chips-ud-iq3-m",
+            "bytes": 15018323968,
+            "children": [
+              {
+                "label": "Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf",
+                "bytes": 13354029056,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\Kujirachan\\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF\\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf",
+                "usage": "used",
+                "models": [
+                  "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+                ],
+                "removable": false
+              },
+              {
+                "label": "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+                "bytes": 1664294912,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\Kujirachan\\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF\\mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+                "usage": "used",
+                "models": [
+                  "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+                ],
+                "removable": false
+              }
+            ],
+            "removable": false
+          },
+          {
+            "label": "bison-1-31b-q2-k",
+            "bytes": 13577699328,
+            "children": [
+              {
+                "label": "bison-1-q2_k.gguf",
+                "bytes": 12378738688,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\Interchained\\bison-1-GGUF\\bison-1-q2_k.gguf",
+                "usage": "used",
+                "models": [
+                  "bison-1-31b-q2-k"
+                ],
+                "removable": false
+              },
+              {
+                "label": "mmproj-bison-1-f16.gguf",
+                "bytes": 1198960640,
+                "children": [],
+                "path": "\\\\?\\/app/code-models\\Interchained\\bison-1-GGUF\\mmproj-bison-1-f16.gguf",
+                "usage": "used",
+                "models": [
+                  "bison-1-31b-q2-k"
+                ],
+                "removable": false
+              }
+            ],
+            "removable": false
+          }
+        ],
+        0
+      ]
+order: 2000

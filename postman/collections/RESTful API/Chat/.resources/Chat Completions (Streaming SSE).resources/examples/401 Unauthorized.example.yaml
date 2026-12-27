@@ -1,0 +1,45 @@
+$kind: http-example
+name: "401 Unauthorized"
+request:
+  url: "{{base_url}}/v1/chat/completions"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Accept
+      value: "text/event-stream"
+    - key: Authorization
+      value: "Bearer invalid-token"
+  body:
+    type: json
+    content: |-
+      {
+        "model": "{{chat_model}}",
+        "messages": [
+          {
+            "role": "user",
+            "content": "Count from 1 to 5 and explain each number briefly."
+          }
+        ],
+        "stream": true,
+        "stream_options": {
+          "include_usage": true
+        }
+      }
+response:
+  statusCode: 401
+  statusText: Unauthorized
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "error": {
+          "message": "An authorized API key is required",
+          "param": null,
+          "code": "invalid_api_key"
+        }
+      }
+order: 4010

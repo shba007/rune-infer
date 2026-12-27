@@ -1,0 +1,6 @@
+$kind: http-request
+description: "Cancel a running engine installation."
+url: "{{worker_url}}/v1/management/engines/{{worker_engine_id}}/installation"
+method: DELETE
+examples: ".resources/Cancel Engine Installation.resources/examples"
+order: 20120

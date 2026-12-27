@@ -273,7 +273,7 @@ if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
   fi
 fi
 say ""
-case " $ROLES " in *' master '*) say "Start the master TUI with 'rune-infer serve'." ;; esac
+case " $ROLES " in *' master '*) say "Start the dashboard with 'rune-infer serve'." ;; esac
 if [ "$WORKER_ENROLL" = 1 ]; then
   enroll_worker
   say "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."

@@ -1,0 +1,86 @@
+$kind: http-example
+name: "200 OK"
+request:
+  url: "{{worker_url}}/v1/management/engines"
+  method: GET
+  headers:
+    - key: Accept
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "application/json"
+  body:
+    type: json
+    content: |-
+      {
+        "engines": [
+          {
+            "name": "llama-server",
+            "display_name": "llama-cpp",
+            "installed": false,
+            "managed": false,
+            "version": "Not installed",
+            "installed_display_version": "Not installed",
+            "available_display_version": "26.12.26",
+            "release_check_available": true,
+            "installation_available": true,
+            "update_available": false
+          },
+          {
+            "name": "llama-server-unsloth",
+            "display_name": "llama-cpp-unsloth",
+            "installed": true,
+            "managed": true,
+            "version": "1.1.1-dev (build 13171, commit 7e35f9827)",
+            "installed_display_version": "26.12.19",
+            "available_display_version": "26.12.25",
+            "release_check_available": true,
+            "installation_available": false,
+            "update_available": true
+          },
+          {
+            "name": "llama-server-prism",
+            "display_name": "llama-cpp-prism",
+            "installed": false,
+            "managed": false,
+            "version": "Not installed",
+            "installed_display_version": "Not installed",
+            "available_display_version": "26.12.24",
+            "release_check_available": true,
+            "installation_available": true,
+            "update_available": false
+          },
+          {
+            "name": "audio-cpp",
+            "display_name": "audio-cpp",
+            "installed": false,
+            "managed": false,
+            "version": "Not installed",
+            "installed_display_version": "Not installed",
+            "available_display_version": "0.9.9",
+            "release_check_available": true,
+            "installation_available": true,
+            "update_available": false
+          },
+          {
+            "name": "audio-cpp-unsloth",
+            "display_name": "audio-cpp-unsloth",
+            "installed": true,
+            "managed": true,
+            "version": "Unknown",
+            "installed_display_version": "Unknown",
+            "available_display_version": "0.9.9",
+            "release_check_available": true,
+            "installation_available": false,
+            "update_available": false,
+            "unavailable_reason": "Automatic update unavailable for this engine or platform"
+          }
+        ],
+        "installation": null
+      }
+order: 2000

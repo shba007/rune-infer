@@ -1,0 +1,70 @@
+services:
+  master:
+    image: ghcr.io/shba007/rune-infer-master:${RUNE_VERSION}
+    environment:
+      RUNE_API_KEY: ${RUNE_MASTER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
+    expose:
+      - "8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - front-tier
+      - back-tier
+    deploy:
+      # Worker registrations live in memory, so a second replica would see different workers.
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  worker:
+    image: ghcr.io/shba007/rune-infer-worker:${RUNE_VERSION}
+    environment:
+      RUNE_API_KEY: ${RUNE_WORKER_API_KEY}
+      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
+      RUNE_MASTER_URL: http://master:8080
+      RUNE_WORKER_URL: http://worker:8080
+    expose:
+      - "8080"
+    volumes:
+      - worker-config:/app/config
+      - worker-engines:/app/bin
+      - worker-models:/app/models
+      - worker-logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - back-tier
+      - worker-egress
+    deploy:
+      replicas: 1
+      # Models and engines are in volumes on one node.
+      placement:
+        constraints:
+          - node.role == manager
+      restart_policy:
+        condition: on-failure
+
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+  worker-logs:
+
+networks:
+  front-tier:
+    driver: overlay
+  back-tier:
+    driver: overlay
+    internal: true
+  # The internal network has no route out, and the worker downloads models and engines.
+  worker-egress:
+    driver: overlay

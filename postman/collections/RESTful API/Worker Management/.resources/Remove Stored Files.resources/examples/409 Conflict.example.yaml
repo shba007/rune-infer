@@ -1,0 +1,28 @@
+$kind: http-example
+name: "409 Conflict"
+request:
+  url: "{{worker_url}}/v1/management/storage"
+  method: DELETE
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{worker_api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "path": "<path from Read Storage>",
+        "bytes": 0
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    - key: Content-Type
+      value: "text/plain; charset=utf-8"
+  body:
+    type: text
+    content: |-
+      These files changed since they were listed. Scan again.
+order: 4090
