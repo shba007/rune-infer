@@ -42,7 +42,7 @@ The master routes requests to cloud providers and registered workers while servi
 
 #### Prebuilt Binaries
 
-Prebuilt binaries are available for Linux (x64, arm64), macOS (Apple Silicon, Intel), and Windows (x64, arm64).
+Prebuilt binaries are available for Linux (x64, arm64), macOS (Apple Silicon), and Windows (x64, arm64).
 
 **Linux & macOS:**
 

@@ -37,6 +37,9 @@ fn platform() -> Result<String> {
         "aarch64" => "arm64",
         other => bail!("No self-update release for {other}; use your installation manager"),
     };
+    if (os, arch) == ("macos", "x64") {
+        bail!("No releases are built for Intel Macs; build from source");
+    }
     Ok(format!("{os}-{arch}"))
 }
 
