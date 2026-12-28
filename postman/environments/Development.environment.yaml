@@ -25,7 +25,7 @@ values:
     enabled: true
     type: default
   - key: chat_model
-    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+    value: "muse-glimmer-1.5-30b-chips-v2-ud-iq2-m"
     enabled: true
     type: default
   - key: omni_model
@@ -33,7 +33,7 @@ values:
     enabled: true
     type: default
   - key: vision_model
-    value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
+    value: "muse-glimmer-1.5-30b-chips-v2-ud-iq2-m"
     enabled: true
     type: default
   - key: image_model
