@@ -468,7 +468,7 @@ fn budget_for_load(
     let total_vram = total.unwrap_or(24 * 1024 * 1024 * 1024);
     let blocks = header.and_then(|header| header.block_count);
 
-    let total_model_bytes = resident_weights_bytes(model, header).unwrap_or_else(|_| {
+    let total_model_bytes = resident_weights_bytes(model, header).unwrap_or({
         if let (Some(params), Some(bpw)) = (model.total_params, model.bits_per_weight) {
             ((params as f64 * bpw) / 8.0) as u64
         } else {
