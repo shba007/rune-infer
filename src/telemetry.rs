@@ -115,7 +115,7 @@ impl RequestRecord {
     pub fn tokens_per_second(&self) -> Option<f64> {
         let decode_ms = self.decode_ms();
         (decode_ms > 0 && self.completion_tokens > 0)
-            .then(|| self.completion_tokens as f64 / (decode_ms as f64 / 1000.0))
+            .then_some(self.completion_tokens as f64 / (decode_ms as f64 / 1000.0))
     }
 }
 
