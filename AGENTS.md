@@ -428,7 +428,7 @@ Deferred: per-model request concurrency / parallel slots.
 - Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
 - **Ask before adding new features or new dependencies/libraries.**
-- Targets: Windows + Linux + macOS. Web dashboard is served directly by `rune-infer-master`; anything new needs approval first.
+- Targets: Windows + Linux + macOS (Apple Silicon only; Intel Mac release builds dropped 2026-12-28). Web dashboard is served directly by `rune-infer-master`; anything new needs approval first.
 - Conventional commits (enforced by `.cargo-husky` hooks; changelog via
   pinned Cocogitto via Rust `xtask`). Edition 2024, `rustfmt.toml` respected.
 - Audit log goes to `logs/rune-infer.log`, without payload bodies. The worker

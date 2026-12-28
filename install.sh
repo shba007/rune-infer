@@ -41,12 +41,16 @@ detect_platform() {
     arm64|aarch64) arch=arm64 ;;
     *) die "unsupported CPU architecture '$arch'" ;;
   esac
+  # A shell running under Rosetta reports x86_64 on Apple Silicon.
+  if [ "$os-$arch" = macos-x64 ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then
+    arch=arm64
+  fi
   printf '%s-%s' "$os" "$arch"
 }
 
 PLATFORM=$(detect_platform)
 case "$PLATFORM" in
-  linux-x64|linux-arm64|macos-x64|macos-arm64) ;;
+  linux-x64|linux-arm64|macos-arm64) ;;
   *) die "no prebuilt binary for '$PLATFORM'. Build from source: cargo install --git https://github.com/$REPO" ;;
 esac
 

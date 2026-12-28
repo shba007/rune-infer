@@ -247,8 +247,8 @@ impl OnnxEngine {
                 .then(|| specialists::Guard::load(&model_path))
                 .transpose()
                 .map_err(|e| e.to_string())?,
-            #[cfg(any(windows, target_os = "linux"))]
             model: model_path,
+            #[cfg(any(windows, target_os = "linux"))]
             nlu_tokenizer,
             runtime,
             helper,
