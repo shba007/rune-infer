@@ -684,7 +684,7 @@ paths:
                   image: https://ultralytics.com/images/bus.jpg
               Execute_Task:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   type: tool_call
                   prompt: Reply with READY only.
                   schema: []
@@ -1689,7 +1689,7 @@ paths:
                   stream: false
               Chat_Completions_Basic:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: system
                       content: "You are a concise, helpful assistant."
@@ -1700,7 +1700,7 @@ paths:
                   stream: false
               Chat_Completions_Multimodal_Vision:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: user
                       content:
@@ -1742,7 +1742,7 @@ paths:
                   tool_choice: auto
               Chat_Completions_Reasoning_Thinking:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: user
                       content: "In a room of 30 people, what is the exact probability that at least two people share a birthday? Show your step-by-step mathematical reasoning."
@@ -1750,7 +1750,7 @@ paths:
                   max_tokens: 4096
               Chat_Completions_Streaming_SSE:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: user
                       content: Count from 1 to 5 and explain each number briefly.
@@ -1759,7 +1759,7 @@ paths:
                     include_usage: true
               Chat_Completions_Structured_Output_JSON:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: user
                       content: "Extract entity details: Dr. Jane Doe is a 42-year-old astrophysicist from Cambridge."
@@ -1787,7 +1787,7 @@ paths:
                         additionalProperties: false
               Chat_Completions_Tools_Function_Calling:
                 value:
-                  model: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                  model: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                   messages:
                     - role: user
                       content: "What's the weather in Amsterdam right now in Celsius?"
@@ -6959,7 +6959,7 @@ paths:
                       tasks:
                         - image-to-image
                       params: 4000000000
-                    - id: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                    - id: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                       name: Muse Glimmer 1.5 30B CHiPS Abliterated (UD-IQ3_M)
                       license: apache-2.0
                       bytes: 15018319072
@@ -7739,7 +7739,7 @@ paths:
                               - moss-image-sft-uncensored
                             removable: false
                         removable: false
-                      - label: muse-glimmer-1.5-30b-chips-ud-iq3-m
+                      - label: muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                         bytes: 15018323968
                         children:
                           - label: Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf
@@ -7748,7 +7748,7 @@ paths:
                             path: \\?\/app/code-models\Kujirachan\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-UD-IQ3_M.gguf
                             usage: used
                             models:
-                              - muse-glimmer-1.5-30b-chips-ud-iq3-m
+                              - muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                             removable: false
                           - label: mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf
                             bytes: 1664294912
@@ -7756,7 +7756,7 @@ paths:
                             path: \\?\/app/code-models\Kujirachan\Muse-Glimmer-1.5-30B-CHiPS-Abliterated-GGUF\mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf
                             usage: used
                             models:
-                              - muse-glimmer-1.5-30b-chips-ud-iq3-m
+                              - muse-glimmer-1.5-30b-chips-v2-ud-iq2-m
                             removable: false
                         removable: false
                       - label: bison-1-31b-q2-k

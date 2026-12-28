@@ -442,6 +442,84 @@
     },
     {
       "family": "Muse Glimmer",
+      "id": "muse-glimmer-1.5-30b-chips-v2-ud-iq2-m",
+      "name": "Muse Glimmer 1.5 30B CHiPS Abliterated V2 (UD-IQ2_M)",
+      "description": "Kujirachan CHiPS Abliterated V2 GGUF with the Unsloth Muse Glimmer 1.5 Q4_K_M vision projector.",
+      "release_date": "2026-12-27",
+      "license": "apache-2.0",
+      "source_url": "https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-GGUF",
+      "param_count": "30B",
+      "engine": "llama-server",
+      "format": "gguf",
+      "capabilities": [
+        "Chat",
+        "Vision"
+      ],
+      "install_dir": "Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-GGUF",
+      "latest": "7770c2847a664655aaca484bef8d66a23bdaf8de",
+      "versions": {
+        "7770c2847a664655aaca484bef8d66a23bdaf8de": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-UD-IQ2_M.gguf",
+              "size_bytes": 12251578656,
+              "sha256": "90d0d9c6695df096e85e14b995a97100891b618ed1c6678e32a399438ef5240e",
+              "url": "https://huggingface.co/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-GGUF/resolve/7770c2847a664655aaca484bef8d66a23bdaf8de/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-UD-IQ2_M.gguf"
+            },
+            {
+              "id": "projector",
+              "filename": "mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf",
+              "size_bytes": 1664293824,
+              "sha256": "117d56155de6e58119cc05d29ec1a7a9870c27430ec519648c3323bd3179a629",
+              "url": "https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/resolve/2dd5a0f81302c37277e463196ef0f0fe71d331ee/mmproj-Muse-Glimmer-1.5-30B-Q4_K_M.gguf"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-text",
+          "text-image-to-text"
+        ],
+        "capabilities": [
+          "Chat",
+          "Reasoning",
+          "Tool Call",
+          "Structured Output",
+          "Vision"
+        ],
+        "sampling": {
+          "reasoning_effort": "low"
+        },
+        "local": {
+          "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+          "gpu_layers": 99,
+          "params": 29600000000
+        },
+        "structured_output_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "Unsloth llama.cpp b13656 (CUDA, 4ceeb58a8)"
+            }
+          ]
+        },
+        "tool_call_support": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "Unsloth llama.cpp b13656 (CUDA, 4ceeb58a8)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "family": "Muse Glimmer",
       "id": "muse-glimmer-1.5-30b-chips-ud-iq3-m",
       "name": "Muse Glimmer 1.5 30B CHiPS Abliterated (UD-IQ3_M)",
       "description": "Kujirachan CHiPS Abliterated GGUF with the Unsloth Muse Glimmer 1.5 Q4_K_M vision projector.",
@@ -16558,6 +16636,7 @@
   ],
   "extensions": {
     "reasoning_profiles": {
+      "muse-glimmer-1.5-30b-chips-v2-ud-iq2-m": "llama-muse",
       "muse-glimmer-1.5-30b-chips-ud-iq3-m": "llama-muse",
       "muse-glimmer-1.5-30b-ud-iq2-m": "llama-muse",
       "muse-glimmer-1.5-30b-stq-2.50-attn-3.00": "basalt-muse",
