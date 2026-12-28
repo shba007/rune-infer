@@ -179,6 +179,19 @@ pub(crate) fn validate_task(task: &InferenceTaskRequest) -> Result<(), &'static 
     Ok(())
 }
 
+/// Whether the build's `--version` text lists the CUDA backend. Older builds print no
+/// `backends:` line, so they count as having it.
+fn build_has_cuda(version_text: &str) -> bool {
+    version_text
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("backends:"))
+        .is_none_or(|backends| {
+            backends
+                .split([',', ' '])
+                .any(|name| name.trim().eq_ignore_ascii_case("cuda"))
+        })
+}
+
 fn check_ram_budget(id: &str, model_path: &Path, backend: &str) -> Result<(), Box<dyn Error>> {
     let total_system_ram =
         crate::inference::budget::detect_total_system_ram().unwrap_or(32 * 1024 * 1024 * 1024);
@@ -202,6 +215,7 @@ pub struct AudioEngine {
     allow_synthetic_fallback: bool,
     family: Option<String>,
     use_gpu: bool,
+    build_has_cuda: std::sync::OnceLock<bool>,
     speech_args: Vec<String>,
 }
 
@@ -270,6 +284,7 @@ impl AudioEngine {
             model_path: abs_model_path,
             allow_synthetic_fallback,
             family,
+            build_has_cuda: std::sync::OnceLock::new(),
             use_gpu: model
                 .runtime
                 .as_ref()
@@ -283,6 +298,25 @@ impl AudioEngine {
                 .map(str::to_owned)
                 .collect(),
         })
+    }
+
+    /// The backend to request: CUDA only when the model, the host and the installed build
+    /// all support it. Upstream ships CPU-only builds for some platforms.
+    fn backend_flag(&self, bin_dir: &Path) -> &'static str {
+        if !self.use_gpu || download::detect_host_cuda_version().is_none() {
+            return "cpu";
+        }
+        let has_cuda = *self.build_has_cuda.get_or_init(|| {
+            let mut cmd = Command::new(&self.bin_path);
+            configure_death_signal(&mut cmd);
+            cmd.current_dir(bin_dir).arg("--version");
+            Self::configure_command_env(&mut cmd, bin_dir);
+            cmd.output().is_ok_and(|output| {
+                build_has_cuda(&String::from_utf8_lossy(&output.stdout))
+                    && build_has_cuda(&String::from_utf8_lossy(&output.stderr))
+            })
+        });
+        if has_cuda { "cuda" } else { "cpu" }
     }
 
     fn configure_command_env(cmd: &mut Command, bin_dir: &Path) {
@@ -431,7 +465,7 @@ impl AudioEngine {
 
         if !exe_path.exists() {
             if let Some(nested) = download::find_executable_recursive(&base_dir, exe_name) {
-                let _ = std::fs::copy(&nested, &exe_path);
+                download::expose_program(&nested, &exe_path);
             }
         }
 
@@ -565,12 +599,7 @@ impl InferenceEngine for AudioEngine {
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);
 
-                let backend_flag = if self.use_gpu && download::detect_host_cuda_version().is_some()
-                {
-                    "cuda"
-                } else {
-                    "cpu"
-                };
+                let backend_flag = self.backend_flag(bin_dir);
 
                 if let Err(e) = check_ram_budget(&self.id, &self.model_path, backend_flag) {
                     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -755,12 +784,7 @@ impl InferenceEngine for AudioEngine {
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);
 
-                let backend_flag = if self.use_gpu && download::detect_host_cuda_version().is_some()
-                {
-                    "cuda"
-                } else {
-                    "cpu"
-                };
+                let backend_flag = self.backend_flag(bin_dir);
 
                 if let Err(e) = check_ram_budget(&self.id, &self.model_path, backend_flag) {
                     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -971,12 +995,7 @@ impl InferenceEngine for AudioEngine {
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);
 
-                let backend_flag = if self.use_gpu && download::detect_host_cuda_version().is_some()
-                {
-                    "cuda"
-                } else {
-                    "cpu"
-                };
+                let backend_flag = self.backend_flag(bin_dir);
 
                 if let Err(e) = check_ram_budget(&self.id, &self.model_path, backend_flag) {
                     let _ = std::fs::remove_dir_all(&temp_dir);
@@ -1037,6 +1056,13 @@ pub(super) fn nonempty_wav(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cuda_is_requested_only_from_builds_that_have_it() {
+        assert!(!build_has_cuda("audio.cpp 0.9.8\nbackends: cpu\n"));
+        assert!(build_has_cuda("audio.cpp 0.9.8\nbackends: cpu, cuda\n"));
+        assert!(build_has_cuda("audio.cpp 0.9.3\n"));
+    }
 
     #[test]
     fn speech_controls_reject_unimplemented_options() {
@@ -1198,6 +1224,7 @@ mod strict_setup_tests {
                 allow_synthetic_fallback,
                 family: Some("audio8_tts".into()),
                 use_gpu: false,
+                build_has_cuda: std::sync::OnceLock::new(),
                 speech_args: vec![],
             };
             let task = InferenceTaskRequest::AudioSpeech {

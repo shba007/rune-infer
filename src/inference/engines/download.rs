@@ -80,7 +80,7 @@ pub(crate) fn check_cancelled() -> std::io::Result<()> {
 
 pub(crate) fn engine_unavailable(name: &str) -> String {
     format!(
-        "Engine '{name}' is not available. Install it from the dashboard engine list (e, then u) or run setup."
+        "Engine '{name}' is not available. Install it from the Engines page of the dashboard or run setup."
     )
 }
 
@@ -981,6 +981,24 @@ pub fn flatten_dlls(base_dir: &Path) {
     let _ = base_dir;
 }
 
+/// Makes a program that was unpacked into a subfolder available at the top of the engine folder.
+/// On Unix it finds its libraries from its own place, so it is linked there and not copied.
+pub fn expose_program(nested: &Path, program: &Path) {
+    #[cfg(unix)]
+    {
+        let inside = program
+            .parent()
+            .and_then(|dir| nested.strip_prefix(dir).ok());
+        if let Some(target) = inside {
+            let _ = make_executable(nested);
+            if std::os::unix::fs::symlink(target, program).is_ok() {
+                return;
+            }
+        }
+    }
+    let _ = std::fs::copy(nested, program);
+}
+
 pub fn make_executable(path: &Path) -> Result<(), Box<dyn Error>> {
     #[cfg(unix)]
     {
@@ -1468,6 +1486,29 @@ mod progress_tests {
         assert!(!target.join("new").exists());
         assert_eq!(std::fs::read(target.join("engine")).unwrap(), b"preserve");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_nested_program_still_finds_what_is_beside_it() {
+        let root =
+            std::env::temp_dir().join(format!("rune-expose-{}", crate::setup::generate_api_key()));
+        std::fs::create_dir_all(root.join("package/bin")).unwrap();
+        std::fs::write(
+            root.join("package/bin/tool"),
+            "#!/bin/sh\ncat \"$(dirname \"$(readlink -f \"$0\")\")/data\"\n",
+        )
+        .unwrap();
+        std::fs::write(root.join("package/bin/data"), "beside").unwrap();
+        expose_program(&root.join("package/bin/tool"), &root.join("tool"));
+        // The link is relative, so the folder can be moved into place afterwards.
+        let moved = root.with_extension("moved");
+        std::fs::rename(&root, &moved).unwrap();
+        let output = std::process::Command::new(moved.join("tool"))
+            .output()
+            .unwrap();
+        assert_eq!(output.stdout, b"beside");
+        std::fs::remove_dir_all(moved).unwrap();
     }
 
     #[test]

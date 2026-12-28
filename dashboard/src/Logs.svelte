@@ -34,13 +34,6 @@
   function scrolled() {
     follow = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
   }
-
-  /** The page's own shortcuts. */
-  export function press({ key }: KeyboardEvent) {
-    if (key === 'w') problems = !problems;
-    else if (key === 'f') follow = !follow;
-    else if (key === 'c' && logs.length) onclear();
-  }
 </script>
 
 <header class="page-head">
@@ -49,7 +42,7 @@
     <input type="search" placeholder="Filter logs" aria-label="Filter logs" bind:value={search}>
     <button class="switch" role="switch" aria-checked={problems} onclick={() => { problems = !problems; }}>Only problems <i></i></button>
     <button class="switch" role="switch" aria-checked={follow} onclick={() => { follow = !follow; }}>Follow <i></i></button>
-    <button class="danger" disabled={!logs.length} onclick={onclear}>Clear</button>
+    <button class="danger" disabled={!view.data} onclick={onclear}>Clear</button>
   </div>
 </header>
 <!-- Focusable, so the keyboard can scroll it. -->

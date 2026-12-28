@@ -330,7 +330,7 @@ fn shared_file(_: &Path, _: &fs::Metadata) -> Option<(u64, u64)> {
 
 /// Containers often mount the model folder read-only.
 #[cfg(unix)]
-fn writable(folder: &Path) -> bool {
+pub(crate) fn writable(folder: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     std::ffi::CString::new(folder.as_os_str().as_bytes())
         // The string is valid and ends in a zero byte for the length of the call.
@@ -338,7 +338,7 @@ fn writable(folder: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
-fn writable(_: &Path) -> bool {
+pub(crate) fn writable(_: &Path) -> bool {
     true
 }
 

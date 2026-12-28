@@ -148,7 +148,7 @@ td a:hover { text-decoration: underline; }
 .minis { @apply grid gap-x-7 gap-y-4 mt-3 sm:grid-cols-2 xl:grid-cols-4; }
 
 /* Models: the list beside the chosen model. */
-.catalog { @apply grid gap-3.5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] items-start; }
+.catalog:not(.hidden) { @apply grid gap-3.5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] items-start; }
 /* Clears the heads when the arrow keys move the choice. */
 .catalog tbody tr { scroll-margin: calc(var(--bar) + 60px) 0 60px; }
 th .sort { @apply inline-flex items-center gap-1 rounded-md px-0 py-1 -my-1; background: none; color: inherit; }
@@ -207,9 +207,6 @@ dialog.modal:not([open]) { display: none; }
 dialog.modal::backdrop { background: rgba(10,10,10,.75); }
 .modal :is(h1, h2) { margin: 0; font: 600 20px/1.3 var(--display); }
 .modal input:not([type="checkbox"]) { background: var(--secondary); }
-.keyboard { @apply grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 items-start; }
-kbd { @apply inline-block min-w-[22px] rounded-[7px] py-0.5 px-1.5 text-center text-[12px]; font-family: var(--mono); background: var(--secondary); }
-
 @media (prefers-reduced-motion: reduce) {
   .card, .workers { animation: none !important; }
   .track > i, .threads i { transition: none; }

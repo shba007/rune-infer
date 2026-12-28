@@ -38,7 +38,7 @@ values:
     enabled: true
     type: default
   - key: image_model
-    value: "minimax-h3-image-33.1b-q3-k-m"
+    value: "minimax-h3-image-sakura-33.1b-q3-k-m"
     enabled: true
     type: default
   - key: video_model

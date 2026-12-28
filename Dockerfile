@@ -51,15 +51,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && groupadd --gid 10001 rune \
     && useradd --uid 10001 --gid 10001 --create-home rune
 WORKDIR /app
-EXPOSE 8080
-HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
-    CMD ["curl", "-fsS", "http://127.0.0.1:8080/health"]
+ENV RUNE_HEALTHCHECK_HOST=127.0.0.1
 
 FROM runtime-base AS master-runtime
 COPY --from=master-builder /tmp/rune-infer-master /usr/local/bin/rune-infer-master
 COPY --chown=rune:rune config/docker/master/ ./config/
 USER rune:rune
-ENV RUNE_MASTER_HOME=/app
+ENV RUNE_MASTER_HOME=/app RUNE_MASTER_PORT=8080
+EXPOSE $RUNE_MASTER_PORT
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
+    CMD curl -fsS "http://$RUNE_HEALTHCHECK_HOST:$RUNE_MASTER_PORT/health"
 ENTRYPOINT ["rune-infer-master"]
 CMD ["serve", "--headless"]
 
@@ -70,7 +71,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstd
 COPY --from=worker-builder /tmp/rune-infer-worker /usr/local/bin/rune-infer-worker
 COPY --chown=rune:rune config/docker/worker/ ./config/
 USER rune:rune
-ENV RUNE_HOME=/app
+ENV RUNE_HOME=/app RUNE_WORKER_PORT=8080
+EXPOSE $RUNE_WORKER_PORT
+HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
+    CMD curl -fsS "http://$RUNE_HEALTHCHECK_HOST:$RUNE_WORKER_PORT/health"
 ENTRYPOINT ["rune-infer-worker"]
 CMD ["serve"]
 

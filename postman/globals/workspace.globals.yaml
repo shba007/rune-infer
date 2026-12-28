@@ -1,7 +1,7 @@
 name: Globals
 values:
   - key: base_url
-    value: "http://127.0.0.1:8081"
+    value: "http://127.0.0.1:4202"
     enabled: true
   - key: api_key
     value: ""
@@ -16,7 +16,7 @@ values:
     value: "muse-glimmer-1.5-30b-chips-ud-iq3-m"
     enabled: true
   - key: image_model
-    value: "minimax-h3-image-33.1b-q3-k-m"
+    value: "minimax-h3-image-sakura-33.1b-q3-k-m"
     enabled: true
   - key: video_model
     value: "wan2.2-ti2v-5b-q8-0"

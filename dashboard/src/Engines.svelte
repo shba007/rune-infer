@@ -18,12 +18,14 @@
 
   function version(engine: Engine) {
     if (!engine.installed) return 'Not installed';
-    return !engine.version || /^(unknown|unavailable)$/i.test(engine.version) ? 'Version unknown' : engine.version;
+    return !engine.version || /^(unknown|unavailable)$/i.test(engine.version) ? 'Did not report a version' : engine.version;
   }
   function available(engine: Engine) {
-    if (!engine.available || /^(unknown|external|not checked)$/i.test(engine.available)) return engine.release ? 'Not checked' : '—';
+    if (!engine.available || /^(unknown|external|not checked)$/i.test(engine.available)) return '';
     return engine.installed && engine.available === engine.version ? 'Up to date' : engine.available;
   }
+  /** Older installed engines can be updated. A version that cannot be compared is left to the worker. */
+  const action = (engine: Engine) => engine.action === 'update' && available(engine) === 'Up to date' ? null : engine.action;
   async function check(engine: Engine) {
     checking = engine.id;
     try { await oncheck(engine); } finally { checking = ''; }
@@ -47,10 +49,10 @@
             <td class="dim minor">{available(engine)}</td>
             <td class="whitespace-normal!">
               <div class="actions justify-end">
-                {#if engine.action}<button class="primary" disabled={!ready || busy} onclick={() => onchange(engine)}>{engine.action === 'update' ? 'Update' : 'Install'}</button>{/if}
+                {#if action(engine)}<button class="primary" disabled={!ready || busy} onclick={() => onchange(engine)}>{engine.action === 'update' ? 'Update' : 'Install'}</button>{/if}
                 {#if engine.release}<button disabled={!ready || checking === engine.id} onclick={() => check(engine)}>{checking === engine.id ? 'Checking…' : 'Check release'}</button>{/if}
-                {#if engine.remove}<button class="danger" disabled={!ready} onclick={() => onremove(engine)}>Uninstall</button>{/if}
-                {#if !engine.installed && !engine.action && !engine.release}<span class="dim text-right">{engine.reason ?? 'Cannot be installed from here'}</span>{/if}
+                {#if engine.remove}<button class="danger" disabled={!ready || busy} onclick={() => onremove(engine)}>Uninstall</button>{/if}
+                {#if !engine.action && (engine.installed ? !engine.managed : !engine.release)}<span class="dim text-right">{engine.reason ?? 'Cannot be installed from here'}</span>{/if}
               </div>
             </td>
           </tr>

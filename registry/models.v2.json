@@ -3180,11 +3180,43 @@
       "name": "Qwen-Image-2.1 Turbo 7B",
       "description": "Fast 8-step distilled text-to-image foundation model by Qwen team",
       "release_date": "2026-10-09",
+      "license": "Qwen Research License",
+      "source_url": "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF",
       "engine": "sd-server",
+      "format": "gguf",
       "capabilities": [
-        "Photorealism",
-        "Fast Generation"
+        "Image Generation"
       ],
+      "install_dir": "unsloth/Qwen-Image-2.1-Turbo-GGUF",
+      "latest": "bd53e520a64472adaff780da0b2f2d7eb1605e30",
+      "versions": {
+        "bd53e520a64472adaff780da0b2f2d7eb1605e30": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "qwen-image-2.1-turbo-Q8_0.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF/resolve/bd53e520a64472adaff780da0b2f2d7eb1605e30/qwen-image-2.1-turbo-Q8_0.gguf",
+              "size_bytes": 7640860480,
+              "sha256": "399d2ddc3636f36456e2f5bfa57187da4e38721bc046430317f42a9eab5b1712"
+            },
+            {
+              "id": "text_encoder",
+              "filename": "Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+              "url": "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-UD-Q4_K_XL.gguf",
+              "size_bytes": 5148699488,
+              "sha256": "e3d1a6e87c5cb31e054f2c3bc0dd82ffde052f613de5eef3665b7bd33c9b703e"
+            },
+            {
+              "id": "vae",
+              "filename": "diffusion_pytorch_model.safetensors",
+              "url": "https://huggingface.co/Qwen/Qwen-Image-2.1-Turbo/resolve/fc13ba1986fcb905854dc8de2f52eee395f49b5b/vae/diffusion_pytorch_model.safetensors",
+              "size_bytes": 675508656,
+              "sha256": "71879ffd5321e6d10c3c87513e2b474b1252efa7f3dec2969214a9bf06a6dd5c"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "text-to-image"
@@ -3207,9 +3239,7 @@
         "extra": {
           "default_cfg_scale": 1,
           "default_sample_method": "euler",
-          "default_steps": 8,
-          "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/text_encoder/qwen3vl_8b_heretic-Q4_K_M.gguf",
-          "vae_path": "D:/Projects/Public/rune/code-models/unsloth/Qwen-Image-2.1-GGUF/vae/diffusion_pytorch_model.safetensors"
+          "default_steps": 8
         },
         "benchmarks": {
           "index_name": "LMSYS Image Arena ELO",
@@ -3253,7 +3283,10 @@
               "notes": "No GenEval or DPG-Bench result found for this checkpoint; published numbers belong to the original Qwen-Image"
             }
           ]
-        }
+        },
+        "engines": [
+          "sd-server"
+        ]
       }
     },
     {
@@ -4527,10 +4560,10 @@
         "max": 73
       },
       "param_count": "3",
-      "engine": "transformers",
-      "format": "other",
+      "engine": "needle",
+      "format": "cact",
       "capabilities": [
-        "Chat"
+        "Tool Call"
       ],
       "hardware_mode": "any",
       "quantizations": [
@@ -4538,7 +4571,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 19434459,
+          "size_bytes": 35335380,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -4568,7 +4601,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 33568611,
+          "size_bytes": 35335380,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -4613,7 +4646,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 19434459,
+              "size_bytes": 35335380,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -4643,7 +4676,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 33568611,
+              "size_bytes": 35335380,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -4678,9 +4711,9 @@
                 {
                   "id": "model",
                   "filename": "needle3.cact",
+                  "url": "https://huggingface.co/Cactus-Compute/needle3/resolve/c95d25b4efa1e9601e785d92438e4ade0dbddbf8/needle3.cact",
                   "size_bytes": 35335380,
-                  "sha256": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38",
-                  "url": "https://huggingface.co/Cactus-Compute/needle3/resolve/c95d25b4efa1e9601e785d92438e4ade0dbddbf8/needle3.cact"
+                  "sha256": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38"
                 }
               ]
             }
@@ -4770,9 +4803,9 @@
             {
               "id": "model",
               "filename": "needle3.cact",
+              "url": "https://huggingface.co/Cactus-Compute/needle3/resolve/c95d25b4efa1e9601e785d92438e4ade0dbddbf8/needle3.cact",
               "size_bytes": 35335380,
-              "sha256": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38",
-              "url": "https://huggingface.co/Cactus-Compute/needle3/resolve/c95d25b4efa1e9601e785d92438e4ade0dbddbf8/needle3.cact"
+              "sha256": "c9d915eca282ed42d1a09b143b592adb4cc6744ffe2d294adf5cfc5548170c38"
             }
           ]
         }
@@ -5834,7 +5867,7 @@
       "description": "High quality low latency text-to-speech model",
       "release_date": "2026-07-28",
       "license": "Apache-2.0",
-      "source_url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b",
+      "source_url": "https://huggingface.co/js-byte/Audio8-TTS-Preview-0.6b-GGUF",
       "score_range": {
         "min": 79.5,
         "max": 86
@@ -5852,7 +5885,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 1039668714,
+          "size_bytes": 1429545312,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -5875,7 +5908,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 1795791414,
+          "size_bytes": 1429545312,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -5905,13 +5938,13 @@
             "min": 79.5,
             "max": 86
           },
-          "install_dir": "Edge0/Audio8-TTS-Preview-0.6b",
+          "install_dir": "js-byte/Audio8-TTS-Preview-0.6b",
           "quantizations": [
             {
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 1039668714,
+              "size_bytes": 1429545312,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -5934,7 +5967,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 1795791414,
+              "size_bytes": 1429545312,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -5954,101 +5987,17 @@
               ]
             }
           ],
-          "latest": "20e519d6e2c485ea1544f95f1fcaa6de6712bfc2",
+          "latest": "788f6fdb0bbdbbc407c63f3265cea9875b4a7c14",
           "versions": {
-            "20e519d6e2c485ea1544f95f1fcaa6de6712bfc2": {
+            "788f6fdb0bbdbbc407c63f3265cea9875b4a7c14": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
-                  "filename": "audio8-tts.gguf",
-                  "size_bytes": 1890306752,
-                  "sha256": "3319f43d79ce3e7eff99cfa11cd461814e8361b308cdbf4afa793e108c9505e6",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/audio8-tts.gguf"
-                },
-                {
-                  "id": "codec",
-                  "filename": "codec.pth",
-                  "size_bytes": 1349857559,
-                  "sha256": "c310505aa11fe2f6cc63b8d3130dc7e77e73227774f5c62575769b1f47a8d048",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/codec.pth"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 1459,
-                  "sha256": "92e19f10edb6c79ef2ccf4aebe218baa2c12743d648d75238041eca39439f8d3",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/config.json"
-                },
-                {
-                  "id": "configuration_arktts",
-                  "filename": "configuration_arktts.py",
-                  "size_bytes": 4554,
-                  "sha256": "27fa4fd4073ef1983a48919a4562300cace84687335035a9b9a077966e1ac04e",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/configuration_arktts.py"
-                },
-                {
-                  "id": "generation_config",
-                  "filename": "generation_config.json",
-                  "size_bytes": 190,
-                  "sha256": "bbb0b0059d787345929a56f60d284c1a03ea2f4bca7c405d713eed20eb74658a",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/generation_config.json"
-                },
-                {
-                  "id": "modeling_arktts_codec",
-                  "filename": "modeling_arktts_codec.py",
-                  "size_bytes": 19838,
-                  "sha256": "e1d6b0e1ef1e9ad303dc01d45d86229cf7f2e98d06a7b426234a7e4d7e3ede68",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/modeling_arktts_codec.py"
-                },
-                {
-                  "id": "modeling_arktts",
-                  "filename": "modeling_arktts.py",
-                  "size_bytes": 34737,
-                  "sha256": "b320b6c875e6a57afb9745cc98fc72c116d9df6b3bf20d092a5ad3095026911f",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/modeling_arktts.py"
-                },
-                {
-                  "id": "preprocessor_config",
-                  "filename": "preprocessor_config.json",
-                  "size_bytes": 254,
-                  "sha256": "e626df9aa1cbe25c4e0999a470c6598d58f172169a5488357b594795d85b5208",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/preprocessor_config.json"
-                },
-                {
-                  "id": "processing_arktts",
-                  "filename": "processing_arktts.py",
-                  "size_bytes": 11185,
-                  "sha256": "eba6ecb6b7f0e221bcd19c5e3fe5978e677faf6b362912ff4febc08c3dc7f9df",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/processing_arktts.py"
-                },
-                {
-                  "id": "processor_config",
-                  "filename": "processor_config.json",
-                  "size_bytes": 207,
-                  "sha256": "4df1f6d2a8ca9d1976b75378847a9de6c3d4db6e34240788b7b9ffa053c00aa2",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/processor_config.json"
-                },
-                {
-                  "id": "special_tokens_map",
-                  "filename": "special_tokens_map.json",
-                  "size_bytes": 101864,
-                  "sha256": "c2ff18fde6e43b7408435bc8ed079af74531befba549358a97cbc59ce606bc6b",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/special_tokens_map.json"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 860832,
-                  "sha256": "b8d149343ae425b0da67e6708686aceb51be7815d9792f265fc12ff04d5e9856",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 12217872,
-                  "sha256": "f24e08099d45a8adf3f52f5f0b03276e433bb9d689bb15fcbcc48ce58744588b",
-                  "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/tokenizer.json"
+                  "filename": "audio8-tts-preview-0.6b-q8_0.gguf",
+                  "url": "https://huggingface.co/js-byte/Audio8-TTS-Preview-0.6b-GGUF/resolve/788f6fdb0bbdbbc407c63f3265cea9875b4a7c14/audio8-tts-preview-0.6b-q8_0.gguf",
+                  "size_bytes": 1429545312,
+                  "sha256": "7fa4d2ce5ef37a0a2526cad814bb271b1255d50681297ba56407c6307148652f"
                 }
               ]
             }
@@ -6062,7 +6011,10 @@
               "bits_per_weight": null,
               "gpu_layers": 99,
               "args": ""
-            }
+            },
+            "engines": [
+              "audio-cpp"
+            ]
           }
         },
         {
@@ -6200,102 +6152,18 @@
           }
         }
       ],
-      "install_dir": "Edge0/Audio8-TTS-Preview-0.6b",
-      "latest": "20e519d6e2c485ea1544f95f1fcaa6de6712bfc2",
+      "install_dir": "js-byte/Audio8-TTS-Preview-0.6b",
+      "latest": "788f6fdb0bbdbbc407c63f3265cea9875b4a7c14",
       "versions": {
-        "20e519d6e2c485ea1544f95f1fcaa6de6712bfc2": {
+        "788f6fdb0bbdbbc407c63f3265cea9875b4a7c14": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
-              "filename": "audio8-tts.gguf",
-              "size_bytes": 1890306752,
-              "sha256": "3319f43d79ce3e7eff99cfa11cd461814e8361b308cdbf4afa793e108c9505e6",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/audio8-tts.gguf"
-            },
-            {
-              "id": "codec",
-              "filename": "codec.pth",
-              "size_bytes": 1349857559,
-              "sha256": "c310505aa11fe2f6cc63b8d3130dc7e77e73227774f5c62575769b1f47a8d048",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/codec.pth"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 1459,
-              "sha256": "92e19f10edb6c79ef2ccf4aebe218baa2c12743d648d75238041eca39439f8d3",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/config.json"
-            },
-            {
-              "id": "configuration_arktts",
-              "filename": "configuration_arktts.py",
-              "size_bytes": 4554,
-              "sha256": "27fa4fd4073ef1983a48919a4562300cace84687335035a9b9a077966e1ac04e",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/configuration_arktts.py"
-            },
-            {
-              "id": "generation_config",
-              "filename": "generation_config.json",
-              "size_bytes": 190,
-              "sha256": "bbb0b0059d787345929a56f60d284c1a03ea2f4bca7c405d713eed20eb74658a",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/generation_config.json"
-            },
-            {
-              "id": "modeling_arktts_codec",
-              "filename": "modeling_arktts_codec.py",
-              "size_bytes": 19838,
-              "sha256": "e1d6b0e1ef1e9ad303dc01d45d86229cf7f2e98d06a7b426234a7e4d7e3ede68",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/modeling_arktts_codec.py"
-            },
-            {
-              "id": "modeling_arktts",
-              "filename": "modeling_arktts.py",
-              "size_bytes": 34737,
-              "sha256": "b320b6c875e6a57afb9745cc98fc72c116d9df6b3bf20d092a5ad3095026911f",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/modeling_arktts.py"
-            },
-            {
-              "id": "preprocessor_config",
-              "filename": "preprocessor_config.json",
-              "size_bytes": 254,
-              "sha256": "e626df9aa1cbe25c4e0999a470c6598d58f172169a5488357b594795d85b5208",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/preprocessor_config.json"
-            },
-            {
-              "id": "processing_arktts",
-              "filename": "processing_arktts.py",
-              "size_bytes": 11185,
-              "sha256": "eba6ecb6b7f0e221bcd19c5e3fe5978e677faf6b362912ff4febc08c3dc7f9df",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/processing_arktts.py"
-            },
-            {
-              "id": "processor_config",
-              "filename": "processor_config.json",
-              "size_bytes": 207,
-              "sha256": "4df1f6d2a8ca9d1976b75378847a9de6c3d4db6e34240788b7b9ffa053c00aa2",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/processor_config.json"
-            },
-            {
-              "id": "special_tokens_map",
-              "filename": "special_tokens_map.json",
-              "size_bytes": 101864,
-              "sha256": "c2ff18fde6e43b7408435bc8ed079af74531befba549358a97cbc59ce606bc6b",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/special_tokens_map.json"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 860832,
-              "sha256": "b8d149343ae425b0da67e6708686aceb51be7815d9792f265fc12ff04d5e9856",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/tokenizer_config.json"
-            },
-            {
-              "id": "tokenizer",
-              "filename": "tokenizer.json",
-              "size_bytes": 12217872,
-              "sha256": "f24e08099d45a8adf3f52f5f0b03276e433bb9d689bb15fcbcc48ce58744588b",
-              "url": "https://huggingface.co/Edge0/Audio8-TTS-Preview-0.6b/resolve/20e519d6e2c485ea1544f95f1fcaa6de6712bfc2/tokenizer.json"
+              "filename": "audio8-tts-preview-0.6b-q8_0.gguf",
+              "url": "https://huggingface.co/js-byte/Audio8-TTS-Preview-0.6b-GGUF/resolve/788f6fdb0bbdbbc407c63f3265cea9875b4a7c14/audio8-tts-preview-0.6b-q8_0.gguf",
+              "size_bytes": 1429545312,
+              "sha256": "7fa4d2ce5ef37a0a2526cad814bb271b1255d50681297ba56407c6307148652f"
             }
           ]
         }
@@ -6309,6 +6177,20 @@
           "bits_per_weight": null,
           "gpu_layers": 99,
           "args": ""
+        },
+        "engines": [
+          "audio-cpp"
+        ],
+        "audio_operations": {
+          "speech_generation": {
+            "status": "supported",
+            "verified_with": [
+              {
+                "engine": "audio-cpp",
+                "version": "audio.cpp 0.9.8-mr3-acemusic; git: d6b1e19f 2026-12-13"
+              }
+            ]
+          }
         }
       }
     },
@@ -6377,14 +6259,14 @@
       "name": "Higgs Audio v3 TTS 4B",
       "description": "Next-generation multimodal audio text-to-speech foundation model",
       "release_date": "2026-06-04",
-      "license": "Apache-2.0",
-      "source_url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers",
+      "license": "Boson Higgs Audio v3 License",
+      "source_url": "https://huggingface.co/audio-cpp/audio.cpp-gguf",
       "score_range": {
         "min": 79.5,
         "max": 86
       },
       "param_count": "4B",
-      "engine": "transformers",
+      "engine": "audio-cpp",
       "format": "gguf",
       "capabilities": [
         "Speech Generation",
@@ -6396,7 +6278,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 2802447525,
+          "size_bytes": 5095359136,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -6419,7 +6301,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 4840591179,
+          "size_bytes": 5095359136,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -6450,13 +6332,13 @@
             "max": 86
           },
           "params": 4000000000,
-          "install_dir": "multimodalart/higgs-audio-v3-tts-4b-transformers",
+          "install_dir": "bosonai/higgs-audio-v3-tts-4b",
           "quantizations": [
             {
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 2802447525,
+              "size_bytes": 5095359136,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -6479,7 +6361,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 4840591179,
+              "size_bytes": 5095359136,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -6499,59 +6381,17 @@
               ]
             }
           ],
-          "latest": "30f01593ee6a12efa586c92455afe4b76e45095d",
+          "latest": "b0cc520b36ebcf0434a97184224a670677379895",
           "versions": {
-            "30f01593ee6a12efa586c92455afe4b76e45095d": {
+            "b0cc520b36ebcf0434a97184224a670677379895": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "higgs-audio-v3-tts-4b-q8_0.gguf",
+                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/Higgs-Audio-v3-TTS-4B-GGUF/higgs-audio-v3-tts-4b-q8_0.gguf",
                   "size_bytes": 5095359136,
-                  "sha256": "",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/higgs-audio-v3-tts-4b-q8_0.gguf"
-                },
-                {
-                  "id": "chat_template",
-                  "filename": "chat_template.jinja",
-                  "size_bytes": 2427,
-                  "sha256": "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/chat_template.jinja"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 1732,
-                  "sha256": "04915260f0e671aeadb51950ade8d43878cbde5bcb91dd8974019c2bac9415b4",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/config.json"
-                },
-                {
-                  "id": "configuration_higgs_multimodal_qwen3",
-                  "filename": "configuration_higgs_multimodal_qwen3.py",
-                  "size_bytes": 3253,
-                  "sha256": "052000d1db58f1cb045220e20a4fc2a1bcc5a12c804f045d99783bdea2726d7f",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/configuration_higgs_multimodal_qwen3.py"
-                },
-                {
-                  "id": "modeling_higgs_multimodal_qwen3",
-                  "filename": "modeling_higgs_multimodal_qwen3.py",
-                  "size_bytes": 16119,
-                  "sha256": "5eab2e3f17a865ef0ebc8c13fcb71d8ee1707af8b0e31f7cc91bfecdd49c5666",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/modeling_higgs_multimodal_qwen3.py"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 1937,
-                  "sha256": "b4d632e1239569fb1829bf0bfa3c674fa54f22c42e9cb2669d77c438d4b4e02c",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 11433924,
-                  "sha256": "eb883de2de5adc5113f1f02b54830a0ea7cd6ef191cde65c41aceb3737d4d1c1",
-                  "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/tokenizer.json"
+                  "sha256": "cfa5cc01adcd199dfcf1baf0f610aa474cda83418fd1802aa6defa82d956a0e4"
                 }
               ]
             }
@@ -6566,12 +6406,12 @@
             ],
             "local": {
               "params": 4000000000,
-              "bits_per_weight": 16,
+              "bits_per_weight": 8,
               "gpu_layers": 99,
-              "args": "--tokenizer D:/Models/huggingface/hub/models--bosonai--higgs-audio-v2-tokenizer/snapshots/main"
+              "args": ""
             },
             "engines": [
-              "encoder"
+              "audio-cpp"
             ]
           }
         },
@@ -6675,60 +6515,18 @@
           }
         }
       ],
-      "install_dir": "multimodalart/higgs-audio-v3-tts-4b-transformers",
-      "latest": "30f01593ee6a12efa586c92455afe4b76e45095d",
+      "install_dir": "bosonai/higgs-audio-v3-tts-4b",
+      "latest": "b0cc520b36ebcf0434a97184224a670677379895",
       "versions": {
-        "30f01593ee6a12efa586c92455afe4b76e45095d": {
+        "b0cc520b36ebcf0434a97184224a670677379895": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
               "filename": "higgs-audio-v3-tts-4b-q8_0.gguf",
+              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/Higgs-Audio-v3-TTS-4B-GGUF/higgs-audio-v3-tts-4b-q8_0.gguf",
               "size_bytes": 5095359136,
-              "sha256": "",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/higgs-audio-v3-tts-4b-q8_0.gguf"
-            },
-            {
-              "id": "chat_template",
-              "filename": "chat_template.jinja",
-              "size_bytes": 2427,
-              "sha256": "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/chat_template.jinja"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 1732,
-              "sha256": "04915260f0e671aeadb51950ade8d43878cbde5bcb91dd8974019c2bac9415b4",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/config.json"
-            },
-            {
-              "id": "configuration_higgs_multimodal_qwen3",
-              "filename": "configuration_higgs_multimodal_qwen3.py",
-              "size_bytes": 3253,
-              "sha256": "052000d1db58f1cb045220e20a4fc2a1bcc5a12c804f045d99783bdea2726d7f",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/configuration_higgs_multimodal_qwen3.py"
-            },
-            {
-              "id": "modeling_higgs_multimodal_qwen3",
-              "filename": "modeling_higgs_multimodal_qwen3.py",
-              "size_bytes": 16119,
-              "sha256": "5eab2e3f17a865ef0ebc8c13fcb71d8ee1707af8b0e31f7cc91bfecdd49c5666",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/modeling_higgs_multimodal_qwen3.py"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 1937,
-              "sha256": "b4d632e1239569fb1829bf0bfa3c674fa54f22c42e9cb2669d77c438d4b4e02c",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/tokenizer_config.json"
-            },
-            {
-              "id": "tokenizer",
-              "filename": "tokenizer.json",
-              "size_bytes": 11433924,
-              "sha256": "eb883de2de5adc5113f1f02b54830a0ea7cd6ef191cde65c41aceb3737d4d1c1",
-              "url": "https://huggingface.co/multimodalart/higgs-audio-v3-tts-4b-transformers/resolve/30f01593ee6a12efa586c92455afe4b76e45095d/tokenizer.json"
+              "sha256": "cfa5cc01adcd199dfcf1baf0f610aa474cda83418fd1802aa6defa82d956a0e4"
             }
           ]
         }
@@ -6743,12 +6541,12 @@
         ],
         "local": {
           "params": 4000000000,
-          "bits_per_weight": 16,
+          "bits_per_weight": 8,
           "gpu_layers": 99,
-          "args": "--tokenizer D:/Models/huggingface/hub/models--bosonai--higgs-audio-v2-tokenizer/snapshots/main"
+          "args": ""
         },
         "engines": [
-          "encoder"
+          "audio-cpp"
         ]
       }
     },
@@ -7196,7 +6994,7 @@
         "max": 83.5
       },
       "param_count": "311M",
-      "engine": "transformers",
+      "engine": "llama-server",
       "format": "gguf",
       "capabilities": [
         "Embedding"
@@ -7207,7 +7005,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 139382091,
+          "size_bytes": 253421984,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -7230,7 +7028,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 240750885,
+          "size_bytes": 253421984,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -7266,7 +7064,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 139382091,
+              "size_bytes": 253421984,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -7289,7 +7087,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 240750885,
+              "size_bytes": 253421984,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -7309,73 +7107,17 @@
               ]
             }
           ],
-          "latest": "44399559930365213510b1ee2eb15ded83374f0e",
+          "latest": "4413a1d4c63ed0aeda030202ad982a613a91f9ea",
           "versions": {
-            "44399559930365213510b1ee2eb15ded83374f0e": {
+            "4413a1d4c63ed0aeda030202ad982a613a91f9ea": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "granite-embedding-311M-multilingual-r2-Q4_K_M.gguf",
+                  "url": "https://huggingface.co/mykor/granite-embedding-311m-multilingual-r2-GGUF/resolve/4413a1d4c63ed0aeda030202ad982a613a91f9ea/granite-embedding-311M-multilingual-r2-Q4_K_M.gguf",
                   "size_bytes": 253421984,
-                  "sha256": "",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/granite-embedding-311M-multilingual-r2-Q4_K_M.gguf"
-                },
-                {
-                  "id": "config",
-                  "filename": "1_Pooling/config.json",
-                  "size_bytes": 313,
-                  "sha256": "781299da695e58439d70d491840da22ea0935d1d57d9646eb9725f1f19754e89",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/1_Pooling/config.json"
-                },
-                {
-                  "id": "sentence_transformers_config",
-                  "filename": "config_sentence_transformers.json",
-                  "size_bytes": 283,
-                  "sha256": "f09adf93fcf868bb2fc3976a435d810b2ecdffa953d1da091d2a91168abab44b",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/config_sentence_transformers.json"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 1191,
-                  "sha256": "e1e3fc842a8e0537e25d6e4c93879698b92ae96722e8c162bef334b57978a3b0",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/config.json"
-                },
-                {
-                  "id": "modules",
-                  "filename": "modules.json",
-                  "size_bytes": 349,
-                  "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/modules.json"
-                },
-                {
-                  "id": "sentence_bert_config",
-                  "filename": "sentence_bert_config.json",
-                  "size_bytes": 60,
-                  "sha256": "967ef958285e4a7a37d8ff1832473d967edd913b4e48572f31c3d3ea361d5327",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/sentence_bert_config.json"
-                },
-                {
-                  "id": "special_tokens_map",
-                  "filename": "special_tokens_map.json",
-                  "size_bytes": 694,
-                  "sha256": "cb9e60dcf4d8d314315cb3e761fe4c2e664fda8dbf66d7815372b2639e381182",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/special_tokens_map.json"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 1155500,
-                  "sha256": "7947bdf0378520e69ca412b8c4dacd1cffa8aef099f851fdd5c65aa27c6b36a0",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 33384821,
-                  "sha256": "0087c868b33bad550a78a08d19798cfd7f713cde4f020803b8f51f405503e15f",
-                  "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/tokenizer.json"
+                  "sha256": "58d27f63e69ccf7abce27bf6b35bb0edebc3a1c05ad4a3165acaba1cdca107c0"
                 }
               ]
             }
@@ -7384,87 +7126,33 @@
             "tasks": [
               "text-to-embedding"
             ],
-            "capabilities": [],
+            "capabilities": [
+              "Semantic Search"
+            ],
             "local": {
-              "params": null,
-              "bits_per_weight": null,
+              "params": 311000000,
+              "bits_per_weight": 4.5,
               "gpu_layers": 99,
               "args": ""
             },
             "engines": [
-              "encoder"
+              "llama-server"
             ]
           }
         }
       ],
       "install_dir": "ibm-granite/granite-embedding-311m-multilingual-r2",
-      "latest": "44399559930365213510b1ee2eb15ded83374f0e",
+      "latest": "4413a1d4c63ed0aeda030202ad982a613a91f9ea",
       "versions": {
-        "44399559930365213510b1ee2eb15ded83374f0e": {
+        "4413a1d4c63ed0aeda030202ad982a613a91f9ea": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
               "filename": "granite-embedding-311M-multilingual-r2-Q4_K_M.gguf",
+              "url": "https://huggingface.co/mykor/granite-embedding-311m-multilingual-r2-GGUF/resolve/4413a1d4c63ed0aeda030202ad982a613a91f9ea/granite-embedding-311M-multilingual-r2-Q4_K_M.gguf",
               "size_bytes": 253421984,
-              "sha256": "",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/granite-embedding-311M-multilingual-r2-Q4_K_M.gguf"
-            },
-            {
-              "id": "config",
-              "filename": "1_Pooling/config.json",
-              "size_bytes": 313,
-              "sha256": "781299da695e58439d70d491840da22ea0935d1d57d9646eb9725f1f19754e89",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/1_Pooling/config.json"
-            },
-            {
-              "id": "sentence_transformers_config",
-              "filename": "config_sentence_transformers.json",
-              "size_bytes": 283,
-              "sha256": "f09adf93fcf868bb2fc3976a435d810b2ecdffa953d1da091d2a91168abab44b",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/config_sentence_transformers.json"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 1191,
-              "sha256": "e1e3fc842a8e0537e25d6e4c93879698b92ae96722e8c162bef334b57978a3b0",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/config.json"
-            },
-            {
-              "id": "modules",
-              "filename": "modules.json",
-              "size_bytes": 349,
-              "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/modules.json"
-            },
-            {
-              "id": "sentence_bert_config",
-              "filename": "sentence_bert_config.json",
-              "size_bytes": 60,
-              "sha256": "967ef958285e4a7a37d8ff1832473d967edd913b4e48572f31c3d3ea361d5327",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/sentence_bert_config.json"
-            },
-            {
-              "id": "special_tokens_map",
-              "filename": "special_tokens_map.json",
-              "size_bytes": 694,
-              "sha256": "cb9e60dcf4d8d314315cb3e761fe4c2e664fda8dbf66d7815372b2639e381182",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/special_tokens_map.json"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 1155500,
-              "sha256": "7947bdf0378520e69ca412b8c4dacd1cffa8aef099f851fdd5c65aa27c6b36a0",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/tokenizer_config.json"
-            },
-            {
-              "id": "tokenizer",
-              "filename": "tokenizer.json",
-              "size_bytes": 33384821,
-              "sha256": "0087c868b33bad550a78a08d19798cfd7f713cde4f020803b8f51f405503e15f",
-              "url": "https://huggingface.co/ibm-granite/granite-embedding-311m-multilingual-r2/resolve/44399559930365213510b1ee2eb15ded83374f0e/tokenizer.json"
+              "sha256": "58d27f63e69ccf7abce27bf6b35bb0edebc3a1c05ad4a3165acaba1cdca107c0"
             }
           ]
         }
@@ -7473,15 +7161,17 @@
         "tasks": [
           "text-to-embedding"
         ],
-        "capabilities": [],
+        "capabilities": [
+          "Semantic Search"
+        ],
         "local": {
-          "params": null,
-          "bits_per_weight": null,
+          "params": 311000000,
+          "bits_per_weight": 4.5,
           "gpu_layers": 99,
           "args": ""
         },
         "engines": [
-          "encoder"
+          "llama-server"
         ]
       }
     },
@@ -10301,22 +9991,11 @@
     },
     {
       "family": "YOLO 26",
-      "id": "yolo26x",
-      "name": "YOLO26x Object Detection",
-      "description": "YOLO26x COCO object detection, reviewed ONNX export with embedded non-maximum suppression (AGPL-3.0).",
-      "release_date": "2026-01-14",
-      "license": "AGPL-3.0",
-      "source_url": "https://huggingface.co/ultralytics/yolo26x",
       "score_range": {
         "min": 75.5,
         "max": 83.5
       },
       "param_count": "X-Large",
-      "engine": "onnx",
-      "format": "onnx",
-      "capabilities": [
-        "Object Detection"
-      ],
       "hardware_mode": "any",
       "quantizations": [
         {
@@ -10382,7 +10061,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 122780507,
+              "size_bytes": 223490569,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -10405,7 +10084,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 212075422,
+              "size_bytes": 223490569,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -10425,17 +10104,17 @@
               ]
             }
           ],
-          "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          "latest": "eb4edd68e3a7a47fa73091a7bbc4d5d8545322de",
           "versions": {
-            "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+            "eb4edd68e3a7a47fa73091a7bbc4d5d8545322de": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
-                  "filename": "yolo26x_detect.onnx",
-                  "size_bytes": 223237286,
-                  "sha256": "5267bf1883b43df3aca8791721909679ee83de8a7d5546a7ecdd75b99877bce4",
-                  "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x_detect.onnx"
+                  "filename": "yolo26x.onnx",
+                  "url": "https://huggingface.co/Younicorn/yolo26x-ONNX/resolve/eb4edd68e3a7a47fa73091a7bbc4d5d8545322de/onnx/model.onnx",
+                  "size_bytes": 223490569,
+                  "sha256": "641aa919cf9854b1bb11bc4bceabcea210334b6a10bb77815f44544577787e17"
                 }
               ]
             }
@@ -10470,7 +10149,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 126855747,
+              "size_bytes": 231733478,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -10493,7 +10172,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 219114471,
+              "size_bytes": 231733478,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -10513,17 +10192,17 @@
               ]
             }
           ],
-          "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          "latest": "57c960ad6073632b3fa735df43521d92ac227759",
           "versions": {
-            "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+            "57c960ad6073632b3fa735df43521d92ac227759": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "yolo26x-pose.onnx",
-                  "size_bytes": 230646812,
-                  "sha256": "f9fa35b3181b72328414649cad937bf752c15ad0bf5131d91dea12f1bf4090e7",
-                  "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x-pose.onnx"
+                  "url": "https://huggingface.co/Younicorn/yolo26x-pose-ONNX/resolve/57c960ad6073632b3fa735df43521d92ac227759/onnx/model.onnx",
+                  "size_bytes": 231733478,
+                  "sha256": "2fd55e4702d00c3ebcd51c808397073051f728d875f006dd50a1ddddb863fb5a"
                 }
               ]
             }
@@ -10555,7 +10234,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 138393094,
+              "size_bytes": 252413803,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -10578,7 +10257,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 239042618,
+              "size_bytes": 252413803,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -10598,17 +10277,17 @@
               ]
             }
           ],
-          "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          "latest": "6e6d605737720ca861b3cf364aa29d162c677ee3",
           "versions": {
-            "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+            "6e6d605737720ca861b3cf364aa29d162c677ee3": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "yolo26x-seg.onnx",
-                  "size_bytes": 251623808,
-                  "sha256": "c815dd6377a436a3c453c435a8da6b88c5136135148304750aa9d8c2300eb25d",
-                  "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x-seg.onnx"
+                  "url": "https://huggingface.co/Younicorn/yolo26x-seg-ONNX/resolve/6e6d605737720ca861b3cf364aa29d162c677ee3/onnx/model.onnx",
+                  "size_bytes": 252413803,
+                  "sha256": "4212ecc19c27a61e8248be19a53acbcd3e604d891eae42393797a50d61e841ea"
                 }
               ]
             }
@@ -10640,7 +10319,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 126789607,
+              "size_bytes": 231219387,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -10663,7 +10342,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 219000231,
+              "size_bytes": 231219387,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -10683,17 +10362,17 @@
               ]
             }
           ],
-          "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          "latest": "20918540476ee50dbf53c501981a32fec21e93e2",
           "versions": {
-            "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+            "20918540476ee50dbf53c501981a32fec21e93e2": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "yolo26x-obb.onnx",
-                  "size_bytes": 230526559,
-                  "sha256": "565c3c7f1611027b509d6df2b81a8abbb2d3f3b004f84c17607545394458bfec",
-                  "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x-obb.onnx"
+                  "url": "https://huggingface.co/Younicorn/yolo26x-obb-ONNX/resolve/20918540476ee50dbf53c501981a32fec21e93e2/onnx/model.onnx",
+                  "size_bytes": 231219387,
+                  "sha256": "dc42dbec495de73f2e7ddb01b3e47d25d9cf312a1066ac34e58ed6f562986627"
                 }
               ]
             }
@@ -10725,7 +10404,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 82582356,
+              "size_bytes": 150176279,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -10748,7 +10427,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 142642252,
+              "size_bytes": 150176279,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -10768,17 +10447,17 @@
               ]
             }
           ],
-          "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+          "latest": "v8.4.0",
           "versions": {
-            "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+            "v8.4.0": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "yolo26x-sem-ade20k.onnx",
-                  "size_bytes": 150149739,
-                  "sha256": "3740e49cd9150fac97a6b6fdb610b66e6d522b816c37c3fbb1a7642fe51efef0",
-                  "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x-sem-ade20k.onnx"
+                  "url": "",
+                  "size_bytes": 150176279,
+                  "sha256": "ef3f83a722222081bfecda35a5a3596e273c1ef62778b77238a947e030b96ab1"
                 }
               ]
             }
@@ -10796,18 +10475,29 @@
           }
         }
       ],
+      "id": "yolo26x",
+      "name": "YOLO26x Object Detection",
+      "description": "YOLO26x COCO object detection, reviewed ONNX export with embedded non-maximum suppression (AGPL-3.0).",
+      "release_date": "2026-01-14",
+      "license": "AGPL-3.0",
+      "source_url": "https://huggingface.co/Younicorn/yolo26x-ONNX",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": [
+        "Object Detection"
+      ],
       "install_dir": "ultralytics/yolo26x",
-      "latest": "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b",
+      "latest": "eb4edd68e3a7a47fa73091a7bbc4d5d8545322de",
       "versions": {
-        "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b": {
+        "eb4edd68e3a7a47fa73091a7bbc4d5d8545322de": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
-              "filename": "yolo26x_detect.onnx",
-              "size_bytes": 223237286,
-              "sha256": "5267bf1883b43df3aca8791721909679ee83de8a7d5546a7ecdd75b99877bce4",
-              "url": "https://huggingface.co/ultralytics/yolo26x/resolve/1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b/yolo26x_detect.onnx"
+              "filename": "yolo26x.onnx",
+              "url": "https://huggingface.co/Younicorn/yolo26x-ONNX/resolve/eb4edd68e3a7a47fa73091a7bbc4d5d8545322de/onnx/model.onnx",
+              "size_bytes": 223490569,
+              "sha256": "641aa919cf9854b1bb11bc4bceabcea210334b6a10bb77815f44544577787e17"
             }
           ]
         }
@@ -10821,8 +10511,9 @@
         ],
         "local": {
           "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
         },
         "benchmarks": {
           "index_name": "MS-COCO val2017 mAP50-95",
@@ -10846,7 +10537,10 @@
               "notes": "Ultralytics docs, YOLO26x at 640 px, single-scale; the end-to-end (NMS-free) figure printed beside it is 56.9"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -10854,10 +10548,29 @@
       "name": "YOLO26x Oriented Bounding Boxes",
       "description": "YOLO26x oriented detection for 15 DOTA aerial-image classes; reviewed ONNX export (AGPL-3.0).",
       "release_date": "2026-01-14",
+      "license": "AGPL-3.0",
+      "source_url": "https://huggingface.co/Younicorn/yolo26x-obb-ONNX",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Oriented Bounding Boxes"
       ],
+      "install_dir": "ultralytics/yolo26x-obb",
+      "latest": "20918540476ee50dbf53c501981a32fec21e93e2",
+      "versions": {
+        "20918540476ee50dbf53c501981a32fec21e93e2": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "yolo26x-obb.onnx",
+              "url": "https://huggingface.co/Younicorn/yolo26x-obb-ONNX/resolve/20918540476ee50dbf53c501981a32fec21e93e2/onnx/model.onnx",
+              "size_bytes": 231219387,
+              "sha256": "dc42dbec495de73f2e7ddb01b3e47d25d9cf312a1066ac34e58ed6f562986627"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-detection"
@@ -10867,8 +10580,9 @@
         ],
         "local": {
           "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
         },
         "benchmarks": {
           "index_name": "DOTA-v1.5 Oriented Bounding Box mAP",
@@ -10892,7 +10606,10 @@
               "notes": "Ultralytics docs, YOLO26x-obb at 1024 px on the DOTAv1 test split, multiscale; only the end-to-end figure is printed"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -10900,10 +10617,29 @@
       "name": "YOLO26x Pose Estimation",
       "description": "YOLO26x COCO human pose estimation with 17 keypoints; reviewed ONNX export (AGPL-3.0).",
       "release_date": "2026-01-14",
+      "license": "AGPL-3.0",
+      "source_url": "https://huggingface.co/Younicorn/yolo26x-pose-ONNX",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Pose Estimation"
       ],
+      "install_dir": "ultralytics/yolo26x-pose",
+      "latest": "57c960ad6073632b3fa735df43521d92ac227759",
+      "versions": {
+        "57c960ad6073632b3fa735df43521d92ac227759": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "yolo26x-pose.onnx",
+              "url": "https://huggingface.co/Younicorn/yolo26x-pose-ONNX/resolve/57c960ad6073632b3fa735df43521d92ac227759/onnx/model.onnx",
+              "size_bytes": 231733478,
+              "sha256": "2fd55e4702d00c3ebcd51c808397073051f728d875f006dd50a1ddddb863fb5a"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-detection"
@@ -10913,8 +10649,9 @@
         ],
         "local": {
           "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
         },
         "benchmarks": {
           "index_name": "MS-COCO Keypoints val2017 mAP",
@@ -10938,7 +10675,10 @@
               "notes": "Ultralytics docs, YOLO26x-pose at 640 px; only the end-to-end figure is printed"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -10946,10 +10686,29 @@
       "name": "YOLO26x Instance Segmentation",
       "description": "YOLO26x COCO instance segmentation with per-object masks; reviewed ONNX export (AGPL-3.0).",
       "release_date": "2026-01-14",
+      "license": "AGPL-3.0",
+      "source_url": "https://huggingface.co/Younicorn/yolo26x-seg-ONNX",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Instance Segmentation"
       ],
+      "install_dir": "ultralytics/yolo26x-seg",
+      "latest": "6e6d605737720ca861b3cf364aa29d162c677ee3",
+      "versions": {
+        "6e6d605737720ca861b3cf364aa29d162c677ee3": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "yolo26x-seg.onnx",
+              "url": "https://huggingface.co/Younicorn/yolo26x-seg-ONNX/resolve/6e6d605737720ca861b3cf364aa29d162c677ee3/onnx/model.onnx",
+              "size_bytes": 252413803,
+              "sha256": "4212ecc19c27a61e8248be19a53acbcd3e604d891eae42393797a50d61e841ea"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-detection"
@@ -10959,8 +10718,9 @@
         ],
         "local": {
           "params": null,
-          "bits_per_weight": null,
-          "gpu_layers": 99
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
         },
         "benchmarks": {
           "index_name": "MS-COCO val2017 Mask mAP",
@@ -10984,7 +10744,10 @@
               "notes": "Ultralytics docs, YOLO26x-seg at 640 px; only the end-to-end figure is printed"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -10992,10 +10755,29 @@
       "name": "YOLO26x Semantic Segmentation ADE20K",
       "description": "YOLO26x semantic segmentation for 150 ADE20K scene classes; locally exported ONNX model (AGPL-3.0).",
       "release_date": "2026-01-14",
+      "license": "AGPL-3.0",
+      "source_url": "https://github.com/ultralytics/assets/releases/tag/v8.4.0",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Semantic Segmentation"
       ],
+      "install_dir": "ultralytics/yolo26x-sem-ade20k",
+      "latest": "v8.4.0",
+      "versions": {
+        "v8.4.0": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "yolo26x-sem-ade20k.onnx",
+              "url": "",
+              "size_bytes": 150176279,
+              "sha256": "ef3f83a722222081bfecda35a5a3596e273c1ef62778b77238a947e030b96ab1"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-segmentation"
@@ -11006,7 +10788,8 @@
         "local": {
           "params": null,
           "bits_per_weight": null,
-          "gpu_layers": 99
+          "gpu_layers": 99,
+          "args": ""
         },
         "benchmarks": {
           "index_name": "ADE20K Semantic Segmentation mIoU",
@@ -11030,7 +10813,10 @@
               "notes": "Ultralytics docs, YOLO26x-sem at 640 px, single-scale"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -12454,7 +12240,7 @@
         "max": 83.5
       },
       "param_count": "4B",
-      "engine": "transformers",
+      "engine": "llama-server",
       "format": "gguf",
       "capabilities": [
         "Embedding"
@@ -12465,7 +12251,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 1373187077,
+          "size_bytes": 2496703776,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -12488,7 +12274,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 2371868587,
+          "size_bytes": 2496703776,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -12525,7 +12311,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 1373187077,
+              "size_bytes": 2496703776,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -12548,7 +12334,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 2371868587,
+              "size_bytes": 2496703776,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -12568,87 +12354,17 @@
               ]
             }
           ],
-          "latest": "8edd3dda8d779908e835f772b7290680593edc7d",
+          "latest": "f4602530db1d980e16da9d7d3a70294cf5c190be",
           "versions": {
-            "8edd3dda8d779908e835f772b7290680593edc7d": {
+            "f4602530db1d980e16da9d7d3a70294cf5c190be": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "Qwen3-Embedding-4B-Q4_K_M.gguf",
+                  "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf",
                   "size_bytes": 2496703776,
-                  "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
-                  "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf"
-                },
-                {
-                  "id": "config",
-                  "filename": "1_Pooling/config.json",
-                  "size_bytes": 313,
-                  "sha256": "0f0ed3380602b252fced3fab6d07c76752c32ffca818ccc61afaf17ae8edd96f",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/1_Pooling/config.json"
-                },
-                {
-                  "id": "sentence_transformers_config",
-                  "filename": "config_sentence_transformers.json",
-                  "size_bytes": 215,
-                  "sha256": "10667c72ddb772627bf1780cb7f86af8e2ae0032b8c243c731172064105c6961",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/config_sentence_transformers.json"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 727,
-                  "sha256": "78d2861cbbfd80eee05839200c5a3b7ed64c789f6c1cab4fbb84cc4eae33eaf5",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/config.json"
-                },
-                {
-                  "id": "generation_config",
-                  "filename": "generation_config.json",
-                  "size_bytes": 117,
-                  "sha256": "28396d421a2108acce96383f6a7de78008f7f1b17f807958f3c14c51dbfb65fb",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/generation_config.json"
-                },
-                {
-                  "id": "merges",
-                  "filename": "merges.txt",
-                  "size_bytes": 1671853,
-                  "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/merges.txt"
-                },
-                {
-                  "id": "model_safetensors_index",
-                  "filename": "model.safetensors.index.json",
-                  "size_bytes": 30431,
-                  "sha256": "9d130c7f24fa1f9a2a7e19fad42c7d6d2d6fea31b180bdf3e8aac1924c26c39a",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/model.safetensors.index.json"
-                },
-                {
-                  "id": "modules",
-                  "filename": "modules.json",
-                  "size_bytes": 349,
-                  "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/modules.json"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 7256,
-                  "sha256": "2f58f4bbd7bbce15d683f525954ef3a92cd82f5e06415a9c513859bf8ab72436",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 11422947,
-                  "sha256": "83cdf8c3a34f68862319cb1810ee7b1e2c0a44e0864ae930194ddb76bb7feb8d",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/tokenizer.json"
-                },
-                {
-                  "id": "vocab",
-                  "filename": "vocab.json",
-                  "size_bytes": 2776833,
-                  "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-                  "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/vocab.json"
+                  "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b"
                 }
               ]
             }
@@ -12681,87 +12397,17 @@
         }
       ],
       "install_dir": "unsloth/Qwen3-Embedding-4B",
-      "latest": "8edd3dda8d779908e835f772b7290680593edc7d",
+      "latest": "f4602530db1d980e16da9d7d3a70294cf5c190be",
       "versions": {
-        "8edd3dda8d779908e835f772b7290680593edc7d": {
+        "f4602530db1d980e16da9d7d3a70294cf5c190be": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
               "filename": "Qwen3-Embedding-4B-Q4_K_M.gguf",
+              "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf",
               "size_bytes": 2496703776,
-              "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b",
-              "url": "https://huggingface.co/Qwen/Qwen3-Embedding-4B-GGUF/resolve/f4602530db1d980e16da9d7d3a70294cf5c190be/Qwen3-Embedding-4B-Q4_K_M.gguf"
-            },
-            {
-              "id": "config",
-              "filename": "1_Pooling/config.json",
-              "size_bytes": 313,
-              "sha256": "0f0ed3380602b252fced3fab6d07c76752c32ffca818ccc61afaf17ae8edd96f",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/1_Pooling/config.json"
-            },
-            {
-              "id": "sentence_transformers_config",
-              "filename": "config_sentence_transformers.json",
-              "size_bytes": 215,
-              "sha256": "10667c72ddb772627bf1780cb7f86af8e2ae0032b8c243c731172064105c6961",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/config_sentence_transformers.json"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 727,
-              "sha256": "78d2861cbbfd80eee05839200c5a3b7ed64c789f6c1cab4fbb84cc4eae33eaf5",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/config.json"
-            },
-            {
-              "id": "generation_config",
-              "filename": "generation_config.json",
-              "size_bytes": 117,
-              "sha256": "28396d421a2108acce96383f6a7de78008f7f1b17f807958f3c14c51dbfb65fb",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/generation_config.json"
-            },
-            {
-              "id": "merges",
-              "filename": "merges.txt",
-              "size_bytes": 1671853,
-              "sha256": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/merges.txt"
-            },
-            {
-              "id": "model_safetensors_index",
-              "filename": "model.safetensors.index.json",
-              "size_bytes": 30431,
-              "sha256": "9d130c7f24fa1f9a2a7e19fad42c7d6d2d6fea31b180bdf3e8aac1924c26c39a",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/model.safetensors.index.json"
-            },
-            {
-              "id": "modules",
-              "filename": "modules.json",
-              "size_bytes": 349,
-              "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/modules.json"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 7256,
-              "sha256": "2f58f4bbd7bbce15d683f525954ef3a92cd82f5e06415a9c513859bf8ab72436",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/tokenizer_config.json"
-            },
-            {
-              "id": "tokenizer",
-              "filename": "tokenizer.json",
-              "size_bytes": 11422947,
-              "sha256": "83cdf8c3a34f68862319cb1810ee7b1e2c0a44e0864ae930194ddb76bb7feb8d",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/tokenizer.json"
-            },
-            {
-              "id": "vocab",
-              "filename": "vocab.json",
-              "size_bytes": 2776833,
-              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-              "url": "https://huggingface.co/unsloth/Qwen3-Embedding-4B/resolve/8edd3dda8d779908e835f772b7290680593edc7d/vocab.json"
+              "sha256": "2b0cf8f17b4c723c27303015383c27ec4bf2d8314bb677d05e920dd70bb0f16b"
             }
           ]
         }
@@ -14588,10 +14234,29 @@
       "name": "MiVOLO v2 Age & Gender Estimator",
       "description": "Estimates age and gender from face_box and body_box in the image detection request. Use pixel boxes from detections on the same image.",
       "release_date": "2024-03-05",
+      "license": "CC-BY-NC-4.0",
+      "source_url": "https://huggingface.co/Sam-Apostel/mivolo-v2-age-onnx",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision"
       ],
+      "install_dir": "iitolstykh/mivolo-v2",
+      "latest": "8eb4cd8f5dd4bd28df2c9a43b24bc54d6d139d36",
+      "versions": {
+        "8eb4cd8f5dd4bd28df2c9a43b24bc54d6d139d36": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "mivolo_v2_age_gender.onnx",
+              "url": "",
+              "size_bytes": 117773527,
+              "sha256": "cce536bfecf7fb945280808ffe29496a623fb31fdbfe132923a3e35bed6dee7f"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-detection"
@@ -14599,7 +14264,12 @@
         "capabilities": [
           "Vision"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "fit": "centered-letterbox",
@@ -14653,7 +14323,10 @@
               "notes": "MiVOLO README, mivolov2_d1_384x384 face+body on Lagenda"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -14977,13 +14650,30 @@
       "name": "DINOv2 Giant + Registers (ViT-g/14)",
       "description": "DINOv2 Giant trained with explicit register tokens (+0.6% over base ViT-g/14)",
       "release_date": "2023-09-28",
-      "license": "apache-2.0",
-      "source_url": "https://github.com/facebookresearch/dinov2",
-      "engine": "encoder",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/onnx-community/dinov2-with-registers-giant",
+      "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision Features",
         "Semantic Search"
       ],
+      "install_dir": "facebook/dinov2-with-registers-giant",
+      "latest": "5029fdc5ca9838f6df6ead077c822f32e4b01280",
+      "versions": {
+        "5029fdc5ca9838f6df6ead077c822f32e4b01280": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "dinov2-with-registers-giant-q4.onnx",
+              "url": "https://huggingface.co/onnx-community/dinov2-with-registers-giant/resolve/5029fdc5ca9838f6df6ead077c822f32e4b01280/onnx/model_q4.onnx",
+              "size_bytes": 724875437,
+              "sha256": "9f20b88f28bf38ffb5c3a5531085ead8fb84e1f2e5e0e3aede7ffa4c793861eb"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-embedding"
@@ -14994,7 +14684,7 @@
         ],
         "local": {
           "params": 1100000000,
-          "bits_per_weight": 16,
+          "bits_per_weight": 4,
           "gpu_layers": 99,
           "args": ""
         },
@@ -15017,6 +14707,31 @@
               "notes": "DINOv2 ViT-g/14 with registers, frozen features linear probe"
             }
           ]
+        },
+        "engines": [
+          "onnx"
+        ],
+        "extra": {
+          "onnx_recipe": {
+            "kind": "embedding",
+            "input_size": [
+              224,
+              224
+            ],
+            "fit": "center-crop",
+            "crop": 0.875,
+            "pooling": "first-token",
+            "mean": [
+              0.485,
+              0.456,
+              0.406
+            ],
+            "std": [
+              0.229,
+              0.224,
+              0.225
+            ]
+          }
         }
       }
     },
@@ -15027,13 +14742,13 @@
       "description": "Fast high performance English text embedding model",
       "release_date": "2023-09-12",
       "license": "MIT",
-      "source_url": "https://huggingface.co/unsloth/bge-small-en-v1.5",
+      "source_url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf",
       "score_range": {
         "min": 45.5,
         "max": 56
       },
       "param_count": "Base",
-      "engine": "transformers",
+      "engine": "llama-server",
       "format": "gguf",
       "capabilities": [
         "Embedding"
@@ -15044,7 +14759,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 20243819,
+          "size_bytes": 36806944,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -15074,7 +14789,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 34966597,
+          "size_bytes": 36806944,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -15112,13 +14827,13 @@
             "max": 56
           },
           "params": 33000000,
-          "install_dir": "unsloth/bge-small-en-v1.5",
+          "install_dir": "CompendiumLabs/bge-small-en-v1.5",
           "quantizations": [
             {
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 20243819,
+              "size_bytes": 36806944,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -15148,7 +14863,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 34966597,
+              "size_bytes": 36806944,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -15175,80 +14890,17 @@
               ]
             }
           ],
-          "latest": "7382f1122c10708a1faa0bbe548674a14b1ffe7e",
+          "latest": "d32f8c040ea3b516330eeb75b72bcc2d3a780ab7",
           "versions": {
-            "7382f1122c10708a1faa0bbe548674a14b1ffe7e": {
+            "d32f8c040ea3b516330eeb75b72bcc2d3a780ab7": {
               "release_number": 1,
               "files": [
                 {
                   "id": "model",
                   "filename": "bge-small-en-v1.5-q8_0.gguf",
+                  "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf",
                   "size_bytes": 36806944,
-                  "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514",
-                  "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf"
-                },
-                {
-                  "id": "config",
-                  "filename": "1_Pooling/config.json",
-                  "size_bytes": 190,
-                  "sha256": "d1caf60c96f5fba2157c0c26b76d80818fad6cf0b8eb5e73ec372ff9818eba5c",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/1_Pooling/config.json"
-                },
-                {
-                  "id": "sentence_transformers_config",
-                  "filename": "config_sentence_transformers.json",
-                  "size_bytes": 124,
-                  "sha256": "940d5f50db195fa6e5e6a4f122c095f77880de259d74b14a65779ed48bdd7c56",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/config_sentence_transformers.json"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 743,
-                  "sha256": "094f8e891b932f2000c92cfc663bac4c62069f5d8af5b5278c4306aef3084750",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/config.json"
-                },
-                {
-                  "id": "modules",
-                  "filename": "modules.json",
-                  "size_bytes": 349,
-                  "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/modules.json"
-                },
-                {
-                  "id": "sentence_bert_config",
-                  "filename": "sentence_bert_config.json",
-                  "size_bytes": 52,
-                  "sha256": "84e39fda68ccbff05bfa723ae9c0e70e23e2ec373b76e0f8c6e71af72a693cbf",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/sentence_bert_config.json"
-                },
-                {
-                  "id": "special_tokens_map",
-                  "filename": "special_tokens_map.json",
-                  "size_bytes": 125,
-                  "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/special_tokens_map.json"
-                },
-                {
-                  "id": "tokenizer_config",
-                  "filename": "tokenizer_config.json",
-                  "size_bytes": 366,
-                  "sha256": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/tokenizer_config.json"
-                },
-                {
-                  "id": "tokenizer",
-                  "filename": "tokenizer.json",
-                  "size_bytes": 711396,
-                  "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/tokenizer.json"
-                },
-                {
-                  "id": "vocab",
-                  "filename": "vocab.txt",
-                  "size_bytes": 231508,
-                  "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/vocab.txt"
+                  "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514"
                 }
               ]
             }
@@ -15264,86 +14916,23 @@
               "args": ""
             },
             "engines": [
-              "encoder"
+              "llama-server"
             ]
           }
         }
       ],
-      "install_dir": "unsloth/bge-small-en-v1.5",
-      "latest": "7382f1122c10708a1faa0bbe548674a14b1ffe7e",
+      "install_dir": "CompendiumLabs/bge-small-en-v1.5",
+      "latest": "d32f8c040ea3b516330eeb75b72bcc2d3a780ab7",
       "versions": {
-        "7382f1122c10708a1faa0bbe548674a14b1ffe7e": {
+        "d32f8c040ea3b516330eeb75b72bcc2d3a780ab7": {
           "release_number": 1,
           "files": [
             {
               "id": "model",
               "filename": "bge-small-en-v1.5-q8_0.gguf",
+              "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf",
               "size_bytes": 36806944,
-              "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514",
-              "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf"
-            },
-            {
-              "id": "config",
-              "filename": "1_Pooling/config.json",
-              "size_bytes": 190,
-              "sha256": "d1caf60c96f5fba2157c0c26b76d80818fad6cf0b8eb5e73ec372ff9818eba5c",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/1_Pooling/config.json"
-            },
-            {
-              "id": "sentence_transformers_config",
-              "filename": "config_sentence_transformers.json",
-              "size_bytes": 124,
-              "sha256": "940d5f50db195fa6e5e6a4f122c095f77880de259d74b14a65779ed48bdd7c56",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/config_sentence_transformers.json"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 743,
-              "sha256": "094f8e891b932f2000c92cfc663bac4c62069f5d8af5b5278c4306aef3084750",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/config.json"
-            },
-            {
-              "id": "modules",
-              "filename": "modules.json",
-              "size_bytes": 349,
-              "sha256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/modules.json"
-            },
-            {
-              "id": "sentence_bert_config",
-              "filename": "sentence_bert_config.json",
-              "size_bytes": 52,
-              "sha256": "84e39fda68ccbff05bfa723ae9c0e70e23e2ec373b76e0f8c6e71af72a693cbf",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/sentence_bert_config.json"
-            },
-            {
-              "id": "special_tokens_map",
-              "filename": "special_tokens_map.json",
-              "size_bytes": 125,
-              "sha256": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/special_tokens_map.json"
-            },
-            {
-              "id": "tokenizer_config",
-              "filename": "tokenizer_config.json",
-              "size_bytes": 366,
-              "sha256": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/tokenizer_config.json"
-            },
-            {
-              "id": "tokenizer",
-              "filename": "tokenizer.json",
-              "size_bytes": 711396,
-              "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/tokenizer.json"
-            },
-            {
-              "id": "vocab",
-              "filename": "vocab.txt",
-              "size_bytes": 231508,
-              "sha256": "07eced375cec144d27c900241f3e339478dec958f92fddbc551f295c992038a3",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/vocab.txt"
+              "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514"
             }
           ]
         }
@@ -15359,7 +14948,7 @@
           "args": ""
         },
         "engines": [
-          "encoder"
+          "llama-server"
         ]
       }
     },
@@ -15636,13 +15225,30 @@
       "name": "DINOv2 Base (ViT-B/14)",
       "description": "Lightweight 86M self-supervised vision transformer for fast image embeddings",
       "release_date": "2023-04-17",
-      "license": "apache-2.0",
-      "source_url": "https://github.com/facebookresearch/dinov2",
-      "engine": "encoder",
+      "license": "Apache-2.0",
+      "source_url": "https://huggingface.co/onnx-community/dinov2-base",
+      "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision Features",
         "Semantic Search"
       ],
+      "install_dir": "facebook/dinov2-base",
+      "latest": "31ef06cac16d5d301c5930d147002a058c85a5e4",
+      "versions": {
+        "31ef06cac16d5d301c5930d147002a058c85a5e4": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "dinov2-base.onnx",
+              "url": "https://huggingface.co/onnx-community/dinov2-base/resolve/31ef06cac16d5d301c5930d147002a058c85a5e4/onnx/model.onnx",
+              "size_bytes": 346627111,
+              "sha256": "320d1012a6fc65b101fc85ca30ee7a47b2e4f6a2e8bd78fb9d7036def0e30cb0"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-embedding"
@@ -15653,7 +15259,7 @@
         ],
         "local": {
           "params": 86000000,
-          "bits_per_weight": 16,
+          "bits_per_weight": 32,
           "gpu_layers": 99,
           "args": ""
         },
@@ -15676,6 +15282,31 @@
               "notes": "DINOv2 ViT-B/14 frozen features linear probe"
             }
           ]
+        },
+        "engines": [
+          "onnx"
+        ],
+        "extra": {
+          "onnx_recipe": {
+            "kind": "embedding",
+            "input_size": [
+              224,
+              224
+            ],
+            "fit": "center-crop",
+            "crop": 0.875,
+            "pooling": "first-token",
+            "mean": [
+              0.485,
+              0.456,
+              0.406
+            ],
+            "std": [
+              0.229,
+              0.224,
+              0.225
+            ]
+          }
         }
       }
     },
@@ -15692,11 +15323,11 @@
         "max": 83.5
       },
       "param_count": "Base",
-      "engine": "transformers",
-      "format": "gguf",
+      "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
-        "Vision",
-        "Embedding"
+        "Vision Features",
+        "Semantic Search"
       ],
       "hardware_mode": "any",
       "quantizations": [
@@ -15704,7 +15335,7 @@
           "name": "Q4_K_M",
           "recommended": true,
           "bits_per_weight": 4.5,
-          "size_bytes": 1256980243,
+          "size_bytes": 724455342,
           "note": "Balanced sweet spot (optimum quality & speed)",
           "supported_thinking": [
             {
@@ -15727,7 +15358,7 @@
           "name": "Q8_0",
           "recommended": false,
           "bits_per_weight": 8.5,
-          "size_bytes": 2171147693,
+          "size_bytes": 724455342,
           "note": "Near-lossless precision (requires more VRAM)",
           "supported_thinking": [
             {
@@ -15764,7 +15395,7 @@
               "name": "Q4_K_M",
               "recommended": true,
               "bits_per_weight": 4.5,
-              "size_bytes": 1256980243,
+              "size_bytes": 724455342,
               "note": "Balanced sweet spot (optimum quality & speed)",
               "supported_thinking": [
                 {
@@ -15787,7 +15418,7 @@
               "name": "Q8_0",
               "recommended": false,
               "bits_per_weight": 8.5,
-              "size_bytes": 2171147693,
+              "size_bytes": 724455342,
               "note": "Near-lossless precision (requires more VRAM)",
               "supported_thinking": [
                 {
@@ -15814,24 +15445,10 @@
               "files": [
                 {
                   "id": "model",
-                  "filename": "dinov2-giant.gguf",
-                  "size_bytes": 2285418624,
-                  "sha256": "",
-                  "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/dinov2-giant.gguf"
-                },
-                {
-                  "id": "config",
-                  "filename": "config.json",
-                  "size_bytes": 548,
-                  "sha256": "15d2e68b709674c0eb9bb5cc8b73e57ebe9a169a425bef224f46ae10053806a2",
-                  "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/config.json"
-                },
-                {
-                  "id": "preprocessor_config",
-                  "filename": "preprocessor_config.json",
-                  "size_bytes": 436,
-                  "sha256": "14e780d86fa1861f8751f868d7f45425b5feb55c38ca26f152ca5097ab30f828",
-                  "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/preprocessor_config.json"
+                  "filename": "dinov2-giant-q4.onnx",
+                  "url": "",
+                  "size_bytes": 724455342,
+                  "sha256": "71157edb5c24ee0fde472763d85b3e9e3effbd457f31888677293e9fe1dd794e"
                 }
               ]
             }
@@ -15846,13 +15463,35 @@
             ],
             "local": {
               "params": 1100000000,
-              "bits_per_weight": 16,
+              "bits_per_weight": 4,
               "gpu_layers": 99,
               "args": ""
             },
             "engines": [
-              "encoder"
-            ]
+              "onnx"
+            ],
+            "extra": {
+              "onnx_recipe": {
+                "kind": "embedding",
+                "input_size": [
+                  224,
+                  224
+                ],
+                "fit": "center-crop",
+                "crop": 0.875,
+                "pooling": "first-token",
+                "mean": [
+                  0.485,
+                  0.456,
+                  0.406
+                ],
+                "std": [
+                  0.229,
+                  0.224,
+                  0.225
+                ]
+              }
+            }
           }
         }
       ],
@@ -15864,24 +15503,10 @@
           "files": [
             {
               "id": "model",
-              "filename": "dinov2-giant.gguf",
-              "size_bytes": 2285418624,
-              "sha256": "",
-              "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/dinov2-giant.gguf"
-            },
-            {
-              "id": "config",
-              "filename": "config.json",
-              "size_bytes": 548,
-              "sha256": "15d2e68b709674c0eb9bb5cc8b73e57ebe9a169a425bef224f46ae10053806a2",
-              "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/config.json"
-            },
-            {
-              "id": "preprocessor_config",
-              "filename": "preprocessor_config.json",
-              "size_bytes": 436,
-              "sha256": "14e780d86fa1861f8751f868d7f45425b5feb55c38ca26f152ca5097ab30f828",
-              "url": "https://huggingface.co/facebook/dinov2-giant/resolve/611a9d42f2335e0f921f1e313ad3c1b7178d206d/preprocessor_config.json"
+              "filename": "dinov2-giant-q4.onnx",
+              "url": "",
+              "size_bytes": 724455342,
+              "sha256": "71157edb5c24ee0fde472763d85b3e9e3effbd457f31888677293e9fe1dd794e"
             }
           ]
         }
@@ -15896,12 +15521,12 @@
         ],
         "local": {
           "params": 1100000000,
-          "bits_per_weight": 16,
+          "bits_per_weight": 4,
           "gpu_layers": 99,
           "args": ""
         },
         "engines": [
-          "encoder"
+          "onnx"
         ],
         "benchmarks": {
           "index_name": "Visual Representation Linear Probe (Top-1 Acc)",
@@ -15925,6 +15550,28 @@
               "notes": "DINOv2 README, ViT-g/14 without registers, frozen features; k-NN 83.5"
             }
           ]
+        },
+        "extra": {
+          "onnx_recipe": {
+            "kind": "embedding",
+            "input_size": [
+              224,
+              224
+            ],
+            "fit": "center-crop",
+            "crop": 0.875,
+            "pooling": "first-token",
+            "mean": [
+              0.485,
+              0.456,
+              0.406
+            ],
+            "std": [
+              0.229,
+              0.224,
+              0.225
+            ]
+          }
         }
       }
     },
@@ -15933,18 +15580,49 @@
       "name": "CLIP Aesthetics Predictor MLP",
       "description": "Predicts human aesthetic perception and image quality ratings (1 to 10 scale)",
       "release_date": "2022-08-01",
+      "license": "Apache-2.0 (score weights), MIT (CLIP)",
+      "source_url": "https://huggingface.co/vivym/improved-aesthetic-predictor",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision"
       ],
+      "install_dir": "vivym/improved-aesthetic-predictor",
+      "latest": "c307790166907339eed5a9a53a249af534102536",
+      "versions": {
+        "c307790166907339eed5a9a53a249af534102536": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "vision_model_q4.onnx",
+              "url": "https://huggingface.co/Xenova/clip-vit-large-patch14/resolve/c307790166907339eed5a9a53a249af534102536/onnx/vision_model_q4.onnx",
+              "size_bytes": 194443343,
+              "sha256": "44b58d41e61a6307ca4984ab5029ea28f3a1669a1d2b189d478dfbe8d86bc192"
+            },
+            {
+              "id": "score_weights",
+              "filename": "mlp.safetensors",
+              "url": "https://huggingface.co/vivym/improved-aesthetic-predictor/resolve/354ac17e00fa4e7ecfd915744b67ce447ac869c9/mlp.safetensors",
+              "size_bytes": 3712620,
+              "sha256": "89a91e9c44b0ddd52ad1402e2faa100760a57dca2ca30840504c71d4992db786"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
-          "image-to-detection"
+          "image-to-classification"
         ],
         "capabilities": [
           "Vision"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 4,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "benchmarks": {
           "results": [
             {
@@ -15958,6 +15636,34 @@
               "notes": "768-input MLP matches the LAION improved-aesthetic-predictor; Q-Align Table 6 lists 'Aesthetic Predictor (2023)' at AVA SRCC 0.721 / PLCC 0.723, but trained on the AVA train split with no version named, so it is not shown to be these weights"
             }
           ]
+        },
+        "engines": [
+          "onnx"
+        ],
+        "extra": {
+          "onnx_recipe": {
+            "kind": "score",
+            "input_size": [
+              224,
+              224
+            ],
+            "fit": "center-crop",
+            "mean": [
+              0.48145466,
+              0.4578275,
+              0.40821073
+            ],
+            "std": [
+              0.26862954,
+              0.26130258,
+              0.27577711
+            ],
+            "score": {
+              "weights": "mlp.safetensors",
+              "sha256": "89a91e9c44b0ddd52ad1402e2faa100760a57dca2ca30840504c71d4992db786",
+              "measurement": "aesthetic_score"
+            }
+          }
         }
       }
     },
@@ -16039,11 +15745,30 @@
       "name": "ResNet-50 3D Gaze Estimator",
       "description": "3D gaze direction and eye vector estimation from face/eye region inputs (MPIIGaze/ETH-XGaze)",
       "release_date": "2022-03-07",
+      "license": "MIT",
+      "source_url": "https://github.com/yakhyo/gaze-estimation",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision",
         "Gaze Estimation"
       ],
+      "install_dir": "yakhyo/gaze-estimation",
+      "latest": "weights",
+      "versions": {
+        "weights": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "resnet50_gaze.onnx",
+              "url": "https://github.com/yakhyo/gaze-estimation/releases/download/weights/resnet50_gaze.onnx",
+              "size_bytes": 95425874,
+              "sha256": "bb28d421565adc4dfb665742f8fc80bdef36dd8caa0c87e040e0937f9fdca9a6"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-classification"
@@ -16052,7 +15777,12 @@
           "Vision",
           "Gaze Estimation"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "input_size": [
@@ -16085,7 +15815,10 @@
               "notes": "ResNet-50 with 90-bin yaw and pitch heads at 448 px matches L2CS-Net, which reports Gaze360 10.41 (front 180 deg, beta=1) and MPIIGaze 3.92; which weights this export uses is not recorded, so no score is entered"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -16093,11 +15826,30 @@
       "name": "SixDRepNet 6D Head Pose Estimator",
       "description": "Rotation matrix representation-based continuous 6D head pose estimator (pitch, yaw, roll)",
       "release_date": "2022-02-25",
+      "license": "MIT",
+      "source_url": "https://github.com/yakhyo/head-pose-estimation",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision",
         "Head Pose Estimation"
       ],
+      "install_dir": "yakhyo/head-pose-estimation",
+      "latest": "weights",
+      "versions": {
+        "weights": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "resnet50.onnx",
+              "url": "https://github.com/yakhyo/head-pose-estimation/releases/download/weights/resnet50.onnx",
+              "size_bytes": 94005546,
+              "sha256": "50c74d57b7663361b8ede83b0e4122546171119ef502ec55b790dbd7fc360260"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-classification"
@@ -16106,7 +15858,12 @@
           "Vision",
           "Head Pose Estimation"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "input_size": [
@@ -16142,7 +15899,10 @@
               "notes": "6DRepNet README, trained on 300W-LP; the README does not label its two tables, and 3.97 matches the AFLW2000 baseline quoted in a 2026 Sensors paper; this is 6DRepNet, not 6DRepNet360"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -16150,10 +15910,29 @@
       "name": "EfficientNet-B2 Facial Emotion Classifier",
       "description": "Facial affect and expression recognition across 8 discrete emotions (HSEmotion based)",
       "release_date": "2021-10-01",
+      "license": "Apache-2.0",
+      "source_url": "https://github.com/sb-ai-lab/EmotiEffLib",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision"
       ],
+      "install_dir": "hsemotion/enet-b2",
+      "latest": "af833487321c3efdcb1768a91a6c656a1986fdf6",
+      "versions": {
+        "af833487321c3efdcb1768a91a6c656a1986fdf6": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "enet_b2_8.onnx",
+              "url": "https://raw.githubusercontent.com/sb-ai-lab/EmotiEffLib/af833487321c3efdcb1768a91a6c656a1986fdf6/models/affectnet_emotions/onnx/enet_b2_8.onnx",
+              "size_bytes": 30779724,
+              "sha256": "180a9d4845b59393de4511598a0d1d34b705034691ea32959ce5009db7cf52b7"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-classification"
@@ -16161,7 +15940,12 @@
         "capabilities": [
           "Vision"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "heads": [
@@ -16209,7 +15993,10 @@
               "notes": "EmotiEffLib (HSEmotion) README, enet_b2_8.pt, accuracy on the AffectNet validation set; 7-class 66.29"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
@@ -16270,10 +16057,29 @@
       "name": "WebFace600K ResNet-50 ArcFace",
       "description": "InsightFace WebFace600K ResNet-50 biometric face recognition model (512-dim embedding)",
       "release_date": "2021-06-01",
+      "license": "InsightFace pretrained models (non-commercial research only)",
+      "source_url": "https://huggingface.co/immich-app/buffalo_l",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision"
       ],
+      "install_dir": "deepinsight/w600k-r50",
+      "latest": "d09715916a0778919a770c343533641e250b8699",
+      "versions": {
+        "d09715916a0778919a770c343533641e250b8699": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "w600k_r50.onnx",
+              "url": "https://huggingface.co/immich-app/buffalo_l/resolve/d09715916a0778919a770c343533641e250b8699/recognition/model.onnx",
+              "size_bytes": 174383860,
+              "sha256": "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-embedding"
@@ -16281,7 +16087,12 @@
         "capabilities": [
           "Vision"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "input_size": [
@@ -16318,19 +16129,19 @@
               "notes": "InsightFace model zoo prints this for the buffalo_l pack (recognition model ResNet50@WebFace600K) as IJB-C(E4)"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
       "family": "InsightFace",
-      "id": "scrfd-34g-gnkps",
-      "name": "SCRFD 34G Face Detector & Keypoints",
       "score_range": {
         "min": 62.5,
         "max": 83.5
       },
       "param_count": "ResNet/ONNX",
-      "engine": "onnx",
       "hardware_mode": "any",
       "quantizations": [
         {
@@ -16585,11 +16396,34 @@
           "name": "CLIP Aesthetics Predictor MLP"
         }
       ],
-      "tasks": [
-        "image-to-detection"
-      ],
-      "path": "D:/Projects/Public/rune/code-models/deepinsight/scrfd-34g-gnkps/scrfd_34g_gnkps.onnx",
+      "id": "scrfd-34g-gnkps",
+      "name": "SCRFD 34G Face Detector & Keypoints",
+      "description": "SCRFD 34G face detector with five landmarks per face",
       "release_date": "2021-05-01",
+      "license": "InsightFace pretrained models (non-commercial research only)",
+      "source_url": "https://huggingface.co/immich-app/scrfd_34g_gnkps",
+      "engine": "onnx",
+      "format": "onnx",
+      "capabilities": [
+        "Vision",
+        "Pose Estimation"
+      ],
+      "install_dir": "deepinsight/scrfd-34g-gnkps",
+      "latest": "32b5674a7e69b8d741ca6f6969476faab2257add",
+      "versions": {
+        "32b5674a7e69b8d741ca6f6969476faab2257add": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "scrfd_34g_gnkps.onnx",
+              "url": "https://huggingface.co/immich-app/scrfd_34g_gnkps/resolve/32b5674a7e69b8d741ca6f6969476faab2257add/detection/model.onnx",
+              "size_bytes": 39424525,
+              "sha256": "aa19f0e7f4d120d4cf990086639ab74a0136adceaebd232e0dc4745e0cfd4257"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-detection"
@@ -16598,7 +16432,12 @@
           "Vision",
           "Pose Estimation"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "fit": "letterbox",
@@ -16632,18 +16471,40 @@
               "notes": "README prints SCRFD_34G without keypoints (WIDER FACE 96.06 / 94.92 / 85.29, VGA input); the keypoint export is a different row, so no score is entered"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     },
     {
       "id": "minifasnet-v2-liveness",
       "name": "MiniFASNet v2 Silent Face Anti-Spoofing",
-      "description": "Silent anti-spoofing and liveness detector to prevent 2D photo, video replay, and 3D mask attacks",
+      "description": "Silent anti-spoofing and liveness detector to prevent 2D photo, video replay, and 3D mask attacks. Send a picture cropped around one face at about 2.7 times the face box; a tight crop reads as a spoof.",
       "release_date": "2020-06-01",
+      "license": "Apache-2.0",
+      "source_url": "https://github.com/yakhyo/face-anti-spoofing",
       "engine": "onnx",
+      "format": "onnx",
       "capabilities": [
         "Vision"
       ],
+      "install_dir": "yakhyo/face-anti-spoofing",
+      "latest": "weights",
+      "versions": {
+        "weights": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "MiniFASNetV2.onnx",
+              "url": "https://github.com/yakhyo/face-anti-spoofing/releases/download/weights/MiniFASNetV2.onnx",
+              "size_bytes": 1743581,
+              "sha256": "b32929adc2d9c34b9486f8c4c7bc97c1b69bc0ea9befefc380e4faae4e463907"
+            }
+          ]
+        }
+      },
       "catalog": {
         "tasks": [
           "image-to-classification"
@@ -16651,7 +16512,12 @@
         "capabilities": [
           "Vision"
         ],
-        "local": {},
+        "local": {
+          "params": null,
+          "bits_per_weight": 32,
+          "gpu_layers": 99,
+          "args": ""
+        },
         "extra": {
           "onnx_recipe": {
             "channel_order": "bgr",
@@ -16683,7 +16549,10 @@
               "notes": "3-class 80x80 BGR export matches Minivision's MiniFASNetV2; its README prints only FLOPs 0.081G and params 0.435M plus an unnamed APK row (TPR 97.8% at FPR 1e-5); published accuracy figures are for models retrained on other data"
             }
           ]
-        }
+        },
+        "engines": [
+          "onnx"
+        ]
       }
     }
   ],

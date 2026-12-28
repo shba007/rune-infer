@@ -2,8 +2,8 @@
 export interface Place { tab: string; item?: string }
 
 const names: Record<string, string> = {
-  overview: 'monitor', activity: 'activity', catalog: 'models', workers: 'workers',
-  engines: 'engines', storage: 'storage', logs: 'logs',
+  overview: 'overview', activity: 'api', workers: 'workers', engines: 'engines',
+  catalog: 'models', logs: 'logs',
 };
 
 export const address = (tab: string, item?: string | number) =>
@@ -14,7 +14,8 @@ export function place(): Place {
   let item: string | undefined;
   try { item = rest ? decodeURIComponent(rest) : undefined; } catch { /* Not an address made here. */ }
   // Links copied from older versions.
-  if (name === 'request-trace') return { tab: 'activity', item };
+  if (name === 'request-trace' || name === 'activity') return { tab: 'activity', item };
+  if (name === 'storage') return { tab: 'catalog' };
   const tab = Object.keys(names).find(key => names[key] === name);
   return tab ? { tab, item } : { tab: 'overview' };
 }

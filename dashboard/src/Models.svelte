@@ -1,30 +1,32 @@
 <script lang="ts">
-  import { tick } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import type { CatalogModel, Score, View } from './management-types';
+  import Files from './Files.svelte';
+  import type { CatalogModel, Score, StorageEntry, View } from './management-types';
   import { benchmark, compact, elsewhere, explain, measured, order, points, sizes, standing } from './models';
   import type { Kind } from './models';
   import { address, go } from './place';
   import { ago, bytes, host, logoStyle } from './types';
 
-  let { view, item, visible, onload, oninstall, onuninstall, onrefresh, onnote }: {
+  let { view, item, visible, onload, oninstall, onupdate, onuninstall, onrefresh, ondelete }: {
     view: View;
     /** The model named in the address. */
     item: string | undefined;
     visible: boolean;
-    onload: (model: CatalogModel) => void; oninstall: (model: CatalogModel) => void; onuninstall: (model: CatalogModel) => void;
-    onrefresh: () => void; onnote: (text: string) => void;
+    onload: (model: CatalogModel) => void; oninstall: (model: CatalogModel) => void;
+    onupdate: (model: CatalogModel) => void; onuninstall: (model: CatalogModel) => void;
+    onrefresh: () => void; ondelete: (entry: StorageEntry, files: number, why: string) => void;
   } = $props();
 
-  type Column = 'name' | 'does' | 'engine' | 'size' | 'score' | 'by' | 'status';
+  type Column = 'name' | 'does' | 'engine' | 'size' | 'disk' | 'score' | 'by' | 'status';
   const columns: Record<'models' | 'scores', { id: Column; name: string; hide?: 'minor' | 'extra'; falls?: boolean }[]> = {
-    models: [{ id: 'name', name: 'Model' }, { id: 'does', name: 'Good at', hide: 'minor' }, { id: 'engine', name: 'Runs on', hide: 'extra' }, { id: 'size', name: 'Size', hide: 'minor', falls: true }, { id: 'status', name: 'Status' }],
+    models: [{ id: 'name', name: 'Model' }, { id: 'does', name: 'Good at', hide: 'minor' }, { id: 'engine', name: 'Runs on', hide: 'extra' }, { id: 'size', name: 'Size', hide: 'minor', falls: true }, { id: 'disk', name: 'On disk', hide: 'extra', falls: true }, { id: 'status', name: 'Status' }],
     scores: [{ id: 'name', name: 'Model' }, { id: 'score', name: 'Score', falls: true }, { id: 'by', name: 'Measured by', hide: 'minor' }, { id: 'size', name: 'Size', hide: 'minor', falls: true }, { id: 'status', name: 'Status' }],
   };
   const filters: { id: string; name: string; kinds: Kind[] }[] = [
     { id: 'all', name: 'All supported', kinds: order.filter(kind => kind !== 'unsupported') },
     { id: 'loaded', name: 'Loaded', kinds: ['loaded'] },
     { id: 'installed', name: 'Installed', kinds: ['loaded', 'installed', 'broken'] },
+    { id: 'update', name: 'Update available', kinds: order },
     { id: 'broken', name: 'Needs attention', kinds: ['broken'] },
     { id: 'cloud', name: 'Cloud', kinds: ['cloud'] },
     { id: 'away', name: 'Elsewhere or offline', kinds: ['away'] },
@@ -34,6 +36,7 @@
 
   const narrow = new MediaQuery('(max-width: 1099px)');
   let show = $state<'models' | 'scores'>('models');
+  let browsing = $state(false);
   let search = $state('');
   let status = $state('all');
   let ability = $state('');
@@ -42,9 +45,23 @@
   // Each view keeps its own order. Scores start with the best.
   let sorts = $state<Record<'models' | 'scores', { by: Column; reversed: boolean }>>({ models: { by: 'status', reversed: false }, scores: { by: 'score', reversed: false } });
   const sort = $derived(sorts[show]);
-  let list = $state<HTMLElement>();
 
   const models = $derived(view.data?.models ?? []);
+  /** What each model keeps on the disk of the chosen worker. A shared file counts for each. */
+  const kept = $derived.by(() => {
+    const found = new Map<string, { name: string; bytes: number; shared: boolean }[]>();
+    const walk = (entry: StorageEntry) => {
+      entry.children.forEach(walk);
+      if (entry.usage !== 'used') return;
+      for (const id of entry.models ?? []) found.set(id, [...found.get(id) ?? [], { name: entry.label.split('/').at(-1)!, bytes: entry.bytes, shared: entry.models!.length > 1 }]);
+    };
+    view.storage.entries.forEach(walk);
+    return found;
+  });
+  const disk = (m: CatalogModel) => kept.get(m.id)?.reduce((sum, file) => sum + file.bytes, 0) ?? null;
+  /** Also a model that is held back because its file is not the one the registry lists. */
+  const updatable = (m: CatalogModel) => !!m.candidate?.update;
+  const passes = (m: CatalogModel, filter: { id: string; kinds: Kind[] }) => filter.id === 'update' ? updatable(m) : filter.kinds.includes(kindOf(m));
   const standings = $derived(new Map(models.map(m => [m.id, standing(m, view)])));
   const kindOf = (m: CatalogModel) => standings.get(m.id)!.kind;
   const abilities = $derived([...new Set(models.flatMap(m => m.abilities))].sort());
@@ -67,10 +84,10 @@
       && (!tier || (m.params != null && m.params > tier.over && m.params <= tier.to))
       && (show === 'models' || !!scoreOf(m));
   }));
-  const counts = $derived(new Map(filters.map(filter => [filter.id, matching.filter(m => filter.kinds.includes(kindOf(m))).length])));
+  const counts = $derived(new Map(filters.map(filter => [filter.id, matching.filter(m => passes(m, filter)).length])));
   const rows = $derived.by(() => {
     const { by, reversed } = sort;
-    const kinds = filters.find(filter => filter.id === status)!.kinds;
+    const filter = filters.find(filter => filter.id === status)!;
     const text = (a?: string | null, b?: string | null) => !a || !b ? Number(!a) - Number(!b) : a.localeCompare(b) * (reversed ? -1 : 1);
     // A model without the value goes last, whichever way the column runs.
     const largest = (a?: number | null, b?: number | null) => a == null || b == null ? Number(a == null) - Number(b == null) : (b - a) * (reversed ? -1 : 1);
@@ -80,6 +97,7 @@
         case 'does': return text(a.abilities[0], b.abilities[0]);
         case 'engine': return text(engine(a), engine(b));
         case 'size': return largest(a.params, b.params);
+        case 'disk': return largest(disk(a), disk(b));
         case 'by': return text(scoreOf(a)?.measured_by, scoreOf(b)?.measured_by);
         case 'score': {
           const [x, y] = [scoreOf(a), scoreOf(b)];
@@ -88,7 +106,7 @@
         case 'status': return (order.indexOf(kindOf(a)) - order.indexOf(kindOf(b))) * (reversed ? -1 : 1);
       }
     };
-    return matching.filter(m => kinds.includes(kindOf(m))).sort((a, b) => compare(a, b) || a.name.localeCompare(b.name));
+    return matching.filter(m => passes(m, filter)).sort((a, b) => compare(a, b) || a.name.localeCompare(b.name));
   });
   const hidden = $derived(status === 'all' ? matching.filter(m => kindOf(m) === 'unsupported').length : 0);
   const ready = $derived(models.filter(m => ['loaded', 'installed', 'cloud'].includes(kindOf(m))).length);
@@ -104,6 +122,8 @@
   });
 
   // On a narrow screen the details are a page of their own, and Back returns to the same place in the list.
+  /** A link to a model leaves the files. */
+  const filing = $derived(browsing && !item);
   const alone = $derived(narrow.current && !!item);
   let left = 0;
   let wasAlone = false;
@@ -149,39 +169,6 @@
     sorts[show] = { by, reversed: sort.by === by && !sort.reversed };
   }
   function clear() { search = ability = size = ''; status = 'all'; }
-  const step = (values: string[], current: string) => values[(values.indexOf(current) + 1) % values.length];
-
-  async function move(key: string) {
-    if (!rows.length) return;
-    const at = rows.findIndex(m => m.id === selected?.id);
-    const next = key === 'Home' ? 0 : key === 'End' ? rows.length - 1 : Math.min(rows.length - 1, Math.max(0, at + (key === 'ArrowDown' ? 1 : -1)));
-    go('catalog', rows[next].id, true);
-    await tick();
-    const link = list?.querySelector<HTMLElement>('tr.selected a');
-    link?.focus({ preventScroll: true });
-    link?.closest('tr')?.scrollIntoView({ block: 'nearest' });
-  }
-
-  /** The page's own shortcuts, passed on while no field or dialog has the keyboard. */
-  export function press(event: KeyboardEvent) {
-    const { key } = event;
-    if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key) && !narrow.current) { event.preventDefault(); void move(key); }
-    else if (key === 'i') {
-      event.preventDefault();
-      if (event.repeat || !selected) return;
-      if (selected.candidate && !selected.installed && view.ready && !view.busy) return oninstall(selected);
-      onnote(selected.locality === 'CLOUD' ? `${selected.name} runs in the cloud and needs no install`
-        : !view.ready ? 'Select a connected worker first'
-        : selected.installed ? `${selected.name} is already installed`
-        : view.busy ? 'Wait for the running transfer to finish'
-        : `${selected.name} cannot be installed from here`);
-    }
-    else if (key === 'b') show = show === 'models' ? 'scores' : 'models';
-    else if (key === 's') sorts[show] = { by: step(columns[show].map(column => column.id), sort.by) as Column, reversed: false };
-    else if (key === 'g') ability = step(['', ...abilities], ability);
-    else if (key === 'z') size = step(['', ...sizes.map(entry => entry.id)], size);
-    else if (key === 'r') onrefresh();
-  }
 </script>
 
 <header class="page-head">
@@ -194,14 +181,14 @@
     </div>
     <div class="tools">
       <div class="seg" role="group" aria-label="View">
-        <button aria-pressed={show === 'models'} onclick={() => { show = 'models'; }}>Models</button><button aria-pressed={show === 'scores'} onclick={() => { show = 'scores'; }}>Benchmarks</button>
+        <button aria-pressed={!filing && show === 'models'} onclick={() => { browsing = false; show = 'models'; }}>Models</button><button aria-pressed={!filing && show === 'scores'} onclick={() => { browsing = false; show = 'scores'; }}>Benchmarks</button><button aria-pressed={filing} onclick={() => { go('catalog'); browsing = true; }}>Files</button>
       </div>
       <button class="icon" aria-label="Refresh models" title="Refresh models" onclick={onrefresh}><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M17.7 6.300A8 8 0 1 0 19.800 14h-2.200A6 6 0 1 1 16.200 7.800L13 11h7V4z" /></svg></button>
     </div>
   {/if}
 </header>
 
-<div class="catalog">
+<div class="catalog" class:hidden={filing}>
   <section class="card table-card !pt-3.5" class:hidden={alone}>
     <div class="tools px-4 pb-2.5">
       <input type="search" placeholder="Search models" aria-label="Search models" class="flex-1 min-w-[150px]! bg-(--secondary)!" bind:value={search}>
@@ -233,7 +220,7 @@
           </th>
         {/each}
       </tr></thead>
-      <tbody bind:this={list}>
+      <tbody>
         {#each rows as m (m.id)}
           {@const st = standings.get(m.id)!}
           {@const score = show === 'scores' ? scoreOf(m) : undefined}
@@ -252,10 +239,11 @@
               <td class="dim minor">{score ? measured(score) : '—'}</td>
             {/if}
             <td class="dim minor">{m.params != null ? compact(m.params) : '—'}</td>
-            <td class={st.cls}><span class="flex items-baseline gap-2"><i class={`dot shrink-0 ${st.tone}`}></i>{stale(m) && st.text !== 'Worker offline' ? `${st.text}, unconfirmed` : st.text}</span></td>
+            {#if show === 'models'}<td class="dim extra">{disk(m) != null ? bytes(disk(m)) : '—'}</td>{/if}
+            <td class={st.cls}><span class="flex items-baseline gap-2"><i class={`dot shrink-0 ${st.tone}`}></i>{stale(m) && st.text !== 'Worker offline' ? `${st.text}, unconfirmed` : st.text}</span>{#if updatable(m)}<small class="warn">Update available</small>{/if}</td>
           </tr>
         {:else}
-          <tr><td colspan="5" class="dim whitespace-normal!">
+          <tr><td colspan="6" class="dim whitespace-normal!">
             {#if !models.length}{view.data?.server.worker_error || (view.data ? 'No models here.' : 'Reading the models…')}
             {:else if hidden}Only unsupported models match. <button class="link underline" onclick={() => { status = 'unsupported'; }}>Show {hidden}</button>
             {:else}No model matches these filters. <button class="link underline" onclick={clear}>Clear filters</button>{/if}
@@ -279,18 +267,28 @@
         {#if explain(selected.blocker) !== selected.blocker}<details class="dim"><summary>Technical detail</summary><p class="mono break-words mt-1.5 text-[12px]">{selected.blocker}</p></details>{/if}
       {/if}
       {#if view.worker && view.ready && selected.locality !== 'CLOUD'}
-        {#if selected.installed}
+        {#if selected.installed || updatable(selected)}
           <div class="actions">
-            {#if !selected.requires_live_session && !selected.blocker}<button class="primary" disabled={!!working} onclick={() => onload(selected)}>{working ? `${working}…` : selected.resident ? 'Unload' : 'Load'}</button>{/if}
-            <button class="danger" disabled={!!working} onclick={() => onuninstall(selected)}>Uninstall</button>
+            {#if selected.installed && !selected.requires_live_session && !selected.blocker}<button class="primary" disabled={!!working} onclick={() => onload(selected)}>{working ? `${working}…` : selected.resident ? 'Unload' : 'Load'}</button>{/if}
+            {#if updatable(selected)}<button class:primary={!selected.installed || !!selected.blocker} disabled={!!working || view.busy || !!selected.candidate?.locked} onclick={() => onupdate(selected)}>Update, {bytes(selected.download_bytes)}</button>{/if}
+            <button class="danger" disabled={!!working || view.busy || !selected.candidate || !!selected.candidate.locked} onclick={() => onuninstall(selected)}>Uninstall</button>
           </div>
+          {#if selected.candidate?.locked}<p class="dim">{selected.candidate.locked}</p>
+          {:else if !selected.candidate}<p class="dim">It was added by hand, so it can only be removed by editing the catalog.</p>{/if}
         {:else if selected.candidate}
-          <div class="actions"><button class="primary" disabled={view.busy} onclick={() => oninstall(selected)}>{selected.candidate.local_files?.length ? 'Configure local files' : `Install, ${bytes(selected.download_bytes)}`}</button></div>
+          <div class="actions"><button class="primary" disabled={view.busy || !!selected.candidate.locked} onclick={() => oninstall(selected)}>{selected.candidate.local_files?.length ? 'Configure local files' : `Install, ${bytes(selected.download_bytes)}`}</button></div>
+          {#if selected.candidate.locked}<p class="dim">{selected.candidate.locked}</p>{/if}
         {:else if !selected.blocker}
           <p class="dim">{elsewhere(selected, view.worker).length ? 'It runs on another worker, and cannot be installed from here.' : 'It is not in the model registry, so it cannot be installed from here.'}</p>
         {/if}
       {/if}
       <dl class="facts">{#each facts as [name, value] (name)}<div><dt>{name}</dt><dd>{value}</dd></div>{/each}</dl>
+      {#if kept.get(selected.id)?.length}
+        <div>
+          <h3>Files, {bytes(disk(selected))}</h3>
+          <dl class="facts mt-2">{#each kept.get(selected.id)! as file}<div><dt class="break-all">{file.name}{file.shared ? ' (shared)' : ''}</dt><dd>{bytes(file.bytes)}</dd></div>{/each}</dl>
+        </div>
+      {/if}
       {#if selected.scores.length}
         <div class="scores">
           <h3>Benchmarks</h3>
@@ -310,3 +308,4 @@
     {/if}
   </aside>
 </div>
+{#if filing}<Files {view} {ondelete} />{/if}

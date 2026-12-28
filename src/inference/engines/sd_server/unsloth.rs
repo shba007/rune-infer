@@ -99,6 +99,16 @@ pub(crate) fn installed_build_date(binary: &Path, reported_tag: &str) -> Option<
     field("built_at:").map(str::to_owned)
 }
 
+/// The build date in the folder of a program that reports only its commit.
+pub(crate) fn commit_build_date(binary: &Path, commit: &str) -> Option<String> {
+    let info = std::fs::read_to_string(binary.parent()?.join("UNSLOTH_BUILD.txt")).ok()?;
+    let field = |label: &str| {
+        info.lines()
+            .find_map(|line| line.strip_prefix(label).map(str::trim))
+    };
+    (field("source_commit:")? == commit).then(|| field("built_at:").map(str::to_owned))?
+}
+
 pub(crate) fn cuda_ready(binary: &Path) -> bool {
     crate::engine_inventory::probe_engine_command(binary, &["--list-devices"]).is_some_and(
         |(stdout, stderr)| {

@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 
-use rune_infer::config::ModelRegistry;
+use rune_infer::config::{ModelRegistry, Role};
 use rune_infer::home::Workspace;
 
 use tracing_subscriber::filter::{EnvFilter, filter_fn};
@@ -257,8 +257,10 @@ async fn main() -> Result<()> {
     }
 
     if matches!(args.command, Some(Command::Setup)) {
+        let address = Role::Worker.setup_address()?;
         ws.initialize_config(rune_infer::ServerConfig {
-            host: "127.0.0.1".into(),
+            host: address.host,
+            port: address.port,
             api_key: std::env::var_os("RUNE_API_KEY")
                 .is_none()
                 .then(rune_infer::setup::generate_api_key),
@@ -276,6 +278,7 @@ async fn main() -> Result<()> {
 
     std::fs::create_dir_all("logs").context("Failed to create 'logs' directory")?;
     let file_appender = tracing_appender::rolling::never("logs", "rune-infer.log");
+    rune_infer::telemetry::payload::activity_file("logs/rune-infer.log");
     rune_infer::telemetry::payload::init("logs/rune-infer-requests.log")
         .context("Failed to create request/response payload log")?;
 
@@ -339,7 +342,7 @@ async fn run(args: Args, ws: Workspace) -> Result<()> {
                 "SECURITY ERROR: Server is configured to listen on '{addr}' without an API key.\n\
                  Anyone on your network or internet can access your models and resources.\n\
                  To fix:\n\
-                   1. Bind to localhost: set server.host to \"127.0.0.1\" (or pass --host 127.0.0.1)\n\
+                   1. Bind to localhost: set server.host or RUNE_WORKER_HOST to \"127.0.0.1\" (or pass --host 127.0.0.1)\n\
                    2. Set an API key: set server.api_key (e.g. \"{{{{RUNE_API_KEY}}}}\") or RUNE_API_KEY in .env\n\
                    3. Explicitly override (UNSAFE): pass --insecure-no-auth"
             );
@@ -428,13 +431,13 @@ async fn prepare(
         config.server.idle_unload_seconds = secs;
     }
 
-    let host = args
-        .host
-        .clone()
-        .unwrap_or_else(|| config.server.host.clone());
-    let port = args.port.unwrap_or(config.server.port);
-    let listener = rune_infer::server::bind(&host, port).await?;
-    Ok((config, listener, format!("{host}:{port}")))
+    let address = Role::Worker.listen_address(args.host.as_deref(), args.port, &config.server)?;
+    let listener = rune_infer::server::bind(&address.host, address.port).await?;
+    Ok((
+        config,
+        listener,
+        format!("{}:{}", address.host, address.port),
+    ))
 }
 
 #[cfg(test)]

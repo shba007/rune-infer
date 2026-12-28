@@ -42,6 +42,7 @@ const MODELS_CANDIDATES_PATH: &str = "/v1/management/model-candidates";
 const MODEL_DOWNLOAD_PATH: &str = "/v1/management/model-download";
 const ENGINES_PATH: &str = "/v1/management/engines";
 const STORAGE_PATH: &str = "/v1/management/storage";
+const LOGS_PATH: &str = "/v1/management/logs";
 
 #[derive(Clone, Debug, Serialize)]
 pub(crate) struct MasterLogEntry {
@@ -359,6 +360,8 @@ struct InstallModelBody {
     id: String,
     revision: String,
     manifest: String,
+    #[serde(default)]
+    update: bool,
 }
 
 #[derive(Deserialize)]
@@ -1212,6 +1215,8 @@ fn format_model_json(args: ModelRowArgs<'_>) -> Value {
             "manifest": c.manifest,
             "local_files": c.local_files,
             "bytes": c.bytes,
+            "update": c.update,
+            "locked": c.locked,
         })),
         "requests": args.stats.map_or(0, |s| s.requests),
         "errors": args.stats.map_or(0, |s| s.errors),
@@ -1236,7 +1241,29 @@ async fn clear_logs(State(master): State<Arc<Master>>, headers: HeaderMap) -> Re
     if !has_key(&headers, &master.api_key) {
         return unauthorized();
     }
+    let workers: Vec<_> = master
+        .workers
+        .lock()
+        .unwrap_or_else(|poison| poison.into_inner())
+        .values()
+        .map(|worker| (worker.url.clone(), worker.api_key.clone()))
+        .collect();
+    let mut failed = Vec::new();
+    for (target, api_key) in &workers {
+        let reply = send_worker_request(&master, target, api_key, Method::DELETE, LOGS_PATH, None);
+        if reply.await.is_err() {
+            failed.push(host(target));
+        }
+    }
     master.logs.clear();
+    if !failed.is_empty() {
+        let message = format!(
+            "The log files on {} could not be cleared. Update that worker or check that it answers.",
+            failed.join(", ")
+        );
+        master.logs.push("WARN", "dashboard", message.clone());
+        return api_error(StatusCode::BAD_GATEWAY, "worker_logs_kept", &message);
+    }
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -1469,15 +1496,24 @@ async fn worker_install_model(
             "Select a registered worker for this action",
         );
     };
-    let payload = json!({
+    let mut payload = json!({
         "id": body.id,
         "revision": body.revision,
         "manifest": body.manifest,
     });
+    // Workers from before updates refuse a field they do not know.
+    if body.update {
+        payload["update"] = json!(true);
+    }
+    let doing = if body.update {
+        "Updating"
+    } else {
+        "Installing"
+    };
     master.logs.push(
         "INFO",
         "dashboard",
-        format!("Installing {} on {}", body.id, host(&target)),
+        format!("{doing} {} on {}", body.id, host(&target)),
     );
     let resp = match send_worker_request(
         &master,

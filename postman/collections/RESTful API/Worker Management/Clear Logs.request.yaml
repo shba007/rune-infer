@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Empties the audit log and the request log on this worker. There is no undo."
+url: "{{worker_url}}/v1/management/logs"
+method: DELETE
+order: 20155

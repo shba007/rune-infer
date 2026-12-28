@@ -10,7 +10,6 @@
   import Logs from './Logs.svelte';
   import Models from './Models.svelte';
   import Monitor from './Monitor.svelte';
-  import Storage from './Storage.svelte';
   import Transfers from './Transfers.svelte';
   import Workers from './Workers.svelte';
   import styles from './app.css?inline';
@@ -19,9 +18,6 @@
   let controls: ReturnType<typeof management>;
   let view = $state.raw<View>({ data: null, worker: null, readError: '', lastRead: '', engines: [], enginesLoaded: false, enginesError: '', ready: false, busy: false, changes: {}, failures: {}, fleet: { changes: {}, failures: {} }, jobs: [], storage: { entries: [], skipped: 0, loaded: false, reading: false, error: '' } });
   let item = $state<string>();
-  let models: Models;
-  let logs: Logs;
-  let storage: Storage;
   let menu = $state(false);
   /** Trouble that lasts until something changes, so it is part of the page and not a toast. */
   const notice = $derived.by(() => {
@@ -34,38 +30,20 @@
     return data.server.worker_error ? { text: data.server.worker_error, more: 'Trying again every two seconds.' } : null;
   });
   const tabs = [
-    { id: 'overview', name: 'Monitor', icon: 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z' },
-    { id: 'activity', name: 'API activity', icon: 'M8.600 5 2 12l6.600 7 2.200-2.100L6.200 12l4.600-4.900zM15.400 5l-2.200 2.100 4.600 4.900-4.600 4.900 2.200 2.100L22 12z' },
-    { id: 'catalog', name: 'Models', icon: 'M12 2 3.500 6.800 12 11.600l8.500-4.800zM3 8.700v8.800l8 4.500v-8.800zM21 8.700l-8 4.500V22l8-4.500z' },
+    { id: 'overview', name: 'Overview', icon: 'M3 13h4v7H3zM10 4h4v16h-4zM17 9h4v11h-4z' },
+    { id: 'activity', name: 'API', icon: 'M8.600 5 2 12l6.600 7 2.200-2.100L6.200 12l4.600-4.900zM15.400 5l-2.200 2.100 4.600 4.900-4.600 4.900 2.200 2.100L22 12z' },
     { id: 'workers', name: 'Workers', icon: 'M3 4h18v7H3zM6 6.500v2h2v-2zM3 13h18v7H3zM6 15.500v2h2v-2z' },
     { id: 'engines', name: 'Engines', icon: 'M14 2 4 14h7l-1 8 10-12h-7z' },
-    { id: 'storage', name: 'Storage', icon: 'M12 2c5 0 9 1.300 9 3s-4 3-9 3-9-1.300-9-3 4-3 9-3zM3 7.500C4.800 9.100 8.200 10 12 10s7.200-.9 9-2.500V12c0 1.700-4 3-9 3s-9-1.300-9-3zM3 14.500c1.800 1.600 5.200 2.500 9 2.500s7.200-.9 9-2.500V19c0 1.700-4 3-9 3s-9-1.300-9-3z' },
+    { id: 'catalog', name: 'Models', icon: 'M12 2 3.500 6.800 12 11.600l8.500-4.800zM3 8.700v8.800l8 4.500v-8.800zM21 8.700l-8 4.500V22l8-4.500z' },
     { id: 'logs', name: 'Logs', icon: 'M4 5h16v3H4zM4 10.500h16v3H4zM4 16h10v3H4z' },
   ];
-  const shortcuts = [
-    { name: 'Go to', keys: [['o', 'Monitor'], ['a', 'API activity'], ['m', 'Models'], ['w', 'Workers'], ['e', 'Engines'], ['d', 'Storage'], ['l', 'Logs']] },
-    { name: 'Models', keys: [['↑ ↓', 'Move through the list'], ['i', 'Install the chosen model'], ['b', 'Benchmarks'], ['s', 'Sort by the next column'], ['g', 'Next ability'], ['z', 'Next size'], ['r', 'Refresh']] },
-    { name: 'Logs', keys: [['w', 'Only warnings and errors'], ['f', 'Follow'], ['c', 'Clear']] },
-  ];
-
-  // Speech input and a slip of the hand press single keys too, so they can be turned off.
-  let letters = $state(remembered());
-  function remembered() {
-    try { return localStorage.getItem('rune_shortcuts') !== 'off'; } catch { return true; }
-  }
-  function toggleLetters() {
-    letters = !letters;
-    try { localStorage.setItem('rune_shortcuts', letters ? 'on' : 'off'); } catch { /* Lasts until the page is closed. */ }
-  }
   $effect(() => { document.title = `${tabs.find(entry => entry.id === tab)?.name} · Rune Infer`; });
 
-  let help: HTMLDialogElement;
   function select(next: string) {
     tab = next;
     menu = false;
   }
 
-  // Runs before the dashboard shortcuts, so Escape closes the drawer first.
   function closeMenu(event: KeyboardEvent) {
     if (!menu || event.key !== 'Escape') return;
     event.stopPropagation();
@@ -79,7 +57,7 @@
   }
 
   onMount(() => {
-    controls = management(select, next => { view = next; }, { catalog: event => models.press(event), logs: event => logs.press(event), storage: event => storage.press(event) }, () => letters);
+    controls = management(select, next => { view = next; });
     follow();
     window.addEventListener('hashchange', follow);
     return () => {
@@ -134,8 +112,7 @@
     <div class="sidebar-foot">
       <label class="dim px-2.5 text-[12px]" for="worker-select">Worker</label>
       <select id="worker-select"></select>
-      <div class="flex justify-between px-2.5 pt-1 text-[12px]">
-        <button id="btn-help" class="link" onclick={() => { menu = false; help.showModal(); }}>Shortcuts</button>
+      <div class="flex justify-end px-2.5 pt-1 text-[12px]">
         <button id="btn-signout" class="link" onclick={signOut}>Sign out</button>
       </div>
     </div>
@@ -150,9 +127,9 @@
   {#if tab === 'activity'}<div id="view-activity" use:activity></div>{/if}
 
   <main id="view-catalog" class="tab-view" class:hidden={tab !== 'catalog'}>
-    <Models bind:this={models} {view} item={tab === 'catalog' ? item : undefined} visible={tab === 'catalog'}
-      onload={model => controls.toggleModel(model)} oninstall={model => controls.installModel(model)} onuninstall={model => controls.uninstallModel(model)}
-      onrefresh={() => controls.refreshAll()} onnote={text => controls.setNote(text)} />
+    <Models {view} item={tab === 'catalog' ? item : undefined} visible={tab === 'catalog'}
+      onload={model => controls.toggleModel(model)} oninstall={model => controls.installModel(model)} onupdate={model => controls.updateModel(model)} onuninstall={model => controls.uninstallModel(model)}
+      onrefresh={() => controls.refreshAll()} ondelete={(entry, files, why) => controls.cleanUp(entry, files, why)} />
   </main>
 
   <main id="view-workers" class="tab-view" class:hidden={tab !== 'workers'}>
@@ -164,12 +141,8 @@
       onrefresh={() => controls.fetchEngines()} onchange={engine => controls.changeEngine(engine)} oncheck={engine => controls.checkEngine(engine)} onremove={engine => controls.uninstallEngine(engine)} />
   </main>
 
-  <main id="view-storage" class="tab-view" class:hidden={tab !== 'storage'}>
-    <Storage bind:this={storage} {view} onscan={() => controls.fetchStorage()} ondelete={(entry, files, why) => controls.cleanUp(entry, files, why)} />
-  </main>
-
   <main id="view-logs" class="tab-view" class:hidden={tab !== 'logs'}>
-    <Logs bind:this={logs} {view} visible={tab === 'logs'} onclear={() => controls.clearLogs()} />
+    <Logs {view} visible={tab === 'logs'} onclear={() => controls.clearLogs()} />
   </main>
   </div>
 </div>
@@ -185,20 +158,4 @@
     <button id="confirm-cancel">Cancel</button>
     <button id="confirm-ok" class="primary">Confirm</button>
   </div>
-</dialog>
-
-<dialog class="modal max-w-[min(620px,calc(100vw-32px))]!" id="help-modal" aria-labelledby="help-title" bind:this={help}>
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <h2 id="help-title">Shortcuts</h2>
-    <button class="switch" role="switch" aria-checked={letters} onclick={toggleLetters}>Single keys <i></i></button>
-  </div>
-  <p class="dim">{letters ? 'They work while no field has the keyboard. ? opens this list.' : 'Single keys do nothing now. The arrow keys and Escape still work.'}</p>
-  <div class="grid gap-6 sm:grid-cols-3">
-    {#each shortcuts as group}
-      <div><p class="dim mb-2.5">{group.name}</p>
-        <div class="keyboard">{#each group.keys as [key, does]}<kbd class={letters || key === '↑ ↓' ? '' : 'line-through dim'}>{key}</kbd><span>{does}</span>{/each}</div>
-      </div>
-    {/each}
-  </div>
-  <form method="dialog" class="flex justify-end"><button class="primary">Close</button></form>
 </dialog>

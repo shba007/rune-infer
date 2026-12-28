@@ -33,6 +33,27 @@ pub(crate) fn install_engine(
     name: &str,
     events: ProgressReporter,
 ) -> UpdateResult<String> {
+    place_engine(state, stop, name, None, events)
+}
+
+/// Installs the reviewed package beside the installed engine and swaps the two once the new
+/// one starts and reports the expected release.
+pub(crate) fn replace_engine(
+    state: Arc<AppState>,
+    stop: Arc<AtomicBool>,
+    installed: &crate::engine_inventory::EngineRow,
+    events: ProgressReporter,
+) -> UpdateResult<String> {
+    place_engine(state, stop, installed.name, Some(installed), events)
+}
+
+fn place_engine(
+    state: Arc<AppState>,
+    stop: Arc<AtomicBool>,
+    name: &str,
+    installed: Option<&crate::engine_inventory::EngineRow>,
+    events: ProgressReporter,
+) -> UpdateResult<String> {
     let kind = crate::engine_inventory::install_engine_kind(name)
         .ok_or("Engine installation unavailable")?;
     let bin = crate::engine_inventory::bin_dir(&crate::engine_inventory::managed_root()?);
@@ -70,7 +91,12 @@ pub(crate) fn install_engine(
     let emit = |message: String| {
         events(UpdateEvent::Progress(message));
     };
-    let _reservation = staging::reserve(&state, kind, &stop, &events, "Installation cancelled")?;
+    let cancelled = if installed.is_some() {
+        "Update cancelled"
+    } else {
+        "Installation cancelled"
+    };
+    let _reservation = staging::reserve(&state, kind, &stop, &events, cancelled)?;
     if crate::engine_inventory::WINDOWS_X64
         && kind == EngineKind::Litert
         && std::env::var_os("LITERT_LIBRARY_PATH").is_none()
@@ -102,6 +128,7 @@ pub(crate) fn install_engine(
         bin,
         directory,
         kind,
+        installed.is_some(),
         &stop,
         &events,
         |stage| {
@@ -124,6 +151,19 @@ pub(crate) fn install_engine(
             }
         },
         |path| {
+            if let Some(installed) = installed {
+                validate_install_binary(kind, path)?;
+                let mut replacement = installed.clone();
+                replacement.version = crate::engine_inventory::installed_version(name, path, true)
+                    .ok_or("The new engine does not report its version")?;
+                if crate::engine_releases::release_status(&replacement) != "Up to date" {
+                    return Err(format!(
+                        "The new engine reports {}, not release {}",
+                        replacement.version, installed.latest
+                    ));
+                }
+                return Ok(());
+            }
             if name == audio_unsloth::NAME {
                 if !audio_unsloth::verified_binary(path) {
                     return Err("Unsloth audio.cpp does not report the pinned release".into());
@@ -159,6 +199,7 @@ fn stage_engine_install(
     bin: PathBuf,
     directory: &str,
     kind: EngineKind,
+    replace: bool,
     stop: &AtomicBool,
     events: &ProgressReporter,
     installer: impl FnOnce(PathBuf) -> UpdateResult<PathBuf>,
@@ -174,7 +215,16 @@ fn stage_engine_install(
     }
     let bin = std::fs::canonicalize(&bin).map_err(|e| e.to_string())?;
     let destination = bin.join(directory);
-    let incomplete = incomplete_installation(&destination, kind)?;
+    let incomplete = if replace {
+        let meta = std::fs::symlink_metadata(&destination).map_err(|e| e.to_string())?;
+        if !meta.is_dir() || meta.file_type().is_symlink() {
+            return Err("Managed engine directory is not a regular directory".into());
+        }
+        ensure_no_links(&destination)?;
+        false
+    } else {
+        incomplete_installation(&destination, kind)?
+    };
     let id = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -220,7 +270,16 @@ fn stage_engine_install(
             return Err("Installation cancelled".into());
         }
         emit("Installing verified engine".into());
-        if incomplete {
+        if replace {
+            preserve_extras(&destination, &engine_dir)?;
+            let backup = bin.join(format!(".{directory}-backup-{}-{id}", std::process::id()));
+            publish_repaired_engine(&engine_dir, &destination, &backup)?;
+            // The extra files of the old bundle were copied and the new engine has started.
+            if let Err(error) = std::fs::remove_dir_all(&backup) {
+                tracing::warn!(path = %backup.display(), %error, "Old engine files remain after an update");
+            }
+            Ok(format!("Updated {kind}"))
+        } else if incomplete {
             if !incomplete_installation(&destination, kind)? {
                 return Err(
                     "Incomplete engine directory changed during installation; retry".into(),
@@ -1560,7 +1619,10 @@ fn ensure_no_links(directory: &Path) -> UpdateResult<()> {
         let entry = entry.map_err(|e| e.to_string())?;
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         if kind.is_symlink() {
-            return Err("Engine directory contains a symbolic link; update refused".into());
+            if !is_library_alias(&entry.path()) {
+                return Err("Engine directory contains a symbolic link; update refused".into());
+            }
+            continue;
         }
         if kind.is_dir() {
             ensure_no_links(&entry.path())?;
@@ -1569,6 +1631,45 @@ fn ensure_no_links(directory: &Path) -> UpdateResult<()> {
         }
     }
     Ok(())
+}
+
+/// `libx.so.1` naming `libx.so.1.2`, or a program naming `bin/program`, as Linux packages have.
+/// The target must be below the folder of the link, so it never leaves the engine.
+fn is_library_alias(link: &Path) -> bool {
+    let Ok(target) = std::fs::read_link(link) else {
+        return false;
+    };
+    is_runtime_file(link)
+        && target
+            .components()
+            .all(|part| matches!(part, std::path::Component::Normal(_)))
+        && link.canonicalize().is_ok_and(|file| {
+            file.is_file()
+                && link
+                    .parent()
+                    .and_then(|dir| dir.canonicalize().ok())
+                    .is_some_and(|dir| file.starts_with(dir))
+        })
+}
+
+/// A program or shared library, which belongs to one release of an engine.
+fn is_runtime_file(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_ascii_lowercase();
+    let library = name.contains(".so.")
+        || [".dll", ".exe", ".so", ".dylib"]
+            .iter()
+            .any(|suffix| name.ends_with(suffix));
+    #[cfg(unix)]
+    let library = library || {
+        use std::os::unix::fs::PermissionsExt;
+        !name.contains('.')
+            && std::fs::metadata(path).is_ok_and(|meta| meta.permissions().mode() & 0o111 != 0)
+    };
+    library
 }
 
 fn version_matches(output: &str, tag: &str) -> bool {
@@ -1785,6 +1886,9 @@ fn preserve_extras(source: &Path, target: &Path) -> UpdateResult<()> {
         let kind = entry.file_type().map_err(|e| e.to_string())?;
         let destination = target.join(entry.file_name());
         if kind.is_symlink() {
+            if is_library_alias(&entry.path()) {
+                continue;
+            }
             return Err("Engine directory contains a symbolic link; update refused".into());
         }
         if kind.is_dir() {
@@ -1796,17 +1900,7 @@ fn preserve_extras(source: &Path, target: &Path) -> UpdateResult<()> {
             }
             preserve_extras(&entry.path(), &destination)?;
         } else if kind.is_file() {
-            let is_old_runtime = entry
-                .path()
-                .extension()
-                .and_then(|ext| ext.to_str())
-                .is_some_and(|ext| {
-                    matches!(
-                        ext.to_ascii_lowercase().as_str(),
-                        "dll" | "exe" | "so" | "dylib"
-                    )
-                });
-            if is_old_runtime && !destination.exists() {
+            if is_runtime_file(&entry.path()) && !destination.exists() {
                 continue;
             }
             if !destination.exists() {

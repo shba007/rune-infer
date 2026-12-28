@@ -1,4 +1,4 @@
-/* The palette and the pieces every page shares. `:host` covers the shadow root of API activity. */
+/* The palette and the pieces every page shares. `:host` covers the shadow root of the API page. */
 :root, :host {
   color-scheme: dark;
   --base: #181818;

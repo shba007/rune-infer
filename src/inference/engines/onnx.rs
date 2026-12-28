@@ -131,6 +131,7 @@ pub struct OnnxEngine {
     profile: Profile,
     recipe: Option<recipe::Recipe>,
     dense_face: Option<recipe::DenseFace>,
+    score_head: Option<recipe::ScoreHead>,
     #[cfg(any(windows, target_os = "linux"))]
     guard: Option<specialists::Guard>,
     #[cfg(any(windows, target_os = "linux"))]
@@ -156,6 +157,10 @@ impl OnnxEngine {
             .transpose()?;
         let dense_face = match &recipe {
             Some(recipe) => recipe.load_dense_face(&model_path)?,
+            None => None,
+        };
+        let score_head = match &recipe {
+            Some(recipe) => recipe.load_score(&model_path)?,
             None => None,
         };
         let profile = if recipe.is_some() {
@@ -236,6 +241,7 @@ impl OnnxEngine {
             profile,
             recipe,
             dense_face,
+            score_head,
             #[cfg(any(windows, target_os = "linux"))]
             guard: (profile == Profile::GliGuard)
                 .then(|| specialists::Guard::load(&model_path))
@@ -253,6 +259,37 @@ impl OnnxEngine {
             worker: Mutex::new(None),
         })
     }
+}
+
+/// The task of an installable single-picture model: one with a valid `onnx_recipe`, or a
+/// reviewed export that the engine recognises by checksum. `None` for every other entry.
+pub(crate) fn image_model_task(
+    id: &str,
+    extra: &serde_json::Map<String, serde_json::Value>,
+) -> Option<&'static str> {
+    if let Some(recipe) = extra.get("onnx_recipe") {
+        return recipe::Recipe::parse(recipe)
+            .ok()
+            .filter(|recipe| recipe.kind != recipe::Kind::DenseFaceLandmarks)
+            .map(|recipe| recipe.task());
+    }
+    match metadata::data().profile(id)? {
+        Profile::Detection | Profile::Pose | Profile::Segmentation | Profile::Oriented => {
+            Some("image-to-detection")
+        }
+        Profile::Semantic => Some("image-to-segmentation"),
+        _ => None,
+    }
+}
+
+/// Name and checksum of the companion file that a score recipe needs.
+pub(crate) fn score_companion(
+    extra: &serde_json::Map<String, serde_json::Value>,
+) -> Option<(String, String)> {
+    recipe::Recipe::parse(extra.get("onnx_recipe")?)
+        .ok()?
+        .score
+        .map(|score| (score.weights, score.sha256))
 }
 
 pub(crate) fn supports_arcface_alignment(model: &ModelConfig) -> bool {

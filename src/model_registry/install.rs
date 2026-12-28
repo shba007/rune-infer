@@ -1,6 +1,7 @@
 use super::validation::{
-    bundle_path, capabilities_are, encoder_directory_file, is_dense_face_model, supports_model,
-    valid_model_id, validate_bundle, validate_encoder_index, validate_install_path,
+    bundle_path, capabilities_are, encoder_directory_file, image_model_task, is_dense_face_model,
+    is_needle_model, supports_model, valid_model_id, validate_bundle, validate_encoder_index,
+    validate_install_path,
 };
 use super::{File, LocalModel, bundled, canonical_local_model_id, resolve_installable_model};
 use anyhow::{Context, Result, ensure};
@@ -11,9 +12,19 @@ use std::{
 };
 
 pub fn install(model: &LocalModel, root: &Path, server: &Path, catalog: &Path) -> Result<PathBuf> {
+    fetch(model, root, server, catalog, false)
+}
+
+fn fetch(
+    model: &LocalModel,
+    root: &Path,
+    server: &Path,
+    catalog: &Path,
+    replace: bool,
+) -> Result<PathBuf> {
     let client = crate::inference::engines::download::create_download_client()
         .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-    install_with(model, root, server, catalog, |file, dest| {
+    place_with(model, root, server, catalog, replace, |file, dest| {
         if file.url.is_empty() {
             verify_file(dest, file).with_context(|| {
                 format!(
@@ -50,6 +61,108 @@ pub fn install_observed(
             install(model, root, server, catalog)
         })
     })
+}
+
+/// Replaces the files of an installed model with the ones the registry lists now.
+pub(crate) fn update_observed(
+    model: &LocalModel,
+    root: &Path,
+    server: &Path,
+    catalog: &Path,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    progress: impl FnMut(crate::inference::engines::download::DownloadProgress) + 'static,
+) -> Result<PathBuf> {
+    crate::inference::engines::download::with_cancellation(cancel, || {
+        crate::inference::engines::download::with_progress(progress, || {
+            fetch(model, root, server, catalog, true)
+        })
+    })
+}
+
+/// Whether the registry lists other files for an installed model than the ones it has.
+/// Only looks at names, sizes and the recorded checksum, so it is quick enough for a list.
+pub(crate) fn update_available(model: &LocalModel, installed: &crate::config::ModelConfig) -> bool {
+    let is_adapter = model
+        .catalog
+        .as_ref()
+        .is_some_and(|catalog| catalog.image_adapter.is_some());
+    let Some(version) = model.versions.get(&model.latest) else {
+        return false;
+    };
+    let path = Path::new(&installed.model_path);
+    let (Some(folder), Some(pin), false) = (path.parent(), &installed.sha256, is_adapter) else {
+        return false;
+    };
+    let size = |path: &Path| std::fs::metadata(path).ok().map(|meta| meta.len());
+    size(path).is_some()
+        && version.files.iter().any(|file| {
+            if file.id == "model" {
+                !pin.eq_ignore_ascii_case(&file.sha256) || size(path) != Some(file.size_bytes)
+            } else {
+                size(&bundle_path(folder, file)).is_some_and(|bytes| bytes != file.size_bytes)
+            }
+        })
+}
+
+/// Files an update moved aside. Dropping it unfinished puts them back.
+#[derive(Default)]
+struct Swap {
+    old: Vec<(PathBuf, PathBuf)>,
+    new: Vec<PathBuf>,
+}
+
+impl Swap {
+    fn finish(mut self) {
+        self.new.clear();
+        for (kept, _) in self.old.drain(..) {
+            if let Err(error) = std::fs::remove_file(&kept) {
+                tracing::warn!(path = %kept.display(), %error, "Old model file remains after an update");
+            }
+        }
+    }
+}
+
+impl Drop for Swap {
+    fn drop(&mut self) {
+        for path in &self.new {
+            let _ = std::fs::remove_file(path);
+        }
+        for (kept, path) in &self.old {
+            if let Err(error) = move_no_replace(kept, path) {
+                tracing::error!(path = %kept.display(), %error, "Previous model file could not be put back");
+            }
+        }
+    }
+}
+
+/// Settings of the installed entry stay. What describes the files comes from the registry.
+fn updated_entry(old: &serde_json::Value, new: &serde_json::Value) -> serde_json::Value {
+    let mut entry = old.clone();
+    for key in [
+        "name",
+        "description",
+        "tasks",
+        "capabilities",
+        "release_date",
+    ] {
+        if let Some(value) = new.get(key) {
+            entry[key] = value.clone();
+        }
+    }
+    for key in ["path", "params", "bits_per_weight"] {
+        if let Some(value) = new["local"].get(key).filter(|value| !value.is_null()) {
+            entry["local"][key] = value.clone();
+        }
+    }
+    for (key, value) in new["extra"].as_object().into_iter().flatten() {
+        if key.ends_with("_path")
+            || matches!(key.as_str(), "sha256" | "size_bytes")
+            || old["extra"].get(key).is_none()
+        {
+            entry["extra"][key] = value.clone();
+        }
+    }
+    entry
 }
 
 pub fn download_for_cli(
@@ -265,6 +378,13 @@ fn verify_file(path: &Path, file: &File) -> Result<()> {
         let mut header = [0; 8];
         input.read_exact(&mut header)?;
         ensure!(&header[4..] == b"TFL3", "Downloaded file is not TFLite");
+    } else if file.filename.ends_with(".cact") {
+        let mut magic = [0; 4];
+        input.read_exact(&mut magic)?;
+        ensure!(
+            magic == crate::detect::NEEDLE3_MAGIC.to_le_bytes(),
+            "Downloaded file is not a Needle 3 container"
+        );
     } else if !file.filename.ends_with(".onnx") {
         let mut magic = [0; 4];
         input.read_exact(&mut magic)?;
@@ -284,11 +404,23 @@ fn publish_new(source: &Path, target: &Path) -> Result<()> {
         .with_context(|| format!("Cannot publish {} without overwriting", target.display()))
 }
 
+#[cfg(test)]
 pub(super) fn install_with(
     model: &LocalModel,
     root: &Path,
     server_path: &Path,
     catalog_path: &Path,
+    download: impl FnMut(&File, &Path) -> Result<()>,
+) -> Result<PathBuf> {
+    place_with(model, root, server_path, catalog_path, false, download)
+}
+
+pub(super) fn place_with(
+    model: &LocalModel,
+    root: &Path,
+    server_path: &Path,
+    catalog_path: &Path,
+    replace: bool,
     mut download: impl FnMut(&File, &Path) -> Result<()>,
 ) -> Result<PathBuf> {
     let version = model
@@ -407,10 +539,27 @@ pub(super) fn install_with(
             "scale": adapter.scale,
         }])
     });
-    if let Some(entry) = existing.models.iter().find(|entry| {
+    let position = existing.models.iter().position(|entry| {
         entry.id == model.id
             || (entry.local.is_some() && canonical_local_model_id(&entry.id) == model.id)
-    }) {
+    });
+    if replace {
+        ensure!(
+            adapter.is_none(),
+            "Uninstall this image adapter and install it again to update it"
+        );
+        let installed = position
+            .and_then(|at| existing.models[at].local.as_ref())
+            .context("Install this model before updating it")?;
+        ensure!(
+            Path::new(&installed.path)
+                .parent()
+                .and_then(|dir| dir.canonicalize().ok())
+                .is_some_and(|dir| dir.starts_with(&models) && dir != models),
+            "Model files are outside managed storage"
+        );
+    }
+    if let Some(entry) = position.filter(|_| !replace).map(|at| &existing.models[at]) {
         ensure!(
             entry.local.as_ref().is_some_and(|local| same_install_path(
                 Path::new(&local.path),
@@ -494,7 +643,9 @@ pub(super) fn install_with(
         let allowed = if matches!(
             model.engine.as_str(),
             "basalt" | "litert" | crate::inference::engines::trellis::NAME
-        ) {
+        ) || image_model_task(model).is_some()
+            || is_needle_model(model)
+        {
             // validate_bundle checks the profile for engines with their own bundle format.
             true
         } else if is_dense_face_model(model) {
@@ -668,10 +819,34 @@ pub(super) fn install_with(
     // Pin the verified weights so every later start-up and load can check them.
     entry["extra"]["sha256"] = serde_json::json!(file.sha256.to_ascii_lowercase());
     entry["extra"]["size_bytes"] = serde_json::json!(file.size_bytes);
-    catalog_value["models"]
+    let entries = catalog_value["models"]
         .as_array_mut()
-        .context("Invalid catalog models")?
-        .push(entry);
+        .context("Invalid catalog models")?;
+    let mut leftovers = Vec::new();
+    match position.filter(|_| replace) {
+        Some(at) => {
+            let updated = updated_entry(&entries[at], &entry);
+            crate::api::management::strings(&entries[at], &mut leftovers);
+            entries[at] = updated;
+        }
+        None => entries.push(entry),
+    }
+    let mut used = Vec::new();
+    crate::api::management::strings(&catalog_value["models"], &mut used);
+    // Files of the old version that no model names any more.
+    let leftovers: Vec<PathBuf> = leftovers
+        .into_iter()
+        .filter(|text| !used.contains(text))
+        .map(PathBuf::from)
+        .filter(|path| {
+            path.is_absolute()
+                && path
+                    .parent()
+                    .and_then(|dir| dir.canonicalize().ok())
+                    .is_some_and(|dir| dir == model_dir)
+                && std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_file())
+        })
+        .collect();
     let mut combined = catalog_value.clone();
     combined["server"] = server_value
         .get("server")
@@ -690,18 +865,42 @@ pub(super) fn install_with(
     })?;
     let config = crate::config::ModelRegistry::from_json(&interpolated, None)?;
     config.validate()?;
+    let mut outdated = Vec::new();
     for file in &version.files {
         let path = bundle_path(&model_dir, file);
-        if path.exists() {
-            verify_file(&path, file).context("Conflicting model file; existing file preserved")?;
+        if !path.exists() {
+            continue;
         }
+        let Err(error) = verify_file(&path, file) else {
+            continue;
+        };
+        if !replace {
+            return Err(error.context("Conflicting model file; existing file preserved"));
+        }
+        for (at, entry) in catalog_value["models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .enumerate()
+        {
+            let mut texts = Vec::new();
+            crate::api::management::strings(entry, &mut texts);
+            ensure!(
+                Some(at) == position || !texts.iter().any(|text| Path::new(text) == path),
+                "{} also uses {}, so it cannot be replaced",
+                entry["id"].as_str().unwrap_or("Another model"),
+                file.filename
+            );
+        }
+        outdated.push(path);
     }
     let mut staged_files = Vec::new();
+    let mut swap = Swap::default();
     let staged_result = (|| -> Result<()> {
         for file in &version.files {
             crate::inference::engines::download::check_cancelled()?;
             let target = bundle_path(&model_dir, file);
-            if target.exists() {
+            if target.exists() && !outdated.contains(&target) {
                 continue;
             }
             ensure!(
@@ -733,7 +932,17 @@ pub(super) fn install_with(
         }
         for (staged, target) in &staged_files {
             crate::inference::engines::download::check_cancelled()?;
+            if outdated.contains(target) {
+                let folder = target.parent().context("Missing model file directory")?;
+                let kept = unique_path(folder, "model-old");
+                move_no_replace(target, &kept)
+                    .with_context(|| format!("Cannot replace {}", target.display()))?;
+                swap.old.push((kept, target.clone()));
+            }
             publish_new(staged, target)?;
+            if replace {
+                swap.new.push(target.clone());
+            }
         }
         Ok(())
     })();
@@ -741,7 +950,7 @@ pub(super) fn install_with(
     if let Some(local) = config
         .models
         .last()
-        .filter(|model| model.uses_llama_context())
+        .filter(|model| !replace && model.uses_llama_context())
     {
         let setup = crate::inference::budget::setup_context(local, &config.server)?;
         let entry = catalog_value["models"]
@@ -804,6 +1013,12 @@ pub(super) fn install_with(
     })();
     let _ = std::fs::remove_file(&staged_catalog);
     result?;
+    swap.finish();
+    for path in leftovers {
+        if let Err(error) = std::fs::remove_file(&path) {
+            tracing::warn!(path = %path.display(), %error, "Old model file remains after an update");
+        }
+    }
     Ok(dest)
 }
 

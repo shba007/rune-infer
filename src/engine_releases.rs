@@ -200,25 +200,25 @@ pub(crate) fn check_latest_release(name: &str) -> Result<AvailableRelease, Strin
         .map_err(|_| "Could not create release client")?;
     let value = if matches!(name, "llama-server" | UNSLOTH_NAME | "llama-server-prism") {
         crate::inference::engines::registry::llama_distribution_release(&client, name)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Registry check failed: {e}; try again"))?
     } else if name == "nemo-speech" {
         crate::inference::engines::registry::nemo_release(&client)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Registry check failed: {e}; try again"))?
     } else if name == "audio-cpp" {
         crate::inference::engines::registry::audio_release(&client)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Registry check failed: {e}; try again"))?
     } else if name == "crispasr" {
         crate::inference::engines::registry::crispasr_release(&client)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Registry check failed: {e}; try again"))?
     } else if name == "sd-server" {
         crate::inference::engines::registry::sd_release(&client)
-            .map_err(|e| format!("Registry check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Registry check failed: {e}; try again"))?
     } else if name == "whisper-cpp" {
         crate::inference::engines::whisper::resolve_release(&client)
-            .map_err(|e| format!("Release check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Release check failed: {e}; try again"))?
     } else {
         download::resolve_release(&client, url)
-            .map_err(|e| format!("Release check failed: {e}; press r to retry"))?
+            .map_err(|e| format!("Release check failed: {e}; try again"))?
     };
     let tag = value["tag_name"]
         .as_str()
@@ -316,12 +316,50 @@ impl EngineRow {
                 }
                 calendar_version(&unsloth::installed_build_date(&self.path, &self.version)?)
             })
-            .unwrap_or_else(|| "Unknown".into())
+            .or_else(|| self.external_build_version())
+            .unwrap_or_else(|| release_label(&self.version))
     }
 
     pub(crate) fn displayed_available_version(&self) -> String {
+        if matches!(self.latest.as_str(), "External" | "Not checked")
+            && let Some((tag, date)) = crate::inference::engines::registry::known_release(self.name)
+        {
+            return display_release_version(self.name, tag, date.as_deref());
+        }
         display_release_version(self.name, &self.latest, self.published_at.as_deref())
     }
+
+    /// A path set by the owner may lead to an Unsloth build of the same program.
+    fn external_build_version(&self) -> Option<String> {
+        use crate::inference::engines::sd_server::unsloth;
+        match self.name {
+            "llama-server" => bundled_release_dates(UNSLOTH_NAME)?
+                .iter()
+                .find(|(tag, _)| installed_matches_release(UNSLOTH_NAME, &self.version, tag))
+                .and_then(|(_, date)| calendar_version(date)),
+            "sd-server" => calendar_version(&unsloth::commit_build_date(
+                &self.path,
+                self.version.strip_prefix("commit ")?,
+            )?),
+            _ => None,
+        }
+    }
+}
+
+/// What an engine says about itself, when no release date or plain version number is known.
+fn release_label(text: &str) -> String {
+    if let Some(commit) = text.strip_prefix("commit ") {
+        return commit.chars().take(7).collect();
+    }
+    if let Some((build, _)) = engine_build_identity(text) {
+        return format!("b{build}");
+    }
+    text.split_whitespace()
+        .map(|word| word.trim_matches(['(', ')', ',', ';']))
+        .map(|word| word.strip_prefix('v').unwrap_or(word))
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()) && word.contains('.'))
+        .unwrap_or(text)
+        .to_owned()
 }
 
 pub(crate) fn display_release_version(name: &str, tag: &str, published_at: Option<&str>) -> String {
@@ -344,7 +382,7 @@ pub(crate) fn display_release_version(name: &str, tag: &str, published_at: Optio
     published_at
         .and_then(calendar_version)
         .or_else(|| calendar_version(bundled_release_dates(name)?.get(tag)?))
-        .unwrap_or_else(|| "Unknown".into())
+        .unwrap_or_else(|| release_label(tag))
 }
 
 fn semantic_version(text: &str) -> Option<&str> {
@@ -438,6 +476,11 @@ pub(crate) fn perform_update(
     engine: crate::engine_inventory::EngineRow,
     tx: crate::inference::engines::update::ProgressReporter,
 ) -> Result<String, String> {
+    use crate::inference::engines::{speech, trellis};
+    if !crate::engine_inventory::WINDOWS_X64 || matches!(engine.name, speech::NAME | trellis::NAME)
+    {
+        return crate::inference::engines::update::replace_engine(state, cancel, &engine, tx);
+    }
     if matches!(
         engine.name,
         "llama-server" | UNSLOTH_NAME | "llama-server-prism"
@@ -541,7 +584,7 @@ pub(crate) fn engine_action(engine: &EngineRow) -> EngineAction {
                 engine
                     .check_detail
                     .as_deref()
-                    .unwrap_or("Release check failed; press r to check versions again"),
+                    .unwrap_or("Release check failed; check the release again"),
             );
         }
         "" | "Unknown" | "External" | "Not checked" => {

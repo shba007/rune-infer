@@ -4,7 +4,7 @@ Work in the order listed, one independently testable change at a time. The order
 
 ## Approved defaults
 
-- One master web dashboard with keyboard shortcuts. Workers stay headless. Keep Sherpa ONNX as the sole wake-word engine.
+- One master web dashboard. Workers stay headless. Keep Sherpa ONNX as the sole wake-word engine.
 - Master routes requests. Workers run local inference only. Use native binaries or Rust, without Python or PyTorch services.
 - The master captures bounded payload previews of recent calls in memory. The master client key reads them; there is no separate trace key or opt-in.
 
@@ -50,6 +50,9 @@ Work in the order listed, one independently testable change at a time. The order
   - Text is 12 px or more on every page. The small sizes in API activity rendered at 9.75 px before. Labels in the 3D scene give way instead of overlapping.
   - Targets are at least 44 px high on a touch screen, and buttons 24 px with a mouse. Tables leave columns out when narrow instead of scrolling sideways, so their heads can stay in view.
   - Measured on every page at 1440 and 375 px, and each table at card widths from 340 to 1500 px. Not tried with a real screen reader.
+- [x] **Dashboard management** — Asked for on 2026-12-28. Update for engines and models beside Install and Uninstall. Storage is the Files view of Models. Single-key shortcuts are gone. Clear empties the log files on every connected worker. Tabs: Overview, API, Workers, Engines, Models, Logs.
+  - Checked in Docker against a separate master and worker: engines (needle, speech-cpp, nemo-speech, audio-cpp, llama-cpp-unsloth), a small model, a read-only model folder, and the log files.
+  - Qwen-Image-2.1 Turbo makes images in Docker. Higgs Audio v3 is not verified: its 5.1 GB file is just over the memory limit for CPU speech in Docker on a 32 GB machine.
 - [x] **14 · Worker activity and storage** — Show per-worker transfer progress, rate and cancellation inline across tabs. Distinguish loaded models from advertised ones with load/unload controls. Sort disk usage by size, identify partial and unconfigured files, count shared files once and require explicit cleanup.
   - Downloads show above every page with progress over all files, speed, time left and Cancel. Each worker card loads and unloads its own models.
   - Storage says which models use a file, and lists what none needs. Files beside a model are never offered for deletion, because engines open some that no catalog names. The worker checks the disk and catalog again before it deletes.
@@ -98,13 +101,14 @@ Also at this level: R17, R25, R26, R27 and R28.
 - [ ] **03 · Registry regression checks** — Account for every v2 entry offline. Fail on unexplained exclusions. For each repaired family, test clean Linux Compose install, configuration, inference and removal. Preserve checksums, licenses and path validation.
   - Done: offline accounting (`tests/fixtures/registry_exclusions.json`). Left: Compose install, inference and removal per repaired family, which needs weight downloads.
 - [ ] **04 · Installer metadata and paths** — Correct the SCRFD sequence/string mismatch, creator/family directories for OmniVoice and Qwen3 TTS, and Audio8 companions. Test each bundle independently.
-  - Done: SCRFD engine field, OmniVoice and Qwen3 TTS directories. SCRFD stays excluded (no files or license). Audio8 stays excluded: the listed Edge0 bundle has PyTorch files, and audio.cpp publishes a single GGUF from `js-byte/Audio8-TTS-Preview-0.6b-GGUF`. Left: decide on that publisher, then test with real weights.
+  - Done: SCRFD engine field, OmniVoice and Qwen3 TTS directories. SCRFD and Audio8 now have verified files and licenses, and run in Docker (Audio8 on the CPU).
 - [ ] **05 · License metadata** — Verify licenses per publisher. Keep entries blocked without reliable evidence.
-  - No change: the unlicensed entries also have no download files or source URL, so all stay blocked.
+  - Done for the YOLO26x, face, gaze, head-pose, emotion, liveness, age and DINOv2 entries. Still blocked: depth-anything-v2-large, fairface-redconsole-cnano, glintr100-arcface, qwen-image-2.1-uncensored-7b-q8-0, segformer-face-parsing.
 - [ ] **12 · Prism model installation** — Register `prism-ml/Ternary-Bonsai-2.5-27B-GGUF` in v2. Verify quant and companions, install from dashboard and chat through master using Prism.
 - [ ] **18 · Remaining registry formats** — Resolve remaining formats by runtime or record explicit exclusions. Preserve retirements. Add a verified v2 install path for `enet-b0-emotion-mtl`.
 - [ ] **10 · Linux ONNX acceleration** — Enable Linux ONNX CUDA where supported. Compare CPU and GPU outputs in Compose and test CPU fallback.
 - [ ] **11 · Encoder retirement** — Fix missing formats and verify real native DINOv2, DINOv3 and Grounding DINO exports against reference outputs. Feed the matching CLIP embedding to the aesthetic scorer. Retire disabled encoder plumbing only after replacements pass. Preserve SAM 2.1 and GLiGuard ONNX.
+  - Done: DINOv2 base, giant and giant with registers run as ONNX, and the aesthetic scorer gets its matching CLIP ViT-L/14 embedding. Left: DINOv3 (license must be accepted) and Grounding DINO.
 
 Also at this level: R15 and R29.
 

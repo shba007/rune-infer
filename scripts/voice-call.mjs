@@ -15,12 +15,16 @@ const token = randomBytes(24).toString('hex');
 
 let config = {};
 try {
-  config = JSON.parse(readFileSync(new URL('../config/server.json', import.meta.url))).server ?? {};
+  config = JSON.parse(readFileSync(new URL('../config/server.json', import.meta.url)));
 } catch (error) {
   if (error.code !== 'ENOENT') throw error;
 }
-const key = config.api_key || process.env.RUNE_API_KEY || process.env.API_KEY;
-const baseUrl = new URL(process.env.RUNE_INFER_URL || 'http://127.0.0.1:' + (config.port || 8981));
+const configured = config.server ?? {};
+const key = configured.api_key || process.env.RUNE_API_KEY || process.env.API_KEY;
+const listen = config.bundled_defaults?.listen?.worker ?? {};
+const host = process.env.RUNE_WORKER_HOST || configured.host || listen.host;
+const workerPort = process.env.RUNE_WORKER_PORT || configured.port || listen.port;
+const baseUrl = new URL(process.env.RUNE_INFER_URL || `http://${host}:${workerPort}`);
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(baseUrl.hostname) || !['http:', 'https:'].includes(baseUrl.protocol) || baseUrl.username || baseUrl.password) {
   throw new Error('RUNE_INFER_URL must be a loopback HTTP(S) URL.');
 }

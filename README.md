@@ -20,7 +20,7 @@
 </div>
 
 <p align="center">
-  <img src="./public/preview/demo.gif" alt="Rune Infer dashboard: monitor, models and API activity" width="800">
+  <img src="./public/preview/demo.gif" alt="Rune Infer dashboard: overview, models and API requests" width="800">
 </p>
 
 The master routes requests to cloud providers and registered workers while serving an embedded web dashboard. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master web dashboard to manage workers, or embed either role in a Rust application.
@@ -30,7 +30,7 @@ The master routes requests to cloud providers and registered workers while servi
 - **Inference API**: for chat, embeddings, audio, and images, with typed specialist operations at `/v1/inference`.
 - **Managed local engines**: with on-demand loading, memory budgets, idle unloading, and configurable fallback order.
 - **Cloud routing**: for OpenAI, Anthropic, Google Gemini, OpenRouter, and custom endpoints with rate limits and retries.
-- **Master web dashboard**: served at `/` and `/dashboard` with a live monitor of generation speed, CPU, memory, GPU, disk and network, plus request inspection, model and engine management, storage, workers and logs.
+- **Master web dashboard**: served at `/` and `/dashboard` with a live monitor of generation speed, CPU, memory, GPU, disk and network, plus request inspection, workers, engine and model management with their files on disk, and logs.
 - **Multi-master registration & warm-preserving placement**: letting one worker connect to multiple masters with per-master advertise URLs and locality hints while avoiding unnecessary evictions across workers.
 - **JSON configuration**: with schema validation and environment variable interpolation.
 
@@ -92,11 +92,12 @@ rune-infer-worker serve
 rune-infer-master serve
 ```
 
-The worker listens on loopback port 8080. The master listens on port 8081 and
-serves its web dashboard at `http://127.0.0.1:8081/` (`/dashboard`). The native
+The worker listens on loopback port 8080. The master listens on port 4202 and
+serves its web dashboard at `http://127.0.0.1:4202/` (`/dashboard`). The native
 installer also provides `rune-infer serve`, and `cargo serve` starts the
 master from a source checkout. Run either binary with `setup` to initialize its
-configuration or `--config` to select an existing configuration.
+configuration or `--config` to select an existing configuration. To change an address, set
+`RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_WORKER_HOST` or `RUNE_WORKER_PORT`.
 
 Configure cloud providers in the master's `catalog.json`. To register a worker,
 give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
@@ -118,8 +119,8 @@ Masters prefer keeping models warm across workers rather than evicting another
 model on an already-occupied worker (avoiding eviction first, then fewest active
 requests, warm/loading affinity, least-occupied capacity spread, stalest eviction
 victim, and locality). Sign in to the web dashboard using the master `RUNE_API_KEY`
-to inspect workers, install/load/unload models, manage engines, browse storage, and
-follow live logs.
+to inspect workers, install, update and uninstall engines and models, load and unload
+models, browse their files, and follow or clear the logs.
 
 ---
 
@@ -145,7 +146,7 @@ Use a URL that the Open WebUI server can reach. The loopback URL below assumes O
 
 ```text
 Admin Settings → Connections → OpenAI API → Add Connection
-URL: http://127.0.0.1:8081/v1
+URL: http://127.0.0.1:4202/v1
 API Key: <Rune Infer master API key>
 Save the connection.
 Select qwen3.5-4b-q4-k-m in Chat.
@@ -172,7 +173,7 @@ name: Rune Infer
 version: 1.0.0
 schema: v1
 models:
-  - {name: Rune Infer, provider: openai, model: qwen3.5-4b-q4-k-m, apiBase: 'http://127.0.0.1:8081/v1', apiKey: '${{ secrets.RUNE_API_KEY }}'}
+  - {name: Rune Infer, provider: openai, model: qwen3.5-4b-q4-k-m, apiBase: 'http://127.0.0.1:4202/v1', apiKey: '${{ secrets.RUNE_API_KEY }}'}
 ```
 
 ---
@@ -191,6 +192,8 @@ Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Mode
 | Variable | Description | Default |
 |---|---|---|
 | `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
+| `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT` | Address the master listens on. `--host` and `--port` win over these, and these win over `server.json` | `127.0.0.1`, `4202` for a new setup |
+| `RUNE_WORKER_HOST`, `RUNE_WORKER_PORT` | Address the worker listens on, with the same order | `127.0.0.1`, `8080` for a new setup |
 | `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
 | `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
 | `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
@@ -290,7 +293,7 @@ and a shutdown future. An application can run both on different listeners.
 
 | File | Use |
 |---|---|
-| [docker-compose.yml](docker-compose.yml) | Build and test both roles locally. The master is published on `127.0.0.1:8081`. |
+| [docker-compose.yml](docker-compose.yml) | Build and test both roles locally. The master is published on `127.0.0.1:4202`. |
 | [docker-compose.prod.yml](docker-compose.prod.yml) | Production Docker Swarm stack with the released [GHCR images](https://github.com/shba007/rune-infer/releases) for Linux amd64 and arm64. |
 
 Both files read every value from `.env` and have no built-in defaults. Copy the example, then set
@@ -306,14 +309,16 @@ openssl rand -hex 32
 
 ```sh
 docker compose up --build -d --wait
-curl -fsS http://127.0.0.1:8081/health
+curl -fsS http://127.0.0.1:4202/health
 docker compose exec worker rune-infer-worker download
 ```
 
 The last command lists installable models. Run it again with a model ID to
-install that model. Clients use the master API key at `http://127.0.0.1:8081/v1`.
-Use `docker compose logs -f` to follow both services. If port 8081 is in use, change
-`RUNE_MASTER_PUBLISH_PORT`. The `RUNE_*_MOUNT` values accept a volume name or a host path.
+install that model. Clients use the master API key at `http://127.0.0.1:4202/v1`.
+Use `docker compose logs -f` to follow both services. If port 4202 is in use, change
+`RUNE_MASTER_PUBLISH_PORT`. `RUNE_MASTER_PORT` and `RUNE_WORKER_PORT` are the ports inside the
+containers, and `RUNE_MASTER_SERVICE_HOST` and `RUNE_WORKER_SERVICE_HOST` are the names the containers
+use for each other. The `RUNE_*_MOUNT` values accept a volume name or a host path.
 
 Add the [NVIDIA GPU override](docker-compose.cuda.yml) with the host's NVIDIA
 container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
@@ -331,7 +336,7 @@ docker stack deploy -c docker-compose.prod.yml rune-infer
 ```
 
 The stack publishes no host port. Attach your reverse proxy to the `rune-infer_front-tier` network and
-route it to `master:8080`. The worker is reachable only by the master. Both roles run one replica,
+route it to `RUNE_MASTER_SERVICE_HOST` and `RUNE_MASTER_PORT` (`master:4202` in the example file). The worker is reachable only by the master. Both roles run one replica,
 because worker registrations are held in the master's memory and models live in volumes on one node.
 
 ### Several masters
@@ -341,7 +346,7 @@ behind HTTPS. Each master routes on its own and must be able to reach the worker
 listed for it. Give the worker comma-separated values in the same order:
 
 ```dotenv
-RUNE_MASTER_URLS=http://192.168.1.10:8081,https://infer.example.com
+RUNE_MASTER_URLS=http://192.168.1.10:4202,https://infer.example.com
 RUNE_WORKER_URL=http://192.168.1.11:8080,http://100.90.0.11:8080
 RUNE_REGISTRATION_KEY=<key of the first master>,<key of the second master>
 ```
@@ -358,12 +363,12 @@ RUNE_REGISTRATION_KEY=<key of the first master>,<key of the second master>
 Ask the master for other models in order if the first cannot answer, and keep a request on your own hardware:
 
 ```bash
-curl http://127.0.0.1:8081/v1/chat/completions \
+curl http://127.0.0.1:4202/v1/chat/completions \
   -H "Authorization: Bearer $RUNE_API_KEY" -H "x-rune-sensitive: 1" \
   -d '{"model":"first-model","fallback_models":["second-model"],"messages":[{"role":"user","content":"Hi"}]}'
 ```
 
-A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080`. The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
+A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080`. The address must match the worker's `RUNE_WORKER_URL`. The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
 
 ---
 
@@ -372,7 +377,7 @@ A sensitive request only reaches workers listed in the master's `server.private_
 Rune Infer writes three outputs:
 - **Console (`stdout`)**: Real-time diagnostic traces.
 - **Audit Log (`<home>/logs/rune-infer.log`)**: Compact, structured audit trail containing HTTP status, latency, media count, and token usage. Request and response bodies are left out.
-- **Request log (`<home>/logs/rune-infer-requests.log`, worker only)**: Every request and response with its full body, so prompts and replies are readable to anyone who can open the file. Authentication headers and query strings are left out. It holds at most 1 GB in ten files: the newest entries are in `rune-infer-requests.log`, older ones in `.1` to `.9`, and the oldest file is deleted first.
+- **Request log (`<home>/logs/rune-infer-requests.log`, worker only)**: Every request and response with its full body, so prompts and replies are readable to anyone who can open the file. Authentication headers and query strings are left out. It holds at most 1 GB in ten files: the newest entries are in `rune-infer-requests.log`, older ones in `.1` to `.9`, and the oldest file is deleted first. **Clear** on the dashboard's Logs page empties this log and the audit log on every connected worker.
 
 ```text
 2026-10-16T08:29:38.272845Z  INFO rune_infer: Starting Rune Infer v0.4.0...
