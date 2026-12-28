@@ -53,6 +53,7 @@ pub(crate) fn install_engine(
         EngineKind::WhisperCpp => "whisper-cpp",
         EngineKind::Keyhole => "keyhole",
         EngineKind::Needle => "needle",
+        EngineKind::Woof => return Err(super::woof::MANUAL_SETUP.into()),
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::NAME,
         EngineKind::TrellisCpp => super::trellis::NAME,
@@ -280,6 +281,7 @@ fn incomplete_installation(destination: &Path, kind: EngineKind) -> UpdateResult
         }
         EngineKind::WhisperCpp => "whisper-cli",
         EngineKind::Needle => "needle",
+        EngineKind::Woof => super::woof::EXECUTABLE,
         EngineKind::Keyhole => "keyhole-engine",
         EngineKind::Basalt => "basalt",
         EngineKind::SpeechCpp => super::speech::EXECUTABLE,

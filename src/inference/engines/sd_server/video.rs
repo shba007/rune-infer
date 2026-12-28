@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 const DEFAULT_SIZE: (u32, u32) = (832, 480);
 const DEFAULT_FRAMES: u32 = 33;
 const DEFAULT_FPS: u32 = 24;
+const DEFAULT_FORMAT: &str = "webm";
+/// Every sd-server build writes AVI; WebM needs an optional library.
+const FALLBACK_FORMAT: &str = "avi";
 const JOB_DEADLINE: Duration = Duration::from_secs(60 * 60);
 
 fn parse_size(size: Option<&str>) -> (u32, u32) {
@@ -16,6 +19,11 @@ fn parse_size(size: Option<&str>) -> (u32, u32) {
         Some((w.trim().parse().ok()?, h.trim().parse().ok()?))
     })
     .unwrap_or(DEFAULT_SIZE)
+}
+
+/// Another format may be tried only when the caller left the choice to us.
+fn should_fall_back(requested: Option<&str>, tried: &str, rejection: &str) -> bool {
+    requested.is_none() && tried != FALLBACK_FORMAT && rejection.contains("invalid output_format")
 }
 
 impl SdServerEngine {
@@ -41,7 +49,7 @@ impl SdServerEngine {
         let (width, height) = parse_size(size.as_deref());
         let frames = frames.unwrap_or(DEFAULT_FRAMES);
         let fps = fps.unwrap_or(DEFAULT_FPS);
-        let format = output_format.as_deref().unwrap_or("webm");
+        let mut format = output_format.as_deref().unwrap_or(DEFAULT_FORMAT);
         let steps = steps.unwrap_or(self.default_steps);
         let cfg = cfg_scale.unwrap_or(self.default_cfg);
 
@@ -67,16 +75,22 @@ impl SdServerEngine {
             "[SdServerEngine] Generating video ({width}x{height} | {frames} frames @ {fps} fps | {steps} steps | CFG {cfg:.1})..."
         );
         let base = format!("http://127.0.0.1:{}", self.port);
-        let submit = self
-            .client
-            .post(format!("{base}/sdcpp/v1/vid_gen"))
-            .json(&body)
-            .send()?;
-        if !submit.status().is_success() {
+        let job: serde_json::Value = loop {
+            let submit = self
+                .client
+                .post(format!("{base}/sdcpp/v1/vid_gen"))
+                .json(&body)
+                .send()?;
+            if submit.status().is_success() {
+                break submit.json()?;
+            }
             let text = submit.text().unwrap_or_default();
-            return Err(format!("sd-server rejected the video request: {text}").into());
-        }
-        let job: serde_json::Value = submit.json()?;
+            if !should_fall_back(output_format.as_deref(), format, &text) {
+                return Err(format!("sd-server rejected the video request: {text}").into());
+            }
+            format = FALLBACK_FORMAT;
+            body["output_format"] = serde_json::json!(format);
+        };
         if let Some(id) = job["id"].as_str() {
             *self.active_job_id.lock().unwrap() = Some(id.to_string());
         }
@@ -148,6 +162,15 @@ impl SdServerEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_unspecified_format_falls_back_and_only_once() {
+        let rejection = r#"{"error":"invalid output_format, must be one of [avi, avi_raw]"}"#;
+        assert!(should_fall_back(None, DEFAULT_FORMAT, rejection));
+        assert!(!should_fall_back(Some("webm"), "webm", rejection));
+        assert!(!should_fall_back(None, FALLBACK_FORMAT, rejection));
+        assert!(!should_fall_back(None, DEFAULT_FORMAT, "out of memory"));
+    }
 
     #[test]
     fn size_parsing_falls_back_to_the_default() {

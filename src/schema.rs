@@ -472,7 +472,8 @@ pub fn allowed_extra_keys(kind: EngineKind) -> &'static [&'static str] {
         | EngineKind::Encoder
         | EngineKind::Litert
         | EngineKind::Gnm
-        | EngineKind::Needle => &[],
+        | EngineKind::Needle
+        | EngineKind::Woof => &[],
     }
 }
 

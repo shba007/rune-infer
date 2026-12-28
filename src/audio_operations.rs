@@ -93,7 +93,10 @@ impl AudioOperation {
             ),
             Self::SpeechTranslation => matches!(engine, NemoSpeech | WhisperCpp | Crispasr),
             Self::SpeechGeneration => {
-                matches!(engine, LlamaServer | LlamaServerPrism | AudioCpp | Crispasr)
+                matches!(
+                    engine,
+                    LlamaServer | LlamaServerPrism | AudioCpp | Crispasr | Woof
+                )
             }
         }
     }

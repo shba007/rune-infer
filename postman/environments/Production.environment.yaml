@@ -86,7 +86,7 @@ values:
     enabled: true
     type: default
   - key: upscale_model
-    value: "kandinsky-imagesr-2.0-4b-bf16"
+    value: "kandinsky-imagesr-2.0-4b-q8-0"
     enabled: true
     type: default
   - key: restoration_model

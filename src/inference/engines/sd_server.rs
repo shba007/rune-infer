@@ -272,6 +272,35 @@ impl SdDiagnostics {
     }
 }
 
+/// Wan reads a T5 encoder and MiniMax H3 a language model, so the encoder file decides.
+/// A file that does not show it is a language model keeps the rule that video models use T5.
+fn text_encoder_flag(video: bool, encoder: &Path) -> &'static str {
+    if video && !is_language_model(encoder) {
+        "--t5xxl"
+    } else {
+        "--llm"
+    }
+}
+
+fn is_language_model(encoder: &Path) -> bool {
+    use std::io::Read;
+
+    let Ok(info) = crate::detect::read_gguf(encoder) else {
+        return false;
+    };
+    if !info.architecture.is_empty() {
+        return !info.architecture.contains("t5");
+    }
+    // Files converted for sd-server can lack metadata; their tensor names come first.
+    let mut header = Vec::new();
+    std::fs::File::open(encoder)
+        .and_then(|file| file.take(64 * 1024).read_to_end(&mut header))
+        .is_ok()
+        && header
+            .windows(b"model.layers.".len())
+            .any(|name| name == b"model.layers.")
+}
+
 fn prefix_cache_retry(line: &str) -> bool {
     line.starts_with("[W] Qwen Image 2.1: insufficient memory for prefix caching; retrying without it for this sampling run")
         && line.contains("qwen_image_2_1.hpp:")
@@ -331,13 +360,9 @@ impl SdServerEngine {
         if let Some(ref llm) = model.text_encoder_path {
             if Path::new(llm).exists() {
                 tracing::info!("[SdServerEngine] Attaching text encoder / LLM: {}", llm);
-                let flag = if model.modality == crate::config::Modality::VideoGeneration
-                    && model.embeddings_connectors_path.is_none()
-                {
-                    "--t5xxl"
-                } else {
-                    "--llm"
-                };
+                let video = model.modality == crate::config::Modality::VideoGeneration
+                    && model.embeddings_connectors_path.is_none();
+                let flag = text_encoder_flag(video, Path::new(llm));
                 cmd.arg(flag).arg(engine_model_path(llm));
             }
         }
@@ -956,6 +981,50 @@ mod tests {
             image_generation_prompt(&prompt, serde_json::Map::new(), &[]).unwrap(),
             prompt
         );
+    }
+
+    #[test]
+    fn video_text_encoder_flag_follows_the_encoder_file() {
+        fn gguf(architecture: Option<&str>, tensor: &str) -> Vec<u8> {
+            let text = |out: &mut Vec<u8>, value: &str| {
+                out.extend((value.len() as u64).to_le_bytes());
+                out.extend(value.as_bytes());
+            };
+            let mut out = b"GGUF".to_vec();
+            out.extend(3u32.to_le_bytes());
+            out.extend(1u64.to_le_bytes());
+            out.extend((architecture.is_some() as u64).to_le_bytes());
+            if let Some(architecture) = architecture {
+                text(&mut out, "general.architecture");
+                out.extend(8u32.to_le_bytes());
+                text(&mut out, architecture);
+            }
+            text(&mut out, tensor);
+            out.extend(1u32.to_le_bytes());
+            out.extend(1u64.to_le_bytes());
+            out.extend(0u32.to_le_bytes());
+            out.extend(0u64.to_le_bytes());
+            out
+        }
+        let root = std::env::current_dir()
+            .unwrap()
+            .join("target")
+            .join(format!("encoder-{}", crate::setup::generate_api_key()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("encoder.gguf");
+        for (architecture, tensor, flag) in [
+            (Some("t5encoder"), "enc.blk.0.attn_k.weight", "--t5xxl"),
+            (Some("qwen3vl"), "blk.0.attn_k.weight", "--llm"),
+            (None, "model.layers.0.mlp.down_proj.weight", "--llm"),
+            (None, "encoder.block.0.layer.0.weight", "--t5xxl"),
+        ] {
+            std::fs::write(&path, gguf(architecture, tensor)).unwrap();
+            assert_eq!(text_encoder_flag(true, &path), flag, "{tensor}");
+            assert_eq!(text_encoder_flag(false, &path), "--llm");
+        }
+        std::fs::write(&path, b"safetensors").unwrap();
+        assert_eq!(text_encoder_flag(true, &path), "--t5xxl");
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

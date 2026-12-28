@@ -342,13 +342,18 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
     if model.capabilities == ["Image Upscale"] {
         ensure!(
             model.engine == "sd-server"
-                && model.format == "safetensors"
+                && matches!(model.format.as_str(), "safetensors" | "gguf")
                 && version.files.len() == 2
                 && version.files[0].filename != version.files[1].filename
-                && ["model", "vae"].iter().all(|role| version
+                && [
+                    ("model", format!(".{}", model.format)),
+                    ("vae", ".safetensors".into())
+                ]
+                .iter()
+                .all(|(role, extension)| version
                     .files
                     .iter()
-                    .any(|f| f.id == *role && f.filename.ends_with(".safetensors"))),
+                    .any(|f| f.id == *role && f.filename.ends_with(extension.as_str()))),
             "Image Upscale requires a transformer and VAE"
         );
         return Ok(());

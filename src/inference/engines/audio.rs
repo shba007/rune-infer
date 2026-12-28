@@ -1027,9 +1027,9 @@ impl InferenceEngine for AudioEngine {
     }
 }
 
-fn nonempty_wav(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(super) fn nonempty_wav(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.len() <= 44 || !bytes.starts_with(b"RIFF") || &bytes[8..12] != b"WAVE" {
-        return Err("audio.cpp did not return nonempty WAV audio".into());
+        return Err("The speech engine did not return nonempty WAV audio".into());
     }
     Ok(bytes)
 }

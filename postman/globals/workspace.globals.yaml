@@ -52,7 +52,7 @@ values:
     value: "paddleocr-vl-1.6-0.9b-bf16"
     enabled: true
   - key: upscale_model
-    value: "kandinsky-imagesr-2.0-4b-bf16"
+    value: "kandinsky-imagesr-2.0-4b-q8-0"
     enabled: true
   - key: restoration_model
     value: ""

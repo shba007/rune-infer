@@ -290,7 +290,7 @@ restart needed (runtime hot-reload detects changes every 2s).
 - **`engine`**: `{ "supported": [...], "preferred": "..." }`. `preferred`
   (default: first supported) is tried first; if it fails to start, the others
   are tried in the listed order. Names: `llama-server`, `llama-server-prism`,
-  `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, `encoder`, `needle`.
+  `sd-server`, `audio-cpp`, `nemo-speech`, `crispasr`, `encoder`, `needle`, `woof`.
   Nothing is inferred from names or architectures any more. The engine that
   started is shown in the dashboard and the load event.
 - **`local`**: `path`, `params`, `bits_per_weight` (the last two only feed the
@@ -343,7 +343,7 @@ Rules:
 - Keep server defaults in `config/server.json` and model entries in `config/catalog.json`.
 - Env vars used today: `RUNE_HOST`, `RUNE_PORT`, `RUNE_API_KEY`,
   `RUNE_ENGINES_DIR` (same as `--engines-dir`: where managed engines are installed, default `bin/` next to the resolved config, like `config/`), `LLAMA_SERVER_PATH`, `SD_SERVER_PATH`, `CRISPASR_PATH`, `NEMO_SPEECH_PATH`,
-  `AUDIO8_PATH`, `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
+  `AUDIO8_PATH`, `WOOF_PATH` (Woof has no managed installer: set this or put `woof-rs` in `bin/woof/`), `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
 
 ---
 

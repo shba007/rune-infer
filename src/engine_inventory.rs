@@ -7,6 +7,7 @@ use crate::inference::engines::sd_server::unsloth as sd_unsloth;
 use crate::inference::engines::speech;
 use crate::inference::engines::trellis;
 use crate::inference::engines::whisper::unsloth as whisper_unsloth;
+use crate::inference::engines::woof;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -90,6 +91,7 @@ fn override_vars(name: &str) -> &'static [&'static str] {
         "crispasr" => &["CRISPASR_PATH"],
         "nemo-speech" => &["NEMO_SPEECH_PATH"],
         "whisper-cpp" => &["WHISPER_CPP_PATH"],
+        woof::NAME => &[woof::PATH_VAR],
         "litert" => &["LITERT_LIBRARY_PATH"],
         "onnx" => &["ONNX_RUNTIME_LIBRARY_PATH"],
         _ => &[],
@@ -133,6 +135,9 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
             }
         }
         return runtime_action(row, WINDOWS_X64, linux_cpu::SUPPORTED);
+    }
+    if row.name == woof::NAME {
+        return Unavailable(woof::MANUAL_SETUP.into());
     }
     if row.name == "keyhole" {
         let Some(pin) = registry::keyhole_package() else {
@@ -282,6 +287,7 @@ fn discover(root: &std::path::Path, probe_versions: bool) -> Vec<EngineRow> {
         ("keyhole", "keyhole", "keyhole-engine", false),
         ("needle", "needle", "needle", false),
         ("basalt", "basalt", "basalt", true),
+        (woof::NAME, woof::NAME, woof::EXECUTABLE, true),
         (speech::NAME, speech::NAME, speech::EXECUTABLE, true),
         (trellis::NAME, trellis::NAME, trellis::EXECUTABLE, false),
         ("whisper-cpp", "whisper-cpp", "whisper-cli", true),
@@ -569,6 +575,7 @@ fn model_engine_kind(name: &str) -> Option<crate::config::EngineKind> {
         "sherpa-onnx" => EngineKind::SherpaOnnx,
         "keyhole" => EngineKind::Keyhole,
         "needle" => EngineKind::Needle,
+        woof::NAME => EngineKind::Woof,
         "basalt" => EngineKind::Basalt,
         speech::NAME => EngineKind::SpeechCpp,
         trellis::NAME => EngineKind::TrellisCpp,
