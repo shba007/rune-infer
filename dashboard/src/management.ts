@@ -1,6 +1,5 @@
 import { api } from './api';
 
-import { go } from './place';
 import { bytes, host, shown } from './types';
 import type { CatalogModel, Engine, Progress, Snapshot, StorageEntry, Transfer, View } from './management-types';
 
@@ -15,7 +14,7 @@ function message(error: unknown) {
 }
 
 
-export function management(select: (tab: string) => void, publish: (view: View) => void, press: Record<string, (event: KeyboardEvent) => void>, letters: () => boolean) {
+export function management(select: (tab: string) => void, publish: (view: View) => void) {
   const state = {
     tab: 'overview',
     focusedWorker: null as string | null,
@@ -93,7 +92,7 @@ export function management(select: (tab: string) => void, publish: (view: View) 
     select(tab);
     if (from === 'activity' && !reads.has('state')) void refreshState();
     if (tab === 'engines') fetchEngines();
-    if (tab === 'storage') fetchStorage();
+    if (tab === 'catalog') fetchStorage();
     render();
   }
 
@@ -220,7 +219,7 @@ export function management(select: (tab: string) => void, publish: (view: View) 
       render();
       if (verified && !wasVerified && !force) {
         void fetchEngines();
-        if (state.tab === 'storage') void fetchStorage();
+        if (state.tab === 'catalog') void fetchStorage();
       }
       return verified;
     } catch (e) {
@@ -330,11 +329,20 @@ export function management(select: (tab: string) => void, publish: (view: View) 
       () => startTransfer(worker, candidate.name, '/models/install', { id: candidate.id, revision: candidate.revision, manifest: candidate.manifest }));
   }
 
-  const clearLogs = () => ask(null, 'Clear the log', 'This empties the list for everyone using this master. It cannot be undone.', 'Clear log', true, async () => {
+  /** Swaps an installed model for the files the registry lists now. */
+  function updateModel({ name, candidate, download_bytes }: CatalogModel) {
+    const worker = state.focusedWorker;
+    if (!worker || !candidate) return;
+    askConfirm(`Update ${name}`, `Download the current files (${bytes(download_bytes)}) on ${host(worker)}? The old ones stay until the new ones are checked, and are then deleted. Your settings are kept.`, 'Update', false,
+      () => startTransfer(worker, candidate.name, '/models/install', { id: candidate.id, revision: candidate.revision, manifest: candidate.manifest, update: true }));
+  }
+
+  const clearLogs = () => ask(null, 'Clear the logs', 'This empties the list here and the log files on every connected worker, with the recorded requests and replies. It cannot be undone.', 'Clear logs', true, async () => {
     try {
       await api('/v1/dashboard/logs/clear', { method: 'POST' });
-      await refreshState(true);
+      setNote('Logs cleared');
     } catch (e) { setNote(message(e), true); }
+    await refreshState(true);
   });
 
   function uninstallModel({ id, name }: CatalogModel) {
@@ -477,7 +485,7 @@ export function management(select: (tab: string) => void, publish: (view: View) 
 
   async function refreshAll() {
     if (!await refreshState(true)) return;
-    if (state.tab === 'storage') void fetchStorage();
+    if (state.tab === 'catalog') void fetchStorage();
     await fetchEngines();
   }
   element<HTMLSelectElement>('worker-select').addEventListener('change', e => {
@@ -491,29 +499,6 @@ export function management(select: (tab: string) => void, publish: (view: View) 
     if (pending && (!pending.worker || (verified && pending.worker === state.focusedWorker))) await pending.run();
   });
 
-  function keydown(e: KeyboardEvent) {
-    const activeTag = (e.composedPath()[0] as HTMLElement)?.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
-    // Chords belong to the browser: Ctrl+D bookmarks, it does not open Disk Usage.
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // An open dialog has the keyboard, and closes itself on Escape.
-    if (document.querySelector('dialog[open]')) return;
-    if (e.key.length === 1 && !letters()) return;
-    if (e.key === '?') element('btn-help').click();
-    else if (e.key === 'o') go('overview');
-    else if (e.key === 'a') go('activity');
-    else if (e.key === 'w') {
-      if (state.tab === 'logs') press.logs(e);
-      else go('workers');
-    }
-    else if (e.key === 'm') go('catalog');
-    else if (e.key === 'e') go('engines');
-    else if (e.key === 'd') go('storage');
-    else if (e.key === 'l') go('logs');
-    else if (state.tab in press) press[state.tab](e);
-    else if (e.key === 'r' && state.tab === 'engines') fetchEngines();
-  }
-  document.addEventListener('keydown', keydown);
   function pollVisible() {
     if (!document.hidden && state.tab !== 'activity') void refreshState();
   }
@@ -528,10 +513,9 @@ export function management(select: (tab: string) => void, publish: (view: View) 
     }
   }, 600);
   return {
-    show, focusWorker, refreshAll, setNote, toggleModel, setLoaded, cancelTransfer, fetchStorage, cleanUp, installModel, uninstallModel, clearLogs, fetchEngines, changeEngine, checkEngine, uninstallEngine,
+    show, focusWorker, refreshAll, setNote, toggleModel, setLoaded, cancelTransfer, fetchStorage, cleanUp, installModel, updateModel, uninstallModel, clearLogs, fetchEngines, changeEngine, checkEngine, uninstallEngine,
     destroy() {
       destroyed = true;
-      document.removeEventListener('keydown', keydown);
       document.removeEventListener('visibilitychange', pollVisible);
       for (const controller of reads.values()) controller.abort();
       clearInterval(inventory);

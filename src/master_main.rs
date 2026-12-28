@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use rune_infer::ModelRegistry;
+use rune_infer::config::Role;
 
 #[derive(Parser)]
 #[command(
@@ -41,9 +42,10 @@ async fn main() -> Result<()> {
     if matches!(args.command, Some(Command::Setup))
         || (args.config.is_none() && !workspace.config_exists())
     {
+        let address = Role::Master.setup_address()?;
         workspace.initialize_config(rune_infer::ServerConfig {
-            host: "127.0.0.1".into(),
-            port: 8081,
+            host: address.host,
+            port: address.port,
             api_key: std::env::var_os("RUNE_API_KEY")
                 .is_none()
                 .then(rune_infer::setup::generate_api_key),
@@ -61,9 +63,8 @@ async fn main() -> Result<()> {
     let registry =
         ModelRegistry::from_master_files(&workspace.server_path, &workspace.catalog_path)
             .context("Could not load master configuration")?;
-    let host = args.host.as_deref().unwrap_or(&registry.server.host);
-    let port = args.port.unwrap_or(registry.server.port);
-    let listener = rune_infer::server::bind(host, port).await?;
+    let address = Role::Master.listen_address(args.host.as_deref(), args.port, &registry.server)?;
+    let listener = rune_infer::server::bind(&address.host, address.port).await?;
     {
         use tracing_subscriber::{EnvFilter, prelude::*};
         // Dependencies report only warnings and errors, or connection chatter

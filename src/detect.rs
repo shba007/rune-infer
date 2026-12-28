@@ -1016,6 +1016,8 @@ pub const OMNI_PARTIAL_NOTE: &str = "omni family, but its projector only provide
 pub const OMNI_NO_ENCODER_NOTE: &str = "omni family, but only the language model was found — \
      add extra.mmproj_path (its vision/audio encoder GGUF) for image, audio and video input";
 
+pub(crate) const NEEDLE3_MAGIC: u32 = 0x05E1_2A84;
+
 fn cactus_candidate(path: &Path) -> Result<LocalCandidate> {
     use std::io::{Seek, SeekFrom};
     let mut file = std::fs::File::open(path)?;
@@ -1024,7 +1026,7 @@ fn cactus_candidate(path: &Path) -> Result<LocalCandidate> {
     let field =
         |offset| u32::from_le_bytes(header[offset..offset + 4].try_into().expect("header field"));
     anyhow::ensure!(
-        field(0) == 0x05E12A84,
+        field(0) == NEEDLE3_MAGIC,
         "unsupported Cactus generation; the installed adapter requires Needle 3"
     );
     let count = field(4);

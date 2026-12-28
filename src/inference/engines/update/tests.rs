@@ -65,6 +65,7 @@ fn live_whisper_gpu_package_refresh_receipt() {
         bin.clone(),
         "whisper-cpp",
         EngineKind::WhisperCpp,
+        false,
         &stop,
         &tx,
         |stage| {
@@ -135,6 +136,7 @@ fn live_litert_install_is_staged_verified_and_reusable() {
         bin.clone(),
         &directory,
         EngineKind::Litert,
+        false,
         &AtomicBool::new(false),
         &tx,
         |stage| {
@@ -192,6 +194,7 @@ fn install_failure_cleans_staging_retry_succeeds_and_existing_files_survive() {
         bin.clone(),
         "whisper-cpp",
         EngineKind::WhisperCpp,
+        false,
         &stop,
         &tx,
         |stage| {
@@ -207,6 +210,7 @@ fn install_failure_cleans_staging_retry_succeeds_and_existing_files_survive() {
             bin.clone(),
             "whisper-cpp",
             EngineKind::WhisperCpp,
+            false,
             &stop,
             &tx,
             install,
@@ -223,6 +227,7 @@ fn install_failure_cleans_staging_retry_succeeds_and_existing_files_survive() {
             bin.clone(),
             "whisper-cpp",
             EngineKind::WhisperCpp,
+            false,
             &stop,
             &tx,
             |_| panic!("must not overwrite"),
@@ -260,6 +265,7 @@ fn partial_install_retries_preserve_files_and_only_publish_validated_packages() 
             bin.clone(),
             "whisper-cpp",
             EngineKind::WhisperCpp,
+            false,
             &stop,
             &tx,
             |stage| {
@@ -291,6 +297,7 @@ fn partial_install_retries_preserve_files_and_only_publish_validated_packages() 
         bin.clone(),
         "whisper-cpp",
         EngineKind::WhisperCpp,
+        false,
         &stop,
         &tx,
         install,
@@ -918,4 +925,63 @@ fn cancelled_or_rejected_archive_keeps_installed_engine_and_removes_stage() {
         assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
     }
     std::fs::remove_dir_all(bin).unwrap();
+}
+
+#[test]
+fn updating_an_engine_swaps_it_and_keeps_extra_files() {
+    let root = root();
+    let bin = root.join("bin");
+    let name = format!("speech{}", std::env::consts::EXE_SUFFIX);
+    let current = bin.join("speech-cpp");
+    std::fs::create_dir_all(&current).unwrap();
+    std::fs::write(current.join(&name), "old").unwrap();
+    std::fs::write(current.join("libold.so.1"), "old library").unwrap();
+    std::fs::write(current.join("notes.txt"), "kept").unwrap();
+    let events: ProgressReporter = Arc::new(|_| {});
+    let update = |valid: bool| {
+        stage_engine_install(
+            bin.clone(),
+            "speech-cpp",
+            EngineKind::SpeechCpp,
+            true,
+            &AtomicBool::new(false),
+            &events,
+            |stage| {
+                let folder = stage.join("speech-cpp");
+                std::fs::create_dir_all(&folder).unwrap();
+                std::fs::write(folder.join(&name), "new").unwrap();
+                Ok(folder.join(&name))
+            },
+            |_| valid.then_some(()).ok_or("wrong release".into()),
+        )
+    };
+    assert_eq!(update(false).unwrap_err(), "wrong release");
+    let read = |file: &str| std::fs::read_to_string(current.join(file));
+    assert_eq!(read(&name).unwrap(), "old");
+    update(true).unwrap();
+    assert_eq!(read(&name).unwrap(), "new");
+    assert_eq!(read("notes.txt").unwrap(), "kept");
+    assert!(read("libold.so.1").is_err());
+    // Neither the staging folder nor the old engine stays behind.
+    assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 1);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+#[cfg(unix)]
+fn only_links_inside_the_engine_are_accepted() {
+    use std::os::unix::fs::symlink;
+    let root = root();
+    std::fs::write(root.join("libx.so.1.2"), "library").unwrap();
+    symlink("libx.so.1.2", root.join("libx.so.1")).unwrap();
+    std::fs::create_dir(root.join("bin")).unwrap();
+    std::fs::write(root.join("bin/libz.so"), "library").unwrap();
+    symlink("bin/libz.so", root.join("libz.so")).unwrap();
+    ensure_no_links(&root).unwrap();
+    symlink("../../outside.so", root.join("bin/outside.so")).unwrap();
+    assert!(ensure_no_links(&root).is_err());
+    std::fs::remove_file(root.join("bin/outside.so")).unwrap();
+    symlink("/etc/hostname", root.join("liby.so.1")).unwrap();
+    assert!(ensure_no_links(&root).is_err());
+    std::fs::remove_dir_all(root).unwrap();
 }

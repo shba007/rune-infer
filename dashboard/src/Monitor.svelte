@@ -186,7 +186,7 @@
 
 <header class="page-head">
   <div>
-    <h1>Monitor <span class="pill"><i class={`dot ${status.tone}`}></i>{status.label}</span></h1>
+    <h1>Overview <span class="pill"><i class={`dot ${status.tone}`}></i>{status.label}</span></h1>
     <p>Speed and requests cover everything this master serves.{worker ? ` The hardware is ${host(worker)}.` : ''}</p>
   </div>
   <div class="tools">

@@ -99,6 +99,11 @@ fn override_vars(name: &str) -> &'static [&'static str] {
 }
 
 pub(crate) const WINDOWS_X64: bool = cfg!(all(windows, target_arch = "x86_64"));
+/// Where a reviewed package can replace an installed engine.
+const UPDATE_PLATFORM: bool = cfg!(all(
+    any(windows, target_os = "linux"),
+    target_arch = "x86_64"
+));
 pub(crate) const INSTALL_PLATFORM: bool = cfg!(any(
     windows,
     target_os = "linux",
@@ -126,7 +131,20 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
             .iter()
             .any(|key| std::env::var_os(key).is_some())
     {
-        return Unavailable("Set up outside Rune Infer".into());
+        let inside = row.name == "llama-server"
+            && row.path.parent().is_some_and(|directory| {
+                directory
+                    .file_name()
+                    .is_some_and(|name| name == UNSLOTH_DIRECTORY)
+            });
+        return Unavailable(
+            if inside {
+                "Uses the Unsloth build in this list; update that one"
+            } else {
+                "Set up outside Rune Infer"
+            }
+            .into(),
+        );
     }
     if matches!(row.name, "litert" | "onnx") {
         if linux_cpu::SUPPORTED {
@@ -156,14 +174,14 @@ pub(crate) fn available_action(row: &EngineRow) -> EngineAction {
         );
     }
     if row.installed {
-        return if WINDOWS_X64 && supports_update(row.name) {
+        return if UPDATE_PLATFORM && supports_update(row.name) && update_package(row.name) {
             Update
         } else {
             Unavailable("Automatic update unavailable for this engine or platform".into())
         };
     }
     let supported = match row.name {
-        UNSLOTH_NAME => WINDOWS_X64,
+        UNSLOTH_NAME => UPDATE_PLATFORM,
         speech::NAME => registry::speech_package().is_some(),
         trellis::NAME => registry::trellis_windows().is_some(),
         audio_unsloth::NAME => audio_unsloth::supported_host(),
@@ -210,6 +228,17 @@ fn runtime_action(row: &EngineRow, windows_x64: bool, linux_cpu: bool) -> Engine
     Unavailable("Existing pinned runtime is preserved".into())
 }
 
+/// Whether the engine's package for this platform is in the registry.
+fn update_package(name: &str) -> bool {
+    use crate::inference::engines::registry;
+    match name {
+        "whisper-cpp" => WINDOWS_X64,
+        speech::NAME => registry::speech_package().is_some(),
+        trellis::NAME => registry::trellis_windows().is_some(),
+        _ => true,
+    }
+}
+
 pub(crate) fn supports_update(name: &str) -> bool {
     matches!(
         name,
@@ -224,6 +253,8 @@ pub(crate) fn supports_update(name: &str) -> bool {
             | "whisper-cpp"
             | "keyhole"
             | "basalt"
+            | speech::NAME
+            | trellis::NAME
     )
 }
 
@@ -355,37 +386,9 @@ fn discover(root: &std::path::Path, probe_versions: bool) -> Vec<EngineRow> {
                 }
                 None => (base.join(&filename), matches!(name, "litert" | "onnx"), false),
             };
-            let version = if !probe_versions {
-                None
-            } else if name == "keyhole" && installed {crate::inference::engines::llama_server::keyhole::installed_version(&path)} else if name == "onnx" && installed {
-                crate::inference::engines::onnx::runtime::runtime_version(&path)
-            } else if name == "litert" && installed {
-                crate::inference::engines::litert::runtime_version(&path)
-            } else if name == "needle" && installed && managed {
-                crate::inference::engines::needle::installed_revision(&path)
-            } else if name == trellis::NAME && installed && managed {
-                trellis::installed_version(&path)
-            } else if name == audio_unsloth::NAME && installed {
-                crate::inference::engines::registry::preferred_audio()
-                    .filter(|_| audio_unsloth::verified_binary(&path))
-                    .map(|pin| pin.version.clone())
-            } else if name == sd_unsloth::NAME && installed {
-                inventory_version(&path).and_then(|version| sd_unsloth::reported_tag(&version).map(str::to_owned))
-            } else if name == whisper_unsloth::NAME && installed {
-                whisper_unsloth::installed_version(&path)
-            } else if installed && version_supported && (managed || name == UNSLOTH_NAME) {
-                inventory_version(&path).and_then(|version| {
-                    if name == "sd-server" {
-                        crate::inference::engines::sd_server::reported_version(&version)
-                    } else if name == speech::NAME {
-                        speech::reported_version(&version).map(str::to_owned)
-                    } else {
-                        Some(version)
-                    }
-                })
-            } else {
-                None
-            }
+            let version = (probe_versions && installed && (version_supported || managed || matches!(name, "keyhole" | "onnx" | "litert" | audio_unsloth::NAME | sd_unsloth::NAME | whisper_unsloth::NAME)))
+                .then(|| installed_version(name, &path, managed))
+                .flatten()
             .unwrap_or_else(|| {
                 if installed {
                     "Unknown".into()
@@ -423,6 +426,31 @@ registry_revisions: None,
             }
         })
         .collect()
+}
+
+/// The release an installed engine says it is.
+pub(crate) fn installed_version(name: &str, path: &Path, managed: bool) -> Option<String> {
+    use crate::inference::engines::{litert, llama_server, needle, onnx, registry, sd_server};
+    match name {
+        "keyhole" => llama_server::keyhole::installed_version(path),
+        "onnx" => onnx::runtime::runtime_version(path),
+        "litert" => litert::runtime_version(path),
+        "needle" if managed => needle::installed_revision(path),
+        trellis::NAME if managed => trellis::installed_version(path),
+        "needle" | trellis::NAME => None,
+        audio_unsloth::NAME => registry::preferred_audio()
+            .filter(|_| audio_unsloth::verified_binary(path))
+            .map(|pin| pin.version.clone()),
+        sd_unsloth::NAME => inventory_version(path)
+            .and_then(|version| sd_unsloth::reported_tag(&version).map(str::to_owned)),
+        whisper_unsloth::NAME => whisper_unsloth::installed_version(path),
+        "sd-server" => {
+            inventory_version(path).and_then(|version| sd_server::reported_version(&version))
+        }
+        speech::NAME => inventory_version(path)
+            .and_then(|version| speech::reported_version(&version).map(str::to_owned)),
+        _ => inventory_version(path),
+    }
 }
 
 pub(crate) fn probe_engine_version(path: &std::path::Path) -> Option<String> {
@@ -665,8 +693,16 @@ mod tests {
             EngineAction::Unavailable(_)
         ));
         row.managed = true;
-        assert_eq!(available_action(&row) == EngineAction::Update, WINDOWS_X64);
+        assert_eq!(
+            available_action(&row) == EngineAction::Update,
+            UPDATE_PLATFORM
+        );
         row.name = speech::NAME;
+        assert_eq!(
+            available_action(&row) == EngineAction::Update,
+            crate::inference::engines::registry::speech_package().is_some()
+        );
+        row.name = woof::NAME;
         assert!(matches!(
             available_action(&row),
             EngineAction::Unavailable(_)
@@ -769,5 +805,52 @@ mod tests {
             install_engine_kind("sd-server")
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn every_engine_shows_a_real_version_on_every_platform() {
+        let root = std::env::temp_dir().join(format!("rune-infer-versions-{}", std::process::id()));
+        for mut row in discover_engines(&root) {
+            for latest in [row.latest.clone(), "Not checked".into(), "External".into()] {
+                row.latest = latest;
+                let shown = row.displayed_available_version();
+                assert!(
+                    shown.starts_with(|c: char| c.is_ascii_digit()),
+                    "{}: {shown}",
+                    row.name
+                );
+            }
+        }
+        for (name, version, shown) in [
+            (
+                "llama-server",
+                "1.1.1-dev (build 13171, commit 7e35f9827)",
+                "26.12.19",
+            ),
+            (
+                "llama-server",
+                "1.1.1-dev (build 99999, commit 7e35f9827)",
+                "b99999",
+            ),
+            (
+                "audio-cpp",
+                "audio.cpp 0.9.8-mr3-acemusic",
+                "0.9.8-mr3-acemusic",
+            ),
+            (
+                "sd-server",
+                "commit 1cffa3d4afc28f901afb3abe102635da45ec7a6d",
+                "1cffa3d",
+            ),
+        ] {
+            let row = EngineRow {
+                name,
+                installed: true,
+                version: version.into(),
+                latest: "External".into(),
+                ..Default::default()
+            };
+            assert_eq!(row.displayed_installed_version(), shown, "{name}");
+        }
     }
 }

@@ -17,6 +17,21 @@ pub(super) fn is_dense_face_model(model: &LocalModel) -> bool {
     model.engine == "onnx"
         && model.format == "onnx"
         && model.capabilities == ["Vision", "Pose Estimation"]
+        && image_model_task(model).is_none()
+}
+
+/// The task of a reviewed ONNX model that reads one picture (see `onnx::image_model_task`).
+pub(super) fn image_model_task(model: &LocalModel) -> Option<&'static str> {
+    if model.engine != "onnx" || model.format != "onnx" {
+        return None;
+    }
+    crate::inference::engines::onnx::image_model_task(&model.id, &model.catalog.as_ref()?.extra)
+}
+
+pub(super) fn is_needle_model(model: &LocalModel) -> bool {
+    model.engine == crate::config::EngineKind::Needle.as_str()
+        && model.format == "cact"
+        && model.capabilities == ["Tool Call"]
 }
 
 pub(super) fn supports_model(model: &LocalModel) -> bool {
@@ -41,6 +56,8 @@ pub(super) fn supports_model(model: &LocalModel) -> bool {
             && model.format == "onnx"
             && model.capabilities == ["Wake Word Detection"])
         || is_dense_face_model(model)
+        || image_model_task(model).is_some()
+        || is_needle_model(model)
         || is_gnm_model(model)
         || (model.engine == "sd-server"
             && model.format == "safetensors"
@@ -90,6 +107,18 @@ pub(super) fn validate_model(model: &LocalModel) -> Result<()> {
             .context("Model file missing")?;
         validate_install_path(path, &main.filename)?;
     }
+    if let Some((_, sha256)) = model
+        .catalog
+        .as_ref()
+        .filter(|_| image_model_task(model).is_some())
+        .and_then(|catalog| crate::inference::engines::onnx::score_companion(&catalog.extra))
+    {
+        ensure!(
+            latest.files.iter().any(|file| file.id == "score_weights"
+                && file.sha256.eq_ignore_ascii_case(&sha256)),
+            "Score weights must match the checksum in the recipe"
+        );
+    }
     let mut order = HashSet::new();
     for version in model.versions.values() {
         ensure!(
@@ -108,6 +137,7 @@ pub(super) fn validate_model(model: &LocalModel) -> Result<()> {
                         || file.filename.ends_with(".json")
                         || (model.engine == "litert" && file.filename.ends_with(".tflite"))
                         || file.filename.ends_with(".onnx")
+                        || (is_needle_model(model) && file.filename.ends_with(".cact"))
                         || (model.engine == "sherpa-onnx"
                             && (file.filename.ends_with(".txt")
                                 || file.filename.ends_with(".model")))
@@ -120,7 +150,9 @@ pub(super) fn validate_model(model: &LocalModel) -> Result<()> {
                 "Invalid model filename"
             );
             if !(file.url.is_empty()
-                && (is_dense_face_model(model) || model.engine == "litert")
+                && (is_dense_face_model(model)
+                    || image_model_task(model).is_some()
+                    || model.engine == "litert")
                 && file.id == "model")
             {
                 let url = reqwest::Url::parse(&file.url)?;
@@ -311,6 +343,39 @@ pub(super) fn validate_bundle(model: &LocalModel, version: &Version) -> Result<(
                     .as_ref()
                     .is_some_and(|c| c.tasks == ["image-to-depth"]),
             "LiteRT depth requires a single TFLite model"
+        );
+        return Ok(());
+    }
+    if let Some(task) = image_model_task(model) {
+        let catalog = model.catalog.as_ref().context("Missing catalog metadata")?;
+        let score = crate::inference::engines::onnx::score_companion(&catalog.extra);
+        let main = version
+            .files
+            .iter()
+            .find(|file| file.id == "model" && file.filename.ends_with(".onnx"));
+        ensure!(
+            catalog.tasks == [task],
+            "ONNX image model requires the task {task}"
+        );
+        ensure!(
+            main.is_some()
+                && version.files.len() == 1 + usize::from(score.is_some())
+                && score.is_none_or(|(name, _)| version
+                    .files
+                    .iter()
+                    .any(|file| file.id == "score_weights" && file.filename == name)),
+            "ONNX image model requires one ONNX file and its reviewed companion"
+        );
+        return Ok(());
+    }
+    if is_needle_model(model) {
+        ensure!(
+            matches!(version.files.as_slice(), [file] if file.id == "model" && file.filename.ends_with(".cact"))
+                && model
+                    .catalog
+                    .as_ref()
+                    .is_some_and(|catalog| catalog.tasks == ["text-to-text"]),
+            "Needle requires a single .cact model"
         );
         return Ok(());
     }

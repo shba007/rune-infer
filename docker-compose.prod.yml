@@ -1,20 +1,25 @@
 services:
   master:
     image: ghcr.io/shba007/rune-infer-master:${RUNE_VERSION}
+    command: ["serve", "--headless", "--port", "${RUNE_MASTER_PORT}"]
     environment:
       RUNE_API_KEY: ${RUNE_MASTER_API_KEY}
       RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
     expose:
-      - "8080"
+      - "${RUNE_MASTER_PORT}"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      test: ["CMD", "curl", "-fsS", "http://${RUNE_HEALTHCHECK_HOST}:${RUNE_MASTER_PORT}/health"]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 10s
     networks:
-      - front-tier
-      - back-tier
+      front-tier:
+        aliases:
+          - ${RUNE_MASTER_SERVICE_HOST}
+      back-tier:
+        aliases:
+          - ${RUNE_MASTER_SERVICE_HOST}
     deploy:
       # Worker registrations live in memory, so a second replica would see different workers.
       replicas: 1
@@ -23,27 +28,30 @@ services:
 
   worker:
     image: ghcr.io/shba007/rune-infer-worker:${RUNE_VERSION}
+    command: ["serve", "--port", "${RUNE_WORKER_PORT}"]
     environment:
       RUNE_API_KEY: ${RUNE_WORKER_API_KEY}
       RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
-      RUNE_MASTER_URL: http://master:8080
-      RUNE_WORKER_URL: http://worker:8080
+      RUNE_MASTER_URL: http://${RUNE_MASTER_SERVICE_HOST}:${RUNE_MASTER_PORT}
+      RUNE_WORKER_URL: http://${RUNE_WORKER_SERVICE_HOST}:${RUNE_WORKER_PORT}
     expose:
-      - "8080"
+      - "${RUNE_WORKER_PORT}"
     volumes:
       - worker-config:/app/config
       - worker-engines:/app/bin
       - worker-models:/app/models
       - worker-logs:/app/logs
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      test: ["CMD", "curl", "-fsS", "http://${RUNE_HEALTHCHECK_HOST}:${RUNE_WORKER_PORT}/health"]
       interval: 5s
       timeout: 3s
       retries: 5
       start_period: 10s
     networks:
-      - back-tier
-      - worker-egress
+      back-tier:
+        aliases:
+          - ${RUNE_WORKER_SERVICE_HOST}
+      worker-egress:
     deploy:
       replicas: 1
       # Models and engines are in volumes on one node.

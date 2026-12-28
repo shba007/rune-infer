@@ -13,6 +13,8 @@ use std::{
 use tokio_stream::StreamExt;
 
 static LOG: OnceLock<PayloadLog> = OnceLock::new();
+/// The activity log beside the payload log, which the subscriber writes.
+static ACTIVITY: OnceLock<PathBuf> = OnceLock::new();
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
 /// The log is a queue of this many files, so dropping the oldest loses a tenth of it.
@@ -75,6 +77,19 @@ impl Queue {
         std::fs::rename(&self.path, self.older(1))?;
         self.file = open_file(&self.path)?;
         self.size = 0;
+        Ok(())
+    }
+    /// Deletes the older files and empties the one being written.
+    fn clear(&mut self) -> io::Result<()> {
+        // Windows refuses to shorten a file through a handle that only appends.
+        empty(&self.path)?;
+        self.size = 0;
+        for part in 1..PARTS {
+            match std::fs::remove_file(self.older(part)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
         Ok(())
     }
     /// Files from before there was a limit, or from a higher one, can still be too large.
@@ -145,6 +160,34 @@ impl PayloadLog {
             }
         }
     }
+}
+
+/// Names the activity log, so that clearing the logs empties it too.
+pub fn activity_file(path: impl Into<PathBuf>) {
+    let _ = ACTIVITY.set(path.into());
+}
+
+/// Empties every log file this process writes. Both are opened for appending, so writing goes
+/// on at the new start.
+pub(crate) fn clear_files() -> io::Result<()> {
+    if let Some(log) = LOG.get() {
+        log.0
+            .file
+            .lock()
+            .map_err(|_| io::Error::other("Payload log lock poisoned"))?
+            .clear()?;
+    }
+    match ACTIVITY.get().map(|path| empty(path)) {
+        Some(Err(error)) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+fn empty(path: &Path) -> io::Result<()> {
+    if !std::fs::symlink_metadata(path)?.is_file() {
+        return Err(io::Error::other("Activity log must be a regular file"));
+    }
+    OpenOptions::new().write(true).open(path)?.set_len(0)
 }
 
 pub fn init(path: impl AsRef<Path>) -> io::Result<()> {
@@ -547,5 +590,35 @@ mod tests {
             && r["event"] == "end"
             && r["complete"] == false));
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn clearing_empties_the_current_file_and_removes_older_ones() {
+        let root =
+            std::env::temp_dir().join(format!("rune-clear-{}", crate::setup::generate_api_key()));
+        std::fs::create_dir(&root).unwrap();
+        let path = root.join("requests.log");
+        let mut queue = Queue::open(&path, 100).unwrap();
+        for _ in 0..5 {
+            queue.write(b"12345678\n").unwrap();
+        }
+        std::fs::write(root.join(".active_pids"), "1").unwrap();
+        assert!(queue.older(1).exists());
+        queue.clear().unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+        assert!(!queue.older(1).exists() && !queue.older(4).exists());
+        assert!(root.join(".active_pids").exists());
+        // Writing goes on in the same file.
+        queue.write(b"next\n").unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"next\n");
+        // So does an activity log that is still open.
+        let activity = root.join("activity.log");
+        let mut open = open_file(&activity).unwrap();
+        open.write_all(b"before").unwrap();
+        empty(&activity).unwrap();
+        open.write_all(b"after").unwrap();
+        assert_eq!(std::fs::read(&activity).unwrap(), b"after");
+        drop((queue, open));
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

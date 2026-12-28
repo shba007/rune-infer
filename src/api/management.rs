@@ -43,6 +43,9 @@ pub(super) struct ModelDownloadRequest {
     manifest: String,
     #[serde(default)]
     directory: Option<PathBuf>,
+    /// Replace the installed files with the ones the registry lists now.
+    #[serde(default)]
+    update: bool,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +113,20 @@ pub(super) async fn start_model_download(
             "An engine operation is already running",
         ));
     }
+    if let Some(reason) = locked_models(&root, &paths.server) {
+        return Err((StatusCode::CONFLICT, reason));
+    }
+    // The file cannot be replaced on Windows while an engine has it open.
+    let updated = request
+        .update
+        .then(|| installed_id(&state.config(), &request.id))
+        .flatten();
+    if let Some(id) = &updated {
+        state
+            .inference
+            .unload_model(id)
+            .map_err(|error| residency_error(&error))?;
+    }
     let result = state.model_downloads.start_for_server(
         root,
         paths.server.clone(),
@@ -119,6 +136,7 @@ pub(super) async fn start_model_download(
             revision: request.revision,
             manifest: request.manifest,
             directory: request.directory,
+            update: request.update,
         },
     );
     result.map_err(|_| {
@@ -127,7 +145,46 @@ pub(super) async fn start_model_download(
             "Model changed, is unavailable, or another download is in progress",
         )
     })?;
-    Ok((StatusCode::ACCEPTED, Json(state.model_downloads.status())))
+    let status = state.model_downloads.status();
+    if let Some(id) = updated {
+        // A request during the download can have started the old version again.
+        let (state, job) = (state.clone(), status.id.clone());
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                let now = state.model_downloads.status();
+                if now.id != job {
+                    return;
+                }
+                match now.phase.as_str() {
+                    "complete" => break,
+                    "failed" | "cancelled" => return,
+                    _ => {}
+                }
+            }
+            let inference = state.inference.clone();
+            let _ = tokio::task::spawn_blocking(move || inference.unload_model(&id)).await;
+        });
+    }
+    Ok((StatusCode::ACCEPTED, Json(status)))
+}
+
+/// The catalog ID of an installed model, which can be an older name of the registry ID.
+fn installed_id(config: &crate::config::ModelRegistry, id: &str) -> Option<String> {
+    let mut models = config.models.iter().filter(|model| model.is_local());
+    models
+        .find(|model| crate::model_registry::canonical_local_model_id(&model.id) == id)
+        .map(|model| model.id.clone())
+}
+
+const LOCKED_MODELS: &str = "This worker cannot write to its model folder. In Docker, remove `:ro` from the /app/models mount and restart the worker.";
+
+/// Why model files can be neither added nor deleted here.
+fn locked_models(root: &std::path::Path, server: &std::path::Path) -> Option<&'static str> {
+    let server = crate::model_registry::read_regular(server).ok()?;
+    let folder = crate::model_registry::model_install_root(root, server.as_deref()).ok()?;
+    let folder = folder.ancestors().find(|folder| folder.is_dir())?;
+    (!crate::model_storage::writable(folder)).then_some(LOCKED_MODELS)
 }
 
 pub(super) async fn cancel_model_download(
@@ -148,7 +205,8 @@ pub(super) async fn model_candidates(
     State(state): State<Arc<AppState>>,
     Query(query): Query<CandidateQuery>,
 ) -> Reply<Json<Vec<crate::model_management::Candidate>>> {
-    store(&state)?;
+    let server = store(&state)?.server.clone();
+    let config = state.config().clone();
     let computer_use = match query.purpose.as_deref() {
         None | Some("all") => false,
         Some("computer-use") => true,
@@ -163,7 +221,22 @@ pub(super) async fn model_candidates(
     let candidates = tokio::task::spawn_blocking(move || {
         let (memory, gpu) = crate::model_management::detected_memory();
         let disk = crate::model_management::available_disk(&root);
-        crate::model_management::managed_candidates(computer_use, memory, gpu, disk)
+        let locked = locked_models(&root, &server);
+        let mut candidates =
+            crate::model_management::managed_candidates(computer_use, memory, gpu, disk)?;
+        let models = crate::model_registry::bundled()?;
+        for candidate in &mut candidates {
+            candidate.locked = locked.map(str::to_owned);
+            candidate.update = installed_id(&config, &candidate.id)
+                .and_then(|id| config.models.iter().find(|model| model.id == id))
+                .is_some_and(|installed| {
+                    crate::model_registry::resolve_installable_model(&models, &candidate.id)
+                        .is_some_and(|model| {
+                            crate::model_registry::update_available(&model, installed)
+                        })
+                });
+        }
+        anyhow::Ok(candidates)
     })
     .await
     .map_err(|_| {
@@ -462,6 +535,22 @@ pub(super) async fn transfers(
         )
     })?;
     Ok(Json(serde_json::json!({"model": model,"engine": *engine})))
+}
+
+/// Empties the log files of this worker.
+pub(super) async fn clear_logs(State(state): State<Arc<AppState>>) -> Reply<StatusCode> {
+    store(&state)?;
+    tokio::task::spawn_blocking(crate::telemetry::payload::clear_files)
+        .await
+        .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Log cleanup failed"))?
+        .map_err(|error| {
+            tracing::warn!(%error, "Log files could not be cleared");
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Log files could not be cleared",
+            )
+        })?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 pub(super) async fn cancel_transfer(
@@ -864,10 +953,10 @@ pub(super) async fn check_engine_release(
         ));
     }
     static CHECKS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-    let permit = CHECKS.try_acquire().map_err(|_| {
+    let permit = CHECKS.acquire().await.map_err(|_| {
         (
-            StatusCode::TOO_MANY_REQUESTS,
-            "An engine release check is already running",
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Engine release checks have stopped",
         )
     })?;
     let checked_name = name.clone();
@@ -889,7 +978,8 @@ pub(super) async fn check_engine_release(
             "Engine release check failed",
         )
     })?
-    .map_err(|_| {
+    .map_err(|error| {
+        tracing::warn!("Engine release check failed: {error}");
         (
             StatusCode::BAD_GATEWAY,
             "Engine release check failed; retry later",
@@ -1275,6 +1365,11 @@ pub(super) async fn remove_model(
     tokio::task::spawn_blocking(move || {
         let store = store(&state)?;
         let _guard = removal_guard(&state)?;
+        if let Ok(root) = crate::engine_inventory::managed_root()
+            && let Some(reason) = locked_models(&root, &store.server)
+        {
+            return Err((StatusCode::CONFLICT, reason));
+        }
         state
             .inference
             .unload_model(&id)

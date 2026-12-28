@@ -40,6 +40,10 @@
       "ram_budget_ratio": 0.20,
       "engine_backend": null
     },
+    "listen": {
+      "master": { "host": "127.0.0.1", "port": 4202 },
+      "worker": { "host": "127.0.0.1", "port": 8080 }
+    },
     "proxy_rate_limits": {
       "requests_per_minute": 60,
       "tokens_per_minute": null,

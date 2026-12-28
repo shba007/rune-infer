@@ -365,6 +365,7 @@ mod tests {
                 catalog.clone(),
                 model,
                 Some(root.join("source")),
+                false,
             )
             .unwrap();
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);

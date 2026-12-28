@@ -2,6 +2,10 @@ import type { RequestRecord } from './types';
 
 export interface Candidate {
   id: string; name: string; revision: string; manifest: string; local_files?: string[];
+  /** The installed files differ from the ones the registry lists now. */
+  update?: boolean;
+  /** Why the worker can neither add nor delete model files. */
+  locked?: string | null;
 }
 
 /** One published or measured score. Those without a source are not sent. */

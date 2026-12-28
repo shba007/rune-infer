@@ -32,6 +32,7 @@ struct EngineExtensions {
     trellis_windows_x64: Option<PinnedPackage>,
     basalt_linux_x64: Option<BasaltPackage>,
     basalt_windows_x64: Option<BasaltPackage>,
+    llama_linux_x64: Option<PreferredLlama>,
     llama_windows_x64: Option<PreferredLlama>,
     whisper_windows_x64: Option<PreferredWhisper>,
     sd_windows_x64: Option<PreferredSd>,
@@ -240,6 +241,60 @@ pub(crate) fn bundled_release_dates(engine: &str) -> Option<&'static BTreeMap<St
         .get(engine)
 }
 
+/// The newest reviewed release of an engine, also when this computer has no package for it.
+pub(crate) fn known_release(name: &str) -> Option<&'static (String, Option<String>)> {
+    static KNOWN: std::sync::OnceLock<BTreeMap<String, (String, Option<String>)>> =
+        std::sync::OnceLock::new();
+    KNOWN
+        .get_or_init(|| {
+            let read = || serde_json::from_str::<Registry>(crate::registry_document::ENGINES);
+            let Ok(registry) = read() else {
+                return BTreeMap::new();
+            };
+            let mut known: BTreeMap<_, _> = registry
+                .extensions
+                .release_dates
+                .iter()
+                .filter_map(|(id, tags)| {
+                    let (tag, date) = tags.iter().max_by_key(|(_, date)| date.as_str())?;
+                    Some((id.clone(), (tag.clone(), Some(date.clone()))))
+                })
+                .collect();
+            known.extend(registry.engines.iter().map(|entry| {
+                let date = registry.extensions.release_dates.get(&entry.id);
+                let date = date.and_then(|tags| tags.get(&entry.latest)).cloned();
+                (entry.id.clone(), (entry.latest.clone(), date))
+            }));
+            let pins = registry.extensions;
+            let mut pin = |id: &str, tag: String, date: Option<String>| {
+                known.insert(id.to_owned(), (tag, date));
+            };
+            if let Some(p) = pins.keyhole_linux_x64.or(pins.keyhole_windows_x64) {
+                pin("keyhole", p.version, Some(p.published_at));
+            }
+            if let Some(p) = pins.speech_linux_x64.or(pins.speech_windows_x64) {
+                pin(super::speech::NAME, p.version, Some(p.published_at));
+            }
+            if let Some(p) = pins.trellis_windows_x64 {
+                pin(super::trellis::NAME, p.version, Some(p.published_at));
+            }
+            if let Some(p) = pins.basalt_linux_x64.or(pins.basalt_windows_x64) {
+                pin("basalt", p.tag, Some(p.published_at));
+            }
+            if let Some(p) = pins.audio_windows_x64 {
+                pin(super::audio::unsloth::NAME, p.version, Some(p.published_at));
+            }
+            if let Some(p) = pins.sd_windows_x64 {
+                pin(super::sd_server::unsloth::NAME, p.tag, Some(p.published_at));
+            }
+            if let Some(p) = pins.whisper_windows_x64 {
+                pin(super::whisper::unsloth::NAME, p.version, None);
+            }
+            known
+        })
+        .get(name)
+}
+
 pub(crate) fn inventory_versions() -> BTreeMap<String, (String, Option<String>)> {
     let read = |body: &[u8]| {
         serde_json::from_slice::<Registry>(body)
@@ -332,6 +387,9 @@ fn inventory_versions_from(registry: Registry) -> BTreeMap<String, (String, Opti
         }
     }
     if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        if let Some(pin) = &registry.extensions.llama_linux_x64 {
+            insert(super::llama_server::install::UNSLOTH_NAME, &pin.tag, None);
+        }
         if let Some(pin) = &registry.extensions.speech_linux_x64 {
             insert(super::speech::NAME, &pin.version, Some(&pin.published_at));
         }
@@ -542,13 +600,13 @@ fn llama_release_for_host(
     if embedded {
         return parse_llama(crate::registry_document::ENGINES.as_bytes());
     }
-    parse_llama(&fetch_document(client)?)
+    parse_llama(&newest_document(client, "llama-server")?)
 }
 
 pub(crate) fn unsloth_release(
     client: &reqwest::blocking::Client,
 ) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
+    if !PREFERS_UNSLOTH_LLAMA {
         return Ok(None);
     }
     if crate::embedding::root().is_none()
@@ -559,12 +617,43 @@ pub(crate) fn unsloth_release(
     prefer_local_llama(crate::registry_document::ENGINES.as_bytes())
 }
 
+const PREFERS_UNSLOTH_LLAMA: bool = cfg!(all(
+    any(windows, target_os = "linux"),
+    target_arch = "x86_64"
+));
+
+/// Unsloth's Linux package expects the CUDA 13 libraries on the library path. Without them it
+/// would start and quietly run on the CPU.
+fn cuda_libraries_found() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let paths = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
+    let mut folders: Vec<_> = std::env::split_paths(&paths).collect();
+    folders.extend(
+        [
+            "/usr/lib/x86_64-linux-gnu",
+            "/usr/lib64",
+            "/usr/local/cuda/lib64",
+        ]
+        .map(Into::into),
+    );
+    ["libcudart.so.13", "libcublas.so.13", "libcublasLt.so.13"]
+        .iter()
+        .all(|library| folders.iter().any(|folder| folder.join(library).is_file()))
+}
+
 fn prefer_local_llama(body: &[u8]) -> Result<Option<serde_json::Value>, Box<dyn Error>> {
-    if !cfg!(all(windows, target_arch = "x86_64")) {
+    if !PREFERS_UNSLOTH_LLAMA {
         return Ok(None);
     }
     let registry: Registry = serde_json::from_slice(body)?;
-    let Some(preferred) = &registry.extensions.llama_windows_x64 else {
+    let pin = if cfg!(windows) {
+        &registry.extensions.llama_windows_x64
+    } else {
+        &registry.extensions.llama_linux_x64
+    };
+    let Some(preferred) = pin else {
         return Ok(None);
     };
     if registry.schema_version != 2 {
@@ -579,6 +668,10 @@ fn prefer_local_llama(body: &[u8]) -> Result<Option<serde_json::Value>, Box<dyn 
     let Some(package) = preferred_llama_package(preferred, cuda, &capabilities) else {
         return Ok(None);
     };
+    if cuda.is_some() && !cuda_libraries_found() {
+        tracing::warn!("The Unsloth GPU package needs the CUDA 13 libraries on LD_LIBRARY_PATH");
+        return Ok(None);
+    }
     let mut release = preferred_llama_release(preferred, package)?;
     registry
         .extensions
@@ -648,12 +741,16 @@ fn preferred_llama_release(
             .bytes()
             .all(|byte| byte.is_ascii_hexdigit())
         || package.id != "engine"
-        || package.format != "zip"
         || package.size_bytes == 0
         || package.sha256.len() != 64
         || !package.sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
-        || !name.starts_with(&format!("app-{}-windows-x64-", preferred.tag))
-        || !name.ends_with(".zip")
+        || ![("windows", "zip"), ("linux", "tar.gz")]
+            .iter()
+            .any(|(os, format)| {
+                package.format == *format
+                    && name.starts_with(&format!("app-{}-{os}-x64-", preferred.tag))
+                    && name.ends_with(&format!(".{format}"))
+            })
         || !name
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b".-_".contains(&byte))
@@ -697,7 +794,10 @@ fn preferred_llama_release(
 pub(crate) fn prism_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_llama_engine(&fetch_document(client)?, "llama-server-prism")
+    parse_llama_engine(
+        &newest_document(client, "llama-server-prism")?,
+        "llama-server-prism",
+    )
 }
 
 fn local_registry_path() -> Option<std::path::PathBuf> {
@@ -732,6 +832,39 @@ fn fetch_document(client: &reqwest::blocking::Client) -> Result<Vec<u8>, Box<dyn
     )?)
 }
 
+/// The published registry can lag behind the reviewed one built into this program, which the
+/// engine list shows. Installing and updating use the newer of the two.
+fn newest_document(
+    client: &reqwest::blocking::Client,
+    engine: &str,
+) -> Result<Vec<u8>, Box<dyn Error>> {
+    let body = fetch_document(client)?;
+    if local_registry_path().is_some() {
+        return Ok(body);
+    }
+    Ok(newer_document(
+        body,
+        crate::registry_document::ENGINES.as_bytes(),
+        engine,
+    ))
+}
+
+fn newer_document(published: Vec<u8>, bundled: &[u8], engine: &str) -> Vec<u8> {
+    let latest = |body: &[u8]| {
+        let document: serde_json::Value = serde_json::from_slice(body).ok()?;
+        let entry = document["engines"]
+            .as_array()?
+            .iter()
+            .find(|entry| entry["id"] == engine)?;
+        entry["versions"][entry["latest"].as_str()?]["release_number"].as_u64()
+    };
+    match (latest(&published), latest(bundled)) {
+        (Some(published_number), Some(number)) if number > published_number => bundled.to_vec(),
+        // An invalid published document is still reported by whoever parses it.
+        _ => published,
+    }
+}
+
 pub(crate) fn litert_files(
     client: &reqwest::blocking::Client,
 ) -> Result<BTreeMap<String, File>, Box<dyn Error>> {
@@ -745,25 +878,25 @@ pub(crate) fn litert_files(
 pub(crate) fn nemo_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_nemo(&fetch_document(client)?)
+    parse_nemo(&newest_document(client, "nemo-speech")?)
 }
 
 pub(crate) fn audio_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_audio(&fetch_document(client)?)
+    parse_audio(&newest_document(client, "audio-cpp")?)
 }
 
 pub(crate) fn crispasr_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_crispasr(&fetch_document(client)?)
+    parse_crispasr(&newest_document(client, "crispasr")?)
 }
 
 pub(crate) fn sd_release(
     client: &reqwest::blocking::Client,
 ) -> Result<serde_json::Value, Box<dyn Error>> {
-    parse_sd(&fetch_document(client)?)
+    parse_sd(&newest_document(client, "sd-server")?)
 }
 
 pub(crate) fn parse_sd(body: &[u8]) -> Result<serde_json::Value, Box<dyn Error>> {
@@ -1764,6 +1897,40 @@ mod tests {
             release["rune_preselected_asset"],
             release["assets"][0]["name"]
         );
+    }
+    #[test]
+    fn the_newer_registry_decides_the_latest_engine() {
+        let document = |latest: &str| {
+            format!(
+                r#"{{"engines":[{{"id":"a","latest":"{latest}","versions":{{"1":{{"release_number":1}},"2":{{"release_number":2}}}}}}]}}"#
+            )
+            .into_bytes()
+        };
+        let (old, new) = (document("1"), document("2"));
+        assert_eq!(newer_document(old.clone(), &new, "a"), new);
+        assert_eq!(newer_document(new.clone(), &old, "a"), new);
+        assert_eq!(newer_document(old.clone(), &new, "missing"), old);
+        assert_eq!(newer_document(b"broken".to_vec(), &new, "a"), b"broken");
+    }
+
+    #[test]
+    fn unsloth_linux_packages_match_the_windows_release() {
+        let registry: Registry = serde_json::from_str(crate::registry_document::ENGINES).unwrap();
+        let linux = registry.extensions.llama_linux_x64.unwrap();
+        let windows = registry.extensions.llama_windows_x64.unwrap();
+        assert_eq!(linux.tag, windows.tag);
+        assert_eq!(linux.commit, windows.commit);
+        assert_eq!(linux.previous_builds, windows.previous_builds);
+        let gpu = preferred_llama_package(&linux, Some((13, 5)), &["12.0".to_owned()]).unwrap();
+        assert!(gpu.url.ends_with("-linux-x64-cuda13-newer.tar.gz"));
+        // This package has no code for cards older than the RTX 30 series.
+        assert!(preferred_llama_package(&linux, Some((13, 5)), &["7.5".to_owned()]).is_none());
+        for package in [gpu, &linux.cpu] {
+            preferred_llama_release(&linux, package).unwrap();
+        }
+        let mut wrong = gpu.clone();
+        wrong.format = "zip".into();
+        assert!(preferred_llama_release(&linux, &wrong).is_err());
     }
     #[test]
     fn prism_registry_orders_only_matching_build_and_commit() {

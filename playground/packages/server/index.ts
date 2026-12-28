@@ -1,6 +1,10 @@
-const host = '127.0.0.1';
-const port = Number(Bun.env.RUNE_DEMO_PORT ?? 6535);
-const master = new URL(Bun.env.RUNE_MASTER_URL ?? 'http://127.0.0.1:8081');
+import { parseEnv } from 'node:util';
+
+const example = parseEnv(await Bun.file(new URL('../../../.env.example', import.meta.url)).text());
+const setting = (name: string) => Bun.env[name] || example[name];
+const host = setting('RUNE_DEMO_HOST')!;
+const port = Number(setting('RUNE_DEMO_PORT'));
+const master = new URL(Bun.env.RUNE_MASTER_URL || `http://${setting('RUNE_MASTER_HOST')}:${setting('RUNE_MASTER_PORT')}`);
 const apiKey = Bun.env.RUNE_API_KEY;
 const dist = new URL('../web/dist/', import.meta.url);
 const paths = new Set([

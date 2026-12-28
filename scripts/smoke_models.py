@@ -207,9 +207,17 @@ def wait_ready(base, seconds=60):
     return False
 
 
+def default_base_url():
+    config = json.loads((ROOT / "config/server.json").read_text(encoding="utf-8"))
+    server = {**config["bundled_defaults"]["listen"]["worker"], **config["server"]}
+    host = os.environ.get("RUNE_WORKER_HOST") or server["host"]
+    port = os.environ.get("RUNE_WORKER_PORT") or server["port"]
+    return f"http://{host}:{port}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base-url", default="http://127.0.0.1:8080")
+    parser.add_argument("--base-url", default=default_base_url())
     parser.add_argument("--api-key", default=os.environ.get("RUNE_API_KEY", ""))
     parser.add_argument("--catalog", type=Path, default=ROOT / "config/catalog.json")
     parser.add_argument("--only", help="comma-separated model ids")

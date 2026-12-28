@@ -1,29 +1,51 @@
-Open `/dashboard` on Rune Infer master and sign in with the master client key. API activity runs alongside worker management. No separate dashboard server is required.
+Open `/dashboard` on Rune Infer master and sign in with the master client key. Request history runs alongside worker management. No separate dashboard server is required.
 
-Run `bun install --frozen-lockfile` and `bun run dev` in `dashboard/` for local development. Open the printed `/dashboard/` URL. The dev server proxies dashboard calls to `http://127.0.0.1:8081`. Set `RUNE_MASTER_URL` before starting it to use another master.
+Run `bun install --frozen-lockfile` and `bun run dev` in `dashboard/` for local development. Open the printed `/dashboard/` URL. The dev server proxies dashboard calls to `RUNE_MASTER_HOST` and `RUNE_MASTER_PORT` from the checkout's `.env`, or from `.env.example` when unset. Set `RUNE_MASTER_URL` before starting it to use another master.
 
 Cargo builds the dashboard automatically for the master feature using Bun and Node.js. Run `bun run check` to type-check or `bun run build` to generate a standalone `dashboard/dist/`. Docker and native release jobs set `RUNE_DASHBOARD_DIST` to reuse a prebuilt bundle. Keep generated assets out of Git.
 
 ## Addresses
 
 Every tab, model and request has its own address, such as `/dashboard#models/<id>` or
-`/dashboard#activity/<id>`. Reload, Back and copied links return to it. Request numbers
+`/dashboard#api/<id>`. Older addresses still work. Reload, Back and copied links return to it. Request numbers
 start again when the master restarts, so a link to a request lasts only that long.
 
-## Monitor
+## Overview
 
-Monitor is the first page. It shows generation speed, recent requests, how full the
+Overview is the first page. It shows generation speed, recent requests, how full the
 last request's context window was, and the CPU, memory, GPU, disk and network of the
 worker chosen in the sidebar.
 
 The worker measures its own machine every two seconds, starting when somebody opens
-Monitor and stopping 15 minutes after the last look. Nothing is written to disk. GPU
+Overview and stopping 15 minutes after the last look. Nothing is written to disk. GPU
 readings need `nvidia-smi`. A value the machine does not report shows as a dash. On
 macOS only memory is read.
 
 A worker in a container reports what the container can see. With Docker Desktop that
 is its virtual machine, and models on a mounted Windows drive do not count as disk
 reads. GPU readings and the free space of the models drive are the real ones.
+
+## API
+
+This page reads the master's recent authenticated HTTP inference history.
+History lives in memory and resets when the master restarts. Token rates and
+counts appear when the inference engine or upstream provider reports usage.
+
+Select a request to see its prompt and reply, then its measurements, the
+3D inspector and the raw payloads. Only what was reported is listed. The inspector starts
+folded when no layers were recorded. Newer requests are offered above the list and never
+replace the one being read. Anyone with the master client key can read them. Capture stays in memory for up to 64 calls, with up to 8 MiB per body and 64 MiB
+in all; the oldest calls make room. The dashboard marks incomplete and truncated
+bodies.
+
+The inspector reads each payload by its shape, so it needs no per-model setup. It
+draws text, token probabilities, label scores, embeddings, images with boxes, masks and
+segments, audio, timelines, video frames, depth grids and OBJ meshes. Recorded llama.cpp
+layers appear as the decoder stack; what was not recorded is dashed. Drag to orbit,
+pinch or use the buttons to zoom, and click a part to move the panels to it.
+
+The scene draws the first six inputs and outputs, or three on a narrow screen, and says
+how many more there are. The cards show the first 24; the rest are in the raw payload.
 
 ## Workers
 
@@ -37,26 +59,18 @@ What a worker is installing shows above every page, with its progress, speed, ti
 Cancel. The speed is the average of the last ten seconds. A model counts as one
 download, however many files it has; older workers report only the current file.
 
-## Storage
+## Engines
 
-Folders and files are sorted by size. A file with several names on the disk (hard links)
-counts once. Each says which models use it:
+Each row shows the installed version, the latest known one, and what can be done:
 
-- **Used**: a model names it, also in its engine arguments, or the registry lists it for an installed model.
-- **Next to** a model: nothing names it, but it is in that model's folder, and an engine may open it. It cannot be deleted here.
-- **Unfinished download**: a partial file. Installing the model again would continue it.
-- **Not used**: no model in this worker's catalog names it.
+- **Install** fetches the reviewed package. **Update** shows only when the installed version is older.
+  The new version is unpacked and checked beside the old one, and then takes its place. When
+  something fails, the old version stays.
+- **Uninstall** deletes an engine that Rune Infer installed, after the models using it are unloaded.
+- An engine found through a variable such as `SD_SERVER_PATH`, or added by hand, is not changed here.
+  The row says why.
 
-**Not used** lists the last two. Delete asks first, and there is no undo. The worker then
-reads the disk and the catalog again, and refuses when a file changed, a model may need it, or
-an install is running. A worker whose model folder is read-only, as in our Docker setup, cannot
-delete anything, and the page says so.
-
-## Workers that stop answering
-
-A worker is offline when it does not answer, or has not registered for 25 seconds. It
-stays listed with its last contact for 24 hours, or until the master restarts. While it
-is offline its models and engines cannot be changed. The page resumes when it returns.
+Updates work on 64-bit Windows and Linux (x64).
 
 ## Models
 
@@ -73,34 +87,47 @@ share a task, such as music and speech. Sizes are never guessed.
 
 Below 1100 px the details are a view of their own, and Back returns to the same place in the list.
 
-## API activity
+**Install**, **Update** and **Uninstall** are in the details of a model. Update shows when the
+registry lists other files than the installed ones. It downloads and checks the new files first,
+then swaps them and deletes the old ones. Sampling, arguments and other settings are kept. If
+anything fails, the old files and the catalog entry stay as they were. An image adapter is
+updated by uninstalling and installing it.
 
-API activity reads the master's recent authenticated HTTP inference history.
-History lives in memory and resets when the master restarts. Token rates and
-counts appear when the inference engine or upstream provider reports usage.
+These need a model folder the worker can write to. When it is mounted read-only, the buttons are
+off and the page says so.
 
-Select a request in API activity to see its prompt and reply, then its measurements, the
-3D inspector and the raw payloads. Only what was reported is listed. The inspector starts
-folded when no layers were recorded. Newer requests are offered above the list and never
-replace the one being read. Anyone with the master client key can read them. Capture stays in memory for up to 64 calls, with up to 8 MiB per body and 64 MiB
-in all; the oldest calls make room. The dashboard marks incomplete and truncated
-bodies.
+### Files on disk
 
-The inspector reads each payload by its shape, so it needs no per-model setup. It
-draws text, token probabilities, label scores, embeddings, images with boxes, masks and
-segments, audio, timelines, video frames, depth grids and OBJ meshes. Recorded llama.cpp
-layers appear as the decoder stack; what was not recorded is dashed. Drag to orbit,
-pinch or use the buttons to zoom, and click a part to move the panels to it.
+Choose **Files** at the top of the page. Folders and files are sorted by size. A file with several names on the disk (hard links)
+counts once. Each says which models use it:
 
-The scene draws the first six inputs and outputs, or three on a narrow screen, and says
-how many more there are. The cards show the first 24; the rest are in the raw payload.
+- **Used**: a model names it, also in its engine arguments, or the registry lists it for an installed model.
+- **Next to** a model: nothing names it, but it is in that model's folder, and an engine may open it. It cannot be deleted here.
+- **Unfinished download**: a partial file. Installing the model again would continue it.
+- **Not used**: no model in this worker's catalog names it.
+
+**Not used** lists the last two. Delete asks first, and there is no undo. The worker then
+reads the disk and the catalog again, and refuses when a file changed, a model may need it, or
+an install is running. A worker whose model folder is mounted read-only cannot
+delete anything, and the page says so.
+
+## Workers that stop answering
+
+A worker is offline when it does not answer, or has not registered for 25 seconds. It
+stays listed with its last contact for 24 hours, or until the master restarts. While it
+is offline its models and engines cannot be changed. The page resumes when it returns.
 
 ## Logs
 
 The page shows the last 2,000 lines of this master, one per finished request with a link to
 it, and the placements, worker changes and dashboard actions in between. A request that
 fails is a warning, or an error from HTTP 500 up. Requests that still run are not logged
-here; API activity follows them. The master also writes every state change to its own output.
+here; the API page follows them. The master also writes every state change to its own output.
+
+**Clear** empties this list and the log files of every connected worker: `rune-infer.log` and all
+parts of `rune-infer-requests.log`, with the recorded prompts and replies. There is no undo. If a
+worker does not answer or is too old for this, the page names it. The master writes no log file; what
+Docker keeps of its output is cleared by recreating the container.
 
 ## Readability and access
 
@@ -114,7 +141,7 @@ Keep these when changing a page:
   scrollbar of its own, so a narrow card hides its `extra` columns first and then the
   `minor` ones.
 - A row that opens something holds a real link or button for the keyboard.
-- Single-key shortcuts can be turned off under Shortcuts. The choice stays in that browser.
+- There are no single-key shortcuts. Tab, Enter and Escape work as in any page.
 
 ## Decoder layer capture
 
@@ -150,5 +177,5 @@ The observer records one forward pass per request, at the last prompt token:
 It finds tensors by the names llama.cpp gives them. A model that names a part differently
 shows that part as not recorded. A snapshot over 64 KiB is dropped.
 
-In API activity, the 3D inspector then shows the model from the embedding to the output
+On the API page, the 3D inspector then shows the model from the embedding to the output
 head. Click a layer twice to open it.

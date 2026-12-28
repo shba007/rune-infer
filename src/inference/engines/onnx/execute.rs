@@ -38,7 +38,12 @@ impl OnnxEngine {
             }
             InferenceTaskRequest::ImageClassification { image_bytes, .. } => (
                 image_bytes,
-                &[Kind::Classification, Kind::HeadPose, Kind::Gaze],
+                &[
+                    Kind::Classification,
+                    Kind::HeadPose,
+                    Kind::Gaze,
+                    Kind::Score,
+                ],
             ),
             InferenceTaskRequest::ImageSegmentation { image_bytes, .. } => {
                 (image_bytes, &[Kind::SemanticSegmentation])
@@ -94,7 +99,7 @@ impl OnnxEngine {
                         object: "embedding".into(),
                         index: 0,
                         label: None,
-                        embedding: recipe::decode_embedding(&tensors)?,
+                        embedding: recipe::decode_embedding(&tensors, recipe.pooling)?,
                     }],
                     model: self.id.clone(),
                     usage: crate::types::ImageEmbeddingsUsage { total_regions: 1 },
@@ -109,6 +114,10 @@ impl OnnxEngine {
                         (Vec::new(), recipe::decode_head_pose(&rotation))
                     }
                     Kind::Gaze => (Vec::new(), recipe::decode_gaze(&tensors, recipe)?),
+                    Kind::Score => {
+                        let head = self.score_head.as_ref().ok_or("Score weights missing")?;
+                        (Vec::new(), vec![head.score(&tensors)?])
+                    }
                     _ => recipe::decode_classification(&tensors, recipe, top_k.unwrap_or(5))?,
                 };
                 InferenceTaskResponse::Classification(crate::types::ImageClassificationResponse {

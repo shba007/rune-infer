@@ -49,6 +49,53 @@ pub(super) fn encode_matte(matte: image::GrayImage) -> Result<String, Box<dyn Er
     ))
 }
 
+const DETECTION_ROWS: usize = 300;
+const DETECTION_FLOOR: f32 = 0.001;
+const DETECTION_IOU: f32 = 0.7;
+
+/// Turn a raw `84 x anchors` YOLO output (centre boxes, then 80 class scores) into the
+/// `300 x 6` rows (corners, score, class) that exports with built-in selection return.
+/// Unused rows stay zero.
+#[cfg(any(windows, target_os = "linux", test))]
+pub(super) fn select_detections(values: &[f32], anchors: usize) -> Vec<f32> {
+    let at = |channel: usize, anchor: usize| values[channel * anchors + anchor];
+    let mut candidates: Vec<[f32; 6]> = (0..anchors)
+        .filter_map(|anchor| {
+            let (class, score) = (0..80)
+                .map(|class| (class, at(4 + class, anchor)))
+                .max_by(|a, b| a.1.total_cmp(&b.1))?;
+            let (cx, cy, w, h) = (at(0, anchor), at(1, anchor), at(2, anchor), at(3, anchor));
+            (score >= DETECTION_FLOOR && w > 0.0 && h > 0.0).then_some([
+                cx - w / 2.0,
+                cy - h / 2.0,
+                cx + w / 2.0,
+                cy + h / 2.0,
+                score,
+                class as f32,
+            ])
+        })
+        .collect();
+    candidates.sort_by(|a, b| b[4].total_cmp(&a[4]));
+    let area = |b: &[f32; 6]| (b[2] - b[0]) * (b[3] - b[1]);
+    let mut kept: Vec<[f32; 6]> = Vec::new();
+    for a in candidates {
+        let repeated = kept.iter().any(|b| {
+            let overlap = (a[2].min(b[2]) - a[0].max(b[0])).max(0.0)
+                * (a[3].min(b[3]) - a[1].max(b[1])).max(0.0);
+            a[5] == b[5] && overlap > DETECTION_IOU * (area(&a) + area(b) - overlap)
+        });
+        if !repeated {
+            kept.push(a);
+            if kept.len() == DETECTION_ROWS {
+                break;
+            }
+        }
+    }
+    let mut rows = kept.concat();
+    rows.resize(DETECTION_ROWS * 6, 0.0);
+    rows
+}
+
 pub(super) fn decode_detections(
     values: &[f32],
     w: u32,
@@ -565,4 +612,36 @@ pub(super) fn decode_semantic(
         ),
         classes,
     ))
+}
+
+#[cfg(test)]
+mod selection_tests {
+    #[test]
+    fn raw_detections_keep_the_best_box_per_object_and_class() {
+        let anchors = 4;
+        let mut values = vec![0.0; 84 * anchors];
+        // Two overlapping people, one dog in the same place, one person far away.
+        for (anchor, (cx, class, score)) in [
+            (50.0, 0, 0.8),
+            (51.0, 0, 0.9),
+            (50.0, 16, 0.7),
+            (300.0, 0, 0.6),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            for (channel, value) in [cx, 50.0, 40.0, 40.0].into_iter().enumerate() {
+                values[channel * anchors + anchor] = value;
+            }
+            values[(4 + class) * anchors + anchor] = score;
+        }
+        let rows = super::select_detections(&values, anchors);
+        assert_eq!(rows.len(), 300 * 6);
+        assert_eq!(rows[..6], [31.0, 30.0, 71.0, 70.0, 0.9, 0.0]);
+        assert_eq!((rows[10], rows[11]), (0.7, 16.0));
+        assert_eq!((rows[16], rows[17]), (0.6, 0.0));
+        assert!(rows[18..].iter().all(|value| *value == 0.0));
+        let decoded = super::decode_detections(&rows, 640, 640, 1.0, 0, 0, 0.0).unwrap();
+        assert_eq!(decoded.len(), 3);
+    }
 }

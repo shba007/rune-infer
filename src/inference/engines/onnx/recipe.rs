@@ -15,7 +15,9 @@ use std::path::Path;
 
 mod arcface;
 mod dense_face;
+mod score;
 pub(super) use dense_face::DenseFace;
+pub(super) use score::ScoreHead;
 
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -33,6 +35,19 @@ pub enum Kind {
     AgeGender,
     /// UV correspondences and relative depth for a single cropped face.
     DenseFaceLandmarks,
+    /// Image embedding followed by reviewed linear layers that give one score.
+    Score,
+}
+
+/// Which values of the first output form the embedding.
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Pooling {
+    /// The whole output.
+    #[default]
+    All,
+    /// The first token of a `1 x tokens x width` output.
+    FirstToken,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -45,6 +60,9 @@ pub enum Fit {
     Letterbox,
     #[serde(rename = "centered-letterbox")]
     CenteredLetterbox,
+    /// Keep the aspect ratio and cut the centre; `crop` is the part kept of the short side.
+    #[serde(rename = "center-crop")]
+    CenterCrop,
 }
 
 #[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
@@ -60,6 +78,9 @@ fn zeros() -> [f32; 3] {
 }
 fn ones() -> [f32; 3] {
     [1.0; 3]
+}
+fn one() -> f32 {
+    1.0
 }
 fn byte_scale() -> f32 {
     1.0 / 255.0
@@ -109,6 +130,13 @@ pub struct Recipe {
     pub labels: Vec<String>,
     #[serde(default)]
     pub fit: Fit,
+    /// Part of the largest centred crop that is kept (`fit` = `center-crop`).
+    #[serde(default = "one")]
+    pub crop: f32,
+    #[serde(default)]
+    pub pooling: Pooling,
+    #[serde(default)]
+    pub score: Option<score::Settings>,
     #[serde(default)]
     pub arcface_alignment: bool,
     /// Face detection: feature-map strides, in output order.
@@ -193,6 +221,20 @@ impl Recipe {
         if let Some(settings) = &recipe.dense_face {
             settings.validate()?;
         }
+        if let Some(settings) = &recipe.score {
+            settings.validate()?;
+        }
+        if (recipe.kind == Kind::Score) != recipe.score.is_some() {
+            return Err("A score recipe requires score settings".into());
+        }
+        if !(recipe.crop > 0.0 && recipe.crop <= 1.0)
+            || (recipe.crop != 1.0 && !matches!(recipe.fit, Fit::CenterCrop))
+        {
+            return Err("crop must be above 0 and at most 1, with fit center-crop".into());
+        }
+        if recipe.pooling != Pooling::All && recipe.kind != Kind::Embedding {
+            return Err("pooling requires an embedding recipe".into());
+        }
         if (recipe.kind == Kind::DenseFaceLandmarks) != recipe.dense_face.is_some()
             || (recipe.kind == Kind::DenseFaceLandmarks
                 && (w != h || !matches!(recipe.fit, Fit::Stretch)))
@@ -210,6 +252,30 @@ impl Recipe {
             .as_ref()
             .map(|settings| DenseFace::load(settings, model_path))
             .transpose()
+    }
+
+    pub(super) fn load_score(
+        &self,
+        model_path: &Path,
+    ) -> Result<Option<ScoreHead>, Box<dyn Error>> {
+        self.score
+            .as_ref()
+            .map(|settings| ScoreHead::load(settings, model_path))
+            .transpose()
+    }
+
+    /// The one task this kind of model serves.
+    pub fn task(&self) -> &'static str {
+        match self.kind {
+            Kind::Embedding => "image-to-embedding",
+            Kind::Classification | Kind::HeadPose | Kind::Gaze | Kind::Score => {
+                "image-to-classification"
+            }
+            Kind::SemanticSegmentation => "image-to-segmentation",
+            Kind::FaceDetection | Kind::AgeGender | Kind::DenseFaceLandmarks => {
+                "image-to-detection"
+            }
+        }
     }
 
     pub fn channels(&self) -> usize {
@@ -328,6 +394,21 @@ fn prepare_crop(source: &image::RgbImage, recipe: &Recipe) -> (Vec<u8>, f32) {
             image::imageops::resize(source, tw, th, image::imageops::FilterType::Triangle),
             1.0,
         ),
+        Fit::CenterCrop => {
+            let scale = (tw as f32 / w as f32).max(th as f32 / h as f32) / recipe.crop;
+            let cw = ((tw as f32 / scale).round() as u32).clamp(1, w);
+            let ch = ((th as f32 / scale).round() as u32).clamp(1, h);
+            let cut = image::imageops::crop_imm(source, (w - cw) / 2, (h - ch) / 2, cw, ch);
+            (
+                image::imageops::resize(
+                    &cut.to_image(),
+                    tw,
+                    th,
+                    image::imageops::FilterType::CatmullRom,
+                ),
+                scale,
+            )
+        }
         Fit::Letterbox | Fit::CenteredLetterbox => {
             let scale = (tw as f32 / w as f32).min(th as f32 / h as f32);
             let nw = ((w as f32 * scale).round() as u32).clamp(1, tw);
@@ -446,17 +527,27 @@ pub fn decode_age_and_gender(
     })
 }
 
-/// First output, flattened and scaled to unit length.
-pub fn decode_embedding(tensors: &[Tensor]) -> Result<Vec<f32>, Box<dyn Error>> {
+/// First output (or its first token), flattened and scaled to unit length.
+pub fn decode_embedding(tensors: &[Tensor], pooling: Pooling) -> Result<Vec<f32>, Box<dyn Error>> {
     let first = tensors.first().ok_or("ONNX returned no outputs")?;
-    if first.data.is_empty() {
+    let data = match (pooling, first.shape.as_slice()) {
+        (Pooling::All, _) => first.data.as_slice(),
+        (Pooling::FirstToken, [1, _, width]) => first
+            .data
+            .get(..*width)
+            .ok_or("ONNX returned an incomplete embedding")?,
+        (Pooling::FirstToken, shape) => {
+            return Err(format!("ONNX embedding has no tokens: {shape:?}").into());
+        }
+    };
+    if data.is_empty() {
         return Err("ONNX returned an empty embedding".into());
     }
-    let norm = first.data.iter().map(|v| v * v).sum::<f32>().sqrt();
+    let norm = data.iter().map(|v| v * v).sum::<f32>().sqrt();
     Ok(if norm > 0.0 {
-        first.data.iter().map(|v| v / norm).collect()
+        data.iter().map(|v| v / norm).collect()
     } else {
-        first.data.clone()
+        data.to_vec()
     })
 }
 
@@ -1021,8 +1112,11 @@ mod tests {
 
     #[test]
     fn embeddings_are_unit_length() {
-        let embedding =
-            decode_embedding(&parse_tensors(&framed(&[(&[1, 2], &[3.0, 4.0])])).unwrap()).unwrap();
+        let embedding = decode_embedding(
+            &parse_tensors(&framed(&[(&[1, 2], &[3.0, 4.0])])).unwrap(),
+            Pooling::All,
+        )
+        .unwrap();
         assert!((embedding[0] - 0.6).abs() < 1e-6 && (embedding[1] - 0.8).abs() < 1e-6);
     }
 
@@ -1074,6 +1168,55 @@ mod tests {
             ["bg", "skin"]
         );
         assert!(decode_segmentation(&tensors[..0], &recipe, 4, 2).is_err());
+    }
+
+    #[test]
+    fn first_token_pooling_reads_one_token_and_needs_a_token_axis() {
+        let tokens = Tensor {
+            shape: vec![1, 2, 2],
+            data: vec![3.0, 4.0, 9.0, 9.0],
+        };
+        let embedding = decode_embedding(&[tokens], Pooling::FirstToken).unwrap();
+        assert!((embedding[0] - 0.6).abs() < 1e-6 && (embedding[1] - 0.8).abs() < 1e-6);
+        assert_eq!(embedding.len(), 2);
+        let flat = Tensor {
+            shape: vec![1, 2],
+            data: vec![3.0, 4.0],
+        };
+        assert!(decode_embedding(&[flat], Pooling::FirstToken).is_err());
+    }
+
+    #[test]
+    fn center_crop_keeps_the_middle_and_refuses_other_fits() {
+        let recipe = Recipe::parse(&serde_json::json!({
+            "kind": "embedding", "input_size": [8, 8], "fit": "center-crop", "crop": 0.5,
+        }))
+        .unwrap();
+        // Red borders, blue centre: the kept half of the 32-pixel short side is all blue.
+        let picture = image::RgbImage::from_fn(64, 32, |x, y| {
+            if (20..44).contains(&x) && (4..28).contains(&y) {
+                image::Rgb([0, 0, 255])
+            } else {
+                image::Rgb([255, 0, 0])
+            }
+        });
+        let (bytes, scale) = prepare_crop(&picture, &recipe);
+        assert_eq!(scale, 0.5);
+        let values: Vec<f32> = bytes
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect();
+        assert!(values[..64].iter().all(|v| *v == 0.0));
+        assert!(values[128..].iter().all(|v| (*v - 1.0).abs() < 1e-6));
+        for bad in [
+            serde_json::json!({"kind": "embedding", "input_size": [8, 8], "crop": 0.5}),
+            serde_json::json!({"kind": "score", "input_size": [8, 8]}),
+            serde_json::json!({"kind": "head-pose", "input_size": [8, 8], "pooling": "first-token"}),
+        ] {
+            assert!(Recipe::parse(&bad).is_err());
+        }
     }
 
     #[test]

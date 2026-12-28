@@ -8,9 +8,10 @@ bun install
 bun --env-file=../.env run start
 ```
 
-Open `http://127.0.0.1:6535`. The demo uses `http://127.0.0.1:8081` for the
-master by default. Set `RUNE_MASTER_URL` for another loopback listener or
-`RUNE_DEMO_PORT` for another demo port. The API key stays in the Bun server.
+Open `http://127.0.0.1:6535`. The demo uses `http://127.0.0.1:4202` for the
+master by default. These come from
+`RUNE_DEMO_HOST`, `RUNE_DEMO_PORT`, `RUNE_MASTER_HOST` and `RUNE_MASTER_PORT`, or from
+`.env.example` when unset. Set `RUNE_MASTER_URL` for another loopback listener. The API key stays in the Bun server.
 
 The playground has one composer for text and up to two images. Choose a preset
 and press **Run** to audit an incident, answer from ranked troubleshooting notes,

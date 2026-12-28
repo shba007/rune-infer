@@ -14,7 +14,7 @@ mod validation;
 pub use install::{download_for_cli, download_from_folder_for_cli, install, install_observed};
 pub(crate) use install::{
     model_install_lock, model_install_root, move_no_replace, read_regular, regular_dir,
-    rename_no_replace, write_new,
+    rename_no_replace, update_available, update_observed, write_new,
 };
 use validation::validate_model;
 pub(crate) use validation::{bundle_path, valid_model_id, validate_install_path};
@@ -246,7 +246,8 @@ impl LocalModel {
         if canonical_local_model_id(&self.id) == target_id {
             return Some(self.clone());
         }
-        for v in &self.variants {
+        // A variant without files of its own must not get the files of this model.
+        for v in self.variants.iter().filter(|v| v.versions.is_some()) {
             if canonical_local_model_id(&v.id) == target_id {
                 let mut m = self.clone();
                 m.id = v.id.clone();

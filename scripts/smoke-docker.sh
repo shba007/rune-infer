@@ -12,6 +12,12 @@ export RUNE_WORKER_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_REGISTRATION_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_MASTER_BIND_ADDRESS=127.0.0.1
 export RUNE_MASTER_PUBLISH_PORT=0
+export RUNE_HEALTHCHECK_HOST=127.0.0.1
+export RUNE_MASTER_SERVICE_HOST=master
+export RUNE_WORKER_SERVICE_HOST=worker
+export RUNE_MASTER_PORT=4202
+export RUNE_WORKER_PORT=8080
+master_url=http://$RUNE_HEALTHCHECK_HOST:$RUNE_MASTER_PORT
 export RUNE_MASTER_CONFIG_MOUNT=./config/docker/master
 export RUNE_WORKER_DOCKER_TARGET=worker-runtime
 export RUNE_WORKER_CONFIG_MOUNT=worker-config
@@ -41,7 +47,7 @@ wait_for_worker() {
   local expected=$1 attempt response
   for ((attempt=0; attempt<30; attempt++)); do
     if response=$(compose exec -T master curl -fsS --max-time 5 \
-      -H "Authorization: Bearer $RUNE_MASTER_API_KEY" http://127.0.0.1:8080/v1/workers) \
+      -H "Authorization: Bearer $RUNE_MASTER_API_KEY" "$master_url"/v1/workers) \
       && [[ $response == *"$expected"* ]]; then
       return
     fi
@@ -52,12 +58,12 @@ wait_for_worker() {
 }
 
 compose up --no-build --wait --wait-timeout 90 -d
-wait_for_worker '"http://worker:8080/"'
+wait_for_worker "\"http://$RUNE_WORKER_SERVICE_HOST:$RUNE_WORKER_PORT/\""
 for path in dashboard dashboard/activity.js dashboard/activity.css; do
-  compose exec -T master curl -fsS --max-time 10 "http://127.0.0.1:8080/$path" >/dev/null
+  compose exec -T master curl -fsS --max-time 10 "$master_url/$path" >/dev/null
 done
 catalog=$(compose exec -T master curl -fsS --max-time 15 \
-  -H "Authorization: Bearer $RUNE_MASTER_API_KEY" http://127.0.0.1:8080/v1/dashboard/state)
+  -H "Authorization: Bearer $RUNE_MASTER_API_KEY" "$master_url"/v1/dashboard/state)
 for id in ben3-fp32 birefnet-matting depth-anything-v2-small; do
   [[ $catalog == *"\"id\":\"$id\""* ]] || { echo "Missing $id in dashboard" >&2; exit 1; }
 done
@@ -67,11 +73,11 @@ smoke build worker
 smoke up --no-build --wait --wait-timeout 90 -d
 wait_for_worker '"docker-smoke"'
 auth_status=$(compose exec -T master curl -sS -o /dev/null -w '%{http_code}' \
-  http://127.0.0.1:8080/v1/models)
+  "$master_url"/v1/models)
 test "$auth_status" = 401
 compose exec -T master curl --fail-with-body --silent --show-error --max-time 20 \
   -H "Authorization: Bearer $RUNE_MASTER_API_KEY" \
   -H 'Content-Type: application/json' \
   --data '{"model":"docker-smoke","messages":[{"role":"user","content":"ping"}],"max_tokens":8}' \
-  http://127.0.0.1:8080/v1/chat/completions | grep -F 'docker-worker-ok' >/dev/null
+  "$master_url"/v1/chat/completions | grep -F 'docker-worker-ok' >/dev/null
 echo 'Both images built. Worker registered and served a chat completion through the authenticated master.'

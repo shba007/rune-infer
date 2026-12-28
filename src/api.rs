@@ -204,6 +204,10 @@ pub fn create_router(state: AppState) -> Router {
                 .delete(management::cancel_model_download)
                 .layer(DefaultBodyLimit::max(1_100_000)),
         )
+        .route(
+            "/management/logs",
+            axum::routing::delete(management::clear_logs),
+        )
         .route("/management/transfers", get(management::transfers))
         .route(
             "/management/transfers/{id}",

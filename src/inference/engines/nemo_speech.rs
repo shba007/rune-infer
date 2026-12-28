@@ -250,7 +250,7 @@ impl NemoSpeechEngine {
 
         if !exe_path.exists() {
             if let Some(nested) = download::find_executable_recursive(&base_dir, exe_name) {
-                let _ = std::fs::copy(&nested, &exe_path);
+                download::expose_program(&nested, &exe_path);
             }
         }
 
@@ -352,7 +352,7 @@ impl NemoSpeechEngine {
 
         if !exe_path.exists() {
             if let Some(nested) = download::find_executable_recursive(&base_dir, exe_name) {
-                let _ = std::fs::copy(&nested, &exe_path);
+                download::expose_program(&nested, &exe_path);
             }
         }
 

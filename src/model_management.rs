@@ -29,6 +29,12 @@ pub struct Candidate {
     #[serde(default)]
     pub tasks: Vec<String>,
     pub params: Option<u64>,
+    /// It is installed with other files than the registry lists now.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub update: bool,
+    /// Why this worker can neither add nor delete model files.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<String>,
 }
 
 #[derive(Clone, Default, Serialize)]
@@ -194,6 +200,8 @@ fn candidates_from_registry(
                         .as_ref()
                         .map_or_else(Vec::new, |entry| entry.tasks.clone()),
                     params: (params > 0).then_some(params),
+                    update: false,
+                    locked: None,
                 },
             ))
         })
@@ -306,6 +314,7 @@ pub(crate) struct DownloadSelection {
     pub(crate) revision: String,
     pub(crate) manifest: String,
     pub(crate) directory: Option<std::path::PathBuf>,
+    pub(crate) update: bool,
 }
 impl Downloads {
     pub fn status(&self) -> Status {
@@ -365,6 +374,7 @@ impl Downloads {
                 revision,
                 manifest: reviewed_manifest,
                 directory: None,
+                update: false,
             },
         )
     }
@@ -384,6 +394,7 @@ impl Downloads {
             revision,
             manifest: reviewed_manifest,
             directory,
+            update,
         } = selection;
         if directory
             .as_ref()
@@ -405,7 +416,7 @@ impl Downloads {
                     .into(),
             );
         }
-        self.start_selected(root, server, catalog, model, directory)
+        self.start_selected(root, server, catalog, model, directory, update)
     }
 
     fn start_selected(
@@ -415,6 +426,7 @@ impl Downloads {
         catalog: std::path::PathBuf,
         model: crate::model_registry::LocalModel,
         directory: Option<std::path::PathBuf>,
+        update: bool,
     ) -> Result<(), String> {
         let id = model.id.clone();
         let mut slot = self.cancel.lock().unwrap_or_else(|e| e.into_inner());
@@ -473,15 +485,27 @@ impl Downloads {
                     }
                 };
                 state.lock().unwrap_or_else(|e| e.into_inner()).phase = "downloading".into();
-                crate::model_registry::install_observed(
-                    &model,
-                    &root,
-                    &server,
-                    &catalog,
-                    cancel.clone(),
-                    report(state.clone()),
-                )
-                .map_err(|e| format!("Model installation failed: {e:#}"))?;
+                if update {
+                    crate::model_registry::update_observed(
+                        &model,
+                        &root,
+                        &server,
+                        &catalog,
+                        cancel.clone(),
+                        report(state.clone()),
+                    )
+                    .map_err(|e| format!("Model update failed: {e:#}"))?;
+                } else {
+                    crate::model_registry::install_observed(
+                        &model,
+                        &root,
+                        &server,
+                        &catalog,
+                        cancel.clone(),
+                        report(state.clone()),
+                    )
+                    .map_err(|e| format!("Model installation failed: {e:#}"))?;
+                }
                 if cancel.load(Ordering::Relaxed) {
                     return Err("Installation cancelled".into());
                 }
@@ -598,6 +622,7 @@ mod tests {
                         revision: candidate.revision.clone(),
                         manifest: candidate.manifest.clone(),
                         directory: Some(root.join("empty-source")),
+                        update: false,
                     },
                 )
                 .unwrap();

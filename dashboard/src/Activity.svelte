@@ -112,23 +112,13 @@
     copied = true;
     setTimeout(() => copied = false, 1500);
   }
-
-  function moveSelection(event: KeyboardEvent, index: number) {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    const next = filtered[index + (event.key === 'ArrowDown' ? 1 : -1)];
-    if (!next) return;
-    event.preventDefault();
-    go('activity', next.id, true);
-    const root = (event.currentTarget as HTMLElement).getRootNode() as Document | ShadowRoot;
-    root.getElementById(`request-${next.id}`)?.focus();
-  }
 </script>
 
 
 <main>
     <header class="page-head">
       <div>
-        <h1>API activity <span class="pill"><i class={`dot ${error ? 'failed' : paused ? 'limited' : ready ? 'live' : ''}`}></i>{error ? 'Connection issue' : paused ? 'Paused' : ready ? 'Live' : 'Connecting'}</span></h1>
+        <h1>API <span class="pill"><i class={`dot ${error ? 'failed' : paused ? 'limited' : ready ? 'live' : ''}`}></i>{error ? 'Connection issue' : paused ? 'Paused' : ready ? 'Live' : 'Connecting'}</span></h1>
         <p>Watch requests arrive and look inside each one.</p>
       </div>
       <div class="tools">
@@ -164,10 +154,9 @@
       <div class="request-workspace">
         <div class="request-list" aria-label="Request history">
           {#if fresh}<button class="fresh" onclick={() => go('activity', filtered[0].id)}>{fresh} new {fresh === 1 ? 'request' : 'requests'} · Show newest</button>{/if}
-          {#each filtered as record, index (record.id)}
+          {#each filtered as record (record.id)}
             <button id={`request-${record.id}`} class="request-row" class:chosen={selectedId === record.id}
-              aria-pressed={selectedId === record.id} onclick={() => go('activity', record.id)}
-              onkeydown={(event) => moveSelection(event, index)}>
+              aria-pressed={selectedId === record.id} onclick={() => go('activity', record.id)}>
               <span class="request-title"><i class={`dot ${outcome(record, contextOf(record)).tone}`}></i><strong>{record.endpoint}</strong><time>{clock(record)}</time></span>
               <span class="request-model">{#if record.model}<span class="logo" style={logoStyle(record.model)} aria-hidden="true"></span>{/if}{record.model ?? 'No model named'}</span>
               <span class="request-meta">{[outcome(record, contextOf(record)).label, record.status !== 200 && record.status, record.latency_ms !== null && duration(record.latency_ms), record.tokens_per_second !== null && speed(record.tokens_per_second)].filter(Boolean).join(' · ')}</span>

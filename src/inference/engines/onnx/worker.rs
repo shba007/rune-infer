@@ -422,6 +422,15 @@ pub fn worker(runtime: &Path, model: &Path, cpu: bool) -> anyhow::Result<()> {
             0
         };
         let (shape, values) = outputs[index].try_extract_tensor::<f32>()?;
+        if profile == Profile::Detection
+            && let [1, 84, anchors] = shape[..]
+        {
+            let rows = super::decode::select_detections(values, usize::try_from(anchors)?);
+            let encoded: Vec<u8> = rows.iter().flat_map(|value| value.to_le_bytes()).collect();
+            stdout.write_all(&encoded)?;
+            stdout.flush()?;
+            continue;
+        }
         let expected: &[i64] = match profile {
             Profile::Detection => &[1, 300, 6],
             Profile::Pose => &[1, POSE_CHANNELS as i64, POSE_ANCHORS as i64],

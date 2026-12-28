@@ -8262,6 +8262,12 @@
       }
     },
     "release_dates": {
+      "whisper-cpp": {
+        "v1.9.6": "2026-11-23"
+      },
+      "woof": {
+        "v0.2.2": "2026-11-07"
+      },
       "llama-server": {
         "b11960": "2026-10-28",
         "b12027": "2026-11-01",
@@ -8545,6 +8551,48 @@
             "size_bytes": 573652626,
             "sha256": "3ae416c46b6daf3ffab4fd9d9a254963729542374d13312b1d3da6037c15a215"
           }
+        }
+      }
+    },
+    "llama_linux_x64": {
+      "tag": "b13656-mix-4a00bd3",
+      "build": 13656,
+      "commit": "4ceeb58a80a53d6cf7318bd61f6b359c6be234e5",
+      "release_number": 10,
+      "previous_builds": {
+        "12651": 4,
+        "12776": 5,
+        "12966": 6,
+        "13029": 7,
+        "13146": 8,
+        "13171": 9
+      },
+      "cpu": {
+        "id": "engine",
+        "format": "tar.gz",
+        "url": "https://github.com/unslothai/llama.cpp/releases/download/b13656-mix-4a00bd3/app-b13656-mix-4a00bd3-linux-x64-cpu.tar.gz",
+        "size_bytes": 20168833,
+        "sha256": "767419efdb082eccabff78be94a3e5b5501ac29ba45160a67afb570edd8863f5"
+      },
+      "cuda": {
+        "toolkit": [
+          13,
+          3
+        ],
+        "compute_capabilities": [
+          "8.6",
+          "8.9",
+          "9.0",
+          "10.0",
+          "10.3",
+          "12.0"
+        ],
+        "package": {
+          "id": "engine",
+          "format": "tar.gz",
+          "url": "https://github.com/unslothai/llama.cpp/releases/download/b13656-mix-4a00bd3/app-b13656-mix-4a00bd3-linux-x64-cuda13-newer.tar.gz",
+          "size_bytes": 421149415,
+          "sha256": "04919f3bb1d8c3687899a09ac0837212781b0049a486a74da4c89c41265f9425"
         }
       }
     },

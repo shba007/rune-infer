@@ -1,4 +1,4 @@
-use super::install::install_with;
+use super::install::{install_with, place_with};
 use super::validation::validate_bundle;
 use super::*;
 use sha2::{Digest, Sha256};
@@ -261,6 +261,8 @@ fn fixture_bytes(file: &File) -> &'static [u8] {
         b"\x02\0\0\0\0\0\0\0{}"
     } else if file.filename.ends_with(".npz") {
         b"PK\x03\x04fixture"
+    } else if file.filename.ends_with(".cact") {
+        b"\x84\x2a\xe1\x05fixture"
     } else if file.filename.ends_with(".basalt") {
         &BASALT_HEADER
     } else {
@@ -1646,4 +1648,130 @@ fn moving_without_the_rename_flag_never_replaces_a_target() {
     move_without_flag(&path("bundle"), &path("published")).unwrap();
     assert_eq!(read("published/engine"), "binary");
     std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn updating_a_model_replaces_its_file_and_keeps_settings() {
+    let (root, old, bytes) = fixture();
+    let server = root.join("config/server.json");
+    let catalog = root.join("config/catalog.json");
+    let path = install_with(&old, &root, &server, &catalog, |_, path| {
+        std::fs::write(path, bytes)?;
+        Ok(())
+    })
+    .unwrap();
+    let mut document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+    document["models"][0]["sampling"]["temperature"] = serde_json::json!(0.25);
+    std::fs::write(&catalog, document.to_string()).unwrap();
+    let installed = |catalog: &std::path::Path| {
+        let file: crate::schema::CatalogFile =
+            serde_json::from_slice(&std::fs::read(catalog).unwrap()).unwrap();
+        assert_eq!(file.models.len(), 1);
+        crate::config::ModelConfig::try_from(file.models[0].clone()).unwrap()
+    };
+    assert!(!update_available(&old, &installed(&catalog)));
+
+    let fresh = b"GGUF a newer upload of the model";
+    let mut new = old.clone();
+    let file = &mut new.versions.get_mut(&new.latest).unwrap().files[0];
+    file.sha256 = hex::encode(Sha256::digest(fresh));
+    file.size_bytes = fresh.len() as u64;
+    assert!(update_available(&new, &installed(&catalog)));
+    // A damaged file is replaced the same way.
+    std::fs::write(&path, b"GGUF cut off").unwrap();
+    assert!(update_available(&old, &installed(&catalog)));
+    std::fs::write(&path, bytes).unwrap();
+    // Installing never replaces a file, and a failed update leaves everything as it was.
+    assert!(install_with(&new, &root, &server, &catalog, |_, _| Ok(())).is_err());
+    let before = std::fs::read(&catalog).unwrap();
+    assert!(
+        place_with(&new, &root, &server, &catalog, true, |_, path| {
+            std::fs::write(path, b"GGUF damaged")?;
+            Ok(())
+        })
+        .is_err()
+    );
+    // The catalog changes after the files were swapped, so the swap is undone.
+    assert!(
+        place_with(&new, &root, &server, &catalog, true, |_, path| {
+            std::fs::write(path, fresh)?;
+            std::fs::write(&catalog, [before.as_slice(), b" "].concat())?;
+            Ok(())
+        })
+        .is_err()
+    );
+    assert_eq!(std::fs::read(&path).unwrap(), bytes);
+    std::fs::write(&catalog, &before).unwrap();
+
+    let updated = place_with(&new, &root, &server, &catalog, true, |_, path| {
+        std::fs::write(path, fresh)?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(updated, path);
+    assert_eq!(std::fs::read(&path).unwrap(), fresh);
+    let entry = installed(&catalog);
+    assert!(!update_available(&new, &entry));
+    assert_eq!(entry.size_bytes, Some(fresh.len() as u64));
+    let document: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&catalog).unwrap()).unwrap();
+    assert_eq!(document["models"][0]["sampling"]["temperature"], 0.25);
+    let names: Vec<_> = std::fs::read_dir(path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .filter(|name| name != ".rune-model-install.lock")
+        .collect();
+    assert_eq!(names, [path.file_name().unwrap().to_str().unwrap()]);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn an_update_to_a_renamed_file_removes_the_old_one() {
+    let (root, old, bytes) = fixture();
+    let server = root.join("config/server.json");
+    let catalog = root.join("config/catalog.json");
+    let write = |_: &File, path: &std::path::Path| {
+        std::fs::write(path, bytes)?;
+        Ok(())
+    };
+    let first = install_with(&old, &root, &server, &catalog, write).unwrap();
+    let mut new = old.clone();
+    new.catalog.as_mut().unwrap().local.path = None;
+    let folder = first.parent().unwrap();
+    let models = root.join("models").canonicalize().unwrap();
+    let folder = folder.strip_prefix(&models).unwrap();
+    new.install_dir = Some(folder.to_string_lossy().replace('\\', "/"));
+    new.versions.get_mut(&new.latest).unwrap().files[0].filename = "renamed.gguf".into();
+    let second = place_with(&new, &root, &server, &catalog, true, write).unwrap();
+    assert!(second.ends_with("renamed.gguf") && second.is_file());
+    assert!(!first.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn a_variant_without_its_own_files_is_not_installable() {
+    let models = bundled().unwrap();
+    let ids = models.iter().flat_map(|model| {
+        let own = model.id.as_str();
+        let variants = model.variants.iter().map(|variant| variant.id.as_str());
+        variants.filter(move |id| *id != own)
+    });
+    for id in ids {
+        let Some(resolved) = resolve_installable_model(&models, id) else {
+            continue;
+        };
+        assert!(
+            models.iter().any(|model| {
+                model.id == id
+                    || model
+                        .variants
+                        .iter()
+                        .any(|variant| variant.id == id && variant.versions.is_some())
+            }),
+            "{id} would install the files of {}",
+            resolved.name
+        );
+    }
+    assert!(resolve_installable_model(&models, "glintr100-arcface").is_none());
 }

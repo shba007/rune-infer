@@ -7,6 +7,7 @@ use std::path::Path;
 #[serde(deny_unknown_fields)]
 pub(crate) struct Defaults {
     server: ServerConfig,
+    listen: ListenDefaults,
     proxy_rate_limits: RateLimitConfig,
     pub(crate) registry: RegistryDefaults,
     pub(crate) downloads: DownloadDefaults,
@@ -86,6 +87,84 @@ pub(crate) struct TrellisDefaults {
     pub max_image_dimension: u32,
     pub max_input_image_bytes: usize,
     pub max_glb_bytes: u64,
+}
+
+#[derive(Deserialize)]
+struct ListenDefaults {
+    master: ListenAddress,
+    worker: ListenAddress,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct ListenAddress {
+    pub host: String,
+    pub port: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Master,
+    Worker,
+}
+
+impl Role {
+    /// The address that `setup` writes: the environment, then the bundled defaults.
+    pub fn setup_address(self) -> anyhow::Result<ListenAddress> {
+        let listen = &defaults().listen;
+        let fallback = match self {
+            Self::Master => &listen.master,
+            Self::Worker => &listen.worker,
+        };
+        self.resolve(None, None, fallback.clone(), |name| {
+            std::env::var(name).ok()
+        })
+    }
+
+    /// The address to listen on: command line, then the environment, then server.json.
+    pub fn listen_address(
+        self,
+        host: Option<&str>,
+        port: Option<u16>,
+        server: &ServerConfig,
+    ) -> anyhow::Result<ListenAddress> {
+        let configured = ListenAddress {
+            host: server.host.clone(),
+            port: server.port,
+        };
+        self.resolve(host, port, configured, |name| std::env::var(name).ok())
+    }
+
+    fn resolve(
+        self,
+        host: Option<&str>,
+        port: Option<u16>,
+        fallback: ListenAddress,
+        env: impl Fn(&str) -> Option<String>,
+    ) -> anyhow::Result<ListenAddress> {
+        let (host_name, port_name) = match self {
+            Self::Master => ("RUNE_MASTER_HOST", "RUNE_MASTER_PORT"),
+            Self::Worker => ("RUNE_WORKER_HOST", "RUNE_WORKER_PORT"),
+        };
+        let env = |name| {
+            env(name)
+                .map(|value| value.trim().to_owned())
+                .filter(|value| !value.is_empty())
+        };
+        let port = match (port, env(port_name)) {
+            (Some(port), _) => port,
+            (None, Some(value)) => value
+                .parse()
+                .map_err(|_| anyhow::anyhow!("{port_name} must be a TCP port, not '{value}'"))?,
+            (None, None) => fallback.port,
+        };
+        Ok(ListenAddress {
+            host: host
+                .map(str::to_owned)
+                .or_else(|| env(host_name))
+                .unwrap_or(fallback.host),
+            port,
+        })
+    }
 }
 
 pub(crate) fn defaults() -> &'static Defaults {
@@ -1623,6 +1702,35 @@ mod tests {
     use crate::schema::ModelEntry;
 
     #[test]
+    fn listen_address_prefers_command_line_then_environment_then_config() {
+        let file = ListenAddress {
+            host: "file".into(),
+            port: 1,
+        };
+        let env = |name: &str| match name {
+            "RUNE_MASTER_HOST" => Some("env".to_owned()),
+            "RUNE_MASTER_PORT" => Some(" 2 ".to_owned()),
+            "RUNE_WORKER_PORT" => Some(String::new()),
+            _ => None,
+        };
+        let master = |host, port| Role::Master.resolve(host, port, file.clone(), env).unwrap();
+        assert_eq!(
+            (master(None, None).host.as_str(), master(None, None).port),
+            ("env", 2)
+        );
+        let flags = master(Some("flag"), Some(3));
+        assert_eq!((flags.host.as_str(), flags.port), ("flag", 3));
+        assert_eq!(
+            Role::Worker.resolve(None, None, file.clone(), env).unwrap(),
+            file
+        );
+        let error = Role::Master
+            .resolve(None, None, file.clone(), |_| Some("http".into()))
+            .unwrap_err();
+        assert!(error.to_string().contains("RUNE_MASTER_PORT"));
+    }
+
+    #[test]
     fn local_context_is_the_exact_configured_value() {
         for (configured, advertised) in [(65536, 8192), (8192, 65536)] {
             let entry = serde_json::from_value::<ModelEntry>(serde_json::json!({
@@ -1647,6 +1755,7 @@ mod tests {
         let server_file: crate::schema::ServerFile =
             serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
         assert_eq!(server_file.bundled_defaults.as_ref(), Some(raw_defaults()));
+        assert_ne!(defaults().listen.master, defaults().listen.worker);
         let encoded = serde_json::to_value(server_file).unwrap();
         assert_eq!(&encoded["bundled_defaults"], raw_defaults());
         assert_eq!(

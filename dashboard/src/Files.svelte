@@ -3,8 +3,8 @@
   import { bytes, host, shown } from './types';
   import type { StorageEntry, View } from './management-types';
 
-  let { view, onscan, ondelete }: {
-    view: View; onscan: () => void;
+  let { view, ondelete }: {
+    view: View;
     ondelete: (entry: StorageEntry, files: number, why: string) => void;
   } = $props();
 
@@ -84,13 +84,8 @@
     for (const button of table?.querySelectorAll('button') ?? []) if (button.dataset.folder === left) button.focus();
   }
 
-  export function press(event: KeyboardEvent) {
-    if (event.key === 'r') onscan();
-    else if (event.key === 'Escape' && !idle && level.at.length) void leave();
-  }
-
   const summary = $derived.by(() => {
-    if (!storage.entries.length) return 'Files the models use on disk';
+    if (!storage.entries.length) return storage.error ? 'Could not be read' : storage.loaded ? 'None' : 'Reading the disk…';
     const parts = [`${bytes(sum(storage.entries))} in ${storage.entries.length} ${storage.entries.length === 1 ? 'item' : 'items'}`];
     if (free.length) parts.push(`${bytes(sum(free))} not used by any model`);
     if (storage.skipped) parts.push(`${storage.skipped} could not be read`);
@@ -98,18 +93,15 @@
   });
 </script>
 
-<header class="page-head">
-  <div><h1>Storage</h1><p id="sto-status">{summary}</p></div>
-  <div class="tools">
-    {#if judged}
-      <div class="seg" role="group" aria-label="Files">
-        <button aria-pressed={!idle} onclick={() => idle = false}>All files</button>
-        <button aria-pressed={idle} onclick={() => idle = true}>Not used</button>
-      </div>
-    {/if}
-    <button id="sto-rescan" class="icon" aria-label="Scan again" title="Scan again" disabled={!view.ready || storage.reading} onclick={onscan}><svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path d="M17.7 6.300A8 8 0 1 0 19.800 14h-2.200A6 6 0 1 1 16.200 7.800L13 11h7V4z" /></svg></button>
+<p class="dim mb-3">{summary}</p>
+{#if judged}
+  <div class="tools my-3">
+    <div class="seg" role="group" aria-label="Files">
+      <button aria-pressed={!idle} onclick={() => idle = false}>All files</button>
+      <button aria-pressed={idle} onclick={() => idle = true}>Not used</button>
+    </div>
   </div>
-</header>
+{/if}
 {#if storage.error && storage.entries.length}<p class="warn mb-3" role="status">Could not scan again: {storage.error} Showing the last list.</p>{/if}
 {#if idle && judged && rows.length}
   <p class="dim mb-3 max-w-[110ch]">No model in the catalog of this worker names these files. Files beside a model stay out of this list, because an engine may open them.{locked ? ' This worker cannot write to its model folder, so delete them on the machine itself.' : ''}</p>

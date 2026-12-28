@@ -33,6 +33,12 @@ struct Extensions<'a> {
     onnx: ModelMetadata<'a>,
 }
 
+impl ModelMetadata<'_> {
+    pub(super) fn profile(&self, id: &str) -> Option<Profile> {
+        self.profiles.get(id).copied()
+    }
+}
+
 pub(super) fn data() -> &'static ModelMetadata<'static> {
     static DATA: LazyLock<ModelMetadata<'static>> = LazyLock::new(|| {
         let registry: BundledRegistry<'_> = serde_json::from_str(crate::registry_document::MODELS)

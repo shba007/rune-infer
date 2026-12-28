@@ -1,7 +1,7 @@
 name: Development
 values:
   - key: base_url
-    value: "http://127.0.0.1:8081"
+    value: "http://127.0.0.1:4202"
     enabled: true
     type: default
     description: "Native master: run `rune-infer-worker serve` and `cargo serve`."
@@ -21,7 +21,7 @@ values:
     type: default
     description: "Worker key. Keep it as a local value."
   - key: live_ws_url
-    value: "ws://127.0.0.1:8081"
+    value: "ws://127.0.0.1:4202"
     enabled: true
     type: default
   - key: chat_model
@@ -37,7 +37,7 @@ values:
     enabled: true
     type: default
   - key: image_model
-    value: "minimax-h3-image-33.1b-q3-k-m"
+    value: "minimax-h3-image-sakura-33.1b-q3-k-m"
     enabled: true
     type: default
   - key: video_model
