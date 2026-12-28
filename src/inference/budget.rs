@@ -560,7 +560,13 @@ pub(crate) fn required_vram(model: &ModelConfig, server: &ServerConfig) -> u64 {
     use crate::config::EngineKind;
     let on_gpu = match model.engine_plan().first() {
         Some(EngineKind::Onnx) => cfg!(windows),
-        Some(EngineKind::Gnm | EngineKind::Litert | EngineKind::Needle | EngineKind::Encoder)
+        Some(
+            EngineKind::Gnm
+            | EngineKind::Litert
+            | EngineKind::Needle
+            | EngineKind::Woof
+            | EngineKind::Encoder,
+        )
         | None => false,
         Some(_) => true,
     };

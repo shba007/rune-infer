@@ -16,6 +16,7 @@ pub mod sherpa_onnx;
 pub(crate) mod speech;
 pub(crate) mod trellis;
 pub mod whisper;
+pub(crate) mod woof;
 
 pub(crate) mod update;
 

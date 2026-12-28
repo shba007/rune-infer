@@ -83,8 +83,8 @@
       }
     },
     {
-      "id": "kandinsky-imagesr-2.0-4b-bf16",
-      "name": "Kandinsky ImageSR 2.0",
+      "id": "kandinsky-imagesr-2.0-4b-q8-0",
+      "name": "Kandinsky ImageSR 2.0 Q8",
       "description": "Tiled 2x and 4x image super-resolution. Requires sd-cli with Kandinsky ImageSR DGL support.",
       "capabilities": [
         "Image Upscale"
@@ -97,12 +97,14 @@
       ],
       "local": {
         "params": 4000000000,
-        "bits_per_weight": 16,
+        "bits_per_weight": 8.5,
         "gpu_layers": 99,
-        "path": "D:/Projects/Public/rune/code-models/kandinskylab/Kandinsky-ImageSR-2.0/kandinsky-imagesr-2.0.safetensors"
+        "path": "D:/Projects/Public/rune/code-models/kandinskylab/Kandinsky-ImageSR-2.0-GGUF/Kandinsky-ImageSR-2.0-x1-Q8_0.gguf"
       },
       "extra": {
-        "vae_path": "D:/Projects/Public/rune/code-models/kandinskylab/Kandinsky-ImageSR-2.0/flux-vae.safetensors"
+        "vae_path": "D:/Projects/Public/rune/code-models/kandinskylab/Kandinsky-ImageSR-2.0/flux-vae.safetensors",
+        "sha256": "4e56a9da4e37f0114283d2a62bdcf240a7047a3e2252d9fd73568b8f4aff5ac7",
+        "size_bytes": 4243504000
       }
     },
     {
@@ -2823,6 +2825,182 @@
             "notes": "Card table; the card's eval metadata gives 6.32 dated 2025-08-04; original-precision weights"
           }
         ]
+      }
+    },
+    {
+      "id": "sov-transcribe-1-q4-k-m",
+      "name": "SOV-Transcribe-1",
+      "description": "Salesforce speech to text for English, French, German, Spanish, Italian, Portuguese and Dutch. Converted locally from the published weights",
+      "capabilities": [
+        "Multilingual",
+        "Punctuation"
+      ],
+      "tasks": [
+        "audio-to-text"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 8192,
+      "sampling": {},
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/salesforce-sovereign-intelligence/SOV-Transcribe-1-GGUF/SOV-Transcribe-1-Q4_K_M.gguf",
+        "params": 25200000000,
+        "bits_per_weight": 5.32,
+        "context_length": 8192,
+        "gpu_layers": 99,
+        "args": "--cpu-moe --reasoning off"
+      },
+      "audio_operations": {
+        "transcription": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "1.1.1-dev (build 13171, commit 7e35f9827)"
+            }
+          ]
+        }
+      },
+      "extra": {
+        "mmproj_path": "D:/Projects/Public/rune/code-models/salesforce-sovereign-intelligence/SOV-Transcribe-1-GGUF/mmproj-SOV-Transcribe-1-F16.gguf"
+      }
+    },
+    {
+      "id": "hyperflow-h3-flash-13.7b-q4-k-m",
+      "name": "HyperFlow H3 Flash",
+      "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+      "capabilities": [
+        "Video Generation"
+      ],
+      "tasks": [
+        "text-to-video"
+      ],
+      "engine": [
+        "sd-server"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/VideoRebirthAI/hyperflow-h3-flash/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+        "params": 13700000000,
+        "bits_per_weight": 5.3,
+        "context_length": -1,
+        "gpu_layers": 99,
+        "args": "--sigmas hyperflow-h3-flash-6 --backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+      },
+      "extra": {
+        "audio_vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-GGUF/minimax_h3_audio_vae_fp32.safetensors",
+        "default_cfg_scale": 1,
+        "default_sample_method": "euler",
+        "default_steps": 6,
+        "max_resolution": "640x384 (up to 1344x768)",
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-GGUF/minimax_h3_video_vae_fp16.safetensors"
+      }
+    },
+    {
+      "id": "minimax-h3-fl2va-ud-q2-k-xl",
+      "name": "MiniMax H3",
+      "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+      "capabilities": [
+        "Video Generation"
+      ],
+      "tasks": [
+        "text-to-video"
+      ],
+      "engine": [
+        "sd-server"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-GGUF/minimax_h3_fl2va_pruned-UD-Q2_K_XL.gguf",
+        "context_length": -1,
+        "gpu_layers": 99,
+        "args": "--backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+      },
+      "extra": {
+        "audio_vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-GGUF/minimax_h3_audio_vae_fp32.safetensors",
+        "default_cfg_scale": 1,
+        "default_sample_method": "euler",
+        "default_steps": 8,
+        "max_resolution": "640x384 (up to 1344x768)",
+        "text_encoder_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-Image-GGUF/qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+        "vae_path": "D:/Projects/Public/rune/code-models/unsloth/MiniMax-H3-GGUF/minimax_h3_video_vae_fp16.safetensors"
+      }
+    },
+    {
+      "id": "underdog-woof",
+      "name": "Underdog Woof",
+      "description": "Small English text to speech for the CPU with the voices juno and mira. Voice by Underdog Woof (underdog.ai); free for non-commercial use only",
+      "capabilities": [
+        "Speech Generation"
+      ],
+      "tasks": [
+        "text-to-audio"
+      ],
+      "engine": [
+        "woof"
+      ],
+      "max_context_length": null,
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/ConwayResearch/Underdog-Woof/woof_int8.npz",
+        "context_length": -1,
+        "gpu_layers": 0,
+        "args": ""
+      },
+      "audio_operations": {
+        "speech_generation": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "woof",
+              "version": "woof-rs 0.2.2"
+            }
+          ]
+        }
+      },
+      "extra": {
+        "sha256": "d895fbbe84b8f4f461e3e94ab48b1164353b1988ce8d365f5aa8263d0de1203e",
+        "size_bytes": 40595426
+      }
+    },
+    {
+      "id": "fish-audio-drama-3-35b-q4-k-m",
+      "name": "Fish Audio Drama 3",
+      "description": "Mixture-of-experts text to speech in 83 languages with up to 16 speakers and written cues such as [laughs]",
+      "capabilities": [
+        "Speech Generation",
+        "Multilingual"
+      ],
+      "tasks": [
+        "text-to-audio"
+      ],
+      "engine": [
+        "llama-server"
+      ],
+      "max_context_length": 4096,
+      "sampling": {},
+      "local": {
+        "path": "D:/Projects/Public/rune/code-models/ggml-org/drama-3-GGUF/drama-3-Q4_K_M.gguf",
+        "params": 35000000000,
+        "bits_per_weight": 4.7,
+        "context_length": 4096,
+        "gpu_layers": 99,
+        "args": "--cpu-moe"
+      },
+      "audio_operations": {
+        "speech_generation": {
+          "status": "supported",
+          "verified_with": [
+            {
+              "engine": "llama-server",
+              "version": "1.1.1-dev (build 13171, commit 7e35f9827)"
+            }
+          ]
+        }
+      },
+      "extra": {
+        "mmproj_path": "D:/Projects/Public/rune/code-models/ggml-org/drama-3-GGUF/mmproj-drama-3-BF16.gguf"
       }
     },
     {

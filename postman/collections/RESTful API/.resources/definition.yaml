@@ -25,7 +25,7 @@ variables:
   grounding_model: ""
   image_embedding_model: ""
   ocr_model: "paddleocr-vl-1.6-0.9b-bf16"
-  upscale_model: "kandinsky-imagesr-2.0-4b-bf16"
+  upscale_model: "kandinsky-imagesr-2.0-4b-q8-0"
   restoration_model: ""
   style_model: ""
   nlu_model: mmbert32k-intent-classifier-merged

@@ -713,6 +713,7 @@ pub enum EngineKind {
     Encoder,
     Keyhole,
     Needle,
+    Woof,
 }
 
 impl EngineKind {
@@ -735,6 +736,7 @@ impl EngineKind {
             EngineKind::Encoder => "encoder",
             EngineKind::Keyhole => "keyhole",
             EngineKind::Needle => "needle",
+            EngineKind::Woof => "woof",
         }
     }
 }

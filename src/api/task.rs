@@ -13,6 +13,7 @@ pub(super) struct Requirements {
     operation: &'static str,
     llama_audio_error: Option<&'static str>,
     audiocpp_error: Option<&'static str>,
+    woof_error: Option<&'static str>,
     sd_edit_error: Option<&'static str>,
     onnx_detection_error: Option<&'static str>,
     onnx_pose_error: Option<&'static str>,
@@ -101,6 +102,7 @@ impl Requirements {
             operation,
             llama_audio_error: None,
             audiocpp_error: None,
+            woof_error: None,
             sd_edit_error: None,
             onnx_detection_error: None,
             onnx_pose_error: None,
@@ -198,6 +200,7 @@ impl Requirements {
         requirements.llama_audio_error =
             crate::inference::engines::llama_server::audio::validate_task(task).err();
         requirements.audiocpp_error = crate::inference::engines::audio::validate_task(task).err();
+        requirements.woof_error = crate::inference::engines::woof::validate_task(task).err();
         requirements.sd_edit_error =
             crate::inference::engines::sd_server::edit::validate_task(task).err();
         requirements.onnx_detection_error =
@@ -494,6 +497,7 @@ impl Requirements {
                 Needle => {
                     self.operation == "chat" && self.inputs.iter().all(|input| *input == "text")
                 }
+                Woof => self.operation == "speech",
                 Encoder => false,
                 SpeechCpp => {
                     return refuse(
@@ -545,6 +549,15 @@ impl Requirements {
             }
             if engine == AudioCpp
                 && let Some(message) = self.audiocpp_error
+            {
+                return refuse(
+                    StatusCode::BAD_REQUEST,
+                    "engine_audio_option_unsupported",
+                    message.into(),
+                );
+            }
+            if engine == Woof
+                && let Some(message) = self.woof_error
             {
                 return refuse(
                     StatusCode::BAD_REQUEST,

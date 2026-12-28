@@ -444,6 +444,11 @@ impl ModelRegistry {
                 crate::inference::engines::llama_server::LlamaServerEngine::keyhole(model)?,
             ));
         }
+        if kind == EngineKind::Woof {
+            return Ok(Arc::new(crate::inference::engines::woof::WoofEngine::new(
+                model,
+            )?));
+        }
         if kind == EngineKind::Basalt {
             return Ok(Arc::new(
                 crate::inference::engines::basalt::BasaltEngine::new(model)?,

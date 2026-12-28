@@ -127,6 +127,7 @@ pub fn install_engine(engine: EngineKind) -> Result<PathBuf, String> {
         EngineKind::WhisperCpp => WhisperCppEngine::ensure_binary_installed(),
         EngineKind::Keyhole => crate::inference::engines::llama_server::keyhole::ensure_installed(),
         EngineKind::Needle => NeedleEngine::ensure_binary_installed(),
+        EngineKind::Woof => crate::inference::engines::woof::binary(),
         EngineKind::Basalt => crate::inference::engines::basalt::ensure_binary_installed(),
         EngineKind::SpeechCpp => crate::inference::engines::speech::ensure_binary_installed(),
         EngineKind::TrellisCpp => crate::inference::engines::trellis::ensure_binary_installed(),

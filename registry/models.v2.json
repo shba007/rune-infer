@@ -343,6 +343,55 @@
   ],
   "local_models": [
     {
+      "id": "kandinsky-imagesr-2.0-4b-q8-0",
+      "name": "Kandinsky ImageSR 2.0 Q8",
+      "description": "Tiled 2x and 4x image super-resolution. Requires sd-cli with Kandinsky ImageSR DGL support.",
+      "license": "MIT",
+      "source_url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-GGUF",
+      "engine": "sd-server",
+      "format": "gguf",
+      "capabilities": [
+        "Image Upscale"
+      ],
+      "hardware_mode": "any",
+      "install_dir": "kandinskylab/Kandinsky-ImageSR-2.0-GGUF",
+      "latest": "0bbbd2f4d6bdd2bb80b8c5151a0a95ab7b05023c",
+      "versions": {
+        "0bbbd2f4d6bdd2bb80b8c5151a0a95ab7b05023c": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "Kandinsky-ImageSR-2.0-x1-Q8_0.gguf",
+              "size_bytes": 4243504000,
+              "sha256": "4e56a9da4e37f0114283d2a62bdcf240a7047a3e2252d9fd73568b8f4aff5ac7",
+              "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0-GGUF/resolve/0bbbd2f4d6bdd2bb80b8c5151a0a95ab7b05023c/Kandinsky-ImageSR-2.0-x1-Q8_0.gguf"
+            },
+            {
+              "id": "vae",
+              "filename": "flux-vae.safetensors",
+              "size_bytes": 167666902,
+              "sha256": "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3",
+              "url": "https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/resolve/8282a763d733ca85c05ec239f0b8056b8248c0bd/vae/diffusion_pytorch_model.safetensors"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "image-to-image"
+        ],
+        "capabilities": [
+          "Image Upscale"
+        ],
+        "local": {
+          "params": 4000000000,
+          "bits_per_weight": 8.5,
+          "gpu_layers": 99
+        }
+      }
+    },
+    {
       "id": "kandinsky-imagesr-2.0-4b-bf16",
       "name": "Kandinsky ImageSR 2.0",
       "description": "Tiled 2x and 4x image super-resolution. Requires sd-cli with Kandinsky ImageSR DGL support.",
@@ -970,17 +1019,17 @@
         "Vision"
       ],
       "install_dir": "nokeepai/Qwen4-35B-A3B-Unbound-Basalt",
-      "latest": "379b092470d8424b25ec62049c96654acb3dac1f",
+      "latest": "0412d7834fa30198394f09c96f38318ba9b437d5",
       "versions": {
-        "379b092470d8424b25ec62049c96654acb3dac1f": {
-          "release_number": 1,
+        "0412d7834fa30198394f09c96f38318ba9b437d5": {
+          "release_number": 2,
           "files": [
             {
               "id": "model",
               "filename": "Qwen4-35B-A3B-Unbound-NVFP4.basalt",
               "size_bytes": 34384265959,
-              "sha256": "5cbfb2aba314fc95888a42e55f51942cabee3f11578f1cbbf7d2b26c0bf7f6ec",
-              "url": "https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt/resolve/379b092470d8424b25ec62049c96654acb3dac1f/Qwen4-35B-A3B-Unbound-NVFP4.basalt"
+              "sha256": "68ac06616b077ab8672b28d4c258fc2a2562acf55e62c54cfa10f2e6d1c8c2b8",
+              "url": "https://huggingface.co/nokeepai/Qwen4-35B-A3B-Unbound-Basalt/resolve/0412d7834fa30198394f09c96f38318ba9b437d5/Qwen4-35B-A3B-Unbound-NVFP4.basalt"
             }
           ]
         }
@@ -4920,17 +4969,17 @@
       ],
       "hardware_mode": "cpu",
       "install_dir": "google/gnm-v3",
-      "latest": "3.0",
+      "latest": "76f76c8ecdb506e1ac5970d0d88338d2b8f61555",
       "versions": {
-        "3.0": {
-          "release_number": 1,
+        "76f76c8ecdb506e1ac5970d0d88338d2b8f61555": {
+          "release_number": 2,
           "files": [
             {
               "id": "model",
               "filename": "gnm_head.npz",
-              "url": "https://huggingface.co/google/gnm-v3/resolve/c01e90d298d82301f9fd18f54806be751775cb7c/v3_0/gnm_head.npz",
-              "size_bytes": 53328601,
-              "sha256": "61d78bbfb4ad8e0b38495804a4caef3214d3df00f8c3f68761e63b41ce3747eb"
+              "url": "https://huggingface.co/google/gnm-v3/resolve/76f76c8ecdb506e1ac5970d0d88338d2b8f61555/v3_0/gnm_head.npz",
+              "size_bytes": 53302951,
+              "sha256": "2c2a86cfcc511bc636af4f1b5467b36c78fc0af36f9d65f72e28bb69ae62159d"
             }
           ]
         }
@@ -7563,17 +7612,17 @@
               ]
             }
           ],
-          "latest": "e36610ac69b5262e914a52635324050bee8f1ad2",
+          "latest": "b0cc520b36ebcf0434a97184224a670677379895",
           "versions": {
-            "e36610ac69b5262e914a52635324050bee8f1ad2": {
-              "release_number": 1,
+            "b0cc520b36ebcf0434a97184224a670677379895": {
+              "release_number": 2,
               "files": [
                 {
                   "id": "model",
                   "filename": "voxcpm2-q8_0.gguf",
-                  "size_bytes": 2955000480,
-                  "sha256": "c8e01ab4416011e12a28f24ede298a1aa5ce64b43f8e8aaad53b1e2fe7c96432",
-                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/e36610ac69b5262e914a52635324050bee8f1ad2/VoxCPM2-GGUF/voxcpm2-q8_0.gguf"
+                  "size_bytes": 2955007488,
+                  "sha256": "8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72",
+                  "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/VoxCPM2-GGUF/voxcpm2-q8_0.gguf"
                 }
               ]
             }
@@ -7606,17 +7655,17 @@
         }
       ],
       "install_dir": "openbmb/voxcpm2",
-      "latest": "e36610ac69b5262e914a52635324050bee8f1ad2",
+      "latest": "b0cc520b36ebcf0434a97184224a670677379895",
       "versions": {
-        "e36610ac69b5262e914a52635324050bee8f1ad2": {
-          "release_number": 1,
+        "b0cc520b36ebcf0434a97184224a670677379895": {
+          "release_number": 2,
           "files": [
             {
               "id": "model",
               "filename": "voxcpm2-q8_0.gguf",
-              "size_bytes": 2955000480,
-              "sha256": "c8e01ab4416011e12a28f24ede298a1aa5ce64b43f8e8aaad53b1e2fe7c96432",
-              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/e36610ac69b5262e914a52635324050bee8f1ad2/VoxCPM2-GGUF/voxcpm2-q8_0.gguf"
+              "size_bytes": 2955007488,
+              "sha256": "8df1faf274e1bdeedef1fd9ddd6aba6632536f66f2e080991d2352af35ceef72",
+              "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/b0cc520b36ebcf0434a97184224a670677379895/VoxCPM2-GGUF/voxcpm2-q8_0.gguf"
             }
           ]
         }
@@ -8278,17 +8327,17 @@
               ]
             }
           ],
-          "latest": "main",
+          "latest": "58d8e0bac8c2736b9c646388752d7b6bf4564a8e",
           "versions": {
-            "main": {
-              "release_number": 1,
+            "58d8e0bac8c2736b9c646388752d7b6bf4564a8e": {
+              "release_number": 2,
               "files": [
                 {
                   "id": "model",
                   "filename": "drama-3-Q4_K_M.gguf",
-                  "size_bytes": 20556053760,
-                  "sha256": "5b727d669a7a555713403b7f6d744402dafd6fd37154f0fe834a5310548a8b34",
-                  "url": "https://huggingface.co/ggml-org/drama-3-GGUF/resolve/b11e7887a6cca16f1aa06a2555ece8ad38dad37f/drama-3-Q4_K_M.gguf"
+                  "size_bytes": 20556066368,
+                  "sha256": "c50650deadf8291feac08d242df507737c06a366807bb4eff6e78bbf7464ebfe",
+                  "url": "https://huggingface.co/ggml-org/drama-3-GGUF/resolve/58d8e0bac8c2736b9c646388752d7b6bf4564a8e/drama-3-Q4_K_M.gguf"
                 }
               ]
             }
@@ -9891,7 +9940,7 @@
                   "id": "model",
                   "filename": "ace-step-1.5-turbo-q8_0.gguf",
                   "size_bytes": 6185468096,
-                  "sha256": "",
+                  "sha256": "1f0015f81c10a1182531e6207c7aeaa060b8cad3470a2f88daa3cb74ed636e63",
                   "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/ACE-Step1.5-GGUF/turbo/ace-step-1.5-turbo-q8_0.gguf"
                 }
               ]
@@ -11211,17 +11260,17 @@
               ]
             }
           ],
-          "latest": "0d33d9692b4b26212297240d87b0d4719aa4fd06",
+          "latest": "52838251db242ddd8e8d0118de36c71006d7c397",
           "versions": {
-            "0d33d9692b4b26212297240d87b0d4719aa4fd06": {
-              "release_number": 1,
+            "52838251db242ddd8e8d0118de36c71006d7c397": {
+              "release_number": 2,
               "files": [
                 {
                   "id": "model",
                   "filename": "qwen-image-edit-2511-Q3_K_L.gguf",
                   "size_bytes": 10581408352,
-                  "sha256": "0b21b582014f62aa183d58987d5cf734fc00ed2d17fe8deef11b995806c11423",
-                  "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/0d33d9692b4b26212297240d87b0d4719aa4fd06/qwen-image-edit-2511-Q3_K_L.gguf"
+                  "sha256": "b11f4df3ce1d11e8462f1c15b669c4d3c60f6a4f014fcab9234706cd2cb78a19",
+                  "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/52838251db242ddd8e8d0118de36c71006d7c397/qwen-image-edit-2511-Q3_K_L.gguf"
                 },
                 {
                   "id": "vae",
@@ -11306,17 +11355,17 @@
         }
       ],
       "install_dir": "qwen/qwen-image-edit-2511",
-      "latest": "0d33d9692b4b26212297240d87b0d4719aa4fd06",
+      "latest": "52838251db242ddd8e8d0118de36c71006d7c397",
       "versions": {
-        "0d33d9692b4b26212297240d87b0d4719aa4fd06": {
-          "release_number": 1,
+        "52838251db242ddd8e8d0118de36c71006d7c397": {
+          "release_number": 2,
           "files": [
             {
               "id": "model",
               "filename": "qwen-image-edit-2511-Q3_K_L.gguf",
               "size_bytes": 10581408352,
-              "sha256": "0b21b582014f62aa183d58987d5cf734fc00ed2d17fe8deef11b995806c11423",
-              "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/0d33d9692b4b26212297240d87b0d4719aa4fd06/qwen-image-edit-2511-Q3_K_L.gguf"
+              "sha256": "b11f4df3ce1d11e8462f1c15b669c4d3c60f6a4f014fcab9234706cd2cb78a19",
+              "url": "https://huggingface.co/unsloth/Qwen-Image-Edit-2511-GGUF/resolve/52838251db242ddd8e8d0118de36c71006d7c397/qwen-image-edit-2511-Q3_K_L.gguf"
             },
             {
               "id": "vae",
@@ -11889,6 +11938,315 @@
               "notes": "Card table; the card's eval metadata gives 6.32 dated 2025-08-04; original-precision weights"
             }
           ]
+        }
+      }
+    },
+    {
+      "family": "MiniMax H3",
+      "id": "hyperflow-h3-flash-13.7b-q4-k-m",
+      "name": "HyperFlow H3 Flash",
+      "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+      "release_date": "2026-11-04",
+      "license": "MiniMax Community License",
+      "source_url": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash",
+      "param_count": "13.7B",
+      "engine": "sd-server",
+      "format": "gguf",
+      "capabilities": [
+        "Video Generation"
+      ],
+      "hardware_mode": "any",
+      "quantizations": [
+        {
+          "name": "Q4_K_M",
+          "recommended": true,
+          "bits_per_weight": 5.3,
+          "size_bytes": 9053456480,
+          "note": "Tested on a 16 GB GPU at 640x384"
+        }
+      ],
+      "variants": [
+        {
+          "param_count": "13.7B",
+          "id": "hyperflow-h3-flash-13.7b-q4-k-m",
+          "name": "HyperFlow H3 Flash",
+          "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+          "params": 13700000000,
+          "quantizations": [
+            {
+              "name": "Q4_K_M",
+              "recommended": true,
+              "bits_per_weight": 5.3,
+              "size_bytes": 9053456480,
+              "note": "Tested on a 16 GB GPU at 640x384"
+            }
+          ],
+          "install_dir": "VideoRebirthAI/hyperflow-h3-flash",
+          "latest": "6834923e1a9ca4d15a2349a622b6677bea1404cb",
+          "versions": {
+            "6834923e1a9ca4d15a2349a622b6677bea1404cb": {
+              "release_number": 1,
+              "files": [
+                {
+                  "id": "model",
+                  "filename": "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+                  "size_bytes": 9053456480,
+                  "sha256": "ee251661dffdebfa4a8c2555d2967b642f0efe9f2e350830a6e5c691935e23c3",
+                  "url": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash/resolve/6834923e1a9ca4d15a2349a622b6677bea1404cb/fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"
+                },
+                {
+                  "id": "text_encoder",
+                  "filename": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+                  "size_bytes": 13102161024,
+                  "sha256": "a8ccadccd57ef34c838ffb8a7da8368bb554721b2760274a1d3b0df63960b997",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/qwen3vl_32b_minimax_h3-Q2_K_M.gguf"
+                },
+                {
+                  "id": "vae",
+                  "filename": "minimax_h3_video_vae_fp16.safetensors",
+                  "size_bytes": 5207808496,
+                  "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_video_vae_fp16.safetensors"
+                },
+                {
+                  "id": "audio_vae",
+                  "filename": "minimax_h3_audio_vae_fp32.safetensors",
+                  "size_bytes": 605254808,
+                  "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_audio_vae_fp32.safetensors"
+                }
+              ]
+            }
+          },
+          "catalog": {
+            "tasks": [
+              "text-to-video"
+            ],
+            "capabilities": [
+              "Video Generation"
+            ],
+            "local": {
+              "params": 13700000000,
+              "bits_per_weight": 5.3,
+              "gpu_layers": 99,
+              "args": "--sigmas hyperflow-h3-flash-6 --backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+            },
+            "extra": {
+              "default_cfg_scale": 1,
+              "default_sample_method": "euler",
+              "default_steps": 6,
+              "max_resolution": "640x384 (up to 1344x768)"
+            }
+          }
+        }
+      ],
+      "install_dir": "VideoRebirthAI/hyperflow-h3-flash",
+      "latest": "6834923e1a9ca4d15a2349a622b6677bea1404cb",
+      "versions": {
+        "6834923e1a9ca4d15a2349a622b6677bea1404cb": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf",
+              "size_bytes": 9053456480,
+              "sha256": "ee251661dffdebfa4a8c2555d2967b642f0efe9f2e350830a6e5c691935e23c3",
+              "url": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash/resolve/6834923e1a9ca4d15a2349a622b6677bea1404cb/fl2va_gguf/minimax_h3_fl2va_hyperflow_flash_14b-Q4_K_M.gguf"
+            },
+            {
+              "id": "text_encoder",
+              "filename": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+              "size_bytes": 13102161024,
+              "sha256": "a8ccadccd57ef34c838ffb8a7da8368bb554721b2760274a1d3b0df63960b997",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/qwen3vl_32b_minimax_h3-Q2_K_M.gguf"
+            },
+            {
+              "id": "vae",
+              "filename": "minimax_h3_video_vae_fp16.safetensors",
+              "size_bytes": 5207808496,
+              "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_video_vae_fp16.safetensors"
+            },
+            {
+              "id": "audio_vae",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "size_bytes": 605254808,
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_audio_vae_fp32.safetensors"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-video"
+        ],
+        "capabilities": [
+          "Video Generation"
+        ],
+        "local": {
+          "params": 13700000000,
+          "bits_per_weight": 5.3,
+          "gpu_layers": 99,
+          "args": "--sigmas hyperflow-h3-flash-6 --backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+        },
+        "extra": {
+          "default_cfg_scale": 1,
+          "default_sample_method": "euler",
+          "default_steps": 6,
+          "max_resolution": "640x384 (up to 1344x768)"
+        }
+      }
+    },
+    {
+      "family": "MiniMax H3",
+      "id": "minimax-h3-fl2va-ud-q2-k-xl",
+      "name": "MiniMax H3",
+      "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+      "release_date": "2026-08-07",
+      "license": "MiniMax Community License",
+      "source_url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF",
+      "param_count": "Base",
+      "engine": "sd-server",
+      "format": "gguf",
+      "capabilities": [
+        "Video Generation"
+      ],
+      "hardware_mode": "any",
+      "quantizations": [
+        {
+          "name": "UD-Q2_K_XL",
+          "recommended": true,
+          "bits_per_weight": 3,
+          "size_bytes": 8063029344,
+          "note": "Tested on a 16 GB GPU at 640x384"
+        }
+      ],
+      "variants": [
+        {
+          "param_count": "Base",
+          "id": "minimax-h3-fl2va-ud-q2-k-xl",
+          "name": "MiniMax H3",
+          "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+          "quantizations": [
+            {
+              "name": "UD-Q2_K_XL",
+              "recommended": true,
+              "bits_per_weight": 3,
+              "size_bytes": 8063029344,
+              "note": "Tested on a 16 GB GPU at 640x384"
+            }
+          ],
+          "install_dir": "unsloth/MiniMax-H3-GGUF",
+          "latest": "babc040eff0084465460ead58fdb8ec44296f8dd",
+          "versions": {
+            "babc040eff0084465460ead58fdb8ec44296f8dd": {
+              "release_number": 1,
+              "files": [
+                {
+                  "id": "model",
+                  "filename": "minimax_h3_fl2va_pruned-UD-Q2_K_XL.gguf",
+                  "size_bytes": 8063029344,
+                  "sha256": "cfe0795c00ab6e6ebf8c64fe4574f45a828e8a93e0876bca704e055662a9d7b8",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/minimax_h3_fl2va_pruned-UD-Q2_K_XL.gguf"
+                },
+                {
+                  "id": "text_encoder",
+                  "filename": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+                  "size_bytes": 13102161024,
+                  "sha256": "a8ccadccd57ef34c838ffb8a7da8368bb554721b2760274a1d3b0df63960b997",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/qwen3vl_32b_minimax_h3-Q2_K_M.gguf"
+                },
+                {
+                  "id": "vae",
+                  "filename": "minimax_h3_video_vae_fp16.safetensors",
+                  "size_bytes": 5207808496,
+                  "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_video_vae_fp16.safetensors"
+                },
+                {
+                  "id": "audio_vae",
+                  "filename": "minimax_h3_audio_vae_fp32.safetensors",
+                  "size_bytes": 605254808,
+                  "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+                  "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_audio_vae_fp32.safetensors"
+                }
+              ]
+            }
+          },
+          "catalog": {
+            "tasks": [
+              "text-to-video"
+            ],
+            "capabilities": [
+              "Video Generation"
+            ],
+            "local": {
+              "gpu_layers": 99,
+              "args": "--backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+            },
+            "extra": {
+              "default_cfg_scale": 1,
+              "default_sample_method": "euler",
+              "default_steps": 8,
+              "max_resolution": "640x384 (up to 1344x768)"
+            }
+          }
+        }
+      ],
+      "install_dir": "unsloth/MiniMax-H3-GGUF",
+      "latest": "babc040eff0084465460ead58fdb8ec44296f8dd",
+      "versions": {
+        "babc040eff0084465460ead58fdb8ec44296f8dd": {
+          "release_number": 1,
+          "files": [
+            {
+              "id": "model",
+              "filename": "minimax_h3_fl2va_pruned-UD-Q2_K_XL.gguf",
+              "size_bytes": 8063029344,
+              "sha256": "cfe0795c00ab6e6ebf8c64fe4574f45a828e8a93e0876bca704e055662a9d7b8",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/minimax_h3_fl2va_pruned-UD-Q2_K_XL.gguf"
+            },
+            {
+              "id": "text_encoder",
+              "filename": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+              "size_bytes": 13102161024,
+              "sha256": "a8ccadccd57ef34c838ffb8a7da8368bb554721b2760274a1d3b0df63960b997",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/qwen3vl_32b_minimax_h3-Q2_K_M.gguf"
+            },
+            {
+              "id": "vae",
+              "filename": "minimax_h3_video_vae_fp16.safetensors",
+              "size_bytes": 5207808496,
+              "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_video_vae_fp16.safetensors"
+            },
+            {
+              "id": "audio_vae",
+              "filename": "minimax_h3_audio_vae_fp32.safetensors",
+              "size_bytes": 605254808,
+              "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48",
+              "url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF/resolve/babc040eff0084465460ead58fdb8ec44296f8dd/vae/minimax_h3_audio_vae_fp32.safetensors"
+            }
+          ]
+        }
+      },
+      "catalog": {
+        "tasks": [
+          "text-to-video"
+        ],
+        "capabilities": [
+          "Video Generation"
+        ],
+        "local": {
+          "gpu_layers": 99,
+          "args": "--backend te=cpu --diffusion-fa --offload-to-cpu --vae-tiling"
+        },
+        "extra": {
+          "default_cfg_scale": 1,
+          "default_sample_method": "euler",
+          "default_steps": 8,
+          "max_resolution": "640x384 (up to 1344x768)"
         }
       }
     },
@@ -14463,7 +14821,7 @@
                   "filename": "snac_24khz_f16.gguf",
                   "size_bytes": 52062592,
                   "sha256": "34a86691553968890147e7c25c71246e28faea7f59e5e201a44cc7367736c9ae",
-                  "url": "https://huggingface.co/hubertsiuzdak/snac_24khz/resolve/d73ad176a12188fcf4f360ba3bf2c2fbbe8f58ec/snac_24khz_f16.gguf"
+                  "url": "https://huggingface.co/jamorphy/snac-24khz-f16-gguf/resolve/af421d4bd5b35e59b007efe68ca96e0386ff1c7d/snac_24khz_f16.gguf"
                 },
                 {
                   "id": "config",
@@ -14506,7 +14864,7 @@
               "filename": "snac_24khz_f16.gguf",
               "size_bytes": 52062592,
               "sha256": "34a86691553968890147e7c25c71246e28faea7f59e5e201a44cc7367736c9ae",
-              "url": "https://huggingface.co/hubertsiuzdak/snac_24khz/resolve/d73ad176a12188fcf4f360ba3bf2c2fbbe8f58ec/snac_24khz_f16.gguf"
+              "url": "https://huggingface.co/jamorphy/snac-24khz-f16-gguf/resolve/af421d4bd5b35e59b007efe68ca96e0386ff1c7d/snac_24khz_f16.gguf"
             },
             {
               "id": "config",
@@ -14827,7 +15185,7 @@
                   "filename": "bge-small-en-v1.5-q8_0.gguf",
                   "size_bytes": 36806944,
                   "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514",
-                  "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/bge-small-en-v1.5-q8_0.gguf"
+                  "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf"
                 },
                 {
                   "id": "config",
@@ -14922,7 +15280,7 @@
               "filename": "bge-small-en-v1.5-q8_0.gguf",
               "size_bytes": 36806944,
               "sha256": "ec38e8da142596baa913124ae50550de284b6916bf59577ef2f0cb9660c2f514",
-              "url": "https://huggingface.co/unsloth/bge-small-en-v1.5/resolve/7382f1122c10708a1faa0bbe548674a14b1ffe7e/bge-small-en-v1.5-q8_0.gguf"
+              "url": "https://huggingface.co/CompendiumLabs/bge-small-en-v1.5-gguf/resolve/d32f8c040ea3b516330eeb75b72bcc2d3a780ab7/bge-small-en-v1.5-q8_0.gguf"
             },
             {
               "id": "config",
