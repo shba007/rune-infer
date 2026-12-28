@@ -3,6 +3,22 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.28.0](https://github.com/shba007/rune-infer/compare/v0.27.0..v0.28.0) - 2026-12-28
+
+#### 🚀 Features
+- redesign dashboard, add master routing/resources and drop NetBird tunnel - ([5be9860](https://github.com/shba007/rune-infer/commit/5be9860800285fcf500ee321f6576d490878b4c2)) - Shirsendu Bairagi
+- add woof engine and improve sd-server video encoder detection - ([cf924bb](https://github.com/shba007/rune-infer/commit/cf924bbd21f3e331f10eba2de42972eac8bfbd28)) - Shirsendu Bairagi
+- add model and engine updates, more image models and env-based addresses - ([8494b2d](https://github.com/shba007/rune-infer/commit/8494b2d2d4d189c0dec147d53d8a03c93c2e97a4)) - Shirsendu Bairagi
+
+#### 🐛 Bug Fixes
+- satisfy Rust 1.101 clippy lints - ([c5d1d48](https://github.com/shba007/rune-infer/commit/c5d1d482c11b43052a5d577dc8f19314a814cbff)) - Shirsendu Bairagi
+
+#### ⚙️ Miscellaneous
+- updated .gitignore - ([e75cba8](https://github.com/shba007/rune-infer/commit/e75cba82d6b5fbc13ce79998d8b7ab9563c39bfb)) - Shirsendu Bairagi
+- reorganize docs, Postman workspace, prod compose and betterleaks hooks - ([a8cbbc6](https://github.com/shba007/rune-infer/commit/a8cbbc63ba3add8215c3cac468303fa84d50efd9)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.27.0](https://github.com/shba007/rune-infer/compare/v0.26.0..v0.27.0) - 2026-12-19
 
 #### 🚀 Features
