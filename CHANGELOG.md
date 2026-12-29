@@ -3,6 +3,16 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## [v0.28.1](https://github.com/shba007/rune-infer/compare/v0.28.0..v0.28.1) - 2026-12-28
+
+#### 🐛 Bug Fixes
+- build on macOS and drop Intel Mac releases - ([a026f3c](https://github.com/shba007/rune-infer/commit/a026f3c1fd1bcb910e964a21e8f63c2abc70c0a1)) - Shirsendu Bairagi
+
+#### ⚙️ Miscellaneous
+- add Muse Glimmer CHiPS V2 model, raise idle unload and sync Postman - ([835ff10](https://github.com/shba007/rune-infer/commit/835ff101abf750b331f1f0171bdb7fee6a12cfb1)) - Shirsendu Bairagi
+
+- - -
+
 ## [v0.28.0](https://github.com/shba007/rune-infer/compare/v0.27.0..v0.28.0) - 2026-12-28
 
 #### 🚀 Features
