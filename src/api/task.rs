@@ -153,7 +153,17 @@ impl Requirements {
                 result
             }
             ImageGeneration { .. } => Self::new(&["text"], "image", "generation"),
-            VideoGeneration { .. } => Self::new(&["text"], "video", "generation"),
+            VideoGeneration {
+                image, end_image, ..
+            } => Self::new(
+                if image.is_some() || end_image.is_some() {
+                    &["text", "image"]
+                } else {
+                    &["text"]
+                },
+                "video",
+                "generation",
+            ),
             ImageEdit { .. } => Self::new(&["text", "image"], "image", "edit"),
             AudioTranscription { .. } => Self::new(&["audio"], "text", "transcription"),
             AudioTranslation { .. } => Self::new(&["audio"], "text", "translation"),
@@ -718,6 +728,36 @@ mod companion_tests {
                 .is_err()
         );
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_video_from_a_picture_needs_a_model_that_takes_pictures() {
+        let model = |tasks: &[&str]| {
+            let entry: crate::schema::ModelEntry = serde_json::from_value(serde_json::json!({
+                "id":"video","name":"Video","tasks":tasks,"capabilities":["Video Generation"],
+                "engine":["sd-server"],"local":{"path":"unused.gguf"}
+            }))
+            .unwrap();
+            ModelConfig::try_from(entry).unwrap()
+        };
+        let task = |image: Option<Vec<u8>>| {
+            serde_json::from_value::<InferenceTaskRequest>(
+                serde_json::json!({"type":"video_generation","prompt":"Wave","image":image}),
+            )
+            .unwrap()
+        };
+        let allowed = |tasks: &[&str], image: Option<Vec<u8>>| {
+            Requirements::task(&task(image))
+                .validate(&model(tasks), Some(EngineKind::SdServer))
+                .is_ok()
+        };
+        assert!(allowed(&["text-to-video"], None));
+        assert!(!allowed(&["text-to-video"], Some(vec![1])));
+        assert!(allowed(&["text-to-video", "text-image-to-video"], None));
+        assert!(allowed(
+            &["text-to-video", "text-image-to-video"],
+            Some(vec![1])
+        ));
     }
 
     #[test]

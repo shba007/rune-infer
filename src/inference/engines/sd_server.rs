@@ -2,7 +2,7 @@ use super::{download, engine_model_path};
 pub(crate) mod edit;
 pub(crate) mod unsloth;
 pub(crate) mod upscale;
-mod video;
+pub(crate) mod video;
 use crate::config::ModelConfig;
 use crate::inference::process::{
     ProcessGuard, SafeBlockingClient, http_probe_success, spawn_resident,

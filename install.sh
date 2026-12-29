@@ -13,18 +13,9 @@ warn() { printf 'warning: %s\n' "$*" >&2; }
 die()  { printf 'error: %s\n' "$*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
 
-ROLE=${RUNE_INSTALL_ROLE:-${1:-}}
-if [ -z "$ROLE" ]; then
-  if ! { printf '%s' 'Install Rune Infer: [1] both, [2] master only, [3] worker (starts at sign-in): ' > /dev/tty && IFS= read -r ROLE < /dev/tty; } 2>/dev/null; then
-    die 'set RUNE_INSTALL_ROLE=both, master, or worker for noninteractive installation'
-  fi
-fi
-WORKER_ENROLL=0
-case "$ROLE" in
-  both|1) ROLES='master worker' ;;
-  master|2) ROLES=master ;;
-  worker|3) ROLES=worker; WORKER_ENROLL=1 ;;
-  *) die 'choose both, master, or worker' ;;
+case "${RUNE_INSTALL_ROLE:-${1:-worker}}" in
+  worker) ;;
+  *) die 'only the worker is installed on a computer; run the master from its container image' ;;
 esac
 
 detect_platform() {
@@ -112,30 +103,11 @@ as_root() {
 
 worker_dependencies() {
   [ "${RUNE_SKIP_DEPENDENCIES:-0}" != 1 ] || return 0
-  missing_ffmpeg=0
-  [ "$WORKER_ENROLL" = 1 ] || have ffmpeg || missing_ffmpeg=1
-  case "$PLATFORM" in
-    macos-*)
-      [ "$missing_ffmpeg" = 1 ] || return 0
-      have brew || die 'install Homebrew or provide FFmpeg on PATH'
-      brew install ffmpeg
-      ;;
-    linux-*)
-      if have apt-get; then
-        set --
-        [ "$missing_ffmpeg" = 0 ] || set -- "$@" ffmpeg
-        if ! ldconfig -p 2>/dev/null | grep -q 'libgomp.so.1'; then set -- "$@" libgomp1; fi
-        [ "$#" -eq 0 ] || { as_root apt-get update && as_root apt-get install -y "$@"; }
-      elif have pacman; then
-        [ "$missing_ffmpeg" = 0 ] || as_root pacman -S --needed --noconfirm ffmpeg
-      elif have dnf; then
-        [ "$missing_ffmpeg" = 0 ] || as_root dnf install -y ffmpeg-free
-      elif [ "$missing_ffmpeg" = 1 ]; then
-        die 'install FFmpeg using your system package manager and rerun the worker installer'
-      fi
-      ;;
-  esac
-  [ "$WORKER_ENROLL" = 1 ] || have ffmpeg || die 'FFmpeg is still unavailable after installing worker dependencies'
+  have ffmpeg || warn 'FFmpeg is not installed. Video input needs it.'
+  case "$PLATFORM" in linux-*) ;; *) return 0 ;; esac
+  if have apt-get && ! ldconfig -p 2>/dev/null | grep -q 'libgomp.so.1'; then
+    as_root apt-get update && as_root apt-get install -y libgomp1
+  fi
 }
 
 enroll_worker() (
@@ -190,8 +162,8 @@ enroll_worker() (
   "$worker" worker-start || die 'worker enrollment succeeded but the worker did not start'
 )
 
-prepare_role() {
-  bin="rune-infer-$1"
+prepare_worker() {
+  bin=rune-infer-worker
   archive="$bin-$PLATFORM.tar.gz"
   say "Preparing $bin ($PLATFORM, $VERSION)..."
   fetch "$archive" "$TMP/$archive"
@@ -218,22 +190,6 @@ prepare_role() {
   fi
 }
 
-prepare_shortcut() {
-  name=rune-infer
-  [ ! -L "$INSTALL_DIR/$name" ] || die 'the existing rune-infer shortcut is a link'
-  if [ -e "$INSTALL_DIR/$name" ]; then
-    if ! grep -Fqx '# Rune Infer master launcher' "$INSTALL_DIR/$name" 2>/dev/null; then
-      die "destination conflicts with an existing rune-infer file"
-    fi
-    cp -p "$INSTALL_DIR/$name" "$TMP/previous-$name"
-  fi
-  cat > "$TMP/$name" <<'SH'
-#!/bin/sh
-# Rune Infer master launcher
-exec "$(dirname "$0")/rune-infer-master" "$@"
-SH
-}
-
 install_file() {
   name=$1
   staged=$(mktemp "$INSTALL_DIR/.rune-infer-install.XXXXXX") || die 'cannot stage executable'
@@ -245,27 +201,20 @@ install_file() {
 }
 
 mkdir -p "$INSTALL_DIR"
-for role in $ROLES; do prepare_role "$role"; done
-case " $ROLES " in *' master '*) prepare_shortcut ;; esac
-case " $ROLES " in *' worker '*) worker_dependencies ;; esac
-for role in $ROLES; do
-  bin="rune-infer-$role"
-  install_file "$bin"
-  installed=$("$INSTALL_DIR/$bin" --version) || installed=''
-  [ "$installed" = "$(cat "$TMP/version-$bin")" ] || die "installed $bin failed validation"
-  if [ "$PLATFORM" != "${PLATFORM#macos}" ] && have xattr; then
-    xattr -d com.apple.quarantine "$INSTALL_DIR/$bin" 2>/dev/null || true
-  fi
-  if [ "$role" = worker ] && [ -z "${RUNE_HOME:-}" ]; then
-    (cd "$TMP" && "$INSTALL_DIR/$bin" setup) || die "could not initialize $bin configuration"
-  else
-    "$INSTALL_DIR/$bin" setup || die "could not initialize $bin configuration"
-  fi
-  say "Installed: $INSTALL_DIR/$bin ($installed)"
-done
-if [ -f "$TMP/rune-infer" ]; then
-  install_file rune-infer
+prepare_worker
+worker_dependencies
+install_file "$bin"
+installed=$("$INSTALL_DIR/$bin" --version) || installed=''
+[ "$installed" = "$(cat "$TMP/version-$bin")" ] || die "installed $bin failed validation"
+if [ "$PLATFORM" != "${PLATFORM#macos}" ] && have xattr; then
+  xattr -d com.apple.quarantine "$INSTALL_DIR/$bin" 2>/dev/null || true
 fi
+if [ -z "${RUNE_HOME:-}" ]; then
+  (cd "$TMP" && "$INSTALL_DIR/$bin" setup) || die "could not initialize $bin configuration"
+else
+  "$INSTALL_DIR/$bin" setup || die "could not initialize $bin configuration"
+fi
+say "Installed: $INSTALL_DIR/$bin ($installed)"
 COMMITTED=1
 
 if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
@@ -277,10 +226,5 @@ if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
   fi
 fi
 say ""
-case " $ROLES " in *' master '*) say "Start the dashboard with 'rune-infer serve'." ;; esac
-if [ "$WORKER_ENROLL" = 1 ]; then
-  enroll_worker
-  say "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
-else
-  case " $ROLES " in *' worker '*) say "Start the local worker with 'rune-infer-worker serve'." ;; esac
-fi
+enroll_worker
+say "Start the worker with 'rune-infer-worker serve', or pause an enrolled one with 'rune-infer-worker worker-stop'."

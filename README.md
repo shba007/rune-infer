@@ -40,9 +40,9 @@ The master routes requests to cloud providers and registered workers while servi
 
 ### 1. Install
 
-#### Prebuilt Binaries
+#### Worker
 
-Prebuilt binaries are available for Linux (x64, arm64), macOS (Apple Silicon), and Windows (x64, arm64).
+Prebuilt worker binaries are available for Linux (x64, arm64), macOS (Apple Silicon), and Windows (x64, arm64).
 
 **Linux & macOS:**
 
@@ -56,14 +56,17 @@ curl -fsSL https://raw.githubusercontent.com/shba007/rune-infer/main/install.sh 
 irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 ```
 
-The installers prompt for `[1] both`, `[2] master`, or `[3] worker`. Use
-`RUNE_INSTALL_ROLE=both|master|worker` for unattended installation. For the
-`worker` role, place a `config.json` file next to `server.json` (`<home>/config/config.json`)
+The worker goes in `~/.rune` beside Kit after checksum verification. To enroll it
+with a master, place a `config.json` file next to `server.json` (`<home>/config/config.json`)
 containing `{"master": "https://master.example.com", "model": "<model-id>"}`
 (supporting chat and embedding models), then run `rune-infer-worker worker-setup`
-and `rune-infer-worker worker-start` (`worker-stop` pauses). The selected
-binaries go in `~/.rune` beside Kit after checksum verification. Workers use
-native runtime prerequisites for inference and media decoding.
+and `rune-infer-worker worker-start` (`worker-stop` pauses). Video input needs FFmpeg
+on `PATH`.
+
+#### Master
+
+The master runs from its container image: `ghcr.io/shba007/rune-infer-master`. See
+[docker-compose.prod.yml](docker-compose.prod.yml).
 
 #### Build from source
 
@@ -93,9 +96,8 @@ rune-infer-master serve
 ```
 
 The worker listens on loopback port 8080. The master listens on port 4202 and
-serves its web dashboard at `http://127.0.0.1:4202/` (`/dashboard`). The native
-installer also provides `rune-infer serve`, and `cargo serve` starts the
-master from a source checkout. Run either binary with `setup` to initialize its
+serves its web dashboard at `http://127.0.0.1:4202/` (`/dashboard`). `cargo serve`
+starts the master from a source checkout. Run either binary with `setup` to initialize its
 configuration or `--config` to select an existing configuration. To change an address, set
 `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_WORKER_HOST` or `RUNE_WORKER_PORT`.
 
@@ -235,6 +237,7 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/audio/translations` | `POST` | Audio translation. |
 | `/v1/audio/speech` | `POST` | Text-to-speech synthesis (Audio8 / audio-cpp). |
 | `/v1/audio/speech-to-speech` | `POST` | Speech-to-speech translation pipeline. |
+| `/v1/videos/generations` | `POST` | Video from text, or from a picture sent as `image`, with an optional last frame in `end_image` (`sd-server`). |
 | `/v1/images/generations` | `POST` | Text-to-image generation (`sd-server`). |
 | `/v1/images/edits` | `POST` | Image editing and prompt-guided variations. |
 | `/v1/images/detections` | `POST` | Object detection. |

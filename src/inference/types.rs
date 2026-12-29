@@ -81,6 +81,10 @@ pub enum InferenceTaskRequest {
     },
     VideoGeneration {
         prompt: String,
+        #[serde(default)]
+        image: Option<Vec<u8>>,
+        #[serde(default)]
+        end_image: Option<Vec<u8>>,
         negative_prompt: Option<String>,
         size: Option<String>,
         frames: Option<u32>,

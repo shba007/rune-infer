@@ -1,11 +1,12 @@
 use super::SdServerEngine;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
 use crate::types::{Usage, VideoData, VideoGenerationResponse};
+use base64::Engine as _;
 use std::error::Error;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-const DEFAULT_SIZE: (u32, u32) = (832, 480);
+pub(crate) const DEFAULT_SIZE: (u32, u32) = (832, 480);
 const DEFAULT_FRAMES: u32 = 33;
 const DEFAULT_FPS: u32 = 24;
 const DEFAULT_FORMAT: &str = "webm";
@@ -33,6 +34,8 @@ impl SdServerEngine {
     ) -> Result<InferenceOutput, Box<dyn Error>> {
         let InferenceTaskRequest::VideoGeneration {
             prompt,
+            image,
+            end_image,
             negative_prompt,
             size,
             frames,
@@ -69,6 +72,13 @@ impl SdServerEngine {
             && !negative.is_empty()
         {
             body["negative_prompt"] = serde_json::json!(negative);
+        }
+        for (field, picture) in [("init_image", image), ("end_image", end_image)] {
+            if let Some(bytes) = picture {
+                body[field] = base64::engine::general_purpose::STANDARD
+                    .encode(bytes)
+                    .into();
+            }
         }
 
         tracing::info!(

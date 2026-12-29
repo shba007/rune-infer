@@ -21,9 +21,6 @@ required-features = ["master"]
 default = ["cpu"]
 master = ["dep:getrandom", "dep:futures-util", "dep:tokio-tungstenite"]
 cpu = []
-cuda = []
-vulkan = []
-metal = []
 
 [dependencies]
 getrandom = { version = "0.4.3", optional = true }

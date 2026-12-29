@@ -389,6 +389,12 @@ pub struct VideoGenerationRequest {
     pub prompt: String,
     #[serde(default)]
     pub model: Option<String>,
+    /// The picture the video starts from: a data URI, a URL or an allowed local path.
+    #[serde(default)]
+    pub image: Option<String>,
+    /// The picture the video ends on. Needs `image`.
+    #[serde(default)]
+    pub end_image: Option<String>,
     #[serde(default)]
     pub size: Option<String>,
     #[serde(default)]

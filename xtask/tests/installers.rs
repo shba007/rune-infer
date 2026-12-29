@@ -31,7 +31,6 @@ fn shell_path(path: &Path) -> String {
 #[derive(Default, Clone, Copy)]
 struct Case {
     windows: bool,
-    master: bool,
     pool: bool,
     custom: bool,
     bad_checksum: bool,
@@ -45,12 +44,11 @@ fn exercise(case: Case) {
         .tempdir()
         .unwrap();
     let home = temp.path().join("owner's home");
-    let role = if case.master { "master" } else { "worker" };
-    let bin = format!("rune-infer-{role}");
+    let bin = "rune-infer-worker";
     let name = if case.windows {
         format!("{bin}.exe")
     } else {
-        bin.clone()
+        bin.to_owned()
     };
     let kit_name = if case.windows {
         "rune-kit.exe"
@@ -93,7 +91,7 @@ fn exercise(case: Case) {
         let binary = root().join("target/debug").join(&name);
         assert!(
             binary.is_file(),
-            "Run cargo build --locked --features master --bins before installer acceptance"
+            "Run cargo build --locked --bins before installer acceptance"
         );
         fs::copy(binary, stage.join(&name)).unwrap();
         let mut pack = Command::new("powershell.exe");
@@ -240,7 +238,6 @@ esac
                 },
             )
             .env("RUNE_NO_MODIFY_PATH", if case.windows { "1" } else { "0" })
-            .env("RUNE_INSTALL_ROLE", role)
             .env("RUNE_SKIP_DEPENDENCIES", "1")
             .env("SHELL", "/bin/bash");
         if case.pool {
@@ -321,12 +318,6 @@ esac
                 "setup\nstart\nsetup\nstart\n"
             );
         }
-        let shortcut = if case.windows {
-            "rune-infer.cmd"
-        } else {
-            "rune-infer"
-        };
-        assert_eq!(target.join(shortcut).is_file(), case.master);
         if !case.windows {
             assert_eq!(
                 fs::read_to_string(home.join(".profile"))
@@ -367,10 +358,6 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
     for case in [
         Case::default(),
         Case {
-            master: true,
-            ..Case::default()
-        },
-        Case {
             custom: true,
             ..Case::default()
         },
@@ -391,6 +378,38 @@ fn posix_bootstrap_preserves_data_and_rolls_back() {
     }
 }
 
+/// The master runs from its container image, so a computer never gets one.
+fn refuses_the_master(mut installer: Command, home: &Path) {
+    let output = installer
+        .env("RUNE_INSTALL_ROLE", "master")
+        .env("RUNE_INSTALL_DIR", home.join("untouched"))
+        .env("HOME", home)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("container"));
+    assert!(!home.join("untouched").exists());
+}
+
+#[test]
+fn installers_refuse_the_master() {
+    let home = tempfile::tempdir().unwrap();
+    if let Some(bash) = bash() {
+        let mut installer = Command::new(bash);
+        installer
+            .args(["--noprofile", "--norc"])
+            .arg(shell_path(&root().join("install.sh")));
+        refuses_the_master(installer, home.path());
+    }
+    if cfg!(windows) {
+        let mut installer = Command::new("powershell.exe");
+        installer
+            .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+            .arg(root().join("install.ps1"));
+        refuses_the_master(installer, home.path());
+    }
+}
+
 #[test]
 fn posix_worker_installer_enrolls_and_starts_the_worker() {
     if bash().is_some() {
@@ -405,10 +424,6 @@ fn posix_worker_installer_enrolls_and_starts_the_worker() {
 fn windows_bootstrap_preserves_data() {
     for case in [
         Case::default(),
-        Case {
-            master: true,
-            ..Case::default()
-        },
         Case {
             custom: true,
             ..Case::default()

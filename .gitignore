@@ -32,6 +32,6 @@ static
 *.bak
 /src/master/assets/
 
-/models/unsloth/Qwen4-35B-A3B-GGUF/
 scripts/image-bench/
 deploy
+temp

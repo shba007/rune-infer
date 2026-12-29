@@ -1,144 +1,107 @@
 # Monorepo migration plan
 
-Status: proposed 2026-12-29. Nothing here is built yet.
+Decided 2026-12-29. Work goes in cycles: change, test, report, then wait for approval.
 
-## Goal
+## Decisions
 
-- **Worker:** a desktop app (Tauri, Rust, Vue, Tailwind CSS) started from `shba007/vuetemplate`. No command line.
-- **Master:** a web app (Nuxt, Tailwind CSS) started from `shba007/nuxtemplate`. No command line.
-- **Playground:** moved to `temp/playground`, outside the build.
-- **One repository:** master and worker cannot import each other, and shared code exists once.
+- **Master:** one Nuxt app that replaces the whole Rust master: the `/v1` gateway, the cloud adapters and the dashboard. It is deployed to the cloud as a container. There is no desktop version and no command line.
+- **Worker, desktop mode:** a Tauri app with a Vue interface.
+- **Worker, server mode:** the container image, with the same Vue interface opened in a browser.
+- **Playground:** kept in `temp/playground`, outside the build.
+- **Approved libraries:** the two starters, the Tauri plugins for single instance, start at sign-in and file dialogs, and `ts-rs` for generating TypeScript types from Rust.
+- **Trimming:** code that a cycle makes unnecessary is deleted in that cycle, after its replacement passes the same tests.
 
-## Decisions to confirm
-
-| # | Question | Recommendation | Why |
-|---|---|---|---|
-| 1 | Does Nuxt replace the Rust gateway, or only its web pages? | Only the pages. Rust keeps `/v1` and serves the built Nuxt site. | Routing, fallback, streaming, live audio, worker registration and the cloud adapters are about 8,700 lines of Rust, tests included. They share types with the worker, so a TypeScript rewrite would duplicate exactly what this migration is meant to share. |
-| 2 | What runs in Docker, where there is no screen? | A small worker server with no commands, shipped only in the container image. | The live GPU worker runs in Docker. A desktop app cannot replace it there. |
-| 3 | What happens to code-studio? | Keep a thin `rune-infer` library crate. | Studio builds Infer into itself by that crate name. |
-
-If the answer to 1 is "replace the gateway", phases 3 and 4 become a rewrite of the gateway and this plan needs a new version.
+Replacing the whole master was approved on the condition that it is not long. The Rust master is about 4,000 lines without tests, plus about 1,800 for the cloud adapters. That is a few cycles of work.
 
 ## Target layout
 
 ```text
 apps/
-  master/              Nuxt site, built to static files
-  worker/              Vue app
-    src-tauri/         Tauri shell: window, tray, updates, autostart
+  master/              Nuxt: gateway, cloud adapters and dashboard
+  worker/              Vue interface for both worker modes
+    src-tauri/         desktop shell: window, tray, updates, autostart
 crates/
-  core/                types, config, catalog schema, telemetry, master-worker messages
-  gateway/             master: routing, workers, sessions, cloud adapters, serves the site
-  engine/              worker: inference, engines, installs, detection, worker API
-  worker-server/       container entry point, no commands
-  rune-infer/          thin library that re-exports the above for Studio
+  rune-infer/          the worker as a library: engines, installs, API. Studio uses it too
+  worker-server/       container entry point: serves the API and the Vue interface
 packages/
-  ui/                  Vue components, design tokens and API types used by both apps
+  ui/                  Vue components, design tokens and generated API types
 config/  registry/  postman/  deploy/  docs/  xtask/     stay where they are
-install.sh  install.ps1                                 stay where they are
 temp/playground/       not a workspace member
 ```
 
-Dependency rule: `gateway` and `engine` may use `core`, never each other. The two apps may use `packages/ui`, never each other. CI checks both.
+Rust is then only the worker, so the earlier three-way split of the Rust code is not needed. Master and worker share the API types and the Vue components, and nothing else.
 
 `config/`, `registry/` and the installers stay at the root because released versions download them by address.
 
-## What moves where
+## Open question: how the cloud master reaches a worker
 
-| Today | New home | Work needed |
+Today the master calls the worker at an address the worker gives it. A master in the cloud cannot call a PC at home, because home routers block incoming connections.
+
+| Option | Good | Bad |
 |---|---|---|
-| `types`, `config`, `schema`, `routing`, `telemetry`, `reasoning`, `registry_document`, `home` | `crates/core` | Break the loops listed below |
-| `master.rs`, `master/`, `proxy/` | `crates/gateway` | The worker does not use `proxy`; drop the unused argument it still takes in `api.rs` and the management tests |
-| `api/`, `inference/`, `model_*`, `engine_*`, `detect`, `setup`, `media`, `resources`, `server` | `crates/engine` | Mostly a move |
-| `pool.rs` | Messages to `core`, worker loop to `engine` | Split |
-| `dashboard/` (Svelte, about 4,900 lines) | `packages/ui` and `apps/master` | Rewrite in Vue. The plain TypeScript, including the trace graphics, can mostly be reused |
-| `main.rs`, `master_main.rs`, `self_update.rs` | Removed at the end | See the command table |
+| **Worker keeps one outgoing connection open and the master sends requests down it (recommended)** | Works behind any router. The worker opens no port and its key never leaves the PC | New code on both sides |
+| Private network (NetBird, already in `deploy/netbird`) | No new code | Every PC and the cloud server must join it |
+| Open a port on the router | No new code | Exposes the PC. Yours sits behind three routers |
 
-### Loops to break first
-
-A crate split does not compile while these exist:
-
-- `config`, `types` and `routing` call `inference::budget` for graphics memory. Pass the numbers in, or move the calculation to `engine`.
-- `config` calls `engine_inventory` for engine names. Move the names to `core`.
-- `routing` uses the worker's `AppState`. Move worker registration into `engine` and keep only the messages in `core`.
-- The cloud adapters use `api::chat` response builders. Move those to `core`.
-- The gateway uses `api::{discovery, live, icons, provenance, chat::structured}`, `model_storage::Entry`, `model_management::Candidate` and `resources::Report`. Move the shared types and helpers to `core`.
-- `home` and `telemetry` use `setup`. Move key generation to `core` and config writing out of `home`.
-
-The `master` feature then disappears, because each crate contains only its own code.
-
-## Where each command goes
-
-| Command today | Replacement |
-|---|---|
-| `worker serve` | Opening the desktop app. In Docker, starting the container |
-| `worker setup` | First-run screen. In Docker, environment variables |
-| `worker-setup`, `worker-run`, `worker-start`, `worker-stop` | "Connect to a master" screen, a pause switch and "start at sign-in" |
-| `worker download [id]` | Models page, or the master's Models page for a Docker worker |
-| `worker download --from-folder` | A folder picker in the app. **No replacement in Docker yet** |
-| `worker self-update` | Tauri signed updates |
-| `--config`, `--engines-dir`, `--engine-registry`, `--host`, `--port`, limits | Settings page, `server.json` and the existing environment variables. The limits exist only in `server.json` |
-| `master serve`, `master setup` | Starting the master. It already creates its config on first start |
-| Hidden `worker-contract`, `onnx-worker`, `litert-worker`, `litert-gpu-worker` | **Must stay**, as internal start modes and not a user feature |
+The connection would also replace the current invitation pool, which already works outward but only for small chat and embedding jobs. That removes about 1,000 more lines.
 
 ## What is likely to break
 
-### Would stop something working
+### Because the master is in the cloud
 
 | Break | Best workaround |
 |---|---|
-| **ONNX and LiteRT models fail.** The worker starts copies of its own executable to run them. The desktop app would open more windows instead. | Check for the internal start modes at the very top of the app's `main`, before Tauri and before any single-instance check. Test one ONNX and one LiteRT model from the installed app. |
-| **The Docker GPU worker has no replacement.** | Decision 2. Keep the same image name, ports, volumes and environment variables, so `deploy/docker` keeps working. |
-| **Compose files fail to start.** They pass `serve --headless --port`. | For one release, the containers ignore those old arguments and log a warning. |
-| **Studio does not compile when it updates Infer.** It uses `LocalServer`, `prepare_config`, `rune_home` and the `cpu` feature. | Decision 3. Studio is pinned to an exact commit, so nothing breaks until you update it. Build Studio against the new crate before release. |
-| **Studio cannot find the ONNX and LiteRT helper.** It looks for `~/.rune/rune-infer-worker` and requires the same version. | The installer leaves old files alone. The new app records its install location and the library looks there first. |
-| **Installed workers can no longer update.** `self-update` looks for the old archive names. | Publish one last release with both the old archives and the desktop app, with a message that points to the app. |
-| **The worker could update itself into another app.** The starter contains VueTemplate's update address, signing key and app ID. | Replace all three in the first commit of the app. Create a new signing key and keep the private half in GitHub secrets. |
-| **The dashboard loads blank.** Rust embeds exactly three files today. Nuxt produces many. | Let the gateway's build script embed the whole built folder. No new library is needed. |
-| **Page addresses clash with the API.** | Site pages fall back to the Nuxt index, but `/v1`, `/health` and `/dashboard/api` never do. Redirect old `/dashboard` and `#models/<id>` links. |
+| **Private requests pass through the cloud.** `x-rune-sensitive` promises that data never leaves your own hardware. A cloud master breaks that promise even when your own PC answers. | Apps on the PC send private requests straight to the local worker, which has the same API. The cloud master refuses them. |
+| **Local apps lose `localhost:4202`** and stop working without internet. | Point them at the local worker for local models. Until the switch, the same master image can still run on your PC. |
+| **The master cannot run on serverless hosting.** The worker list, sessions and request history live in memory, and live audio needs open connections. | Deploy one long-running container. The current Swarm file already uses one copy. |
+| **The sign-in page is on the public internet.** Today one key opens everything. | HTTPS only, a limit on failed sign-ins, and a separate key for workers as today. |
 
-### Needs care
+### Because the gateway moves to TypeScript
 
 | Break | Best workaround |
 |---|---|
-| Two workers fight over one graphics card, if the app and the Docker worker run together. Each assumes it owns the memory. | Warn in the app when another worker is using the card. Run one at a time. |
-| A master in Docker cannot reach a worker app on Windows, which listens only on this PC. | A "let my master connect" switch that sets the address and requires a key. Test it with your mirrored WSL network. |
-| Closing the window kills a running request, or leaves engines running. | Closing hides to the tray. Quit waits for requests, then stops engines. Updates do the same before installing. |
-| The API key leaks into the web view. | The Vue app calls Rust commands, and Rust adds the key. Set a content security policy; the starter has none. |
-| The starters disagree. Nuxt uses Tailwind 3 and TypeScript 6; Vue uses Tailwind 4 and TypeScript 7. | Use Tailwind 4 in both and drop the Nuxt Tailwind module. Pin shared versions once at the root. Start on TypeScript 6 and move to 7 when Nuxt supports it. |
-| The starters bring features Infer does not need. | Remove Google sign-in, email codes, database, Notion, push, SEO, analytics, MCP and Android. Remove offline mode too: it can show an old dashboard. |
-| Git hooks run twice or not at all. The starters use Husky and this repository uses cargo-husky. | Keep cargo-husky only. |
-| Every Rust build needs desktop libraries on Linux. | Leave the Tauri app out of the default workspace members. Build it in its own CI job. |
-| Docker builds fail because the Dockerfile copies named folders and Cargo needs every member's manifest. | Update the copy list in the same change as the split. |
-| Release automation fails. `xtask` edits one version in the root `Cargo.toml`. | Use one workspace version for everything and update `xtask` and its tests in the same change. |
-| Embedded files and test fixtures are not found. Many paths are relative to `src/`. | Fix them during the move. The compiler finds most; paths built from the crate folder are only found by tests. |
-| `tauri dev` uses the wrong config, because it starts in `src-tauri`. | Set `RUNE_HOME` in the dev script. |
-| Windows and macOS warn about an unknown publisher. | This already happens. Update signing does not fix it; that needs paid certificates. |
+| **Slow models get cut off.** A cold load takes over two minutes with no data sent, and Bun closes quiet connections after seconds by default. | Turn the timeout off for `/v1` requests and test with a delayed fake worker. |
+| **Prompts change slightly.** The master keeps nested JSON exactly as sent, and JavaScript rewrites some numbers. | Replace only the model name in the original text. |
+| **Cancelled requests keep running on the worker.** | Pass the client's disconnect on, and test it for normal and streamed replies. |
+| **A cloud provider behaves differently.** | Run one set of outside tests against the old and new master with fake providers. |
+| **Old links and sign-ins stop working.** | Redirect `/dashboard` and `#models/<id>`. Users sign in once more. |
 
-## Order of work
+### Because the worker gets two modes
 
-Each phase ends with a working product and can be released or undone alone.
+| Break | Best workaround |
+|---|---|
+| **ONNX and LiteRT models fail in the desktop app.** The worker relaunches its own program to run them, which would open more windows. | Check for those internal launches before Tauri starts. |
+| **The interface calls the worker in two ways.** The desktop app uses Tauri commands, and the browser uses HTTP. | One small client in `packages/ui` with two transports. The desktop app never shows the key to the web page. |
+| **A browser page on the worker needs a sign-in.** Workers have none today. | Move the current dashboard session code from the Rust master to the worker server. |
+| **Two workers share one graphics card** if the desktop app and the container both run. | Warn in the app. Run one at a time. |
+| **Closing the window stops a running request**, or leaves engines running. | Closing hides to the tray. Quitting and updating stop engines first. |
+| **The app could update itself into VueTemplate.** The starter holds that project's update address, key and app ID. | Replace all three in the app's first commit. |
+| **Old workers cannot update.** They look for the current archive names. | Publish one last release with both the old archives and the app. |
 
-| Phase | Change | Done when |
-|---|---|---|
-| 0 | Commit the current changes. Record today's API answers as a reference. | The reference tests pass on the current code |
-| 1 | Move the playground to `temp/`. Update `AGENTS.md`, `TODO.md` and the design file with these decisions. | CI passes |
-| 2 | Break the loops, then split the crates. Same programs, same behaviour. | All tests pass, both images build and a Docker model test passes |
-| 3 | Build `packages/ui` and the Nuxt site beside the old dashboard. | Every page matches the old one on desktop and phone widths |
-| 4 | Serve the Nuxt site from the master. Remove the Svelte dashboard and the master commands. | The live master works on the same port and key |
-| 5 | Build the worker app with the engine inside it. | Install, load, chat, image, ONNX, LiteRT, pause, quit and update work on Windows |
-| 6 | Remove the worker commands. Switch Docker to the container server. | The Docker GPU worker passes the same model tests as today |
-| 7 | New installers and signed updates. Publish the last release with old archives. | An old install and a clean PC both reach the new version |
+### Because of the new layout
 
-Phase 2 carries the most risk and changes nothing you can see. Do not mix it with user interface work.
+| Break | Best workaround |
+|---|---|
+| **Studio cannot find Infer.** It uses the `rune-infer` crate, `LocalServer`, `prepare_config`, `rune_home` and the `cpu` feature. | Keep those names. Studio is pinned to a commit, so nothing changes until you update it. |
+| The starters use different Tailwind and TypeScript versions. | Tailwind 4 and TypeScript 6 in both, pinned once at the root. |
+| The starters bring features Infer does not need. | Leave out Google sign-in, email codes, database, Notion, push, SEO, analytics, MCP, offline mode, Android, and Tauri in the Nuxt app. |
+| The starters use Husky and this repository uses cargo-husky. | Keep cargo-husky only. |
+| Linux builds need desktop libraries. | Leave the Tauri app out of the default workspace members and build it in its own CI job. |
+| Release automation edits one version in the root `Cargo.toml`. | One version for everything. Update `xtask` with the move. |
 
-## Needs approval
+## Cycles
 
-New libraries beyond the two starters:
+| # | Build | Delete | Done when |
+|---|---|---|---|
+| 1 | These decisions; playground in `temp/` | Desktop master downloads and installer choices; three empty Cargo features | All checks pass |
+| 2 | Outside tests for the gateway, with fake workers and providers | — | They pass against the current Rust master |
+| 3 | `apps/master`: sign-in, worker list, models, routing, fallback, streaming, cancelling | Unused starter features | The same tests pass against Nuxt |
+| 4 | Cloud adapters, structured output, live audio, request history and traces | — | The same tests pass, including live audio |
+| 5 | `packages/ui` and the dashboard pages | — | Each page matches the old one on desktop and phone widths |
+| 6 | The worker's connection to a cloud master | Invitation pool | A worker behind a router serves chat, images and live audio |
+| 7 | Switch the container to Nuxt | Rust master, cloud adapters, Svelte dashboard, `master` feature | The live setup works on the same port and key |
+| 8 | `apps/worker` interface, served by the container | — | The Docker GPU worker can be managed in a browser |
+| 9 | Tauri desktop app | Worker commands, sign-in startup code, self-update | Install, chat, image, ONNX, LiteRT, pause, quit and update work on Windows |
+| 10 | Final folders, signed releases, last release with old archives | Old installers | An old install and a clean PC both reach the new version |
 
-- `tauri-plugin-single-instance`: stops a second copy from using the same models.
-- `tauri-plugin-autostart`: replaces the sign-in code in `pool/startup.rs`.
-- `tauri-plugin-dialog`: folder and file pickers.
-- `ts-rs` (optional): generates the TypeScript API types from Rust, so they are not written twice.
-
-These written decisions also change: `TODO.md` says "Workers stay headless", and `AGENTS.md` describes the single crate, both command lines and the Svelte dashboard.
+Until cycle 7, the Rust master stays the one in use.

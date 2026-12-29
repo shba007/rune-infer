@@ -724,6 +724,15 @@ paths:
                   cfg_scale: 5
                   seed: 42
                   output_format: webm
+              Animate_Picture:
+                value:
+                  type: video_generation
+                  model: wan2.2-ti2v-5b-q8-0
+                  prompt: The fox turns its head and starts to run through the snow
+                  image: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                  frames: 33
+                  fps: 24
+                  seed: 42
               Matte_Video:
                 value:
                   type: video_matting
@@ -2891,9 +2900,31 @@ paths:
                   cfg_scale: 5
                   seed: 42
                   output_format: webm
+              Animate_Picture_Route:
+                value:
+                  model: wan2.2-ti2v-5b-q8-0
+                  prompt: The fox turns its head and starts to run through the snow
+                  image: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+                  frames: 33
+                  fps: 24
+                  seed: 42
       responses:
         "200":
           description: Success. No recorded example yet.
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              examples:
+                Generate_Video_Route_400_Last_Frame_Only:
+                  value:
+                    error:
+                      message: "'end_image' needs 'image' as the first frame"
+                      type: invalid_request_error
+                      param: image
+                      code: invalid_parameter_value
         "401":
           description: Missing or wrong key
           content:
@@ -8284,6 +8315,12 @@ components:
           type: string
         model:
           type: string
+        image:
+          type: string
+          description: "First frame: an image data URI or URL. The video takes its shape unless size is set."
+        end_image:
+          type: string
+          description: Last frame. Needs image.
         size:
           type: string
         negative_prompt:

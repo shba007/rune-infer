@@ -4,14 +4,21 @@ Rune Infer is a standalone, config-driven AI gateway written in Rust.
 The headless `rune-infer-worker` owns local inference and installation.
 `rune-infer-master` routes to cloud providers and authenticated workers and
 owns the dashboard. Its install controls send requests to a selected worker.
-Install either role natively or run both with Docker Compose. The worker container owns its model and engine volumes.
-`rune-infer serve` and `cargo serve` open the master dashboard.
+Install the worker natively, or run both roles with Docker Compose. The master runs from its container image only. The worker container owns its model and engine volumes.
+`cargo serve` opens the master dashboard from a checkout.
 Embedding hosts select `rune_infer::master::serve_embedded` or
 `rune_infer::worker::serve_embedded` for each listener.
 
 **Success for 1.0:** every AI call the owner makes in a day — any modality,
 local or cloud — goes through this one endpoint. It is intended as the
 foundation of a larger Rune ecosystem.
+
+**Migration under way (decided 2026-12-29):** the master becomes one Nuxt app
+deployed to the cloud and replaces the Rust master. The worker gets a Vue
+interface in two modes: a Tauri desktop app, and a container opened in a browser.
+Neither keeps a command line. Follow the cycles in `docs/MONOREPO-MIGRATION.md`
+and delete code only after its replacement passes the same tests. The sections
+below describe the code as built.
 
 Read the goals, non-goals, and roadmap in `system-design.excalidraw` before
 proposing work. The code is the source of truth for implementation status.
@@ -163,8 +170,6 @@ Key modules:
   provider.
 
 Known issues worth fixing:
-- `cuda`/`vulkan`/`metal` cargo features are empty; engines are fetched at
-  runtime by host detection, so one binary per OS suffices.
 - Local engines swallow load progress; the dashboard shows only
   loading → loaded/failed with duration and VRAM delta.
 - Throughput is measured around `engine.execute` (prompt processing + decode),
@@ -362,7 +367,7 @@ Rules:
 OpenAI canonical: chat completions (stream + non-stream, vision, video, tools,
 `response_format` JSON/schema), embeddings, moderations, images
 (generations/edits), audio (transcriptions/translations/speech),
-models, health. Rune-specific: `/v1/videos/generations` (text-to-video via `sd-server`'s async `vid_gen`; returns a base64 webm/webp/avi, task `text-to-video`, modality `VideoGeneration`), `/v1/inference`,
+models, health. Rune-specific: `/v1/videos/generations` (text-to-video via `sd-server`'s async `vid_gen`; `image` sets the first frame and `end_image` the last, for models with the `text-image-to-video` task, and the picture sets the shape when `size` is missing; returns a base64 webm/webp/avi, task `text-to-video`, modality `VideoGeneration`), `/v1/inference`,
 `/v1/nlu/intents`, `/v1/ocr`, `/v1/images/{classifications,detections,embeddings,
 recognize,segmentations,upscales,restorations,style-transfers}`, `/v1/audio/speech-to-speech`.
 
@@ -374,17 +379,16 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 ## 6. Startup & install
 
 - `rune-infer-master serve` serves the web dashboard and prints its address.
-  `rune-infer serve` from the native installer and `cargo serve` launch the same
-  dashboard. Use `--headless` for automation.
+  `cargo serve` launches the same dashboard. Use `--headless` for automation.
 - `rune-infer-worker serve` is headless. Its `download [id]` command lists
   installable models or installs reviewed weights and registers the selected
   model. Worker management owns the engine and model state.
 - Each native binary initializes its own config with `setup` and binds to
   loopback by default. The master dashboard sends install, progress and
   cancellation requests to an active registered worker using its credential.
-- Releases package each role as `rune-infer-{master,worker}-{platform}.zip`
-  or `.tar.gz` with a `.sha256` companion. Native installers offer both roles or
-  either role alone. Worker self-update validates the role-specific archive,
+- Releases package the worker as `rune-infer-worker-{platform}.zip` or `.tar.gz`
+  with a `.sha256` companion, and both roles as container images. The installers
+  install the worker only. Worker self-update validates that archive,
   updates the invoked binary, and preserves configuration and Kit files.
 - Known gaps: release binaries are unsigned (SmartScreen/Gatekeeper warn); no
   uninstall script. `windows-arm64` is built `continue-on-error` (newest
@@ -406,7 +410,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
    upstream engines allow.
 3. **Gateway features** — usage/cost tracking and metrics, caching/request
    dedupe; extend existing remote rate limiting and retries.
-4. **Packaging & distribution** — native installers and GHCR images cover both roles. Remaining work includes code signing and more deployment options.
+4. **Packaging & distribution** — native installers cover the worker and GHCR images cover both roles. Remaining work includes code signing and more deployment options.
 5. **Per-request LoRA** and **multi-model concurrency + idle unload**
    (`max_loaded_models > 1`; LRU exists, idle unload and LoRA do not).
 6. **Config hot-reload** and config file splitting.

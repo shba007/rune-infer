@@ -669,7 +669,10 @@ pub(super) fn place_with(
                     defaults.tasks == [crate::inference::engines::speech::DIALOGUE_TASK]
                 }
                 [a] if a == "Image Upscale" => defaults.tasks == ["image-to-image"],
-                [a] if a == "Video Generation" => defaults.tasks == ["text-to-video"],
+                [a] if a == "Video Generation" => {
+                    defaults.tasks == ["text-to-video"]
+                        || defaults.tasks == ["text-to-video", "text-image-to-video"]
+                }
                 [a] if a == "Decision" => {
                     defaults.tasks == ["text-to-decision"]
                         || (projector.is_some()

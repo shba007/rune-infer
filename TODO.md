@@ -4,7 +4,7 @@ Work in the order listed, one independently testable change at a time. The order
 
 ## Approved defaults
 
-- One master web dashboard. Workers stay headless. Keep Sherpa ONNX as the sole wake-word engine.
+- The master becomes a Nuxt app in the cloud. Workers get their own interface: a desktop app, or a browser page from the container. See `docs/MONOREPO-MIGRATION.md`. Keep Sherpa ONNX as the sole wake-word engine.
 - Master routes requests. Workers run local inference only. Use native binaries or Rust, without Python or PyTorch services.
 - The master captures bounded payload previews of recent calls in memory. The master client key reads them; there is no separate trace key or opt-in.
 
@@ -88,7 +88,7 @@ Also at this level: R30, and the Compose dashboard comparison under "Verificatio
 - [ ] **15 · Native trace capture** — Package the Qwen4 llama.cpp observer for installer and Docker. Test concurrent streaming and regular requests for isolated activation, expert and matrix captures. Verify disabled capture.
   - Done for Docker: `deploy/netbird/trace.yml` builds the observer for the Unsloth b13171 prebuilt. Real Qwen4 requests, four of them concurrent (two streaming), each captured all 40 layers at its own last prompt token and clients saw none of it. With the setting off or unset nothing is captured.
   - Left: package it for the native installer.
-- [ ] **07 · Native installer** — Test master, worker and combined installs on clean hosts. Check prerequisites and automatic pairing without implicit weight downloads.
+- [ ] **07 · Native installer** — Test worker installs on clean hosts. Check prerequisites and automatic pairing without implicit weight downloads.
 
 Also at this level: R17, R25, R26, R27 and R28.
 

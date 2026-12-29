@@ -17,7 +17,7 @@
       "image_upscale": { "equivalent_route": "/v1/images/upscales", "result": "Upscaled image and dimensions" },
       "image_restoration": { "equivalent_route": "/v1/images/restorations", "result": "Restored image" },
       "image_style_transfer": { "equivalent_route": "/v1/images/style-transfers", "result": "Image with transferred style" },
-      "video_generation": { "equivalent_route": "/v1/videos/generations", "result": "Encoded video and playback metadata" },
+      "video_generation": { "equivalent_route": "/v1/videos/generations", "input": "Prompt, plus an optional first frame in image and last frame in end_image, each an image data URI or URL. The video takes the shape of the first frame unless size is set.", "result": "Encoded video and playback metadata" },
       "mesh_generation": { "equivalent_route": "/v1/meshes/generations", "result": "OBJ or GLB bytes" },
       "nlu_intent": { "equivalent_route": "/v1/nlu/intents", "result": "Intent scores and extracted entities" }
     },

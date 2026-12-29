@@ -1,11 +1,11 @@
 # Rune Infer Playground
 
-Start a Rune Infer master with a registered worker. From `playground/`, install
+Start a Rune Infer master with a registered worker. From `temp/playground/`, install
 the demo packages and use the master key from the checkout's `.env` file.
 
 ```sh
 bun install
-bun --env-file=../.env run start
+bun --env-file=../../.env run start
 ```
 
 Open `http://127.0.0.1:6535`. The demo uses `http://127.0.0.1:4202` for the

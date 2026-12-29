@@ -135,7 +135,7 @@
   "video_generation": {
     "task": "text-to-video",
     "path": "/v1/videos/generations",
-    "request_schema": {"type":"object","required":["model","prompt"],"properties":{"model":{"type":"string"},"prompt":{"type":"string"}}},
+    "request_schema": {"type":"object","required":["model","prompt"],"properties":{"model":{"type":"string"},"prompt":{"type":"string"},"image":{"type":"string","description":"First frame: an image data URI or URL."},"end_image":{"type":"string","description":"Last frame. Needs image."}}},
     "response_content_type": "application/json",
     "profiles": [{"model":"wan2.2-ti2v-5b-q8-0","engine":"sd-cpp","evidence":"Reviewed Wan 2.2 text-to-video profile."}]
   },

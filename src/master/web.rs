@@ -434,6 +434,7 @@ fn abilities(tasks: &[String], capabilities: &[String]) -> Vec<String> {
             // A matting model returns the same video with its background removed.
             "video" if says("matting") => add("Background removal"),
             "video" if takes("video") => add("Video editing"),
+            "video" if takes("image") => add("Image to video"),
             "video" => add("Video generation"),
             "audio" | "speech" if takes("audio") || takes("speech") => add("Voice chat"),
             "audio" | "speech" if says("music") => add("Music"),
@@ -2111,6 +2112,11 @@ mod tests {
                 &["image-to-matting", "video-to-video"],
                 &["Portrait Matting"],
                 "Background removal",
+            ),
+            (
+                &["text-to-video", "text-image-to-video"],
+                &["Video Generation"],
+                "Video generation, Image to video",
             ),
             (&["image-to-mesh"], &[], "3D models"),
             (&["image-to-classification"], &["Vision"], "Classification"),

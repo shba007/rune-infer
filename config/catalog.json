@@ -2745,12 +2745,14 @@
     {
       "id": "hyperflow-h3-flash-13.7b-q4-k-m",
       "name": "HyperFlow H3 Flash",
-      "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+      "description": "Few-step version of MiniMax H3: text or pictures to video with synchronized stereo sound",
       "capabilities": [
         "Video Generation"
       ],
       "tasks": [
-        "text-to-video"
+        "text-to-video",
+
+        "text-image-to-video"
       ],
       "engine": [
         "sd-server"
@@ -2777,12 +2779,14 @@
     {
       "id": "minimax-h3-fl2va-ud-q2-k-xl",
       "name": "MiniMax H3",
-      "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+      "description": "Text or pictures to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
       "capabilities": [
         "Video Generation"
       ],
       "tasks": [
-        "text-to-video"
+        "text-to-video",
+
+        "text-image-to-video"
       ],
       "engine": [
         "sd-server"
@@ -2889,7 +2893,9 @@
         "Image-to-Video"
       ],
       "tasks": [
-        "text-to-video"
+        "text-to-video",
+
+        "text-image-to-video"
       ],
       "engine": [
         "sd-server"

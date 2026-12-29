@@ -11809,7 +11809,7 @@
       "family": "MiniMax H3",
       "id": "hyperflow-h3-flash-13.7b-q4-k-m",
       "name": "HyperFlow H3 Flash",
-      "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+      "description": "Few-step version of MiniMax H3: text or pictures to video with synchronized stereo sound",
       "release_date": "2026-11-04",
       "license": "MiniMax Community License",
       "source_url": "https://huggingface.co/VideoRebirthAI/hyperflow-h3-flash",
@@ -11834,7 +11834,7 @@
           "param_count": "13.7B",
           "id": "hyperflow-h3-flash-13.7b-q4-k-m",
           "name": "HyperFlow H3 Flash",
-          "description": "Few-step version of MiniMax H3: text to video with synchronized stereo sound",
+          "description": "Few-step version of MiniMax H3: text or pictures to video with synchronized stereo sound",
           "params": 13700000000,
           "quantizations": [
             {
@@ -11884,7 +11884,9 @@
           },
           "catalog": {
             "tasks": [
-              "text-to-video"
+              "text-to-video",
+
+              "text-image-to-video"
             ],
             "capabilities": [
               "Video Generation"
@@ -11943,7 +11945,9 @@
       },
       "catalog": {
         "tasks": [
-          "text-to-video"
+          "text-to-video",
+
+          "text-image-to-video"
         ],
         "capabilities": [
           "Video Generation"
@@ -11966,7 +11970,7 @@
       "family": "MiniMax H3",
       "id": "minimax-h3-fl2va-ud-q2-k-xl",
       "name": "MiniMax H3",
-      "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+      "description": "Text or pictures to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
       "release_date": "2026-08-07",
       "license": "MiniMax Community License",
       "source_url": "https://huggingface.co/unsloth/MiniMax-H3-GGUF",
@@ -11991,7 +11995,7 @@
           "param_count": "Base",
           "id": "minimax-h3-fl2va-ud-q2-k-xl",
           "name": "MiniMax H3",
-          "description": "Text to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
+          "description": "Text or pictures to video with synchronized stereo sound, from the pruned first-and-last-frame checkpoint",
           "quantizations": [
             {
               "name": "UD-Q2_K_XL",
@@ -12040,7 +12044,9 @@
           },
           "catalog": {
             "tasks": [
-              "text-to-video"
+              "text-to-video",
+
+              "text-image-to-video"
             ],
             "capabilities": [
               "Video Generation"
@@ -12097,7 +12103,9 @@
       },
       "catalog": {
         "tasks": [
-          "text-to-video"
+          "text-to-video",
+
+          "text-image-to-video"
         ],
         "capabilities": [
           "Video Generation"
@@ -12200,7 +12208,9 @@
           },
           "catalog": {
             "tasks": [
-              "text-to-video"
+              "text-to-video",
+
+              "text-image-to-video"
             ],
             "local": {
               "params": 5000000000,
@@ -12253,7 +12263,9 @@
       },
       "catalog": {
         "tasks": [
-          "text-to-video"
+          "text-to-video",
+
+          "text-image-to-video"
         ],
         "local": {
           "params": 5000000000,

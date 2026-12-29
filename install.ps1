@@ -3,7 +3,7 @@
 #   irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 #
 # Environment overrides:
-#   RUNE_INSTALL_ROLE   both, master, or worker (prompts when unset)
+#   RUNE_INSTALL_ROLE   worker, the only role installed on a computer
 #   RUNE_POOL_INVITE    one-time invitation (or set invite in config.json); RUNE_POOL_MASTER / RUNE_POOL_MODEL override config.json
 #   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
@@ -35,22 +35,9 @@ if (-not $installDir) {
 }
 $installDir = [IO.Path]::GetFullPath($installDir)
 
-$selectedRole = Get-Setting 'RUNE_INSTALL_ROLE' ''
-if (-not $selectedRole) {
-    $selectedRole = switch (Read-Host 'Install Rune Infer [1] both [2] master [3] worker (starts at sign-in)') {
-        '1' { 'both' }
-        '2' { 'master' }
-        '3' { 'worker' }
-        default { throw 'Choose both, master or worker.' }
-    }
+if ((Get-Setting 'RUNE_INSTALL_ROLE' 'worker') -ne 'worker') {
+    throw 'Only the worker is installed on a computer. Run the master from its container image.'
 }
-$roles = switch ($selectedRole) {
-    'both' { 'master'; 'worker' }
-    'master' { 'master' }
-    'worker' { 'worker' }
-    default { throw 'RUNE_INSTALL_ROLE must be both, master or worker.' }
-}
-
 
 # Some Windows PowerShell setups return $null for the .NET type below, so fall back to the
 # environment variables (PROCESSOR_ARCHITEW6432 is set when a 32-bit shell runs on 64-bit Windows).
@@ -109,69 +96,47 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) ("rune-infer-" + [Guid]::NewGuid().T
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $keepTemp = $false
 try {
-
-    $packages = @()
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
-    foreach ($role in $roles) {
-        $bin = "rune-infer-$role"
-        $assetPlatform = $platform
+    $bin = 'rune-infer-worker'
+    $assetPlatform = $platform
+    $archive = "$bin-$assetPlatform.zip"
+    $zip = Join-Path $tmp $archive
+    try { Fetch $archive $zip }
+    catch {
+        if ($assetPlatform -ne 'windows-arm64') { throw }
+        Write-Warning "No Arm64 build for $bin; using Windows x64 emulation."
+        $assetPlatform = 'windows-x64'
         $archive = "$bin-$assetPlatform.zip"
         $zip = Join-Path $tmp $archive
-        try { Fetch $archive $zip }
-        catch {
-            if ($assetPlatform -ne 'windows-arm64') { throw }
-            Write-Warning "No Arm64 build for $bin; using Windows x64 emulation."
-            $assetPlatform = 'windows-x64'
-            $archive = "$bin-$assetPlatform.zip"
-            $zip = Join-Path $tmp $archive
-            Fetch $archive $zip
-        }
-        if ((Get-Setting 'RUNE_SKIP_VERIFY' '0') -eq '1') {
-            Write-Warning "Skipping checksum verification for $archive."
-        } else {
-            Fetch "$archive.sha256" "$zip.sha256"
-            $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
-            $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
-            if ($expected -ne $actual) { throw "Checksum mismatch for $archive. Installation unchanged." }
-        }
-        $extract = Join-Path $tmp $role
-        Expand-Archive -LiteralPath $zip -DestinationPath $extract
-        $exe = Join-Path $extract "$bin.exe"
-        $candidateVersion = Get-BinaryVersion $exe $bin
-        if ($version -ne 'latest' -and $candidateVersion -ne "$bin $($version.TrimStart('v'))") {
-            throw "Downloaded $bin does not match the requested version."
-        }
-        $target = Join-Path $installDir "$bin.exe"
-        $backup = $null
-        if (Test-Path -LiteralPath $target) {
-            $null = Get-BinaryVersion $target $bin
-            $backup = Join-Path $tmp "previous-$bin.exe"
-            Copy-Item -LiteralPath $target -Destination $backup
-        }
-        $packages += @{ Source = $exe; Target = $target; Backup = $backup; Name = $bin; Version = $candidateVersion; Platform = $assetPlatform }
+        Fetch $archive $zip
+    }
+    if ((Get-Setting 'RUNE_SKIP_VERIFY' '0') -eq '1') {
+        Write-Warning "Skipping checksum verification for $archive."
+    } else {
+        Fetch "$archive.sha256" "$zip.sha256"
+        $expected = ((Get-Content -LiteralPath "$zip.sha256" -Raw).Trim() -split '\s+')[0]
+        $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+        if ($expected -ne $actual) { throw "Checksum mismatch for $archive. Installation unchanged." }
+    }
+    $extract = Join-Path $tmp 'worker'
+    Expand-Archive -LiteralPath $zip -DestinationPath $extract
+    $exe = Join-Path $extract "$bin.exe"
+    $candidateVersion = Get-BinaryVersion $exe $bin
+    if ($version -ne 'latest' -and $candidateVersion -ne "$bin $($version.TrimStart('v'))") {
+        throw "Downloaded $bin does not match the requested version."
+    }
+    $target = Join-Path $installDir "$bin.exe"
+    $backup = $null
+    if (Test-Path -LiteralPath $target) {
+        $null = Get-BinaryVersion $target $bin
+        $backup = Join-Path $tmp "previous-$bin.exe"
+        Copy-Item -LiteralPath $target -Destination $backup
     }
 
-    $shadowingExe = Join-Path $installDir 'rune-infer.exe'
-    $launcher = Join-Path $installDir 'rune-infer.cmd'
-    $launcherExists = $false
-    if ($roles -contains 'master') {
-        $launcherExists = Test-Path -LiteralPath $launcher
-        if ($launcherExists) {
-            Assert-RegularFile $launcher
-            if ((Get-Content -LiteralPath $launcher -TotalCount 2)[1] -ne 'REM Rune Infer master launcher') {
-                throw 'Destination conflicts with an unrecognized rune-infer.cmd.'
-            }
-        }
-        if (Test-Path -LiteralPath $shadowingExe) {
-            throw 'An existing rune-infer.exe shadows the master shortcut. Choose a clean installation directory.'
-        }
-    }
-
-    if ($roles -contains 'worker' -and (Get-Setting 'RUNE_SKIP_DEPENDENCIES' '0') -ne '1') {
+    if ((Get-Setting 'RUNE_SKIP_DEPENDENCIES' '0') -ne '1') {
         $dependencies = @()
-        if ($selectedRole -ne 'worker' -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { $dependencies += 'Gyan.FFmpeg' }
-        $worker = $packages | Where-Object { $_.Name -eq 'rune-infer-worker' }
-        $cpu = $worker.Platform -replace '^windows-', ''
+        if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Write-Warning 'FFmpeg is not installed. Video input needs it.' }
+        $cpu = $assetPlatform -replace '^windows-', ''
         $runtime = Get-ItemProperty -LiteralPath "HKLM:\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\$cpu" -ErrorAction SilentlyContinue
         if ($runtime.Installed -ne 1) { $dependencies += "Microsoft.VCRedist.2015+.$cpu" }
         foreach ($dependency in $dependencies) {
@@ -181,41 +146,27 @@ try {
         }
     }
 
-    $written = @()
-    $launcherCreated = $false
     try {
-        foreach ($package in $packages) {
-            $written += $package
-            Copy-Item -LiteralPath $package.Source -Destination $package.Target -Force
-            if ((Get-BinaryVersion $package.Target $package.Name) -ne $package.Version) { throw 'Installed executable validation failed.' }
-            if ($package.Name -eq 'rune-infer-worker' -and -not $env:RUNE_HOME) {
-                Push-Location -LiteralPath $tmp
-                try { & $package.Target setup } finally { Pop-Location }
-            } else {
-                & $package.Target setup
-            }
-            if ($LASTEXITCODE -ne 0) { throw "Could not configure $($package.Name)." }
+        Copy-Item -LiteralPath $exe -Destination $target -Force
+        if ((Get-BinaryVersion $target $bin) -ne $candidateVersion) { throw 'Installed executable validation failed.' }
+        if ($env:RUNE_HOME) {
+            & $target setup
+        } else {
+            Push-Location -LiteralPath $tmp
+            try { & $target setup } finally { Pop-Location }
         }
-        if ($roles -contains 'master') {
-            if (-not $launcherExists) {
-                $launcherCreated = $true
-                Set-Content -LiteralPath $launcher -Encoding Ascii -Value @('@echo off', 'REM Rune Infer master launcher', '"%~dp0rune-infer-master.exe" %*')
-            }
-        }
+        if ($LASTEXITCODE -ne 0) { throw "Could not configure $bin." }
     } catch {
         try {
-            if ($launcherCreated -and (Test-Path -LiteralPath $launcher)) { Remove-Item -LiteralPath $launcher -Force }
-            foreach ($package in $written) {
-                if ($package.Backup) { Copy-Item -LiteralPath $package.Backup -Destination $package.Target -Force }
-                elseif (Test-Path -LiteralPath $package.Target) { Remove-Item -LiteralPath $package.Target -Force }
-            }
+            if ($backup) { Copy-Item -LiteralPath $backup -Destination $target -Force }
+            elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
         } catch {
             $keepTemp = $true
-            throw "Could not restore the previous executables. Backups retained in $tmp."
+            throw "Could not restore the previous executable. A backup is retained in $tmp."
         }
         throw
     }
-    foreach ($package in $packages) { Write-Host "Installed: $($package.Target) ($($package.Version))" }
+    Write-Host "Installed: $target ($candidateVersion)"
 
     # Add to the *user* PATH (no admin needed) and to this session.
     $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
@@ -237,49 +188,44 @@ try {
         Write-Host 'User PATH configured (open a new terminal for other windows).'
     }
 
-    if ($roles -contains 'master') { Write-Host "Start the dashboard with 'rune-infer serve'." }
-    if ($selectedRole -eq 'worker') {
-        $workerPath = Join-Path $installDir 'rune-infer-worker.exe'
-        $master = Get-Setting 'RUNE_POOL_MASTER' ''
-        $model = Get-Setting 'RUNE_POOL_MODEL' ''
-        $configHome = if ($env:RUNE_HOME) { $env:RUNE_HOME } else { Join-Path $installDir 'infer' }
-        $configJsonPath = Join-Path (Join-Path $configHome 'config') 'config.json'
-        $fileConfig = $null
-        if (Test-Path -LiteralPath $configJsonPath) {
-            try { $fileConfig = Get-Content -LiteralPath $configJsonPath -Raw | ConvertFrom-Json } catch {}
-        }
-        $hasInviteInFile = $fileConfig -and ($fileConfig.PSObject.Properties.Name -contains 'invite') -and -not [string]::IsNullOrWhiteSpace([string]$fileConfig.invite)
-        $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
-        $hasConfigJson = Test-Path -LiteralPath $configJsonPath
-        if (-not ($master -and $model) -and -not $hasConfigJson) {
-            Write-Host "Next: create $configJsonPath with {`"master`": `"https://...`", `"model`": `"<model-id>`"} next to server.json, then run 'rune-infer-worker worker-setup --start-at-sign-in --offer-model-download' and 'rune-infer-worker worker-start'."
-        } else {
-            try {
-                if (-not $previousInvite -and -not $hasInviteInFile) {
-                    $secret = Read-Host 'One-time worker invitation' -AsSecureString
-                    $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-                    try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
-                    finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
-                }
-                $setupArgs = @('worker-setup')
-                if ($master) { $setupArgs += @('--master', $master) }
-                if ($model) { $setupArgs += @('--model', $model) }
-                $setupArgs += @('--start-at-sign-in', '--offer-model-download')
-                Push-Location -LiteralPath $tmp
-                try {
-                    & $workerPath @setupArgs
-                    if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment failed; the worker executable is installed.' }
-                    & $workerPath worker-start
-                    if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment succeeded but the worker did not start.' }
-                } finally { Pop-Location }
-            } finally {
-                [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
-            }
-            Write-Host "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
-        }
-    } elseif ($roles -contains 'worker') {
-        Write-Host "Start the worker with 'rune-infer-worker serve'."
+    $master = Get-Setting 'RUNE_POOL_MASTER' ''
+    $model = Get-Setting 'RUNE_POOL_MODEL' ''
+    $configHome = if ($env:RUNE_HOME) { $env:RUNE_HOME } else { Join-Path $installDir 'infer' }
+    $configJsonPath = Join-Path (Join-Path $configHome 'config') 'config.json'
+    $fileConfig = $null
+    if (Test-Path -LiteralPath $configJsonPath) {
+        try { $fileConfig = Get-Content -LiteralPath $configJsonPath -Raw | ConvertFrom-Json } catch {}
     }
+    $hasInviteInFile = $fileConfig -and ($fileConfig.PSObject.Properties.Name -contains 'invite') -and -not [string]::IsNullOrWhiteSpace([string]$fileConfig.invite)
+    $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
+    $hasConfigJson = Test-Path -LiteralPath $configJsonPath
+    if (-not ($master -and $model) -and -not $hasConfigJson) {
+        Write-Host "Next: create $configJsonPath with {`"master`": `"https://...`", `"model`": `"<model-id>`"} next to server.json, then run 'rune-infer-worker worker-setup --start-at-sign-in --offer-model-download' and 'rune-infer-worker worker-start'."
+    } else {
+        try {
+            if (-not $previousInvite -and -not $hasInviteInFile) {
+                $secret = Read-Host 'One-time worker invitation' -AsSecureString
+                $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+                try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+                finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
+            }
+            $setupArgs = @('worker-setup')
+            if ($master) { $setupArgs += @('--master', $master) }
+            if ($model) { $setupArgs += @('--model', $model) }
+            $setupArgs += @('--start-at-sign-in', '--offer-model-download')
+            Push-Location -LiteralPath $tmp
+            try {
+                & $target @setupArgs
+                if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment failed; the worker executable is installed.' }
+                & $target worker-start
+                if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment succeeded but the worker did not start.' }
+            } finally { Pop-Location }
+        } finally {
+            [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
+        }
+        Write-Host "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
+    }
+    Write-Host "Start the worker with 'rune-infer-worker serve'."
 }
 catch {
     # iex hides where an error came from, so surface the message and the line.
