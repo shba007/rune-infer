@@ -3601,7 +3601,7 @@
         ]
       },
       "local": {
-        "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+        "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
         "context_length": 98304,
         "path": "D:/Projects/Public/rune/code-models/Kujirachan/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-GGUF/Muse-Glimmer-1.5-30B-CHiPS-Abliterated-V2-UD-IQ2_M.gguf",
         "gpu_layers": 99,

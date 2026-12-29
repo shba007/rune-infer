@@ -206,6 +206,9 @@ Behaviour notes:
   llama.cpp model whose `extra.mmproj_path` is missing or points at no file →
   `model_projector_missing`. (Previously both reached `llama-server` and came
   back as a bare 500.)
+- **Vision projectors load on the GPU by default** (decided 2026-12-29). No
+  registry entry may pass `--no-mmproj-offload`; a test enforces it. A user can
+  still add it to `local.args` in their own `catalog.json` to save VRAM.
 - **Blocked models.** A local model with missing or incomplete files (including GGUF
   shards), a size or hash pin mismatch, or a missing non-installable runtime is left
   out of `/v1/models` and scheduling, stays visible in the dashboard with its reason,

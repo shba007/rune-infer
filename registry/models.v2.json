@@ -494,7 +494,7 @@
           "reasoning_effort": "low"
         },
         "local": {
-          "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+          "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
           "gpu_layers": 99,
           "params": 29600000000
         },
@@ -572,7 +572,7 @@
           "reasoning_effort": "low"
         },
         "local": {
-          "args": "--no-mmproj-offload -fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
+          "args": "-fa on --cache-type-k q8_0 --cache-type-v q8_0 --parallel 1 -b 512 -ub 128",
           "gpu_layers": 99,
           "params": 29600000000
         },
@@ -653,7 +653,7 @@
         "local": {
           "params": 29600000000,
           "gpu_layers": 99,
-          "args": "--no-mmproj-offload -fa on -ub 128"
+          "args": "-fa on -ub 128"
         },
         "tool_call_support": {
           "status": "supported",
@@ -1221,7 +1221,7 @@
         "local": {
           "params": 35000000000,
           "gpu_layers": 99,
-          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -fa on -ub 128"
         }
       }
     },
@@ -1307,7 +1307,7 @@
         ],
         "local": {
           "params": 35000000000,
-          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -fa on -ub 128"
         }
       }
     },
@@ -1395,7 +1395,7 @@
           "params": 35000000000,
           "bits_per_weight": 3.5,
           "gpu_layers": 99,
-          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128"
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -fa on -ub 128"
         }
       }
     },
@@ -1449,7 +1449,7 @@
         "local": {
           "params": 35000000000,
           "gpu_layers": 99,
-          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --no-mmproj-offload -fa on -ub 128 --parallel 1"
+          "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -fa on -ub 128 --parallel 1"
         }
       }
     },
@@ -1701,7 +1701,7 @@
           "params": 26400000000,
           "bits_per_weight": 4.04,
           "gpu_layers": 99,
-          "args": "--gpu-layers auto --fit on --no-mmproj-offload"
+          "args": "--gpu-layers auto --fit on"
         },
         "engines": [
           "llama-server"
@@ -1761,7 +1761,7 @@
           "params": 26400000000,
           "bits_per_weight": 4.57,
           "gpu_layers": 99,
-          "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
+          "args": "-fa on --gpu-layers auto --fit on --cache-type-k q8_0 --cache-type-v q8_0"
         },
         "engines": [
           "llama-server"
@@ -3728,7 +3728,7 @@
               "params": 27000000000,
               "bits_per_weight": 5.6,
               "gpu_layers": 99,
-              "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
+              "args": "-fa on --gpu-layers auto --fit on --cache-type-k q8_0 --cache-type-v q8_0"
             }
           }
         }
@@ -3772,7 +3772,7 @@
           "params": 27000000000,
           "bits_per_weight": 5.6,
           "gpu_layers": 99,
-          "args": "-fa on --gpu-layers auto --fit on --no-mmproj-offload --cache-type-k q8_0 --cache-type-v q8_0"
+          "args": "-fa on --gpu-layers auto --fit on --cache-type-k q8_0 --cache-type-v q8_0"
         },
         "benchmarks": {
           "index_name": null,

@@ -874,6 +874,12 @@ mod tests {
     use super::*;
 
     #[test]
+    fn registry_keeps_vision_projectors_on_the_gpu() {
+        let registry = include_str!("../../registry/models.v2.json");
+        assert!(!registry.contains("--no-mmproj-offload"));
+    }
+
+    #[test]
     fn format_bytes_scales_correctly() {
         assert_eq!(format_bytes(500), "500 B");
         assert_eq!(format_bytes(2048), "2.00 KiB");
