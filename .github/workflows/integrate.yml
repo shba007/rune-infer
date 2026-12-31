@@ -28,7 +28,6 @@ jobs:
         with:
           bun-version: 1.4.5
       - uses: Swatinem/rust-cache@v2
-        with:
       - name: Check the shared interface, the master and the worker's pages
         run: |
           bun install --frozen-lockfile
