@@ -3,10 +3,11 @@
 .github
 
 target
-src/master/assets
-dashboard/node_modules
-dashboard/dist
-dashboard/.env*
+**/node_modules
+apps/*/.nuxt
+apps/*/.output
+apps/worker/dist
+apps/worker/src-tauri
 Cargo.lock.bak
 
 .env

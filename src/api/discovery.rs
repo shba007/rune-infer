@@ -64,30 +64,6 @@ pub(super) async fn capabilities(State(state): State<Arc<AppState>>) -> Json<Val
     }))
 }
 
-/// The master's view: the bundled contracts with the models its workers report as eligible.
-#[cfg(feature = "master")]
-pub(crate) fn combined(workers: &[Value], available: impl Fn(&str) -> bool) -> Value {
-    let mut local_execution = local_execution::contract();
-    // A master refuses the local-only header because it runs no model itself.
-    local_execution["endpoints"] = json!([]);
-    document(local_execution, |operation| {
-        let id = json!(operation);
-        workers
-            .iter()
-            .filter_map(|worker| worker["operations"]["endpoints"].as_array())
-            .flatten()
-            .filter(|endpoint| endpoint["id"] == id)
-            .filter_map(|endpoint| endpoint["model_ids"].as_array())
-            .flatten()
-            .filter_map(Value::as_str)
-            .filter(|model| available(model))
-            .map(str::to_owned)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect()
-    })
-}
-
 fn document(local_execution: Value, eligible: impl Fn(Operation) -> Vec<String>) -> Value {
     let endpoints: Vec<_> = CONTRACTS
         .endpoints

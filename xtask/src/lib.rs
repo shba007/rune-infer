@@ -1,3 +1,4 @@
+pub mod app_manifest;
 pub mod cocogitto;
 use cocogitto::{Commit, Generated};
 use semver::Version;
@@ -208,6 +209,76 @@ pub fn git(root: &Path, args: &[&str]) -> Result<String> {
     Ok(String::from_utf8(out.stdout)?)
 }
 
+/// The desktop app is its own Cargo workspace, so its version is written beside the worker's.
+const APP_MANIFEST: &str = "apps/worker/src-tauri/Cargo.toml";
+const APP_LOCK: &str = "apps/worker/src-tauri/Cargo.lock";
+/// The packages in each lock file that carry the release version.
+const PACKAGES: [&str; 1] = ["rune-infer"];
+const APP_PACKAGES: [&str; 2] = ["rune-infer", "rune-infer-desktop"];
+
+fn read_toml(path: &Path) -> Result<DocumentMut> {
+    Ok(fs::read_to_string(path)?.parse::<DocumentMut>()?)
+}
+
+fn write_version(root: &Path, manifest: &str, lock: &str, names: &[&str], to: &str) -> Result<()> {
+    let mut cargo = read_toml(&root.join(manifest))?;
+    cargo["package"]["version"] = value(to);
+    let mut locked = read_toml(&root.join(lock))?;
+    let packages = locked["package"]
+        .as_array_of_tables_mut()
+        .ok_or("Cargo.lock package list missing")?;
+    for name in names {
+        let package = packages
+            .iter_mut()
+            .find(|p| p["name"].as_str() == Some(name))
+            .ok_or_else(|| format!("{lock} has no {name} package"))?;
+        package["version"] = value(to);
+    }
+    fs::write(root.join(manifest), cargo.to_string())?;
+    fs::write(root.join(lock), locked.to_string())?;
+    Ok(())
+}
+
+fn check_version(root: &Path, manifest: &str, lock: &str, names: &[&str], at: &str) -> Result<()> {
+    let cargo = read_toml(&root.join(manifest))?;
+    let locked = read_toml(&root.join(lock))?;
+    let packages = locked["package"]
+        .as_array_of_tables()
+        .ok_or("Missing lock packages")?;
+    if cargo["package"]["version"].as_str() != Some(at)
+        || !names.iter().all(|name| {
+            packages
+                .iter()
+                .any(|p| p["name"].as_str() == Some(name) && p["version"].as_str() == Some(at))
+        })
+    {
+        return Err(format!("{manifest} and {lock} versions must agree with {at}").into());
+    }
+    Ok(())
+}
+
+/// The file without its release version, to tell a version change from any other.
+fn without_version(text: &str, lock: bool, names: &[&str]) -> Result<String> {
+    let mut doc = text.replace("\r\n", "\n").parse::<DocumentMut>()?;
+    if lock {
+        for package in doc["package"]
+            .as_array_of_tables_mut()
+            .ok_or("Missing lock packages")?
+            .iter_mut()
+        {
+            if package["name"]
+                .as_str()
+                .is_some_and(|name| names.contains(&name))
+            {
+                package["version"] = value("0.0.0");
+            }
+        }
+    } else {
+        doc["package"]["version"] = value("0.0.0");
+    }
+    Ok(doc.to_string())
+}
+
 pub fn version(root: &Path) -> Result<Version> {
     let cargo = fs::read_to_string(root.join("Cargo.toml"))?.parse::<DocumentMut>()?;
     Ok(Version::parse(
@@ -218,19 +289,11 @@ pub fn version(root: &Path) -> Result<Version> {
 }
 
 pub fn apply(root: &Path, plan: &Plan) -> Result<()> {
-    let mut cargo = fs::read_to_string(root.join("Cargo.toml"))?.parse::<DocumentMut>()?;
-    cargo["package"]["version"] = value(plan.version.to_string());
-    let mut lock = fs::read_to_string(root.join("Cargo.lock"))?.parse::<DocumentMut>()?;
-    let packages = lock["package"]
-        .as_array_of_tables_mut()
-        .ok_or("Cargo.lock package list missing")?;
-    let package_lock = packages
-        .iter_mut()
-        .find(|p| p["name"].as_str() == Some("rune-infer"))
-        .ok_or("Cargo.lock Infer package missing")?;
-    package_lock["version"] = value(plan.version.to_string());
-    fs::write(root.join("Cargo.toml"), cargo.to_string())?;
-    fs::write(root.join("Cargo.lock"), lock.to_string())?;
+    let to = plan.version.to_string();
+    write_version(root, "Cargo.toml", "Cargo.lock", &PACKAGES, &to)?;
+    if root.join(APP_MANIFEST).exists() {
+        write_version(root, APP_MANIFEST, APP_LOCK, &APP_PACKAGES, &to)?;
+    }
     fs::write(root.join("CHANGELOG.md"), &plan.changelog)?;
     fs::create_dir_all(root.join(".release"))?;
     fs::write(
@@ -242,18 +305,9 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<()> {
 
 pub fn validate_manifests(root: &Path) -> Result<()> {
     let version = version(root)?.to_string();
-    let cargo = fs::read_to_string(root.join("Cargo.toml"))?.parse::<DocumentMut>()?;
-    let lock = fs::read_to_string(root.join("Cargo.lock"))?.parse::<DocumentMut>()?;
-    if cargo["package"]["version"].as_str() != Some(&version)
-        || !lock["package"]
-            .as_array_of_tables()
-            .ok_or("Missing lock packages")?
-            .iter()
-            .any(|p| {
-                p["name"].as_str() == Some("rune-infer") && p["version"].as_str() == Some(&version)
-            })
-    {
-        return Err("Cargo.toml and Cargo.lock versions must agree".into());
+    check_version(root, "Cargo.toml", "Cargo.lock", &PACKAGES, &version)?;
+    if root.join(APP_MANIFEST).exists() {
+        check_version(root, APP_MANIFEST, APP_LOCK, &APP_PACKAGES, &version)?;
     }
     Ok(())
 }
@@ -453,27 +507,10 @@ pub fn release_metadata_only(
     {
         return Ok(false);
     }
-    fn normalized(text: &str, lock: bool) -> Result<String> {
-        let mut doc = text.replace("\r\n", "\n").parse::<DocumentMut>()?;
-        if lock {
-            for package in doc["package"]
-                .as_array_of_tables_mut()
-                .ok_or("Missing lock packages")?
-                .iter_mut()
-            {
-                if package["name"].as_str() == Some("rune-infer") {
-                    package["version"] = value("0.0.0");
-                }
-            }
-        } else {
-            doc["package"]["version"] = value("0.0.0");
-        }
-        Ok(doc.to_string())
-    }
-    Ok(
-        normalized(before_manifest, false)? == normalized(after_manifest, false)?
-            && normalized(before_lock, true)? == normalized(after_lock, true)?,
-    )
+    Ok(without_version(before_manifest, false, &PACKAGES)?
+        == without_version(after_manifest, false, &PACKAGES)?
+        && without_version(before_lock, true, &PACKAGES)?
+            == without_version(after_lock, true, &PACKAGES)?)
 }
 
 pub fn ci_required(root: &Path, before: &str) -> Result<bool> {
@@ -484,7 +521,19 @@ pub fn ci_required(root: &Path, before: &str) -> Result<bool> {
         return Ok(true);
     }
     let paths = git(root, &["diff", "--name-only", before, "HEAD"])?;
-    let paths: Vec<_> = paths.lines().collect();
+    let (app, paths): (Vec<_>, Vec<_>) = paths
+        .lines()
+        .partition(|p| [APP_MANIFEST, APP_LOCK].contains(p));
+    for path in app {
+        let before = git(root, &["show", &format!("{before}:{path}")])?;
+        let after = fs::read_to_string(root.join(path))?;
+        let lock = path == APP_LOCK;
+        if without_version(&before, lock, &APP_PACKAGES)?
+            != without_version(&after, lock, &APP_PACKAGES)?
+        {
+            return Ok(true);
+        }
+    }
     if paths.iter().any(|p| {
         !matches!(
             *p,

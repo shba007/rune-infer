@@ -92,7 +92,6 @@ fn router_chat_request_in_memory(bencher: divan::Bencher) {
     use axum::http::{Request, StatusCode};
     use rune_infer::api::{AppState, create_router};
     use rune_infer::inference::AppState as InferenceAppState;
-    use rune_infer::proxy::ProxyService;
     use std::sync::Arc;
     use tower::ServiceExt;
 
@@ -108,8 +107,7 @@ fn router_chat_request_in_memory(bencher: divan::Bencher) {
     catalog.models.push(sample_qwen_config());
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = AppState::new(inference, proxy, catalog);
+    let state = AppState::new(inference, catalog);
     let app = create_router(state);
 
     bencher.bench_local(|| {

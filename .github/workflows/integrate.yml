@@ -50,14 +50,28 @@ jobs:
           workspaces: |
             . -> target
             xtask -> target
-      - run: cargo build --locked --features master --bins
-      - name: Check dashboard
-        working-directory: dashboard
+      - name: Check the shared interface, the master and the worker's pages
         run: |
           bun install --frozen-lockfile
           bun run check
-      - run: cargo test --all-targets --locked --features master
-      - run: cargo clippy --all-targets --locked --features master -- -D warnings
+          bun run lint
+          bun test ./packages/ui/test ./apps/master/test
+          bun run --cwd apps/master build
+          bun run --cwd apps/worker build
+      - name: Test the master from the outside
+        run: bun test ./tests/gateway
+      # Linux would need the webview libraries, so the desktop app is checked on Windows only.
+      - name: Check the desktop app
+        if: runner.os == 'Windows'
+        run: |
+          bun run --cwd apps/worker build
+          cargo clippy --manifest-path apps/worker/src-tauri/Cargo.toml --locked -- -D warnings
+          cargo fmt --manifest-path apps/worker/src-tauri/Cargo.toml --check
+      - run: cargo test --all-targets --locked
+      # The tests write the interface's types from the Rust structs.
+      - name: Refuse outdated interface types
+        run: git diff --exit-code -- packages/ui/src/generated
+      - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo fmt --check
       - run: cargo test --locked --manifest-path xtask/Cargo.toml
       - run: cargo clippy --locked --manifest-path xtask/Cargo.toml --all-targets -- -D warnings
@@ -116,10 +130,10 @@ jobs:
         run: |
           cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
           cargo metadata --locked --no-deps --format-version 1 > /dev/null
-          cargo build --locked --features master --bins
-          cargo test --all-targets --locked --features master
+          cargo build --locked --bins
+          cargo test --all-targets --locked
           cargo test --locked --manifest-path xtask/Cargo.toml
-          cargo clippy --all-targets --locked --features master -- -D warnings
+          cargo clippy --all-targets --locked -- -D warnings
           cargo fmt --check
           git diff --check
           git fetch origin develop
@@ -144,5 +158,7 @@ jobs:
           add-paths: |
             Cargo.toml
             Cargo.lock
+            apps/worker/src-tauri/Cargo.toml
+            apps/worker/src-tauri/Cargo.lock
             CHANGELOG.md
             .release/prepared.json

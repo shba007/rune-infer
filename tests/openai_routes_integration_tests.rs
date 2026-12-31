@@ -4,7 +4,6 @@ use base64::Engine;
 use rune_infer::api::{AppState, create_router};
 use rune_infer::config::{ModelConfig, ModelRegistry, ServerConfig};
 use rune_infer::inference::AppState as InferenceAppState;
-use rune_infer::proxy::ProxyService;
 use rune_infer::schema::ModelEntry;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -52,8 +51,7 @@ fn create_test_app(api_key: Option<String>) -> axum::Router {
     catalog.models.push(sample_model_config());
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = AppState::new(inference, proxy, catalog);
+    let state = AppState::new(inference, catalog);
     create_router(state)
 }
 
@@ -367,8 +365,7 @@ async fn test_audio_speech_route_refuses_unverified_model() {
         .push(ModelConfig::try_from(entry).expect("valid model config"));
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = AppState::new(inference, proxy, catalog);
+    let state = AppState::new(inference, catalog);
     let app = create_router(state);
 
     let req = Request::builder()
@@ -423,8 +420,7 @@ async fn test_audio_transcription_route_refuses_unverified_model() {
         .push(ModelConfig::try_from(entry).expect("valid model config"));
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = AppState::new(inference, proxy, catalog);
+    let state = AppState::new(inference, catalog);
     let app = create_router(state);
 
     let boundary = "------------------------boundary123";

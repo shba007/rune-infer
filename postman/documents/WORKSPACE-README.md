@@ -13,7 +13,7 @@
 
 | Environment | Start it with | `base_url` |
 | --- | --- | --- |
-| Development | `rune-infer-worker serve` and `cargo serve` | `http://127.0.0.1:4202` |
+| Development | `bash scripts/dev.sh` | `http://127.0.0.1:4202` |
 | Stage | `docker compose up --build -d --wait` | `http://127.0.0.1:4202` |
 | Production | `docker-compose.prod.yml` | Placeholder. Set the real origin locally. |
 

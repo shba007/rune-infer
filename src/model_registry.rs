@@ -487,8 +487,14 @@ fn parse_listing(bytes: &[u8]) -> Result<Vec<LocalModel>> {
 
 fn parse(bytes: &[u8]) -> Result<Vec<LocalModel>> {
     let parsed = parse_entries(bytes)?;
+    // The registry is read again for every model list, so each model is reported once.
+    static REPORTED: std::sync::Mutex<std::collections::BTreeSet<String>> =
+        std::sync::Mutex::new(std::collections::BTreeSet::new());
+    let mut reported = REPORTED.lock().unwrap_or_else(|poison| poison.into_inner());
     for (id, reason) in &parsed.skipped {
-        tracing::warn!(model = %id, "Skipping unsupported registry model: {reason}");
+        if reported.insert(format!("{id}: {reason}")) {
+            tracing::warn!(model = %id, "Skipping unsupported registry model: {reason}");
+        }
     }
     Ok(parsed.models)
 }

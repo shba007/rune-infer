@@ -5,7 +5,6 @@ use rune_infer::config::{ModelConfig, ModelRegistry, ServerConfig};
 use rune_infer::inference::AppState as InferenceAppState;
 use rune_infer::inference::engines::download::extract_release_asset_info;
 use rune_infer::inference::process::kill_pid;
-use rune_infer::proxy::ProxyService;
 use rune_infer::schema::ModelEntry;
 use rune_infer::types::{HealthResponse, LivezResponse};
 use std::sync::Arc;
@@ -50,8 +49,7 @@ fn create_test_app(api_key: Option<String>) -> axum::Router {
     catalog.models.push(sample_model_config());
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = AppState::new(inference, proxy, catalog);
+    let state = AppState::new(inference, catalog);
     create_router(state)
 }
 

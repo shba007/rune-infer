@@ -3,12 +3,8 @@
 use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 
-use rune_infer::config::{ModelRegistry, Role};
+use rune_infer::config::{ListenAddress, ModelRegistry};
 use rune_infer::home::Workspace;
-
-use tracing_subscriber::filter::{EnvFilter, filter_fn};
-use tracing_subscriber::fmt;
-use tracing_subscriber::prelude::*;
 
 mod self_update;
 
@@ -57,36 +53,6 @@ struct Args {
 
 #[derive(Subcommand, Debug)]
 enum Command {
-    #[command(hide = true)]
-    WorkerContract,
-    #[command(hide = true)]
-    OnnxWorker {
-        #[arg(long)]
-        runtime: std::path::PathBuf,
-        #[arg(long)]
-        model: std::path::PathBuf,
-        #[arg(long)]
-        cpu: bool,
-        /// `WIDTHxHEIGHT` of a catalog-declared model (recipe worker).
-        #[arg(long)]
-        recipe_size: Option<String>,
-        #[arg(long, default_value_t = 3)]
-        recipe_channels: usize,
-    },
-    #[command(hide = true)]
-    LitertWorker {
-        #[arg(long)]
-        runtime: std::path::PathBuf,
-        #[arg(long)]
-        model: std::path::PathBuf,
-    },
-    #[command(hide = true)]
-    LitertGpuWorker {
-        #[arg(long)]
-        runtime: std::path::PathBuf,
-        #[arg(long)]
-        model: std::path::PathBuf,
-    },
     /// Update this executable from a verified release archive
     SelfUpdate {
         /// Check for an update without replacing the executable
@@ -100,32 +66,23 @@ enum Command {
     Serve,
     /// Initialize the native worker configuration
     Setup,
-    /// Enroll with the master and save a local worker profile (reads config.json when flags are omitted)
+    /// Save the master this worker connects to (the key is read from RUNE_REGISTRATION_KEY)
     WorkerSetup {
+        /// Address of the master, such as https://master.example.com
         #[arg(long)]
         master: Option<String>,
-        #[arg(long)]
-        model: Option<String>,
         /// Start this worker automatically at the next user sign-in
         #[arg(long)]
         start_at_sign_in: bool,
-        /// Offer to install a missing model after displaying its files and sizes
-        #[arg(long)]
-        offer_model_download: bool,
     },
-    /// Run the enrolled worker in this terminal
-    WorkerRun {
-        #[arg(long, requires = "model")]
-        master: Option<String>,
-        #[arg(long, requires = "master")]
-        model: Option<String>,
-    },
-    /// Start or resume the enrolled worker in the background
+    /// Run the worker in this terminal until paused
+    WorkerRun,
+    /// Start or resume the worker in the background
     WorkerStart {
         #[arg(long, hide = true)]
         sign_in: bool,
     },
-    /// Stop accepting work after the current job and pause future starts
+    /// Stop the background worker and pause future starts
     WorkerStop,
     /// Download a reviewed model from the registry (omit the id to list them)
     Download {
@@ -139,43 +96,10 @@ enum Command {
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    if let Some(done) = rune_infer::worker::run_helper() {
+        return done;
+    }
     let args = Args::parse();
-    if matches!(&args.command, Some(Command::WorkerContract)) {
-        println!("{}", rune_infer::embedding::WORKER_CONTRACT);
-        return Ok(());
-    }
-    if let Some(Command::OnnxWorker {
-        runtime,
-        model,
-        cpu,
-        recipe_size,
-        recipe_channels,
-    }) = &args.command
-    {
-        return match recipe_size {
-            Some(size) => {
-                let (width, height) = size
-                    .split_once('x')
-                    .and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)))
-                    .context("--recipe-size must look like 112x112")?;
-                rune_infer::inference::engines::onnx::recipe_worker(
-                    runtime,
-                    model,
-                    *cpu,
-                    width,
-                    height,
-                    *recipe_channels,
-                )
-            }
-            None => rune_infer::inference::engines::onnx::worker(runtime, model, *cpu),
-        };
-    }
-    if let Some(Command::LitertWorker { runtime, model }) = &args.command {
-        return rune_infer::inference::engines::litert::native::run(runtime, model);
-    }
-    if let Some(Command::LitertGpuWorker { runtime, model }) = &args.command {
-        return rune_infer::inference::engines::litert::native_gpu::run(runtime, model);
-    }
     if args.command.is_none() {
         Args::command().print_help()?;
         println!();
@@ -209,19 +133,11 @@ async fn main() -> Result<()> {
 
     if let Some(Command::WorkerSetup {
         master,
-        model,
         start_at_sign_in,
-        offer_model_download,
     }) = &args.command
     {
-        return rune_infer::worker::setup_worker(
-            &ws,
-            master.as_deref(),
-            model.as_deref(),
-            *start_at_sign_in,
-            *offer_model_download,
-        )
-        .await;
+        rune_infer::worker::initialize(&ws)?;
+        return rune_infer::worker::setup_worker(&ws, master.as_deref(), *start_at_sign_in);
     }
     if let Some(Command::WorkerStart { sign_in }) = &args.command {
         return rune_infer::worker::start_worker(&ws, *sign_in);
@@ -229,12 +145,8 @@ async fn main() -> Result<()> {
     if matches!(&args.command, Some(Command::WorkerStop)) {
         return rune_infer::worker::stop_worker(&ws.root);
     }
-    if let Some(Command::WorkerRun { master, model }) = &args.command {
-        let config = ModelRegistry::from_worker_files(&ws.server_path, &ws.catalog_path)?;
-        return tokio::select! {
-            result = rune_infer::worker::run_worker(config, &ws.root, &ws.server_path, master.as_deref(), model.as_deref()) => result,
-            _ = wait_for_shutdown_signal() => Ok(()),
-        };
+    if matches!(&args.command, Some(Command::WorkerRun)) && rune_infer::worker::paused(&ws.root)? {
+        return Ok(());
     }
 
     if let Some(Command::Download { id, .. }) = &args.command {
@@ -257,15 +169,7 @@ async fn main() -> Result<()> {
     }
 
     if matches!(args.command, Some(Command::Setup)) {
-        let address = Role::Worker.setup_address()?;
-        ws.initialize_config(rune_infer::ServerConfig {
-            host: address.host,
-            port: address.port,
-            api_key: std::env::var_os("RUNE_API_KEY")
-                .is_none()
-                .then(rune_infer::setup::generate_api_key),
-            ..Default::default()
-        })?;
+        rune_infer::worker::initialize(&ws)?;
         println!(
             "Worker configuration is ready at {}",
             ws.server_path.display()
@@ -276,33 +180,7 @@ async fn main() -> Result<()> {
         anyhow::bail!("No worker configuration. Run rune-infer-worker setup first.");
     }
 
-    std::fs::create_dir_all("logs").context("Failed to create 'logs' directory")?;
-    let file_appender = tracing_appender::rolling::never("logs", "rune-infer.log");
-    rune_infer::telemetry::payload::activity_file("logs/rune-infer.log");
-    rune_infer::telemetry::payload::init("logs/rune-infer-requests.log")
-        .context("Failed to create request/response payload log")?;
-
-    let env_filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| {
-        EnvFilter::new(
-            "rune_infer=info,audit=info,llama_server=info,nemo_speech=info,tower_http=info",
-        )
-    });
-
-    let file_layer = fmt::layer()
-        .with_writer(file_appender)
-        .with_ansi(false)
-        .with_target(true);
-
-    let stdout_layer = fmt::layer()
-        .with_writer(std::io::stdout)
-        .with_ansi(true)
-        .with_filter(filter_fn(|meta| meta.target() != "llama_server"));
-
-    tracing_subscriber::registry()
-        .with(env_filter)
-        .with(file_layer)
-        .with(stdout_layer)
-        .init();
+    rune_infer::worker::init_logging()?;
 
     tracing::info!("Starting Rune Infer v{}...", env!("CARGO_PKG_VERSION"));
     tracing::info!("Working folder: {}", ws.root.display());
@@ -366,8 +244,15 @@ async fn run(args: Args, ws: Workspace) -> Result<()> {
     ));
 
     let mut server = server;
+    let background = matches!(args.command, Some(Command::WorkerRun));
+    let paused = async {
+        match background {
+            true => rune_infer::worker::until_paused(&ws.root).await,
+            false => std::future::pending().await,
+        }
+    };
     tokio::select! {
-        _ = wait_for_shutdown_signal() => {
+        _ = async { tokio::select! { _ = wait_for_shutdown_signal() => {}, _ = paused => {} } } => {
             tracing::info!("Graceful shutdown initiated...");
             let _ = stop_tx.send(());
             shutdown(server).await;
@@ -431,7 +316,7 @@ async fn prepare(
         config.server.idle_unload_seconds = secs;
     }
 
-    let address = Role::Worker.listen_address(args.host.as_deref(), args.port, &config.server)?;
+    let address = ListenAddress::listen(args.host.as_deref(), args.port, &config.server)?;
     let listener = rune_infer::server::bind(&address.host, address.port).await?;
     Ok((
         config,

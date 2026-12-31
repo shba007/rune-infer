@@ -2,7 +2,7 @@ use crate::config::{EngineKind, ModelConfig};
 use serde::{Deserialize, Serialize};
 
 pub(crate) fn checked_engine_version(path: &std::path::Path) -> Result<String, String> {
-    let output = std::process::Command::new(path)
+    let output = crate::inference::process::quiet(path)
         .arg("--version")
         .output()
         .map_err(|error| format!("Cannot read checked engine version: {error}"))?;

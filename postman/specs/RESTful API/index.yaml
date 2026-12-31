@@ -6517,6 +6517,43 @@ paths:
                 Update_Engine_409_Conflict:
                   value: Engine update unavailable
   /v1/management/logs:
+    get:
+      operationId: getManagementLogs
+      tags:
+        - Worker Management
+      summary: Read Logs
+      description: Recent lines of the worker's log, kept in memory. `after` returns only lines with a higher id.
+      servers:
+        - url: http://127.0.0.1:8080
+          description: Native worker
+      parameters:
+        - name: after
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The newer lines, and the id of the oldest line still kept
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [logs, oldest]
+                properties:
+                  logs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        at: { type: integer }
+                        level: { type: string }
+                        message: { type: string }
+                        request_id: { type: integer, nullable: true }
+                  oldest: { type: integer }
+        "401":
+          description: Unauthorized
     delete:
       operationId: deleteManagementLogs
       tags:

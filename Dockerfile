@@ -1,14 +1,30 @@
 # syntax=docker/dockerfile:1
 FROM oven/bun:1.4.5 AS bun
-FROM node:24-bookworm-slim AS dashboard-builder
+FROM node:24-bookworm-slim AS master-builder
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
-WORKDIR /dashboard
-COPY public/logo.svg /public/logo.svg
-COPY dashboard/package.json dashboard/bun.lock ./
-RUN bun install --frozen-lockfile
-COPY dashboard/index.html dashboard/vite.config.ts dashboard/tsconfig.json ./
-COPY dashboard/src ./src
-RUN bun run build
+WORKDIR /build
+# Cargo.toml holds the version the master reports.
+COPY package.json bun.lock Cargo.toml ./
+COPY config/*.json ./config/
+COPY public/logo.svg ./public/
+COPY public/icons/models ./public/icons/models
+COPY packages/ui ./packages/ui
+COPY apps/master ./apps/master
+COPY apps/worker/package.json ./apps/worker/
+RUN bun install --frozen-lockfile && bun run --cwd apps/master build
+
+FROM node:24-bookworm-slim AS worker-ui-builder
+COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
+WORKDIR /build
+COPY package.json bun.lock ./
+COPY config/*.json ./config/
+COPY public/logo.svg ./public/
+COPY public/icons/models ./public/icons/models
+COPY packages/ui ./packages/ui
+COPY apps/worker ./apps/worker
+COPY apps/master/package.json ./apps/master/
+# The master's own setup step needs all of the master, so no package runs one here.
+RUN bun install --frozen-lockfile --ignore-scripts && bun run --cwd apps/worker build
 
 FROM rust:1-slim-bookworm AS toolchain
 
@@ -27,16 +43,6 @@ COPY src ./src
 COPY benches ./benches
 COPY tests/fixtures/audio/speech-test.wav ./tests/fixtures/audio/speech-test.wav
 
-FROM build-base AS master-builder
-COPY --from=dashboard-builder /dashboard/dist /build/dashboard/dist
-ENV RUNE_DASHBOARD_DIST=/build/dashboard/dist
-RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
-    --mount=type=cache,target=/build/target,sharing=locked \
-    cargo clean --release -p rune-infer \
-    && CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
-    cargo build --locked --release --jobs 2 --no-default-features --features master --bin rune-infer-master \
-    && cp target/release/rune-infer-master /tmp/rune-infer-master
-
 FROM build-base AS worker-builder
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
@@ -53,25 +59,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 ENV RUNE_HEALTHCHECK_HOST=127.0.0.1
 
-FROM runtime-base AS master-runtime
-COPY --from=master-builder /tmp/rune-infer-master /usr/local/bin/rune-infer-master
+FROM node:24-bookworm-slim AS master-runtime
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 rune \
+    && useradd --uid 10001 --gid 10001 --create-home rune
+WORKDIR /app
+COPY --from=master-builder /build/apps/master/.output ./
 COPY --chown=rune:rune config/docker/master/ ./config/
 USER rune:rune
-ENV RUNE_MASTER_HOME=/app RUNE_MASTER_PORT=8080
+ENV NODE_ENV=production RUNE_HEALTHCHECK_HOST=127.0.0.1 RUNE_MASTER_HOME=/app RUNE_MASTER_PORT=8080
 EXPOSE $RUNE_MASTER_PORT
 HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
     CMD curl -fsS "http://$RUNE_HEALTHCHECK_HOST:$RUNE_MASTER_PORT/health"
-ENTRYPOINT ["rune-infer-master"]
-CMD ["serve", "--headless"]
+ENTRYPOINT ["node", "/app/server/index.mjs"]
 
 FROM runtime-base AS worker-runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 libstdc++6 libvulkan1 \
     && rm -rf /var/lib/apt/lists/* \
     && install -d -o rune -g rune /app/bin /app/models /app/logs /app/config
 COPY --from=worker-builder /tmp/rune-infer-worker /usr/local/bin/rune-infer-worker
+COPY --from=worker-ui-builder /build/apps/worker/dist /app/ui
 COPY --chown=rune:rune config/docker/worker/ ./config/
 USER rune:rune
-ENV RUNE_HOME=/app RUNE_WORKER_PORT=8080
+ENV RUNE_HOME=/app RUNE_WORKER_PORT=8080 RUNE_WORKER_UI_DIR=/app/ui
 EXPOSE $RUNE_WORKER_PORT
 HEALTHCHECK --interval=5s --timeout=3s --start-period=10s --retries=5 \
     CMD curl -fsS "http://$RUNE_HEALTHCHECK_HOST:$RUNE_WORKER_PORT/health"

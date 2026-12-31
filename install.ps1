@@ -4,7 +4,7 @@
 #
 # Environment overrides:
 #   RUNE_INSTALL_ROLE   worker, the only role installed on a computer
-#   RUNE_POOL_INVITE    one-time invitation (or set invite in config.json); RUNE_POOL_MASTER / RUNE_POOL_MODEL override config.json
+#   RUNE_MASTER_URL     master to connect this worker to; RUNE_REGISTRATION_KEY is asked for when unset
 #   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
 #   RUNE_INSTALL_DIR  where to put the binary (default: <user-home>\.rune)
@@ -188,40 +188,27 @@ try {
         Write-Host 'User PATH configured (open a new terminal for other windows).'
     }
 
-    $master = Get-Setting 'RUNE_POOL_MASTER' ''
-    $model = Get-Setting 'RUNE_POOL_MODEL' ''
-    $configHome = if ($env:RUNE_HOME) { $env:RUNE_HOME } else { Join-Path $installDir 'infer' }
-    $configJsonPath = Join-Path (Join-Path $configHome 'config') 'config.json'
-    $fileConfig = $null
-    if (Test-Path -LiteralPath $configJsonPath) {
-        try { $fileConfig = Get-Content -LiteralPath $configJsonPath -Raw | ConvertFrom-Json } catch {}
-    }
-    $hasInviteInFile = $fileConfig -and ($fileConfig.PSObject.Properties.Name -contains 'invite') -and -not [string]::IsNullOrWhiteSpace([string]$fileConfig.invite)
-    $previousInvite = [Environment]::GetEnvironmentVariable('RUNE_POOL_INVITE')
-    $hasConfigJson = Test-Path -LiteralPath $configJsonPath
-    if (-not ($master -and $model) -and -not $hasConfigJson) {
-        Write-Host "Next: create $configJsonPath with {`"master`": `"https://...`", `"model`": `"<model-id>`"} next to server.json, then run 'rune-infer-worker worker-setup --start-at-sign-in --offer-model-download' and 'rune-infer-worker worker-start'."
+    $master = Get-Setting 'RUNE_MASTER_URL' ''
+    if (-not $master) {
+        Write-Host "To connect this worker to a master: set RUNE_REGISTRATION_KEY to its registration key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
     } else {
+        $previousKey = [Environment]::GetEnvironmentVariable('RUNE_REGISTRATION_KEY')
         try {
-            if (-not $previousInvite -and -not $hasInviteInFile) {
-                $secret = Read-Host 'One-time worker invitation' -AsSecureString
+            if (-not $previousKey) {
+                $secret = Read-Host "Master's registration key" -AsSecureString
                 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-                try { $env:RUNE_POOL_INVITE = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+                try { $env:RUNE_REGISTRATION_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
                 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
             }
-            $setupArgs = @('worker-setup')
-            if ($master) { $setupArgs += @('--master', $master) }
-            if ($model) { $setupArgs += @('--model', $model) }
-            $setupArgs += @('--start-at-sign-in', '--offer-model-download')
             Push-Location -LiteralPath $tmp
             try {
-                & $target @setupArgs
-                if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment failed; the worker executable is installed.' }
+                & $target worker-setup --master $master --start-at-sign-in
+                if ($LASTEXITCODE -ne 0) { throw 'Could not connect the worker; the worker executable is installed.' }
                 & $target worker-start
-                if ($LASTEXITCODE -ne 0) { throw 'Worker enrollment succeeded but the worker did not start.' }
+                if ($LASTEXITCODE -ne 0) { throw 'The worker is connected but did not start.' }
             } finally { Pop-Location }
         } finally {
-            [Environment]::SetEnvironmentVariable('RUNE_POOL_INVITE', $previousInvite, 'Process')
+            [Environment]::SetEnvironmentVariable('RUNE_REGISTRATION_KEY', $previousKey, 'Process')
         }
         Write-Host "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
     }

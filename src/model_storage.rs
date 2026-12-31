@@ -11,6 +11,7 @@ use std::{
 /// next to its encoder, so a file near a model never counts as unused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub(crate) enum Usage {
     /// A model names it, or the registry lists it for an installed model.
     Used,
@@ -22,6 +23,7 @@ pub(crate) enum Usage {
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "StorageEntry"))]
 pub(crate) struct Entry {
     pub(crate) label: String,
     pub(crate) bytes: u64,

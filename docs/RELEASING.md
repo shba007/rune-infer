@@ -51,6 +51,35 @@ read-only previews are used locally.
    uploading archives, checksums and bootstrap installers. Existing assets/tags
    are never replaced. Owner verifies actual event delivery and downloads.
 
+## Desktop app
+
+The same release carries the desktop app beside the command-line archives:
+`rune-infer-desktop-windows-x64-setup.exe`,
+`rune-infer-desktop-linux-x64.AppImage` and
+`rune-infer-desktop-macos-arm64.app.tar.gz`, each with its signature and checksum,
+and `latest.json`, which installed apps read to find the next version. Linux and
+macOS may fail without blocking the release, because neither has been tried on a
+real computer. The macOS app is not notarized, so Gatekeeper warns.
+
+**Once, before the first release**, create the key that signs updates. Keep the
+private key and its password somewhere safe and out of the repository: installed
+apps accept updates signed by this key only, so losing it strands them.
+
+```powershell
+bun run --cwd apps/worker tauri signer generate -w "$HOME\.tauri\rune-infer.key"
+```
+
+In the repository's Actions settings add the secrets `TAURI_SIGNING_PRIVATE_KEY`
+(the private key file's content) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the
+variable `TAURI_UPDATER_PUBKEY` (the `.pub` file's content). Without them the app
+jobs fail and the archives are published as before.
+
+`xtask` writes the version into `apps/worker/src-tauri` as well.
+
+**After publishing**, check on a clean PC that the installer starts and serves, and
+on a PC with the command-line worker that the app takes over its sign-in entry. The
+next release shows whether an installed app updates itself.
+
 ## Package and version policy
 
 `Cocogitto =7.0.0` is pinned in xtask/Cargo.toml and Cargo.lock. Active

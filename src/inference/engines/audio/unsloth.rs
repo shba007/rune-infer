@@ -195,6 +195,7 @@ impl AudioServer {
             .parent()
             .context("Missing audio.cpp server directory")?;
         let mut command = Command::new(binary);
+        crate::inference::process::no_window(&mut command);
         crate::embedding::no_window(&mut command);
         configure_death_signal(&mut command);
         AudioEngine::configure_command_env(&mut command, directory);

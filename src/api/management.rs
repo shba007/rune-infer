@@ -540,6 +540,7 @@ pub(super) async fn transfers(
 /// Empties the log files of this worker.
 pub(super) async fn clear_logs(State(state): State<Arc<AppState>>) -> Reply<StatusCode> {
     store(&state)?;
+    crate::web::clear_log();
     tokio::task::spawn_blocking(crate::telemetry::payload::clear_files)
         .await
         .map_err(|_| (StatusCode::INTERNAL_SERVER_ERROR, "Log cleanup failed"))?
@@ -1725,7 +1726,6 @@ mod tests {
         config.roles.insert("voice".into(), "second".into());
         let mut state = AppState::new(
             Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
             config.clone(),
         );
         state.management = Some(Arc::new(CatalogStore::new(
@@ -1772,11 +1772,7 @@ mod tests {
     async fn model_download_and_scan_require_auth_and_reject_invalid_requests() {
         let mut config = crate::config::ModelRegistry::new();
         config.server.api_key = Some("test-key".into());
-        let mut state = AppState::new(
-            Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(Arc::new(crate::inference::AppState::new(&config)), config);
         state.management = Some(Arc::new(CatalogStore::new(
             "unused-server".into(),
             "unused-catalog".into(),
@@ -1893,11 +1889,7 @@ mod tests {
     async fn model_candidates_require_auth_and_validate_purpose() {
         let mut config = crate::config::ModelRegistry::new();
         config.server.api_key = Some("test-key".into());
-        let mut state = AppState::new(
-            Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(Arc::new(crate::inference::AppState::new(&config)), config);
         state.management = Some(Arc::new(CatalogStore::new(
             "unused-server".into(),
             "unused-catalog".into(),
@@ -1948,11 +1940,7 @@ mod tests {
     async fn engine_inventory_requires_authentication_and_reports_entries() {
         let mut config = crate::config::ModelRegistry::new();
         config.server.api_key = Some("test-key".into());
-        let mut state = AppState::new(
-            Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(Arc::new(crate::inference::AppState::new(&config)), config);
         state.management = Some(Arc::new(CatalogStore::new(
             "unused-server".into(),
             "unused-catalog".into(),
@@ -2331,11 +2319,7 @@ mod tests {
         assert!(current.contains("up to date"));
         let mut config = config;
         config.server.api_key = Some("test-key".into());
-        let mut state = AppState::new(
-            inference,
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(inference, config);
         state.management = Some(Arc::new(CatalogStore::new(
             "unused-server".into(),
             "unused-catalog".into(),
@@ -2399,11 +2383,7 @@ mod tests {
         std::fs::write(&catalog, original).unwrap();
         let mut config = crate::config::ModelRegistry::new();
         config.server.api_key = Some("test-key".into());
-        let mut state = AppState::new(
-            Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(Arc::new(crate::inference::AppState::new(&config)), config);
         state.management = Some(Arc::new(CatalogStore::new(server.clone(), catalog.clone())));
         let router = crate::api::create_router(state);
         let request = |key: bool| {
@@ -2614,11 +2594,7 @@ mod tests {
         }))
         .unwrap();
         config.models.push(broken.try_into().unwrap());
-        let mut state = AppState::new(
-            Arc::new(crate::inference::AppState::new(&config)),
-            Arc::new(crate::proxy::ProxyService::new(&config)),
-            config,
-        );
+        let mut state = AppState::new(Arc::new(crate::inference::AppState::new(&config)), config);
         state.management = Some(Arc::new(CatalogStore::new("s".into(), "c".into())));
         let router = crate::api::create_router(state);
         let post = |action: &str, key: bool| {

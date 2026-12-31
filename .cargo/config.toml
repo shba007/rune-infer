@@ -1,2 +1,4 @@
-[alias]
-serve = "run --locked --features master --bin rune-infer-master -- serve"
+[env]
+# `cargo test export_bindings` writes the interface types that Rust owns.
+TS_RS_EXPORT_DIR = { value = "packages/ui/src/generated", relative = true }
+TS_RS_LARGE_INT = "number"

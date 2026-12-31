@@ -110,56 +110,31 @@ worker_dependencies() {
   fi
 }
 
-enroll_worker() (
-  master=${RUNE_POOL_MASTER:-}
-  model=${RUNE_POOL_MODEL:-}
-  invite=${RUNE_POOL_INVITE:-}
-  cfg_home="${RUNE_HOME:-$INSTALL_DIR/infer}"
-  cfg_json="$cfg_home/config/config.json"
-  if { [ -z "$master" ] || [ -z "$model" ]; } && [ ! -f "$cfg_json" ]; then
-    say "Next: create $cfg_json with {\"master\": \"https://...\", \"model\": \"<model-id>\"} next to server.json, then run 'rune-infer-worker worker-setup --start-at-sign-in --offer-model-download' and 'rune-infer-worker worker-start'."
+connect_worker() (
+  master=${RUNE_MASTER_URL:-}
+  worker="$INSTALL_DIR/rune-infer-worker"
+  if [ -z "$master" ]; then
+    say "To connect this worker to a master: set RUNE_REGISTRATION_KEY to its registration key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
     return 0
   fi
-  if [ -z "$invite" ] && [ -f "$cfg_json" ] && grep -q '"invite"[[:space:]]*:[[:space:]]*"[^"]' "$cfg_json"; then
-    invite='__FROM_CONFIG__'
-  fi
-  if [ -z "$invite" ]; then
-    invite=$(
+  key=${RUNE_REGISTRATION_KEY:-}
+  if [ -z "$key" ]; then
+    key=$(
       exec </dev/tty 2>/dev/tty
       saved_tty=$(stty -g) || exit 1
       trap 'stty "$saved_tty"' EXIT
       trap 'exit 1' HUP INT TERM
       stty -echo || exit 1
-      printf '%s' 'One-time worker invitation: ' >&2
+      printf '%s' "Master's registration key: " >&2
       IFS= read -r code || exit 1
       printf '\n' >&2
       printf '%s' "$code"
-    ) || die 'set RUNE_POOL_INVITE or config.json invite for noninteractive setup'
+    ) || die 'set RUNE_REGISTRATION_KEY for noninteractive setup'
   fi
-  worker="$INSTALL_DIR/rune-infer-worker"
   if [ -z "${RUNE_HOME:-}" ]; then cd "$TMP"; fi
-  set -- worker-setup
-  if [ -n "$master" ]; then set -- "$@" --master "$master"; fi
-  if [ -n "$model" ]; then set -- "$@" --model "$model"; fi
-  set -- "$@" --start-at-sign-in
-  if [ "$invite" = '__FROM_CONFIG__' ]; then
-    if ( : </dev/tty ) 2>/dev/null; then
-      "$worker" "$@" --offer-model-download < /dev/tty ||
-        die 'worker enrollment failed; the worker executable is installed'
-    else
-      "$worker" "$@" ||
-        die 'worker enrollment failed; the worker executable is installed'
-    fi
-  else
-    if ( : </dev/tty ) 2>/dev/null; then
-      RUNE_POOL_INVITE="$invite" "$worker" "$@" --offer-model-download < /dev/tty ||
-        die 'worker enrollment failed; the worker executable is installed'
-    else
-      RUNE_POOL_INVITE="$invite" "$worker" "$@" ||
-        die 'worker enrollment failed; the worker executable is installed'
-    fi
-  fi
-  "$worker" worker-start || die 'worker enrollment succeeded but the worker did not start'
+  RUNE_REGISTRATION_KEY="$key" "$worker" worker-setup --master "$master" --start-at-sign-in ||
+    die 'could not connect the worker; the worker executable is installed'
+  "$worker" worker-start || die 'the worker is connected but did not start'
 )
 
 prepare_worker() {
@@ -226,5 +201,5 @@ if [ "${RUNE_NO_MODIFY_PATH:-0}" != 1 ]; then
   fi
 fi
 say ""
-enroll_worker
-say "Start the worker with 'rune-infer-worker serve', or pause an enrolled one with 'rune-infer-worker worker-stop'."
+connect_worker
+say "Start the worker with 'rune-infer-worker serve', or pause a background one with 'rune-infer-worker worker-stop'."

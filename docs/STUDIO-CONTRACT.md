@@ -46,7 +46,7 @@ The provenance tests use fixture engines and a mock upstream.
 
 ## Placement, fallback and sensitive requests
 
-These apply to requests sent to `rune-infer-master`.
+These apply to requests sent to the master.
 
 **Fallback.** A JSON request may add `fallback_models`, up to eight model IDs
 tried after `model`, in order. Each ID is tried on every worker that serves it,
@@ -66,7 +66,8 @@ both. To allow a cloud answer, name the cloud model in `fallback_models`.
 
 **Sensitive requests.** Send `x-rune-sensitive: 1` to keep a request on devices
 the owner approved. List their worker URLs in the master's
-`server.private_workers`, or in `RUNE_PRIVATE_WORKERS` (comma-separated). A URL
+`server.private_workers`, or in `RUNE_PRIVATE_WORKERS` (comma-separated). A
+worker that connects to the master itself is `http://<name>.rune.internal`. A URL
 matches by scheme, host and port. None are approved by default. Such a request
 never reaches the cloud or another worker; when no approved device can take it,
 the master answers 403 `private_placement_unavailable`. Live sessions accept the

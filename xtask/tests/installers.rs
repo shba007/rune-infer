@@ -31,7 +31,7 @@ fn shell_path(path: &Path) -> String {
 #[derive(Default, Clone, Copy)]
 struct Case {
     windows: bool,
-    pool: bool,
+    connect: bool,
     custom: bool,
     bad_checksum: bool,
     conflict: bool,
@@ -113,18 +113,17 @@ fn exercise(case: Case) {
         } else {
             ""
         };
-        let pool = if case.pool {
+        let connect = if case.connect {
             r#"
 case "$1" in
   worker-setup)
-    [ "$2" = --master ] && [ "$3" = https://pool.example ] &&
-      [ "$4" = --model ] && [ "$5" = fixture-embedding ] &&
-      [ "$6" = --start-at-sign-in ] &&
-      [ "$RUNE_POOL_INVITE" = fixture-invite ] || exit 4
-    printf '%s\n' setup >> "$POOL_FIXTURE_TRACE"
+    [ "$2" = --master ] && [ "$3" = https://master.example ] &&
+      [ "$4" = --start-at-sign-in ] &&
+      [ "$RUNE_REGISTRATION_KEY" = fixture-key ] || exit 4
+    printf '%s\n' setup >> "$CONNECT_FIXTURE_TRACE"
     exit 0 ;;
   worker-start)
-    printf '%s\n' start >> "$POOL_FIXTURE_TRACE"
+    printf '%s\n' start >> "$CONNECT_FIXTURE_TRACE"
     exit 0 ;;
 esac
 "#
@@ -133,7 +132,7 @@ esac
         };
         fs::write(
             stage.join(&name),
-            format!("#!/bin/sh\n{failure}{pool}printf '{bin} {version}\\n'\n"),
+            format!("#!/bin/sh\n{failure}{connect}printf '{bin} {version}\\n'\n"),
         )
         .unwrap();
         let output = Command::new(bash().unwrap())
@@ -240,14 +239,13 @@ esac
             .env("RUNE_NO_MODIFY_PATH", if case.windows { "1" } else { "0" })
             .env("RUNE_SKIP_DEPENDENCIES", "1")
             .env("SHELL", "/bin/bash");
-        if case.pool {
+        if case.connect {
             command
-                .env("RUNE_POOL_MASTER", "https://pool.example")
-                .env("RUNE_POOL_MODEL", "fixture-embedding")
-                .env("RUNE_POOL_INVITE", "fixture-invite")
+                .env("RUNE_MASTER_URL", "https://master.example")
+                .env("RUNE_REGISTRATION_KEY", "fixture-key")
                 .env(
-                    "POOL_FIXTURE_TRACE",
-                    shell_path(&temp.path().join("pool-trace")),
+                    "CONNECT_FIXTURE_TRACE",
+                    shell_path(&temp.path().join("connect-trace")),
                 );
         }
         if case.custom {
@@ -268,9 +266,9 @@ esac
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        if case.pool {
-            assert!(!String::from_utf8_lossy(&output.stdout).contains("fixture-invite"));
-            assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-invite"));
+        if case.connect {
+            assert!(!String::from_utf8_lossy(&output.stdout).contains("fixture-key"));
+            assert!(!String::from_utf8_lossy(&output.stderr).contains("fixture-key"));
         }
         assert_eq!(
             fs::read(shared.join(kit_name)).unwrap(),
@@ -312,9 +310,9 @@ esac
         assert!(!target.join(&name).exists());
     } else {
         assert!(target.join(&name).is_file());
-        if case.pool {
+        if case.connect {
             assert_eq!(
-                fs::read_to_string(temp.path().join("pool-trace")).unwrap(),
+                fs::read_to_string(temp.path().join("connect-trace")).unwrap(),
                 "setup\nstart\nsetup\nstart\n"
             );
         }
@@ -411,10 +409,10 @@ fn installers_refuse_the_master() {
 }
 
 #[test]
-fn posix_worker_installer_enrolls_and_starts_the_worker() {
+fn posix_worker_installer_connects_and_starts_the_worker() {
     if bash().is_some() {
         exercise(Case {
-            pool: true,
+            connect: true,
             ..Case::default()
         });
     }

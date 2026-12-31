@@ -111,6 +111,113 @@ jobs:
           overwrite: false
           tag: ${{ env.VERSION }}
 
+  # The desktop app, published beside the command-line archives.
+  build-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            built: nsis/*-setup.exe
+            asset: rune-infer-desktop-windows-x64-setup.exe
+
+          # Not yet tried on a real computer: a failure must not block Windows.
+          - platform: ubuntu-22.04
+            built: appimage/*.AppImage
+            asset: rune-infer-desktop-linux-x64.AppImage
+            experimental: true
+          - platform: macos-latest
+            built: macos/*.app.tar.gz
+            asset: rune-infer-desktop-macos-arm64.app.tar.gz
+            experimental: true
+    continue-on-error: ${{ matrix.experimental || false }}
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/worker/src-tauri -> target
+      - name: Verify release tag and exact prepared body
+        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
+      - name: Install the webview libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libayatana-appindicator3-dev patchelf
+      # Without both keys an app could never update itself, so none is published.
+      - name: Build the signed app
+        shell: bash
+        env:
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${UPDATER_PUBKEY:?Set the TAURI_UPDATER_PUBKEY repository variable (docs/RELEASING.md)}"
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Set the TAURI_SIGNING_PRIVATE_KEY secret (docs/RELEASING.md)}"
+          bun install --frozen-lockfile
+          jq -n --arg key "$UPDATER_PUBKEY" --arg url "https://github.com/$REPO/releases/latest/download/latest.json" \
+            '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $key, endpoints: [$url]}}}' \
+            > apps/worker/updater.json
+          bun run --cwd apps/worker desktop:build --config ../updater.json
+      - name: Name the files for the release
+        shell: bash
+        env:
+          BUILT: ${{ matrix.built }}
+          ASSET: ${{ matrix.asset }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          bundle=apps/worker/src-tauri/target/release/bundle
+          file=$(compgen -G "$bundle/$BUILT")
+          cp "$file" "dist/$ASSET"
+          cp "$file.sig" "dist/$ASSET.sig"
+          (cd dist && (sha256sum "$ASSET" 2>/dev/null || shasum -a 256 "$ASSET") > "$ASSET.sha256")
+          ls -l dist
+      - uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: dist/*
+          file_glob: true
+          overwrite: false
+          tag: ${{ env.VERSION }}
+
+  # What installed apps read to find the new version.
+  publish-app-manifest:
+    needs: build-app
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Write latest.json from the signed files
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh release download "$VERSION" --repo "$REPO" --dir app --pattern 'rune-infer-desktop-*.sig'
+          cargo run --locked --manifest-path xtask/Cargo.toml -- app-manifest "$PWD/app" "$PWD/latest.json"
+      - uses: svenstaro/upload-release-action@v2
+        with:
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          file: latest.json
+          overwrite: false
+          tag: ${{ env.VERSION }}
+
   # Make the installers available from the release itself, too.
   upload-installers:
     runs-on: ubuntu-latest

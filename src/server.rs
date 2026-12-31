@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -25,6 +26,18 @@ pub async fn bind(host: &str, port: u16) -> Result<TcpListener> {
     })
 }
 
+fn application(state: AppState) -> axum::Router {
+    let pages = std::env::var_os(crate::web::UI_DIR_ENV)
+        .filter(|folder| !folder.is_empty())
+        .map(PathBuf::from);
+    let interface = crate::web::router(state.clone(), pages);
+    create_router(state)
+        .layer(tower_http::trace::TraceLayer::new_for_http())
+        .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()))
+        // Outside the permissive CORS layer above, because it trusts a cookie.
+        .merge(interface)
+}
+
 pub async fn serve(
     config: ModelRegistry,
     listener: TcpListener,
@@ -43,20 +56,21 @@ pub async fn serve_embedded_with_management(
     let config = config.into_worker();
     let inference = Arc::new(InferenceAppState::new(&config));
     let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
-    let mut state = AppState::worker(inference, config);
+    let mut state = AppState::new(inference, config);
     state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
         server_path.clone(),
         catalog_path,
     )));
     let registration =
         crate::routing::spawn_worker_registration(state.clone(), Some(&server_path))?;
-    let app = create_router(state)
-        .layer(tower_http::trace::TraceLayer::new_for_http())
-        .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
-    let result = axum::serve(listener, app)
-        .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
-        .await
-        .context("HTTP server error");
+    let app = application(state);
+    let result = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
+    .await
+    .context("HTTP server error");
     if let Some(handle) = reaper {
         handle.abort();
     }
@@ -92,15 +106,41 @@ pub async fn serve_with_inference(
     inference: Arc<InferenceAppState>,
 ) -> Result<()> {
     let config = config.into_worker();
-    let reaper = spawn_idle_reaper(inference.clone(), config.server.idle_unload_seconds);
-    let mut state = AppState::worker(inference, config);
-    if let (Some(server), Some(catalog)) = (&server_path, &catalog_path) {
+    let state = worker_state(
+        config,
+        inference,
+        server_path.as_deref().zip(catalog_path.as_deref()),
+    );
+    serve_state(state, server_path, catalog_path, listener, shutdown).await
+}
+
+/// The state of a worker that manages the configuration files it was given.
+pub(crate) fn worker_state(
+    config: ModelRegistry,
+    inference: Arc<InferenceAppState>,
+    files: Option<(&Path, &Path)>,
+) -> AppState {
+    let mut state = AppState::new(inference, config);
+    if let Some((server, catalog)) = files {
         state.management = Some(Arc::new(crate::api::management::CatalogStore::new(
-            server.clone(),
-            catalog.clone(),
+            server.to_path_buf(),
+            catalog.to_path_buf(),
         )));
     }
+    state
+}
 
+pub(crate) async fn serve_state(
+    state: AppState,
+    server_path: Option<PathBuf>,
+    catalog_path: Option<PathBuf>,
+    listener: TcpListener,
+    shutdown: impl Future<Output = ()> + Send + 'static,
+) -> Result<()> {
+    let reaper = spawn_idle_reaper(
+        state.inference.clone(),
+        state.config().server.idle_unload_seconds,
+    );
     let registration =
         crate::routing::spawn_worker_registration(state.clone(), server_path.as_deref())?;
     let watcher = match (server_path, catalog_path) {
@@ -108,14 +148,15 @@ pub async fn serve_with_inference(
         _ => None,
     };
 
-    let app = create_router(state)
-        .layer(tower_http::trace::TraceLayer::new_for_http())
-        .layer(tower::ServiceBuilder::new().layer(tower_http::cors::CorsLayer::permissive()));
+    let app = application(state);
 
-    let result = axum::serve(listener, app)
-        .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
-        .await
-        .context("HTTP server error");
+    let result = axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(crate::routing::drain_on_shutdown(shutdown, registration))
+    .await
+    .context("HTTP server error");
     if let Some(handle) = reaper {
         handle.abort();
     }

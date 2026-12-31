@@ -23,7 +23,7 @@
   <img src="./public/preview/demo.gif" alt="Rune Infer dashboard: overview, models and API requests" width="800">
 </p>
 
-The master routes requests to cloud providers and registered workers while serving an embedded web dashboard. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master web dashboard to manage workers, or embed either role in a Rust application.
+The master routes requests to cloud providers and registered workers and serves the web dashboard. Workers load local models on demand and manage engines, memory budgets, and idle unloading. Use the master web dashboard, or a container worker's own, to manage workers, or embed the worker in a Rust application.
 
 ### Features
 
@@ -56,12 +56,11 @@ curl -fsSL https://raw.githubusercontent.com/shba007/rune-infer/main/install.sh 
 irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 ```
 
-The worker goes in `~/.rune` beside Kit after checksum verification. To enroll it
-with a master, place a `config.json` file next to `server.json` (`<home>/config/config.json`)
-containing `{"master": "https://master.example.com", "model": "<model-id>"}`
-(supporting chat and embedding models), then run `rune-infer-worker worker-setup`
-and `rune-infer-worker worker-start` (`worker-stop` pauses). Video input needs FFmpeg
-on `PATH`.
+The worker goes in `~/.rune` beside Kit after checksum verification. To connect it
+to a master, set `RUNE_REGISTRATION_KEY` to the master's registration key, then run
+`rune-infer-worker worker-setup --master https://master.example.com --start-at-sign-in`
+and `rune-infer-worker worker-start` (`worker-stop` pauses). The worker opens the
+connection itself, so it works behind a router. Video input needs FFmpeg on `PATH`.
 
 #### Master
 
@@ -70,11 +69,11 @@ The master runs from its container image: `ghcr.io/shba007/rune-infer-master`. S
 
 #### Build from source
 
-Master builds use Bun 1.4.5 and Node.js 24 to compile the embedded dashboard automatically. Worker-only builds need neither.
+The worker needs only Rust. The master is a Nuxt app and needs Bun 1.4.5 or newer and Node.js 24.
 
 ```sh
 cargo build --release --locked --bin rune-infer-worker
-cargo build --release --locked --no-default-features --features master --bin rune-infer-master
+bun install && bun run --cwd apps/master build
 ```
 
 #### Self-update
@@ -88,18 +87,27 @@ The updater verifies the release checksum and executable version before replacin
 
 ### 2. Start the worker and master
 
-In separate terminals, run:
+From a checkout, `bash scripts/dev.sh` builds both, connects them and prints the
+address. To run them yourself, start the worker in one terminal:
 
 ```sh
 rune-infer-worker serve
-rune-infer-master serve
+```
+
+and the built master in another, with `RUNE_API_KEY` set to a key you choose:
+
+```sh
+node apps/master/.output/server/index.mjs
 ```
 
 The worker listens on loopback port 8080. The master listens on port 4202 and
-serves its web dashboard at `http://127.0.0.1:4202/` (`/dashboard`). `cargo serve`
-starts the master from a source checkout. Run either binary with `setup` to initialize its
-configuration or `--config` to select an existing configuration. To change an address, set
-`RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_WORKER_HOST` or `RUNE_WORKER_PORT`.
+serves its web dashboard at `http://127.0.0.1:4202/`. It reads
+`config/server.json` and `config/catalog.json` in `RUNE_MASTER_HOME`, or in the
+current folder. Run the worker with `setup` to initialize its configuration. To
+change an address, set `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_WORKER_HOST`
+or `RUNE_WORKER_PORT`. Behind a reverse proxy, set `RUNE_CLIENT_IP_HEADER` to the
+header in which it names the visitor, such as `X-Forwarded-For`, so that failed
+sign-ins are counted per visitor.
 
 Configure cloud providers in the master's `catalog.json`. To register a worker,
 give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
@@ -199,7 +207,8 @@ Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Mode
 | `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
 | `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
 | `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
-| `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration | — |
+| `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration. Leave unset to have the worker connect to the master | — |
+| `RUNE_WORKER_NAME` | Name of a worker that connects to the master | Computer name |
 | `RUNE_MASTERS` | JSON array of `{master, worker_url, registration_key, locality}` overrides | — |
 | `RUNE_LOCALITY` | Worker locality hint (`local`, `lan`, or `vpn`, optionally comma-separated) | Auto-detected |
 | `LLAMA_SERVER_PATH` | Path to upstream `llama-server` binary override | `<home>/bin/llama-server` |
@@ -286,9 +295,7 @@ Rune Infer can be embedded directly into Rust services.
 ### Embedding the HTTP servers
 
 Use `worker::serve_embedded` with a local catalog and its two configuration
-paths. Use `master::serve_embedded` with Cargo feature `master`, a cloud catalog
-and an optional worker registration key. Each role accepts a bound TCP listener
-and a shutdown future. An application can run both on different listeners.
+paths. It accepts a bound TCP listener and a shutdown future.
 
 ---
 
@@ -315,6 +322,9 @@ docker compose up --build -d --wait
 curl -fsS http://127.0.0.1:4202/health
 docker compose exec worker rune-infer-worker download
 ```
+
+The worker has its own pages for its engines, models and logs at
+`http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with `RUNE_WORKER_API_KEY`.
 
 The last command lists installable models. Run it again with a model ID to
 install that model. Clients use the master API key at `http://127.0.0.1:4202/v1`.
@@ -461,11 +471,11 @@ rune-infer/
 │   ├── schema.rs          # Schema 3 types and per-engine extra key validation
 │   ├── server.rs          # Server binding, Axum runner, and idle model reaper
 │   ├── setup.rs           # Hardware detection and worker setup
-│   ├── master/            # Master gateway routing, pool queue, and embedded web dashboard
 │   ├── types.rs           # OpenAI/Anthropic wire types and schema definitions
 │   ├── inference/         # Subprocess lifecycle, LRU cache, VRAM tracking, engines/
-│   └── proxy/             # Cloud provider adapters, rate limiting, retry queues
-├── tests/                 # Integration and controller tests
+├── apps/master/           # Master: gateway, cloud adapters and dashboard (Nuxt)
+├── packages/ui/           # Dashboard pages and generated API types
+├── tests/                 # Rust tests, and outside tests for the master
 ├── .cargo-husky/          # Pre-commit secret scanning and formatting hooks
 ├── xtask/                 # Rust release preparation and validation
 └── cog.toml               # Cocogitto conventional commit validation
@@ -479,6 +489,11 @@ cargo check
 
 # Run all unit and integration tests
 cargo test
+
+# Check, build and test the master (needs Bun and Node.js)
+bun install && bun run check && bun run lint && bun test ./packages/ui/test ./apps/master/test
+bun run --cwd apps/master build
+bun test --parallel ./tests/gateway
 
 # Run Clippy lints strictly (matches CI)
 cargo clippy --all-targets -- -D warnings

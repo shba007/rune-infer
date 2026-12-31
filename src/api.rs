@@ -34,7 +34,6 @@ use std::sync::Arc;
 
 use crate::config::ModelRegistry;
 use crate::inference::types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse};
-use crate::proxy::ProxyService;
 use crate::types::{
     ApiError, ErrorResponse, HealthResponse, LivezResponse, ModelInfo, ModelsResponse,
 };
@@ -81,18 +80,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(
-        inference: Arc<crate::inference::AppState>,
-        _proxy: Arc<ProxyService>,
-        config: ModelRegistry,
-    ) -> Self {
-        Self::worker(inference, config)
-    }
-
-    pub(crate) fn worker(
-        inference: Arc<crate::inference::AppState>,
-        config: ModelRegistry,
-    ) -> Self {
+    pub fn new(inference: Arc<crate::inference::AppState>, config: ModelRegistry) -> Self {
         Self {
             inference,
             config: Arc::new(std::sync::RwLock::new(config.into_worker())),
@@ -119,6 +107,86 @@ impl AppState {
         }
         self.inference.notify_residency_changed();
     }
+}
+
+/// The model list and what manages this worker.
+pub(crate) fn management_routes() -> Router<Arc<AppState>> {
+    Router::new()
+        .route("/models", get(models_handler))
+        .route(
+            "/management/catalog",
+            get(management::read)
+                .put(management::write)
+                .layer(DefaultBodyLimit::max(1_100_000)),
+        )
+        .route("/management/roles", get(management::roles))
+        .route(
+            "/management/storage",
+            get(management::storage).delete(management::remove_storage),
+        )
+        .route("/management/resources", get(management::resources))
+        .route(
+            "/management/model-candidates",
+            get(management::model_candidates),
+        )
+        .route(
+            "/management/model-scan",
+            post(management::scan_models).layer(DefaultBodyLimit::max(16_384)),
+        )
+        .route(
+            "/management/model-download",
+            get(management::model_download_status)
+                .post(management::start_model_download)
+                .delete(management::cancel_model_download)
+                .layer(DefaultBodyLimit::max(1_100_000)),
+        )
+        .route(
+            "/management/logs",
+            get(crate::web::read_log).delete(management::clear_logs),
+        )
+        .route("/management/transfers", get(management::transfers))
+        .route(
+            "/management/transfers/{id}",
+            axum::routing::delete(management::cancel_transfer),
+        )
+        .route("/management/engines", get(management::engines))
+        .route(
+            "/management/engines/{name}",
+            axum::routing::delete(management::remove_engine),
+        )
+        .route(
+            "/management/engines/{name}/installation",
+            get(management::engine_installation)
+                .post(management::start_engine_installation)
+                .delete(management::cancel_engine_installation),
+        )
+        .route(
+            "/management/engines/{name}/update",
+            get(management::engine_update)
+                .post(management::start_engine_update)
+                .delete(management::cancel_engine_update),
+        )
+        .route(
+            "/management/engines/{name}/release-check",
+            axum::routing::post(management::check_engine_release),
+        )
+        .route(
+            "/management/models/{id}",
+            axum::routing::delete(management::remove_model),
+        )
+        .route("/management/models/{id}/load", post(management::load_model))
+        .route(
+            "/management/models/{id}/unload",
+            post(management::unload_model),
+        )
+        .route("/management/model-icon/{model}", get(icons::model_icon))
+}
+
+/// What the worker's own pages may call, whether over HTTP or inside the desktop app.
+pub(crate) fn interface_routes(state: AppState) -> Router {
+    management_routes()
+        .route("/health", get(health_handler))
+        .with_state(Arc::new(state))
 }
 
 pub fn create_router(state: AppState) -> Router {
@@ -176,74 +244,7 @@ pub fn create_router(state: AppState) -> Router {
             post(audio::speech_to_speech_handler),
         )
         .route("/inference", post(inference_handler))
-        .route("/models", get(models_handler))
-        .route(
-            "/management/catalog",
-            get(management::read)
-                .put(management::write)
-                .layer(DefaultBodyLimit::max(1_100_000)),
-        )
-        .route("/management/roles", get(management::roles))
-        .route(
-            "/management/storage",
-            get(management::storage).delete(management::remove_storage),
-        )
-        .route("/management/resources", get(management::resources))
-        .route(
-            "/management/model-candidates",
-            get(management::model_candidates),
-        )
-        .route(
-            "/management/model-scan",
-            post(management::scan_models).layer(DefaultBodyLimit::max(16_384)),
-        )
-        .route(
-            "/management/model-download",
-            get(management::model_download_status)
-                .post(management::start_model_download)
-                .delete(management::cancel_model_download)
-                .layer(DefaultBodyLimit::max(1_100_000)),
-        )
-        .route(
-            "/management/logs",
-            axum::routing::delete(management::clear_logs),
-        )
-        .route("/management/transfers", get(management::transfers))
-        .route(
-            "/management/transfers/{id}",
-            axum::routing::delete(management::cancel_transfer),
-        )
-        .route("/management/engines", get(management::engines))
-        .route(
-            "/management/engines/{name}",
-            axum::routing::delete(management::remove_engine),
-        )
-        .route(
-            "/management/engines/{name}/installation",
-            get(management::engine_installation)
-                .post(management::start_engine_installation)
-                .delete(management::cancel_engine_installation),
-        )
-        .route(
-            "/management/engines/{name}/update",
-            get(management::engine_update)
-                .post(management::start_engine_update)
-                .delete(management::cancel_engine_update),
-        )
-        .route(
-            "/management/engines/{name}/release-check",
-            axum::routing::post(management::check_engine_release),
-        )
-        .route(
-            "/management/models/{id}",
-            axum::routing::delete(management::remove_model),
-        )
-        .route("/management/models/{id}/load", post(management::load_model))
-        .route(
-            "/management/models/{id}/unload",
-            post(management::unload_model),
-        )
-        .route("/management/model-icon/{model}", get(icons::model_icon))
+        .merge(management_routes())
         .route("/capabilities", get(discovery::capabilities))
         .route("/models/{model}", get(retrieve_model_handler))
         .route("/embeddings", post(embeddings::embeddings_handler))
@@ -268,7 +269,7 @@ pub fn create_router(state: AppState) -> Router {
         .with_state(shared_state)
 }
 
-fn constant_time_eq(provided: &str, expected: &str) -> bool {
+pub(crate) fn constant_time_eq(provided: &str, expected: &str) -> bool {
     use sha2::{Digest, Sha256};
     let h1 = Sha256::digest(provided.as_bytes());
     let h2 = Sha256::digest(expected.as_bytes());

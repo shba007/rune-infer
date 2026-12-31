@@ -52,7 +52,8 @@ pub(crate) struct Registration {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct MasterTarget {
     pub(crate) master_url: Url,
-    pub(crate) worker_url: Url,
+    /// Where the master can call this worker. Without it the worker connects to the master.
+    pub(crate) worker_url: Option<Url>,
     pub(crate) registration_key: String,
     pub(crate) locality_hint: Option<String>,
 }
@@ -147,8 +148,7 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
         if masters.is_empty() {
             return Ok(Vec::new());
         }
-        let worker_raw = default_worker_url.context("Set RUNE_WORKER_URL")?;
-        let workers = split_list(&worker_raw);
+        let workers = split_list(default_worker_url.as_deref().unwrap_or_default());
         let key_raw = default_reg_key.context("Set RUNE_REGISTRATION_KEY")?;
         let keys = split_list(&key_raw);
         let localities = default_locality.as_deref().map(split_list);
@@ -156,7 +156,9 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
         let total = masters.len();
         let mut resolved = Vec::with_capacity(total);
         for (i, master) in masters.iter().enumerate() {
-            let worker = pick_paired(&workers, i, total, "RUNE_WORKER_URL")?;
+            let worker = (!workers.is_empty())
+                .then(|| pick_paired(&workers, i, total, "RUNE_WORKER_URL"))
+                .transpose()?;
             let key = pick_paired(&keys, i, total, REGISTRATION_KEY)?;
             ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
             let locality = match localities.as_deref() {
@@ -165,7 +167,7 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
             };
             resolved.push(MasterTarget {
                 master_url: endpoint(master)?,
-                worker_url: endpoint(worker)?,
+                worker_url: worker.map(endpoint).transpose()?,
                 registration_key: key.to_string(),
                 locality_hint: locality,
             });
@@ -210,22 +212,17 @@ fn build_targets_from_entries(
     for entry in entries {
         match entry {
             MasterConfigEntry::Url(master) => {
-                let worker = default_worker_url.context("Set RUNE_WORKER_URL")?;
                 let key = default_reg_key.context("Set RUNE_REGISTRATION_KEY")?;
                 ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
                 targets.push(MasterTarget {
                     master_url: endpoint(&master)?,
-                    worker_url: endpoint(worker)?,
+                    worker_url: default_worker_url.map(endpoint).transpose()?,
                     registration_key: key.trim().to_string(),
                     locality_hint: default_locality.map(|v| v.trim().to_string()),
                 });
             }
             MasterConfigEntry::Object(obj) => {
-                let worker = obj
-                    .worker_url
-                    .as_deref()
-                    .or(default_worker_url)
-                    .context("Set RUNE_WORKER_URL or worker_url for master target")?;
+                let worker = obj.worker_url.as_deref().or(default_worker_url);
                 let key = obj
                     .registration_key
                     .as_deref()
@@ -234,7 +231,7 @@ fn build_targets_from_entries(
                 ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
                 targets.push(MasterTarget {
                     master_url: endpoint(&obj.master)?,
-                    worker_url: endpoint(worker)?,
+                    worker_url: worker.map(endpoint).transpose()?,
                     registration_key: key.trim().to_string(),
                     locality_hint: obj
                         .locality
@@ -252,15 +249,13 @@ fn dedupe_targets(targets: Vec<MasterTarget>) -> Vec<MasterTarget> {
     let mut seen = HashSet::new();
     targets
         .into_iter()
-        .filter(|target| {
-            seen.insert((target.master_url.to_string(), target.worker_url.to_string()))
-        })
+        .filter(|target| seen.insert((target.master_url.to_string(), target.worker_url.clone())))
         .collect()
 }
 
 pub(crate) fn build_registration(
     state: &AppState,
-    worker_url: &Url,
+    worker_url: &str,
     api_key: String,
     locality_hint: Option<String>,
     vram: (Option<u64>, Option<u64>),
@@ -329,6 +324,58 @@ pub(crate) fn build_registration(
     }
 }
 
+/// What a master that cannot call this worker knows it by.
+fn worker_name() -> String {
+    let given = std::env::var("RUNE_WORKER_NAME")
+        .ok()
+        .filter(|name| !name.trim().is_empty())
+        .or_else(|| std::env::var("COMPUTERNAME").ok())
+        .or_else(|| std::fs::read_to_string("/etc/hostname").ok())
+        .unwrap_or_default();
+    host_label(&given)
+}
+
+fn host_label(name: &str) -> String {
+    let label: String = name
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '-'
+            }
+        })
+        .take(63)
+        .collect();
+    match label.trim_matches('-') {
+        "" => "worker".to_string(),
+        label => label.to_string(),
+    }
+}
+
+/// The registration as it is now, with the graphics memory measured at this moment.
+pub(crate) async fn current_registration(
+    state: &AppState,
+    url: &str,
+    token: Option<&str>,
+    locality_hint: Option<String>,
+) -> Option<Registration> {
+    let vram = tokio::task::spawn_blocking(|| {
+        let total = crate::inference::budget::detect_total_gpu_vram();
+        (
+            total,
+            total.and_then(|_| crate::inference::budget::detect_used_gpu_vram()),
+        )
+    })
+    .await
+    .unwrap_or_default();
+    // Without its own key a worker does not register, whatever stands in for the key.
+    let key = state.config().server.effective_api_key()?;
+    let key = token.map_or(key, str::to_owned);
+    Some(build_registration(state, url, key, locality_hint, vram))
+}
+
 pub(crate) const INSTANCE_HEADER: &str = "x-rune-worker-instance";
 
 #[derive(Serialize, Deserialize)]
@@ -386,6 +433,15 @@ pub(crate) fn spawn_worker_registration(
     let (stop, _) = tokio::sync::watch::channel(());
     let mut tasks = tokio::task::JoinSet::new();
     for target in targets {
+        let Some(worker_url) = target.worker_url.clone() else {
+            tasks.spawn(crate::tunnel::stay_connected(
+                target,
+                worker_name(),
+                state.clone(),
+                stop.subscribe(),
+            ));
+            continue;
+        };
         let state = state.clone();
         let client = client.clone();
         let mut stopping = stop.subscribe();
@@ -407,28 +463,13 @@ pub(crate) fn spawn_worker_registration(
                         tokio::time::sleep(Duration::from_millis(10)).await;
                     }
                 }
-                let vram = tokio::task::spawn_blocking(|| {
-                    let total = crate::inference::budget::detect_total_gpu_vram();
-                    (
-                        total,
-                        total.and_then(|_| crate::inference::budget::detect_used_gpu_vram()),
-                    )
-                })
-                .await
-                .unwrap_or_default();
-
-                let registration = {
-                    let config = state.config();
-                    config.server.effective_api_key().map(|api_key| {
-                        build_registration(
-                            &state,
-                            &target.worker_url,
-                            api_key,
-                            target.locality_hint.clone(),
-                            vram,
-                        )
-                    })
-                };
+                let registration = current_registration(
+                    &state,
+                    worker_url.as_str(),
+                    None,
+                    target.locality_hint.clone(),
+                )
+                .await;
                 if let Some(registration) = registration {
                     match client
                         .post(post_url.clone())
@@ -459,7 +500,7 @@ pub(crate) fn spawn_worker_registration(
             let result = client.delete(post_url)
                 .bearer_auth(&target.registration_key)
                 .header(INSTANCE_HEADER, &instance)
-                .json(&Departure { url: target.worker_url.to_string() })
+                .json(&Departure { url: worker_url.to_string() })
                 .send().await.and_then(reqwest::Response::error_for_status);
             if let Err(error) = result {
                 tracing::warn!(master = %target.master_url, %error, "Deregistration failed; lease will expire");
@@ -510,16 +551,38 @@ mod tests {
         let targets = resolve_master_targets(None).unwrap();
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].master_url.as_str(), "http://local-master:8080/");
-        assert_eq!(targets[0].worker_url.as_str(), "http://local-worker:8080/");
+        assert_eq!(
+            targets[0].worker_url.as_ref().unwrap().as_str(),
+            "http://local-worker:8080/"
+        );
         assert_eq!(targets[0].locality_hint.as_deref(), Some("local"));
         assert_eq!(
             targets[1].master_url.as_str(),
             "https://cloud-master.example.com/"
         );
-        assert_eq!(targets[1].worker_url.as_str(), "http://198.51.100.10:8080/");
+        assert_eq!(
+            targets[1].worker_url.as_ref().unwrap().as_str(),
+            "http://198.51.100.10:8080/"
+        );
         assert_eq!(targets[1].locality_hint.as_deref(), Some("vpn"));
         assert_eq!(targets[0].registration_key, "shared-secret");
         assert_eq!(targets[1].registration_key, "shared-secret");
+        clear_env();
+    }
+
+    #[test]
+    fn a_master_without_a_worker_url_is_connected_to() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        clear_env();
+        unsafe {
+            std::env::set_var("RUNE_MASTER_URL", "https://cloud-master.example.com");
+            std::env::set_var("RUNE_REGISTRATION_KEY", "shared-secret");
+        }
+        let targets = resolve_master_targets(None).unwrap();
+        assert_eq!(targets.len(), 1);
+        assert!(targets[0].worker_url.is_none());
+        assert_eq!(host_label("My_PC.local\n"), "my-pc-local");
+        assert_eq!(host_label("___"), "worker");
         clear_env();
     }
 
@@ -558,7 +621,10 @@ mod tests {
         let targets = resolve_master_targets(Some(&server_path)).unwrap();
         assert_eq!(targets.len(), 2);
         assert_eq!(targets[0].master_url.as_str(), "http://192.0.2.10:8081/");
-        assert_eq!(targets[0].worker_url.as_str(), "http://192.0.2.20:8080/");
+        assert_eq!(
+            targets[0].worker_url.as_ref().unwrap().as_str(),
+            "http://192.0.2.20:8080/"
+        );
         assert_eq!(targets[0].registration_key, "local-reg");
         assert_eq!(
             targets[1].master_url.as_str(),

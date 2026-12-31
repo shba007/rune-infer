@@ -24,181 +24,15 @@ const METRICS_COMMENT: &str = "rune-metrics ";
 const TIMINGS_COMMENT: &str = "rune-timings ";
 type Context = Arc<RequestContext>;
 
-#[cfg(feature = "master")]
-#[derive(Clone, Default)]
-pub(crate) struct ModelTelemetryStats {
-    pub(crate) requests: u64,
-    pub(crate) errors: u64,
-    pub(crate) tps_sum: f64,
-    pub(crate) tps_n: u64,
-}
-
-#[cfg(feature = "master")]
-#[derive(Clone, Default)]
-pub(crate) struct TelemetryMetricsSnapshot {
-    pub(crate) total_requests: u64,
-    pub(crate) total_errors: u64,
-    pub(crate) tps_history: Vec<f64>,
-    pub(crate) latency_history: Vec<u64>,
-    pub(crate) per_model: std::collections::HashMap<String, ModelTelemetryStats>,
-}
-
-#[cfg(feature = "master")]
-#[derive(Default)]
-struct RequestHistoryInner {
-    records: std::collections::BTreeMap<u64, RequestRecord>,
-    total_requests: u64,
-    total_errors: u64,
-    tps_history: std::collections::VecDeque<f64>,
-    latency_history: std::collections::VecDeque<u64>,
-    per_model: std::collections::HashMap<String, ModelTelemetryStats>,
-    /// Tokens written in each second of the last minutes, as (Unix second, tokens).
-    output: std::collections::VecDeque<(i64, f64)>,
-    /// Output events counted so far for each running request.
-    streamed: std::collections::HashMap<u64, u32>,
-}
-
-#[cfg(feature = "master")]
-#[derive(Clone, Default)]
-pub(crate) struct RequestHistory(Arc<Mutex<RequestHistoryInner>>);
-
-#[cfg(feature = "master")]
-impl RequestHistoryInner {
-    fn wrote(&mut self, second: i64, tokens: f64) {
-        match self.output.binary_search_by_key(&second, |entry| entry.0) {
-            Ok(at) => self.output[at].1 += tokens,
-            Err(at) => self.output.insert(at, (second, tokens)),
-        }
-        let newest = self.output.back().map_or(second, |entry| entry.0);
-        while self
-            .output
-            .front()
-            .is_some_and(|entry| entry.0 <= newest - RequestHistory::OUTPUT_SECONDS)
-        {
-            self.output.pop_front();
-        }
-    }
-}
-
-#[cfg(feature = "master")]
-impl RequestHistory {
-    pub(crate) const LIMIT: usize = 512;
-    const SPARKLINE_LIMIT: usize = 80;
-    const OUTPUT_SECONDS: i64 = 15 * 60;
-
-    /// Counts output as it streams, so that the live rate needs no finished request.
-    fn streamed(&self, id: u64, first_token_ms: Option<u64>) {
-        let mut inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(record) = inner.records.get_mut(&id) {
-            record.first_token_ms = first_token_ms;
-        }
-        *inner.streamed.entry(id).or_default() += 1;
-        inner.wrote(chrono::Utc::now().timestamp(), 1.0);
-    }
-
-    pub(crate) fn output(&self) -> Vec<(i64, f64)> {
-        let inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        inner.output.iter().copied().collect()
-    }
-
-    fn observe(&self, record: &RequestRecord) {
-        let mut inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let already_finished = inner
-            .records
-            .get(&record.id)
-            .is_some_and(|existing| existing.phase.is_finished());
-        if record.phase.is_finished() && !already_finished {
-            inner.total_requests += 1;
-            let failed = record.status >= 400 || record.error.is_some();
-            if failed {
-                inner.total_errors += 1;
-            } else {
-                if inner.latency_history.len() >= Self::SPARKLINE_LIMIT {
-                    inner.latency_history.pop_front();
-                }
-                inner.latency_history.push_back(record.latency_ms);
-            }
-            let tps = record.tokens_per_second();
-            if let Some(t) = tps {
-                if inner.tps_history.len() >= Self::SPARKLINE_LIMIT {
-                    inner.tps_history.pop_front();
-                }
-                inner.tps_history.push_back(t);
-            }
-            // An event can carry several tokens, and a whole reply carries all of them.
-            // What was not counted live is spread over the time it was written in.
-            let counted = inner.streamed.remove(&record.id).unwrap_or(0);
-            let missing = record.completion_tokens.saturating_sub(counted);
-            if missing > 0 {
-                let written_ms = record.first_token_ms.map_or_else(
-                    || record.decode_ms(),
-                    |first| record.latency_ms.saturating_sub(first),
-                );
-                let now = chrono::Utc::now().timestamp();
-                let seconds = (written_ms.div_ceil(1000) as i64).clamp(1, Self::OUTPUT_SECONDS);
-                for second in now - seconds + 1..=now {
-                    inner.wrote(second, f64::from(missing) / seconds as f64);
-                }
-            }
-            if !record.model.is_empty() {
-                let stats = inner.per_model.entry(record.model.clone()).or_default();
-                stats.requests += 1;
-                if failed {
-                    stats.errors += 1;
-                }
-                if let Some(t) = tps {
-                    stats.tps_sum += t;
-                    stats.tps_n += 1;
-                }
-            }
-        }
-        inner.records.insert(record.id, record.clone());
-        if inner.records.len() > Self::LIMIT {
-            inner.records.pop_first();
-        }
-    }
-
-    pub(crate) fn snapshot(&self) -> Vec<RequestRecord> {
-        self.0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .records
-            .values()
-            .rev()
-            .cloned()
-            .collect()
-    }
-
-    pub(crate) fn metrics(&self) -> TelemetryMetricsSnapshot {
-        let inner = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        TelemetryMetricsSnapshot {
-            total_requests: inner.total_requests,
-            total_errors: inner.total_errors,
-            tps_history: inner.tps_history.iter().copied().collect(),
-            latency_history: inner.latency_history.iter().copied().collect(),
-            per_model: inner.per_model.clone(),
-        }
-    }
-}
-
 struct RequestContext {
-    /// Also in the record, but readable while that is locked.
-    #[cfg(feature = "master")]
-    id: u64,
     record: Mutex<RequestRecord>,
     dashboard: Option<DashboardEvents>,
-    #[cfg(feature = "master")]
-    history: Option<RequestHistory>,
     relay: bool,
     model_trace: Mutex<Option<String>>,
 }
 
 impl RequestContext {
     fn tracks_metrics(&self) -> bool {
-        #[cfg(feature = "master")]
-        if self.history.is_some() {
-            return true;
-        }
         self.dashboard.is_some()
     }
 
@@ -206,21 +40,11 @@ impl RequestContext {
         if let Some(events) = &self.dashboard {
             let _ = events.try_send(super::UiEvent::Request(record.clone()));
         }
-        #[cfg(feature = "master")]
-        if let Some(history) = &self.history {
-            history.observe(record);
-        }
         emit(record);
     }
 }
 tokio::task_local! { static CURRENT: Context; }
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
-
-/// The request being served by this task, if any.
-#[cfg(feature = "master")]
-pub(crate) fn current_request_id() -> Option<u64> {
-    CURRENT.try_with(|context| context.id).ok()
-}
 
 fn update(f: impl FnOnce(&RequestContext, &mut RequestRecord)) -> u64 {
     CURRENT
@@ -333,34 +157,6 @@ fn identifier(value: Option<&serde_json::Value>) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// Whether a streamed event carries output, in the chat, responses or messages format.
-#[cfg(feature = "master")]
-fn carries_output(value: &serde_json::Value) -> bool {
-    let filled = |value: Option<&serde_json::Value>| {
-        value.is_some_and(|value| match value {
-            serde_json::Value::String(text) => !text.is_empty(),
-            serde_json::Value::Array(items) => !items.is_empty(),
-            _ => false,
-        })
-    };
-    let delta = value
-        .pointer("/choices/0/delta")
-        .or_else(|| value.get("delta"));
-    filled(delta)
-        || delta.is_some_and(|delta| {
-            [
-                "content",
-                "reasoning_content",
-                "tool_calls",
-                "text",
-                "thinking",
-                "partial_json",
-            ]
-            .iter()
-            .any(|name| filled(delta.get(name)))
-        })
-}
-
 fn observe_reply(context: &RequestContext, value: &serde_json::Value) {
     if !context.tracks_metrics() {
         return;
@@ -461,11 +257,6 @@ fn read_relay_timings(context: &RequestContext, bytes: &[u8]) {
     }
 }
 
-#[cfg(feature = "master")]
-pub(crate) fn observe_relay_timings(bytes: &[u8]) {
-    let _ = CURRENT.try_with(|context| read_relay_timings(context, bytes));
-}
-
 pub(crate) fn record_model_trace(value: Option<&serde_json::Value>) {
     let _ = CURRENT.try_with(|context| {
         if !context.relay {
@@ -500,16 +291,6 @@ pub(crate) fn relay_model_trace() -> Option<String> {
         .flatten()
 }
 
-#[cfg(feature = "master")]
-pub(crate) fn observe_model_trace(encoded: &str) {
-    let _ = CURRENT.try_with(|context| {
-        *context
-            .model_trace
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(encoded.to_owned());
-    });
-}
-
 fn read_relay_metrics(context: &RequestContext, bytes: &[u8]) {
     if context.tracks_metrics()
         && let Ok((prompt, output, generation)) = serde_json::from_slice::<(u32, u32, u64)>(bytes)
@@ -519,11 +300,6 @@ fn read_relay_metrics(context: &RequestContext, bytes: &[u8]) {
         record.completion_tokens = output;
         record.generation_ms = generation;
     }
-}
-
-#[cfg(feature = "master")]
-pub(crate) fn observe_relay_metrics(bytes: &[u8]) {
-    let _ = CURRENT.try_with(|context| read_relay_metrics(context, bytes));
 }
 
 struct Lifecycle {
@@ -598,13 +374,9 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         cached_tokens: None,
     };
     let context = Arc::new(RequestContext {
-        #[cfg(feature = "master")]
-        id: record.id,
         model_trace: Mutex::new(None),
         record: Mutex::new(record),
         dashboard: req.extensions().get::<DashboardEvents>().cloned(),
-        #[cfg(feature = "master")]
-        history: req.extensions().get::<RequestHistory>().cloned(),
         relay: req
             .headers()
             .get(RELAY_HEADER)
@@ -622,18 +394,6 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         r.phase = RequestPhase::Processing;
         context.emit(&r);
     }
-    #[cfg(feature = "master")]
-    let trace = req.extensions().get::<super::TraceHistory>().cloned();
-    #[cfg(feature = "master")]
-    let trace_id = context.record.lock().unwrap_or_else(|e| e.into_inner()).id;
-    #[cfg(feature = "master")]
-    let req = if let Some(trace) = &trace {
-        let (parts, body) = req.into_parts();
-        let body = trace.request(trace_id, &parts.headers, body);
-        Request::from_parts(parts, body)
-    } else {
-        req
-    };
     let response = CURRENT.scope(context.clone(), next.run(req)).await;
     lifecycle.status = response.status().as_u16();
     if let Some(model) = response
@@ -682,10 +442,6 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
             .unwrap_or_else(|e| e.into_inner())
             .status = lifecycle.status;
     }
-    #[cfg(feature = "master")]
-    let response_headers_ms = lifecycle.started.elapsed().as_millis() as u64;
-    #[cfg(feature = "master")]
-    let model_trace = context.clone();
     let stream = async_stream::stream! {
         let mut lifecycle = lifecycle;
         let mut body = body.into_data_stream();
@@ -708,17 +464,6 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
                                 if let Some(data) = line.strip_prefix(b"data:") {
                                     if let Ok(value) = serde_json::from_slice::<serde_json::Value>(data) {
                                         observe_reply(&context, &value);
-                                        #[cfg(feature = "master")]
-                                        if let Some(history) = &context.history
-                                            && carries_output(&value)
-                                        {
-                                            let (id, first) = {
-                                                let mut r = context.record.lock().unwrap_or_else(|e| e.into_inner());
-                                                let elapsed = lifecycle.started.elapsed().as_millis() as u64;
-                                                (r.id, *r.first_token_ms.get_or_insert(elapsed))
-                                            };
-                                            history.streamed(id, Some(first));
-                                        }
                                         if value.get("error").is_some() {
                                             let mut r = context.record.lock().unwrap_or_else(|e| e.into_inner());
                                             if r.status < 400 {
@@ -756,25 +501,6 @@ pub(crate) async fn request_lifecycle(req: Request, next: Next) -> Response {
         lifecycle.finish(lifecycle.status);
     };
     let body = Body::from_stream(stream);
-    #[cfg(feature = "master")]
-    let body = if let Some(trace) = trace {
-        if let Some(encoded) = model_trace
-            .model_trace
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .as_deref()
-        {
-            trace.observe_model(trace_id, encoded.as_bytes());
-        }
-        let body = if is_sse {
-            trace.strip_model_comments(trace_id, body)
-        } else {
-            body
-        };
-        trace.response(trace_id, &parts.headers, response_headers_ms, body)
-    } else {
-        body
-    };
     Response::from_parts(parts, body)
 }
 
@@ -983,52 +709,6 @@ mod tests {
         assert_eq!(record.error.as_deref(), Some("Payload Too Large"));
         assert_eq!(record.finish_reason, None);
         assert_eq!(record.timings, None);
-    }
-
-    #[cfg(feature = "master")]
-    #[test]
-    fn output_counts_every_token_once() {
-        let history = RequestHistory::default();
-        let mut record = RequestRecord {
-            id: 7,
-            phase: RequestPhase::Succeeded,
-            status: 200,
-            latency_ms: 3000,
-            completion_tokens: 12,
-            first_token_ms: Some(1000),
-            ..RequestRecord::default()
-        };
-        history.streamed(7, Some(1000));
-        history.streamed(7, Some(1000));
-        history.observe(&record);
-        history.observe(&record);
-        // Without engine timings the stream itself gives the speed: 12 tokens in 2 s.
-        assert_eq!(record.tokens_per_second(), Some(6.0));
-        assert!(record.decode_measured());
-        let total = |history: &RequestHistory| history.output().iter().map(|o| o.1).sum::<f64>();
-        assert!((total(&history) - 12.0).abs() < 1e-6);
-        // A reply without a stream counts too.
-        (record.id, record.first_token_ms) = (8, None);
-        history.observe(&record);
-        assert!((total(&history) - 24.0).abs() < 1e-6);
-    }
-
-    #[cfg(feature = "master")]
-    #[test]
-    fn only_filled_deltas_carry_output() {
-        let carries = |text: &str| carries_output(&serde_json::from_str(text).unwrap());
-        assert!(carries(r#"{"choices":[{"delta":{"content":"a"}}]}"#));
-        assert!(carries(r#"{"choices":[{"delta":{"tool_calls":[{}]}}]}"#));
-        assert!(carries(
-            r#"{"type":"response.output_text.delta","delta":"a"}"#
-        ));
-        assert!(carries(
-            r#"{"type":"content_block_delta","delta":{"thinking":"a"}}"#
-        ));
-        assert!(!carries(
-            r#"{"choices":[{"delta":{"role":"assistant","content":""}}]}"#
-        ));
-        assert!(!carries(r#"{"choices":[],"usage":{}}"#));
     }
 
     #[test]

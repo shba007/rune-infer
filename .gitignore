@@ -30,8 +30,10 @@ static
 
 .env
 *.bak
-/src/master/assets/
+apps/worker/dist/
 
 scripts/image-bench/
 deploy
 temp
+
+node_modules/

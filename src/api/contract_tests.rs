@@ -39,11 +39,7 @@ async fn measure_gpu_model_switches() {
         let mut config = catalog.clone();
         config.server.max_loaded_models = slots;
         let inference = Arc::new(crate::inference::AppState::new(&config));
-        let app = create_router(AppState::new(
-            inference.clone(),
-            Arc::new(ProxyService::new(&config)),
-            config,
-        ));
+        let app = create_router(AppState::new(inference.clone(), config));
         let mut switched_ms = Vec::new();
         let mut swaps = 0;
         for step in 0..6 {
@@ -463,11 +459,7 @@ fn live_media_router(
         ..Default::default()
     };
     let inference = Arc::new(crate::inference::AppState::new(&config));
-    let router = create_router(AppState::new(
-        inference.clone(),
-        Arc::new(ProxyService::new(&config)),
-        config,
-    ));
+    let router = create_router(AppState::new(inference.clone(), config));
     (router, inference)
 }
 
@@ -849,11 +841,7 @@ async fn local_execution_contract_refuses_proxy_and_unsupported_routes() {
             .is_err()
     );
     assert_eq!(received.load(Ordering::SeqCst), 0);
-    let router = create_router(AppState::new(
-        state.inference.clone(),
-        Arc::new(ProxyService::new(&config)),
-        config,
-    ));
+    let router = create_router(AppState::new(state.inference.clone(), config));
     let response = router
         .clone()
         .oneshot(
@@ -1258,11 +1246,7 @@ async fn live_chat_image_caption() {
         ..Default::default()
     };
     let inference = Arc::new(crate::inference::AppState::new(&config));
-    let router = create_router(AppState::new(
-        inference.clone(),
-        Arc::new(ProxyService::new(&config)),
-        config,
-    ));
+    let router = create_router(AppState::new(inference.clone(), config));
     let image = format!(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD
@@ -1326,11 +1310,7 @@ async fn live_minicpm_task_combinations() {
     let mut config = ModelRegistry::default();
     config.models.push(model);
     let inference = Arc::new(crate::inference::AppState::new(&config));
-    let state = AppState::new(
-        inference.clone(),
-        Arc::new(ProxyService::new(&config)),
-        config,
-    );
+    let state = AppState::new(inference.clone(), config);
     let router = create_router(state);
     let image = format!(
         "data:image/png;base64,{}",
@@ -1920,11 +1900,7 @@ fn app(engine: Option<Arc<dyn InferenceEngine>>) -> (Router, Arc<AppState>) {
             .engines
             .insert("fixture".into(), engine);
     }
-    let state = Arc::new(AppState::new(
-        inference,
-        Arc::new(ProxyService::new(&config)),
-        config,
-    ));
+    let state = Arc::new(AppState::new(inference, config));
     (create_router((*state).clone()), state)
 }
 
@@ -3035,11 +3011,7 @@ async fn requests_that_wait_for_a_busy_model_time_out_politely_and_leave_with_th
             .engines
             .insert("held".into(), held.clone());
         let inference = Arc::new(inference);
-        let router = create_router(AppState::new(
-            inference.clone(),
-            Arc::new(ProxyService::new(&config)),
-            config.clone(),
-        ));
+        let router = create_router(AppState::new(inference.clone(), config.clone()));
         (router, inference, held)
     };
     let request = |uri: &str, body: serde_json::Value| {

@@ -6,7 +6,6 @@ use rune_infer::config::{
     EngineConfig, EngineKind, Modality, ModelConfig, ModelRegistry, SamplingConfig, ServerConfig,
 };
 use rune_infer::inference::AppState as InferenceAppState;
-use rune_infer::proxy::ProxyService;
 use rune_infer::schema::ModelEntry;
 
 #[tokio::test]
@@ -61,8 +60,7 @@ async fn test_runtime_catalog_hot_reloading() {
         .push(ModelConfig::try_from(sample_entry).expect("valid model"));
 
     let inference = Arc::new(InferenceAppState::new(&initial_config));
-    let proxy = Arc::new(ProxyService::new(&initial_config));
-    let state = AppState::new(inference, proxy, initial_config);
+    let state = AppState::new(inference, initial_config);
 
     assert_eq!(state.config().models.len(), 1);
     assert!(state.config().find("initial-model").is_some());

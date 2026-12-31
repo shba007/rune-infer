@@ -18,6 +18,7 @@ const KEEP: Duration = Duration::from_secs(15 * 60);
 
 /// What does not change while the worker runs.
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub(crate) struct Machine {
     pub(crate) cpu: Option<String>,
     pub(crate) cores: Option<usize>,
@@ -26,6 +27,7 @@ pub(crate) struct Machine {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub(crate) struct Gpu {
     pub(crate) name: String,
     pub(crate) load: Option<f64>,
@@ -41,6 +43,7 @@ pub(crate) struct Gpu {
 
 /// One reading. Rates cover the time since the previous one, in bytes per second.
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export))]
 pub(crate) struct Sample {
     /// Unix time in milliseconds.
     pub(crate) at: i64,
@@ -60,6 +63,7 @@ pub(crate) struct Sample {
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
+#[cfg_attr(test, derive(ts_rs::TS), ts(export, rename = "Resources"))]
 pub(crate) struct Report {
     pub(crate) machine: Machine,
     /// Load of each logical processor in the newest sample.

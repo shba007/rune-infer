@@ -2,13 +2,14 @@
 set -euo pipefail
 
 if [[ ${1:-} == --help ]]; then
-  echo 'Usage: bash scripts/dev.sh [--headless]'
+  echo 'Usage: bash scripts/dev.sh'
   echo 'Addresses: RUNE_MASTER_HOST, RUNE_MASTER_PORT, RUNE_WORKER_HOST, RUNE_WORKER_PORT (environment, then .env, then .env.example)'
   echo 'Port overrides for this script: RUNE_DEV_MASTER_PORT, RUNE_DEV_WORKER_PORT'
+  echo 'Cloud models: put config/catalog.json in target/dev-master, or set RUNE_MASTER_HOME'
   exit 0
 fi
-if (( $# > 1 )) || [[ $# == 1 && $1 != --headless ]]; then
-  echo 'Usage: bash scripts/dev.sh [--headless]' >&2
+if (( $# > 0 )); then
+  echo 'Usage: bash scripts/dev.sh' >&2
   exit 2
 fi
 
@@ -42,17 +43,18 @@ if [[ $master_port == "$worker_port" ]]; then
   exit 2
 fi
 
-cargo build --locked --features master --bins
+cargo build --locked --bin rune-infer-worker
+bun install --frozen-lockfile
+bun run --cwd apps/master build
 target=${CARGO_TARGET_DIR:-target}
 if [[ -n ${CARGO_BUILD_TARGET:-} ]]; then
   target="$target/$CARGO_BUILD_TARGET"
 fi
 suffix=
 case "$OSTYPE" in msys*|cygwin*) suffix=.exe ;; esac
-master="$target/debug/rune-infer-master$suffix"
 worker="$target/debug/rune-infer-worker$suffix"
-if [[ ! -x $master || ! -x $worker ]]; then
-  echo "Could not find the master and worker binaries in $target/debug." >&2
+if [[ ! -x $worker ]]; then
+  echo "Could not find the worker binary in $target/debug." >&2
   exit 1
 fi
 
@@ -63,7 +65,13 @@ export RUNE_MASTER_URL="http://$master_host:$master_port"
 export RUNE_WORKER_URL="http://$worker_host:$worker_port"
 worker_key=$(secret)
 
-"$master" setup
+master_key=$(setting RUNE_API_KEY)
+if [[ -z $master_key ]]; then
+  master_key=$(secret)
+  echo "Master key for this run: $master_key"
+fi
+export RUNE_MASTER_HOME=${RUNE_MASTER_HOME:-$PWD/target/dev-master}
+mkdir -p -- "$RUNE_MASTER_HOME"
 RUNE_API_KEY="$worker_key" "$worker" setup
 
 log=target/dev-worker.log
@@ -88,10 +96,15 @@ for ((attempt=0; attempt<120; attempt++)); do
   if curl --noproxy '*' --fail --silent --max-time 1 "$RUNE_WORKER_URL/health" >/dev/null; then
     echo "Rune Infer API: $RUNE_MASTER_URL/v1"
     echo "Worker log: $log"
-    if [[ ${TERM_PROGRAM:-} == mintty && -t 0 && -t 1 && $# == 0 ]] && command -v winpty >/dev/null; then
-      winpty "$master" serve --host "$master_host" --port "$master_port"
+    node_args=(apps/master/.output/server/index.mjs)
+    if [[ -f .env ]]; then
+      node_args=(--env-file=.env "${node_args[@]}")
+    fi
+    export RUNE_API_KEY=$master_key RUNE_MASTER_HOST=$master_host RUNE_MASTER_PORT=$master_port
+    if [[ ${TERM_PROGRAM:-} == mintty && -t 0 && -t 1 ]] && command -v winpty >/dev/null; then
+      winpty node "${node_args[@]}"
     else
-      "$master" serve --host "$master_host" --port "$master_port" "$@"
+      node "${node_args[@]}"
     fi
     exit
   fi

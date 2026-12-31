@@ -1,21 +1,10 @@
 pub mod payload;
 mod request;
-#[cfg(feature = "master")]
-mod trace;
 pub(crate) use request::{
     MODEL_TRACE_COMMENT, record_engine_timings, record_model_trace, relay_model_trace,
     relay_timings,
 };
-#[cfg(feature = "master")]
-pub(crate) use request::{ModelTelemetryStats, RequestHistory};
-#[cfg(feature = "master")]
-pub(crate) use request::{
-    RELAY_HEADER, RELAY_METRICS_HEADER, RELAY_MODEL_TRACE_HEADER, RELAY_TIMINGS_HEADER,
-    current_request_id, observe_model_trace, observe_relay_metrics, observe_relay_timings,
-};
 pub(crate) use request::{relay_metrics, request_lifecycle, set_request_model, spawn_blocking};
-#[cfg(feature = "master")]
-pub(crate) use trace::TraceHistory;
 
 use std::collections::HashMap;
 

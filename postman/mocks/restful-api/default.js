@@ -1058,6 +1058,12 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({"latest":"revision d5ad8824d2f5305114f9b2eceb1e7c682b4edfc1","display_version":"4.2.2","detail":"Reviewed Cactus runtime 4.2.2 · checksum verified during installation"}));
   }
 
+  // @endpoint GET /v1/management/logs
+  if (req.method === 'GET' && pathname === '/v1/management/logs') {
+    res.writeHead(200, {"Content-Type":"application/json"});
+    return res.end(JSON.stringify({"logs":[{"id":1,"at":1735600000000,"level":"INFO","message":"The worker started","request_id":null}],"oldest":1}));
+  }
+
   // @endpoint DELETE /v1/management/logs
   if (req.method === 'DELETE' && pathname === '/v1/management/logs') {
     const requestedStatusCode = req.headers['x-mock-response-code'];

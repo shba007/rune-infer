@@ -33,17 +33,16 @@ Rust is then only the worker, so the earlier three-way split of the Rust code is
 
 `config/`, `registry/` and the installers stay at the root because released versions download them by address.
 
-## Open question: how the cloud master reaches a worker
+## How the cloud master reaches a worker
 
-Today the master calls the worker at an address the worker gives it. A master in the cloud cannot call a PC at home, because home routers block incoming connections.
+Built in cycle 6. A worker behind a router opens the connection itself, so the PC opens no port.
 
-| Option | Good | Bad |
-|---|---|---|
-| **Worker keeps one outgoing connection open and the master sends requests down it (recommended)** | Works behind any router. The worker opens no port and its key never leaves the PC | New code on both sides |
-| Private network (NetBird, already in `deploy/netbird`) | No new code | Every PC and the cloud server must join it |
-| Open a port on the router | No new code | Exposes the PC. Yours sits behind three routers |
-
-The connection would also replace the current invitation pool, which already works outward but only for small chat and embedding jobs. That removes about 1,000 more lines.
+- **A worker with `RUNE_MASTER_URL` and no `RUNE_WORKER_URL` connects out.** With `RUNE_WORKER_URL` it registers that address as before. Only the Nuxt master accepts the connection.
+- **One WebSocket carries the registration.** For each connection the master needs, it asks on that socket and the worker opens another one (`/v1/workers/tunnel/<id>`). The bytes pass through unchanged, so streaming, uploads and live audio need no code of their own.
+- **The worker's API key never leaves the PC.** Each connection has a token of its own, which the worker swaps for its key.
+- **The worker is listed as `http://<name>.rune.internal`.** The name is `RUNE_WORKER_NAME`, or the computer's name. Use that address in `RUNE_PRIVATE_WORKERS`. A second computer cannot take the name of one that is connected.
+- **Use `https` for a master on the internet**, or the registration key travels in the clear. A proxy in front of the master must pass WebSockets.
+- **The invitation pool is gone.** `worker-setup --master <url>` saves the address and the registration key; `worker-start`, `worker-stop` and starting at sign-in still work.
 
 ## What is likely to break
 
@@ -93,15 +92,120 @@ The connection would also replace the current invitation pool, which already wor
 
 | # | Build | Delete | Done when |
 |---|---|---|---|
-| 1 | These decisions; playground in `temp/` | Desktop master downloads and installer choices; three empty Cargo features | All checks pass |
-| 2 | Outside tests for the gateway, with fake workers and providers | — | They pass against the current Rust master |
-| 3 | `apps/master`: sign-in, worker list, models, routing, fallback, streaming, cancelling | Unused starter features | The same tests pass against Nuxt |
-| 4 | Cloud adapters, structured output, live audio, request history and traces | — | The same tests pass, including live audio |
-| 5 | `packages/ui` and the dashboard pages | — | Each page matches the old one on desktop and phone widths |
-| 6 | The worker's connection to a cloud master | Invitation pool | A worker behind a router serves chat, images and live audio |
-| 7 | Switch the container to Nuxt | Rust master, cloud adapters, Svelte dashboard, `master` feature | The live setup works on the same port and key |
-| 8 | `apps/worker` interface, served by the container | — | The Docker GPU worker can be managed in a browser |
-| 9 | Tauri desktop app | Worker commands, sign-in startup code, self-update | Install, chat, image, ONNX, LiteRT, pause, quit and update work on Windows |
-| 10 | Final folders, signed releases, last release with old archives | Old installers | An old install and a clean PC both reach the new version |
+| 1 (done) | These decisions; playground in `temp/` | Desktop master downloads and installer choices; three empty Cargo features | All checks pass |
+| 2 (done) | Outside tests for the gateway, with fake workers and providers | — | They pass against the current Rust master |
+| 3 (done) | `apps/master`: sign-in, worker list, models, routing, fallback, streaming, cancelling | Unused starter features | The access, worker, routing and streaming tests pass against Nuxt |
+| 4 (done) | Cloud adapters, structured output, live audio, request history and traces | — | The same tests pass, including live audio |
+| 5 (done) | `packages/ui` and the dashboard pages | — | Each page matches the old one on desktop and phone widths |
+| 6 (done) | The worker's connection to a cloud master | Invitation pool | A worker behind a router serves chat, images and live audio |
+| 7 (done) | Switch the container to Nuxt | Rust master, cloud adapters, Svelte dashboard, `master` feature | The live setup works on the same port and key |
+| 8 (done) | `apps/worker` interface, served by the container | — | The Docker GPU worker can be managed in a browser |
+| 9 | Tauri desktop app | Moved to 10, with the installers that call them | Install, chat, image, ONNX, LiteRT, pause, quit and update work on Windows |
+| 10 | Signed app releases beside the old archives | — | An old install and a clean PC both reach the new version |
+| 11 | Final folders | Old installers, worker commands, sign-in startup code, self-update | All checks pass |
 
-Until cycle 7, the Rust master stays the one in use.
+Since cycle 7 the Nuxt master is the only one. Release cycles 6 and 7 together, because cycle 6 removed the invitation pool that the Rust master had.
+
+## Outside tests for the gateway
+
+`tests/gateway` starts the master as a program and gives it fake workers and cloud providers. It checks only what goes in and out over the network. It needs Bun, Node.js and the built master.
+
+```powershell
+bun install
+bun run --cwd apps/master build
+bun test --parallel ./tests/gateway
+```
+
+| Setting | Use |
+|---|---|
+| `RUNE_GATEWAY_COMMAND` | The command that starts another gateway. Without it, the built Nuxt master is tested. |
+| `RUNE_GATEWAY_SILENCE_SECONDS` | How long a slow model stays silent, 20 by default. Use 330 before a release: many web servers and clients give up after 300. |
+
+The gateway gets its address, keys and approved workers from `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_API_KEY`, `RUNE_REGISTRATION_KEY` and `RUNE_PRIVATE_WORKERS`, and reads `config` in `RUNE_MASTER_HOME`.
+
+Not covered: how the dashboard pages look and react, and live audio with a real model through this master.
+
+### Mistakes in the Rust master not to copy
+
+The Nuxt master corrects these, and each has a test. All but the last are in cloud chat.
+
+- A letter or emoji split between two network packets of a stream turns into `�`.
+- `seed`, `stop` and other settings the master does not know are dropped without a word.
+- A stream ends as if complete when the provider is lost in the middle.
+- Anthropic streams report 0 prompt tokens.
+- Google answers that were cut short say `stop`, and so do streamed tool calls.
+- Google gets the result of a tool call without the call itself.
+- Google refuses results of tools called together when they arrive one by one, and newer Google models refuse tool calls without their signature.
+- Google loses tool fields named `id` or `title`, and shared definitions (`$defs`) in tool schemas.
+- `tool_choice` never reaches Anthropic or Google.
+- Media that a provider cannot be sent (sound to Anthropic, web addresses to Google) is left out without a word. It is refused now.
+- A structured answer is refused when the model calls a tool first.
+- `max_concurrent` stops counting a stream as soon as it starts.
+- The dashboard sign-in never limits wrong keys.
+
+## The shared interface
+
+`packages/ui` holds every page, component, color and API type. The master shows it, and so does the worker.
+
+- **It is Vue and vue-router only.** It knows nothing about Nuxt or Tauri. An app gives it a `Client` (`src/client.ts`), which says how to sign in and how to call the server.
+- **`src/generated` is written by `cargo test`** from the worker's Rust structs. Do not edit it. CI refuses it when it is outdated.
+- **Each page has its own address**, such as `/models/<id>` and `/api/<request>`. Old links to `/dashboard#…` still lead to the right page.
+- **Logs are read only while the Logs page is open**, and only the new lines.
+- **Differences from the old dashboard:** the Files view works on wide screens, where the old one jumped back to the list. Long file names no longer run out of the model card.
+
+Bun installs all packages from the root, with one `bun.lock`. 
+
+## The worker's interface
+
+`apps/worker` is the shared pages with a client for one worker (`packages/ui/src/worker.ts`). The worker serves the built pages itself (`src/web.rs`) when `RUNE_WORKER_UI_DIR` names them, which the container image does.
+
+- **It has Overview, Engines, Models and Logs.** A worker keeps no request history, so there is no API page, speed or request count, and there is only one worker.
+- **It signs in with the worker's own key.** A worker without a key refuses the sign-in. Ten wrong keys in a minute close it for that address.
+- **The sign-in cookie opens only the model list and `/v1/management`**, and is not covered by the API's open CORS rule.
+- **Sorting the worker's answers into pages is written once**, in `packages/ui/src/shared`, and the master uses it too.
+- **Compose publishes it on this computer only**, at `RUNE_WORKER_PUBLISH_PORT`. It is plain HTTP, so put HTTPS in front of it before opening it to a network you do not trust.
+- **The log is kept in memory**, the last 2,000 lines, and starts again with the worker.
+- **Not in the starter's list yet:** Pinia, VueUse, PWA and Tauri. Tauri comes in cycle 9.
+
+## The desktop app
+
+`apps/worker/src-tauri` runs the worker inside one program, `rune-infer`, with the shared pages in its window.
+
+- **The pages call the app, not the network.** They never see a key. Other programs use the worker's port and key as before.
+- **It serves only the model list and `/v1/management` to its pages**, the same as the container's browser interface.
+- **ONNX and LiteRT models run in a second copy of the program**, which opens no window.
+- **Closing the window hides it to the tray.** Quit in the tray stops the engines.
+- **Pause stops listening and unloads the models**, and is remembered.
+- **A master is connected on Overview**, under "This computer". The app restarts to apply it.
+- **Updates exist only in a release build** that names the update address and public key with `--config`. Cycle 10 does that. Keep the private key out of the repository.
+- **It is its own Cargo workspace**, so building the worker alone needs no desktop libraries. Its version is set in its `Cargo.toml` until cycle 10 makes `xtask` update it.
+- **Tested on Windows only.**
+
+```powershell
+bun run --cwd apps/worker desktop:build
+```
+
+## The last release with old archives
+
+Decided while building cycle 10. The old archives are the command-line worker, so the commands, sign-in startup code, self-update and installers stay until a release with both the archives and the app has been published and checked. The container's entry point, `crates/worker-server`, is what is left of `main.rs` after that removal, so the folders move with it in cycle 11.
+
+- **The app takes over an old install.** It uses the same home folder. When a command-line worker starts at sign-in with that folder, the app removes the entry, stops the worker and starts at sign-in in its place. Tested on Windows.
+- **An old install does not move by itself.** Its self-update only fetches the next command-line worker. The owner of the PC runs the app's installer.
+
+## The Nuxt master
+
+`apps/master/server/gateway` holds the gateway. It is plain TypeScript on Node's own HTTP server and client, and `server/middleware/gateway.ts` connects it to Nuxt. Everything outside `/v1`, `/health` and `/dashboard/api` belongs to the pages.
+
+- **It runs on Node, not Bun**, as one long-running process.
+- **It calls workers and providers with `node:http`, not `fetch`.** `fetch` gives up after 300 quiet seconds, and does not say whether a request was delivered. Without that, a request could run twice.
+- **It starts without a command line.** It reads `config/server.json` and `config/catalog.json` in `RUNE_MASTER_HOME`, and the variables above.
+- **Ten wrong keys in a minute close the sign-in** for that address until the minute is over. The API and people already signed in are not affected. Behind an HTTPS proxy every visitor has the proxy's address, so set `RUNE_CLIENT_IP_HEADER` to the header the proxy writes, such as `X-Forwarded-For`. The last entry of that header is used. Leave it empty without a proxy.
+- **An upload may take up to five minutes**, which is Node's own limit. Answers have no limit.
+- **From the starter it keeps** Nuxt, TypeScript, Zod, Vite-Plus and Tailwind, with Tailwind 4.
+- **JSON schemas are checked with `ajv` and `ajv-formats`** (approved 2026-12-30). Zod lets some wrong answers through. A schema without `$schema` counts as draft 2020-12. Draft 7 also works, and older drafts are refused.
+- **OpenAI models get `max_completion_tokens`**, because the newer ones refuse `max_tokens`. Other providers get `max_tokens`.
+- **Google gets a temperature, `top_p` or length limit only when the request or the catalog sets one.** The Rust master made up 0.7, 0.95 and 8192.
+- **A provider's `Retry-After` is followed**, up to one minute.
+- **`tokens_per_minute` and `requests_per_day` are accepted but not enforced**, as in the Rust master.
+- **Live audio uses Nitro's WebSocket support**, which is still marked experimental, for the client side, and Node's own WebSocket for the worker side.
+- **History and traces are kept in memory only**, as before: the last 512 requests, and the prompts and replies of the last 64 within 64 MB.

@@ -1,0 +1,8 @@
+{
+  "extends": "../../packages/ui/tsconfig.json",
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "types": ["vite-plus/client"]
+  },
+  "include": ["src", "../../packages/ui/src"]
+}

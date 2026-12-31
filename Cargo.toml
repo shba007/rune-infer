@@ -12,18 +12,12 @@ rust-version = "1.98.1"
 name = "rune-infer-worker"
 path = "src/main.rs"
 
-[[bin]]
-name = "rune-infer-master"
-path = "src/master_main.rs"
-required-features = ["master"]
-
 [features]
 default = ["cpu"]
-master = ["dep:getrandom", "dep:futures-util", "dep:tokio-tungstenite"]
 cpu = []
 
 [dependencies]
-getrandom = { version = "0.4.3", optional = true }
+getrandom = "0.4.3"
 anyhow = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["raw_value"] }
@@ -31,8 +25,8 @@ jsonschema = { version = "0.60.1", default-features = false }
 tracing = "0.1"
 tokio = { version = "1.53", features = ["full", "sync"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
-tokio-tungstenite = { version = "0.29", optional = true }
-futures-util = { version = "0.3", default-features = false, features = ["sink"], optional = true }
+tokio-tungstenite = "0.29"
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 async-stream = "0.3"
 axum = { version = "0.8", features = ["macros", "http2", "multipart", "ws"] }
 tower = "0.5"
@@ -72,6 +66,7 @@ serde_json = "1.0"
 [dev-dependencies]
 divan = "0.1"
 tower = { version = "0.5", features = ["util"] }
+ts-rs = "12.0.1"
 
 [dev-dependencies.cargo-husky]
 version = "1"

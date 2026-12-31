@@ -23,20 +23,19 @@ pub(crate) struct Defaults {
     pub(crate) event_stream_keep_alive_seconds: std::num::NonZeroU64,
     pub(crate) config_poll_seconds: std::num::NonZeroU64,
     pub(crate) worker_heartbeat_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
-    pub(crate) worker_lease_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
-    pub(crate) dashboard_inventory_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
-    pub(crate) dashboard_fetch_timeout_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
-    pub(crate) dashboard_lifecycle_timeout_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
+    // The Nuxt master reads the rest from the same file; named here because unknown keys are refused.
+    #[allow(dead_code)]
+    worker_lease_seconds: std::num::NonZeroU64,
+    #[allow(dead_code)]
+    dashboard_inventory_seconds: std::num::NonZeroU64,
+    #[allow(dead_code)]
+    dashboard_fetch_timeout_seconds: std::num::NonZeroU64,
+    #[allow(dead_code)]
+    dashboard_lifecycle_timeout_seconds: std::num::NonZeroU64,
     pub(crate) dashboard_session_seconds: std::num::NonZeroU64,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
     pub(crate) dashboard_max_sessions: std::num::NonZeroUsize,
-    #[cfg_attr(not(feature = "master"), allow(dead_code))]
-    pub(crate) relay_max_body_bytes: std::num::NonZeroUsize,
+    #[allow(dead_code)]
+    relay_max_body_bytes: std::num::NonZeroUsize,
 }
 
 #[derive(Deserialize)]
@@ -91,6 +90,7 @@ pub(crate) struct TrellisDefaults {
 
 #[derive(Deserialize)]
 struct ListenDefaults {
+    #[allow(dead_code)]
     master: ListenAddress,
     worker: ListenAddress,
 }
@@ -101,67 +101,52 @@ pub struct ListenAddress {
     pub port: u16,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Role {
-    Master,
-    Worker,
-}
-
-impl Role {
+impl ListenAddress {
     /// The address that `setup` writes: the environment, then the bundled defaults.
-    pub fn setup_address(self) -> anyhow::Result<ListenAddress> {
-        let listen = &defaults().listen;
-        let fallback = match self {
-            Self::Master => &listen.master,
-            Self::Worker => &listen.worker,
-        };
-        self.resolve(None, None, fallback.clone(), |name| {
-            std::env::var(name).ok()
-        })
+    pub fn setup() -> anyhow::Result<Self> {
+        defaults()
+            .listen
+            .worker
+            .clone()
+            .resolve(None, None, |name| std::env::var(name).ok())
     }
 
     /// The address to listen on: command line, then the environment, then server.json.
-    pub fn listen_address(
-        self,
+    pub fn listen(
         host: Option<&str>,
         port: Option<u16>,
         server: &ServerConfig,
-    ) -> anyhow::Result<ListenAddress> {
-        let configured = ListenAddress {
+    ) -> anyhow::Result<Self> {
+        let configured = Self {
             host: server.host.clone(),
             port: server.port,
         };
-        self.resolve(host, port, configured, |name| std::env::var(name).ok())
+        configured.resolve(host, port, |name| std::env::var(name).ok())
     }
 
     fn resolve(
         self,
         host: Option<&str>,
         port: Option<u16>,
-        fallback: ListenAddress,
         env: impl Fn(&str) -> Option<String>,
-    ) -> anyhow::Result<ListenAddress> {
-        let (host_name, port_name) = match self {
-            Self::Master => ("RUNE_MASTER_HOST", "RUNE_MASTER_PORT"),
-            Self::Worker => ("RUNE_WORKER_HOST", "RUNE_WORKER_PORT"),
-        };
+    ) -> anyhow::Result<Self> {
         let env = |name| {
             env(name)
                 .map(|value| value.trim().to_owned())
                 .filter(|value| !value.is_empty())
         };
-        let port = match (port, env(port_name)) {
+        let port = match (port, env("RUNE_WORKER_PORT")) {
             (Some(port), _) => port,
-            (None, Some(value)) => value
-                .parse()
-                .map_err(|_| anyhow::anyhow!("{port_name} must be a TCP port, not '{value}'"))?,
-            (None, None) => fallback.port,
+            (None, Some(value)) => value.parse().map_err(|_| {
+                anyhow::anyhow!("RUNE_WORKER_PORT must be a TCP port, not '{value}'")
+            })?,
+            (None, None) => self.port,
         };
-        Ok(ListenAddress {
+        Ok(Self {
             host: host
                 .map(str::to_owned)
-                .or_else(|| env(host_name))
-                .unwrap_or(fallback.host),
+                .or_else(|| env("RUNE_WORKER_HOST"))
+                .unwrap_or(self.host),
             port,
         })
     }
@@ -478,13 +463,6 @@ impl ModelRegistry {
         catalog_path: impl AsRef<Path>,
     ) -> Result<Self> {
         Self::load_files(server_path, catalog_path, &[], Some(false))
-    }
-
-    pub fn from_master_files(
-        server_path: impl AsRef<Path>,
-        catalog_path: impl AsRef<Path>,
-    ) -> Result<Self> {
-        Self::load_files(server_path, catalog_path, &[], Some(true))
     }
 
     fn load_files(
@@ -1708,26 +1686,24 @@ mod tests {
             port: 1,
         };
         let env = |name: &str| match name {
-            "RUNE_MASTER_HOST" => Some("env".to_owned()),
-            "RUNE_MASTER_PORT" => Some(" 2 ".to_owned()),
-            "RUNE_WORKER_PORT" => Some(String::new()),
+            "RUNE_WORKER_HOST" => Some("env".to_owned()),
+            "RUNE_WORKER_PORT" => Some(" 2 ".to_owned()),
             _ => None,
         };
-        let master = |host, port| Role::Master.resolve(host, port, file.clone(), env).unwrap();
+        let resolve = |host, port| file.clone().resolve(host, port, env).unwrap();
         assert_eq!(
-            (master(None, None).host.as_str(), master(None, None).port),
+            (resolve(None, None).host.as_str(), resolve(None, None).port),
             ("env", 2)
         );
-        let flags = master(Some("flag"), Some(3));
+        let flags = resolve(Some("flag"), Some(3));
         assert_eq!((flags.host.as_str(), flags.port), ("flag", 3));
-        assert_eq!(
-            Role::Worker.resolve(None, None, file.clone(), env).unwrap(),
-            file
-        );
-        let error = Role::Master
-            .resolve(None, None, file.clone(), |_| Some("http".into()))
+        let empty = |_: &str| Some(String::new());
+        assert_eq!(file.clone().resolve(None, None, empty).unwrap(), file);
+        let error = file
+            .clone()
+            .resolve(None, None, |_| Some("http".into()))
             .unwrap_err();
-        assert!(error.to_string().contains("RUNE_MASTER_PORT"));
+        assert!(error.to_string().contains("RUNE_WORKER_PORT"));
     }
 
     #[test]

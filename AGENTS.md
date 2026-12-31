@@ -1,24 +1,24 @@
 # Rune Infer — Project Guide
 
-Rune Infer is a standalone, config-driven AI gateway written in Rust.
-The headless `rune-infer-worker` owns local inference and installation.
-`rune-infer-master` routes to cloud providers and authenticated workers and
-owns the dashboard. Its install controls send requests to a selected worker.
-Install the worker natively, or run both roles with Docker Compose. The master runs from its container image only. The worker container owns its model and engine volumes.
-`cargo serve` opens the master dashboard from a checkout.
-Embedding hosts select `rune_infer::master::serve_embedded` or
-`rune_infer::worker::serve_embedded` for each listener.
+Rune Infer is a standalone, config-driven AI gateway. The headless
+`rune-infer-worker`, written in Rust, owns local inference and installation. The
+master, a Nuxt app in `apps/master`, routes to cloud providers and authenticated
+workers and serves the dashboard. Its install controls send requests to a selected
+worker. Install the worker natively, or run both roles with Docker Compose. The
+master runs from its container image; from a checkout, `bash scripts/dev.sh` runs
+both. Embedding hosts select `rune_infer::worker::serve_embedded`.
 
 **Success for 1.0:** every AI call the owner makes in a day — any modality,
 local or cloud — goes through this one endpoint. It is intended as the
 foundation of a larger Rune ecosystem.
 
-**Migration under way (decided 2026-12-29):** the master becomes one Nuxt app
-deployed to the cloud and replaces the Rust master. The worker gets a Vue
-interface in two modes: a Tauri desktop app, and a container opened in a browser.
-Neither keeps a command line. Follow the cycles in `docs/MONOREPO-MIGRATION.md`
-and delete code only after its replacement passes the same tests. The sections
-below describe the code as built.
+**Migration under way (decided 2026-12-29):** the master became one Nuxt app for
+the cloud and replaced the Rust master (cycle 7). The worker gets a Vue interface
+in two modes: a Tauri desktop app, and a container opened in a browser. Neither
+keeps a command line. Follow the cycles in `docs/MONOREPO-MIGRATION.md` and delete
+code only after its replacement passes the same tests. The master's pages, and
+the worker's own, come from `packages/ui`, which knows nothing about Nuxt. The
+container worker serves them from `apps/worker` (cycle 8).
 
 Read the goals, non-goals, and roadmap in `system-design.excalidraw` before
 proposing work. The code is the source of truth for implementation status.
@@ -82,7 +82,7 @@ Cargo workspace, neither of which is how the project turned out.)
 ### In scope
 - Local inference via managed engine subprocesses + native Rust engines.
 - Cloud proxying with rate limiting, concurrency caps, queueing and retries
-  (`src/proxy/`), so cloud and local models are interchangeable to clients.
+  (`apps/master/server/gateway`, in the master only), so cloud and local models are interchangeable to clients.
 - Auto-installing/downloading **engine binaries** (`llama_server/install.rs`,
   `engines/download.rs`).
 - Model weight **`pull`** (planned — not yet implemented).
@@ -106,31 +106,35 @@ Cargo workspace, neither of which is how the project turned out.)
 
 ## 3. Architecture (as built)
 
-Single crate `rune-infer` (`src/lib.rs` + `src/main.rs`), axum HTTP server.
+The worker is the Rust crate `rune-infer` (`src/lib.rs` + `src/main.rs`), an axum
+HTTP server. The master is TypeScript in `apps/master`, run by Node.
 
 ```
- clap CLI (main.rs) ── dotenvy ── config.rs (server.json, catalog.json, {{ENV}} templating)
-        │
-   axum router (api.rs) ── auth middleware (Bearer / x-api-key)
-        │   /v1/chat/completions  /v1/responses  /v1/messages (+/anthropic/*)
-        │   /v1/images/*  /v1/audio/*  /v1/embeddings  /v1/moderations
-        │   /v1/nlu/intents  /v1/ocr  /v1/inference  /v1/models  /health
-        │
-   ┌────┴────────────────────────┐
-   │ local model                 │ remote model
-   │ inference/registry.rs       │ proxy/ (controller + adapters:
-   │ lazy load, VRAM budget,     │  openai, anthropic, gemini)
-   │ LRU eviction                │ rate limit, queue, retries
-   └────┬────────────────────────┘
-        │ InferenceEngine trait (inference/traits.rs)
-   engines/: llama_server (subprocess, auto-install), sd_server, crispasr,
-             nemo_speech, audio, needle (cact), encoder (safetensors BERT-style)
+ client ─► master (apps/master/server/gateway)
+            auth, placement, fallback, streaming, live audio, history
+              │ cloud model                    │ local model
+              ▼                                ▼
+            anthropic / google / openai-style  worker (called at its address,
+            rate limit, queue, retries         or through the tunnel it opens)
+
+ worker: clap CLI (main.rs) ── config.rs (server.json, catalog.json, {{ENV}})
+           │
+         axum router (api.rs) ── Bearer / x-api-key, the /v1/* endpoints
+           │
+         inference/registry.rs  lazy load, VRAM budget, LRU eviction
+           │ InferenceEngine trait (inference/traits.rs)
+         engines/: llama_server (subprocess, auto-install), sd_server, crispasr,
+           nemo_speech, audio, needle (cact), encoder (safetensors BERT-style)
 ```
 
 Key modules:
 - `home.rs` — workspace resolution (`RUNE_HOME` > `./config/server.json + ./config/catalog.json` dev
   checkout > `~/.rune/infer`). The process `chdir`s into the root so the
   engines' relative `bin/`, `logs/`, `config/` and `.env` just work.
+- `tunnel.rs` — a worker with `RUNE_MASTER_URL` and no `RUNE_WORKER_URL` opens a
+  WebSocket to the master and serves the further connections the master asks for on
+  it, so it works behind a router. Only the Nuxt master accepts it. `background.rs`
+  starts, pauses and enables the worker at sign-in.
 - `server.rs` — `bind()` (actionable port errors) and `serve()` with graceful
   shutdown; used by the CLI and by library embedders.
 - `telemetry.rs` — `tracing` layer converting audit/lifecycle events into typed
@@ -140,7 +144,9 @@ Key modules:
 - `setup.rs` — UI-agnostic first-run logic: prerequisite detection, GGUF header
   sniffing, local model discovery, cloud provider presets + key validation,
   config/`.env` merge-writing.
-- `src/master/web.rs` (feature `master`) embeds the Vite+ build of `dashboard/index.html` generated by Cargo or supplied via `RUNE_DASHBOARD_DIST` and serves the web dashboard: Overview (live hardware and generation speed), API (request history), Workers, Engines, Models (with the files on disk) and Logs, in that order and without keyboard shortcuts (decided 2026-12-28). `src/resources.rs` measures the worker's machine while Overview is open and is read through `/v1/management/resources`. Keep generated dashboard assets out of Git.
+- `web.rs` — a worker's own pages (`RUNE_WORKER_UI_DIR`, built from `apps/worker`): sign-in with the worker key, a cookie that opens only the model list and `/v1/management`, and the log kept in memory. It stays outside the API's CORS layer.
+- `host.rs` and `apps/worker/src-tauri` — the desktop app (cycle 9): the worker inside a Tauri window and tray, with its pages calling the app instead of the network. It is its own Cargo workspace. The worker's command line stays until cycle 10, because the installers call it.
+- `apps/master` — the master: `server/gateway` holds routing, cloud adapters, sessions, history and the worker tunnel; `packages/ui` holds the dashboard: Overview (live hardware and generation speed), API (request history), Workers, Engines, Models (with the files on disk) and Logs, in that order and without keyboard shortcuts (decided 2026-12-28). `src/resources.rs` measures the worker's machine while Overview is open and is read through `/v1/management/resources`. API types come from Rust through `ts-rs` into `packages/ui/src/generated`. Keep build output out of Git.
 - `config.rs` — `ModelRegistry`, `ModelConfig`, `Modality`, `ProviderType`,
   validation, capability resolution, token budgets. `{{VAR}}` placeholders are
   resolved from the environment (`.env` via dotenvy) at load time.
@@ -166,8 +172,6 @@ Key modules:
 - `api/` — one handler module per endpoint family; `api/chat/` splits prompt,
   tools, stream and response handling. `media.rs` handles image/video input
   (URL, data URI, local path, S3-compatible streaming) and uses FFmpeg.
-- `proxy/` — cloud adapters translating the internal chat request to each
-  provider.
 
 Known issues worth fixing:
 - Local engines swallow load progress; the dashboard shows only
@@ -358,7 +362,7 @@ Rules:
 - Listen addresses: `--host`/`--port`, then `RUNE_MASTER_HOST`/`RUNE_MASTER_PORT` or `RUNE_WORKER_HOST`/`RUNE_WORKER_PORT`, then `server.json`. `setup` starts from `bundled_defaults.listen`. Compose files, scripts, the dashboard dev server and the playground take addresses from `.env` or `.env.example`; do not hardcode them. Engine subprocesses always use loopback with a free port.
 - Env vars used today: `RUNE_API_KEY`,
   `RUNE_ENGINES_DIR` (same as `--engines-dir`: where managed engines are installed, default `bin/` next to the resolved config, like `config/`), `LLAMA_SERVER_PATH`, `SD_SERVER_PATH`, `CRISPASR_PATH`, `NEMO_SPEECH_PATH`,
-  `AUDIO8_PATH`, `WOOF_PATH` (Woof has no managed installer: set this or put `woof-rs` in `bin/woof/`), `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
+  `AUDIO8_PATH`, `RUNE_WORKER_NAME`, `WOOF_PATH` (Woof has no managed installer: set this or put `woof-rs` in `bin/woof/`), `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
 
 ---
 
@@ -378,14 +382,19 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 
 ## 6. Startup & install
 
-- `rune-infer-master serve` serves the web dashboard and prints its address.
-  `cargo serve` launches the same dashboard. Use `--headless` for automation.
+- The master has no command line. It reads `config/server.json` and
+  `config/catalog.json` in `RUNE_MASTER_HOME` and its settings from the
+  environment. Behind a proxy, `RUNE_CLIENT_IP_HEADER` names the header with the
+  visitor's address.
 - `rune-infer-worker serve` is headless. Its `download [id]` command lists
   installable models or installs reviewed weights and registers the selected
   model. Worker management owns the engine and model state.
-- Each native binary initializes its own config with `setup` and binds to
-  loopback by default. The master dashboard sends install, progress and
+- The worker initializes its config with `setup` and binds to loopback by
+  default. The master dashboard sends install, progress and
   cancellation requests to an active registered worker using its credential.
+- Releases also carry the signed desktop app and `latest.json`, which installed
+  apps update from (`docs/RELEASING.md`). The command-line archives and installers
+  stay until a release with both has been checked (migration cycle 11).
 - Releases package the worker as `rune-infer-worker-{platform}.zip` or `.tar.gz`
   with a `.sha256` companion, and both roles as container images. The installers
   install the worker only. Worker self-update validates that archive,
@@ -435,7 +444,7 @@ Deferred: per-model request concurrency / parallel slots.
 - Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
 - **Ask before adding new features or new dependencies/libraries.**
-- Targets: Windows + Linux + macOS (Apple Silicon only; Intel Mac release builds dropped 2026-12-28). Web dashboard is served directly by `rune-infer-master`; anything new needs approval first.
+- Targets: Windows + Linux + macOS (Apple Silicon only; Intel Mac release builds dropped 2026-12-28). Web dashboard is served by the master; anything new needs approval first.
 - Conventional commits (enforced by `.cargo-husky` hooks; changelog via
   pinned Cocogitto via Rust `xtask`). Edition 2024, `rustfmt.toml` respected.
 - Audit log goes to `logs/rune-infer.log`, without payload bodies. The worker

@@ -1,13 +1,21 @@
-Open `/dashboard` on Rune Infer master and sign in with the master client key. Request history runs alongside worker management. No separate dashboard server is required.
+Open the master's address and sign in with the master client key. Request history runs alongside worker management. No separate dashboard server is required.
 
-Run `bun install --frozen-lockfile` and `bun run dev` in `dashboard/` for local development. Open the printed `/dashboard/` URL. The dev server proxies dashboard calls to `RUNE_MASTER_HOST` and `RUNE_MASTER_PORT` from the checkout's `.env`, or from `.env.example` when unset. Set `RUNE_MASTER_URL` before starting it to use another master.
+The pages are in `packages/ui` and the server in `apps/master`. For local development run `bun install`, then `bun run --cwd apps/master dev`. `bun run check` type-checks, and `bun run --cwd apps/master build` builds the server with the pages in it.
 
-Cargo builds the dashboard automatically for the master feature using Bun and Node.js. Run `bun run check` to type-check or `bun run build` to generate a standalone `dashboard/dist/`. Docker and native release jobs set `RUNE_DASHBOARD_DIST` to reuse a prebuilt bundle. Keep generated assets out of Git.
+## A worker's own interface
+
+A worker in a container serves the same pages for itself. Compose publishes them at
+`http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with the worker's key,
+`RUNE_WORKER_API_KEY`. It has Overview, Engines, Models and Logs. Requests, speeds and
+the list of workers are only on the master, which is what sees requests.
+
+For a native worker, run `bun run --cwd apps/worker build` and start the worker with
+`RUNE_WORKER_UI_DIR=apps/worker/dist` and `RUNE_API_KEY` set.
 
 ## Addresses
 
-Every tab, model and request has its own address, such as `/dashboard#models/<id>` or
-`/dashboard#api/<id>`. Older addresses still work. Reload, Back and copied links return to it. Request numbers
+Every tab, model and request has its own address, such as `/models/<id>` or
+`/api/<id>`. Older `/dashboard#…` addresses still lead there. Reload, Back and copied links return to it. Request numbers
 start again when the master restarts, so a link to a request lasts only that long.
 
 ## Overview
@@ -134,9 +142,9 @@ Docker keeps of its output is cleared by recreating the container.
 Keep these when changing a page:
 
 - No text under 12 px. The page counts in 13 px, so `rem` sizes come out smaller than they
-  look; `app.css` sets its own small sizes for that reason.
+  look; the shared style sheet sets its own small sizes for that reason.
 - Buttons are at least 24 px high, and 44 px where the pointer is a finger
-  (`pointer: coarse` in `tokens.css`).
+  (`pointer: coarse` in `packages/ui`).
 - Table heads stick to the top of the window. That only works while the table has no
   scrollbar of its own, so a narrow card hides its `extra` columns first and then the
   `minor` ones.

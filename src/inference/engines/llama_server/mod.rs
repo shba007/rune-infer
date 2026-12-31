@@ -231,6 +231,7 @@ impl LlamaServerEngine {
         );
 
         let mut cmd = Command::new(&bin_path);
+        crate::inference::process::no_window(&mut cmd);
         crate::embedding::configure_child(&mut cmd, &bin_path);
 
         cmd.arg("-m")

@@ -17,12 +17,29 @@ pub fn system_command(name: &str) -> Command {
             "powershell" => "System32/WindowsPowerShell/v1.0/powershell.exe",
             _ => unreachable!("only fixed system utilities are resolved here"),
         };
-        Command::new(root.join(relative))
+        quiet(root.join(relative))
     }
     #[cfg(not(windows))]
     {
         Command::new(name)
     }
+}
+
+pub(crate) fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut command = Command::new(program);
+    no_window(&mut command);
+    command
+}
+
+/// Keeps a child from opening a console window when the desktop app, which has none, starts it.
+pub(crate) fn no_window(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    let _ = command;
 }
 
 #[cfg(windows)]

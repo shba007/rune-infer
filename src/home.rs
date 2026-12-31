@@ -42,25 +42,6 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub fn resolve_master(explicit_config: Option<&str>) -> std::io::Result<Self> {
-        if explicit_config.is_some() {
-            return Self::resolve(explicit_config);
-        }
-        let root = std::env::var_os("RUNE_MASTER_HOME")
-            .filter(|path| !path.is_empty())
-            .map(PathBuf::from)
-            .map_or_else(
-                || user_home().map(|home| home.join(".rune/infer/master")),
-                Ok,
-            )?;
-        let root = absolutize(&std::env::current_dir()?, &root);
-        Ok(Self {
-            server_path: root.join(DEFAULT_SERVER_REL),
-            catalog_path: root.join(DEFAULT_CATALOG_REL),
-            root,
-        })
-    }
-
     pub fn initialize_config(&self, server: crate::config::ServerConfig) -> anyhow::Result<()> {
         use std::io::Write;
 

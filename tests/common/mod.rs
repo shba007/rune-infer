@@ -8,7 +8,6 @@ use rune_infer::{
         traits::InferenceEngine,
         types::{InferenceOutput, InferenceTaskRequest, InferenceTaskResponse},
     },
-    proxy::ProxyService,
 };
 use std::{path::PathBuf, sync::Arc, time::Instant};
 
@@ -90,9 +89,5 @@ pub fn create_mock_app(mut catalog: ModelRegistry) -> axum::Router {
             None,
         );
     }
-    create_router(AppState::new(
-        inference,
-        Arc::new(ProxyService::new(&catalog)),
-        catalog,
-    ))
+    create_router(AppState::new(inference, catalog))
 }

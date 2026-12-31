@@ -48,6 +48,15 @@ fn run() -> Result<()> {
                 writeln!(fs::OpenOptions::new().append(true).open(output)?, "pending={pending}")?;
             }
         }
+        Some("app-manifest") if args.len() == 3 => {
+            validate_versions(&root)?;
+            let manifest = infer_xtask::app_manifest::app_manifest(
+                std::path::Path::new(&args[1]),
+                &env::var("GITHUB_REPOSITORY")?,
+                &version(&root)?.to_string(),
+            )?;
+            fs::write(&args[2], manifest)?;
+        }
         Some("verify-event") if args.len() == 1 => {
             let event: serde_json::Value = serde_json::from_slice(&fs::read(env::var_os("GITHUB_EVENT_PATH").ok_or("GITHUB_EVENT_PATH is required")?)?)?;
             validate_event(&root, &event)?;
@@ -59,7 +68,7 @@ fn run() -> Result<()> {
             let (_, notes) = infer_xtask::generated_release(&old, vec![commit])?.unwrap();
             println!("Dry-run Cocogitto example (no files or Git state changed):\n\n{notes}");
         }
-        _ => return Err("Usage: cargo run --manifest-path xtask/Cargo.toml -- {prepare [--apply]|notes [--out FILE]|version|verify-event|verify-promotion|example}".into()),
+        _ => return Err("Usage: cargo run --manifest-path xtask/Cargo.toml -- {prepare [--apply]|notes [--out FILE]|version|verify-event|verify-promotion|app-manifest DIR FILE|example}".into()),
     }
     Ok(())
 }

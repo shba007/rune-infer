@@ -1,8 +1,9 @@
 services:
   master:
     image: ghcr.io/shba007/rune-infer-master:${RUNE_VERSION}
-    command: ["serve", "--headless", "--port", "${RUNE_MASTER_PORT}"]
     environment:
+      RUNE_MASTER_PORT: ${RUNE_MASTER_PORT}
+      RUNE_CLIENT_IP_HEADER: ${RUNE_CLIENT_IP_HEADER:-}
       RUNE_API_KEY: ${RUNE_MASTER_API_KEY}
       RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
     expose:

@@ -6,7 +6,6 @@ use rune_infer::{
     api::{AppState, create_router},
     config::{ModelConfig, ModelRegistry},
     inference::AppState as InferenceState,
-    proxy::ProxyService,
     schema::ModelEntry,
 };
 use std::sync::Arc;
@@ -28,7 +27,6 @@ fn router(model: ModelConfig) -> axum::Router {
     };
     create_router(AppState::new(
         Arc::new(InferenceState::new(&config)),
-        Arc::new(ProxyService::new(&config)),
         config,
     ))
 }

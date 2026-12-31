@@ -90,7 +90,9 @@ pub(crate) fn windows_audio_assets(
 fn repair_managed_runtime(executable: &Path) -> Result<(), Box<dyn Error>> {
     #[cfg(windows)]
     {
-        let output = Command::new(executable).arg("--version").output()?;
+        let output = crate::inference::process::quiet(executable)
+            .arg("--version")
+            .output()?;
         if output.status.success() {
             return Ok(());
         }
@@ -131,7 +133,9 @@ fn repair_managed_runtime(executable: &Path) -> Result<(), Box<dyn Error>> {
             asset["size"].as_u64(),
         )?;
         download::flatten_dlls(directory);
-        let output = Command::new(executable).arg("--version").output()?;
+        let output = crate::inference::process::quiet(executable)
+            .arg("--version")
+            .output()?;
         if !output.status.success() {
             return Err(audio_failure("startup check", &output).into());
         }
@@ -308,6 +312,7 @@ impl AudioEngine {
         }
         let has_cuda = *self.build_has_cuda.get_or_init(|| {
             let mut cmd = Command::new(&self.bin_path);
+            crate::inference::process::no_window(&mut cmd);
             configure_death_signal(&mut cmd);
             cmd.current_dir(bin_dir).arg("--version");
             Self::configure_command_env(&mut cmd, bin_dir);
@@ -595,6 +600,7 @@ impl InferenceEngine for AudioEngine {
                     .unwrap_or_else(|| Path::new("bin/audiocpp"));
 
                 let mut cmd = Command::new(&self.bin_path);
+                crate::inference::process::no_window(&mut cmd);
                 configure_death_signal(&mut cmd);
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);
@@ -780,6 +786,7 @@ impl InferenceEngine for AudioEngine {
                     .unwrap_or_else(|| Path::new("bin/audiocpp"));
 
                 let mut cmd = Command::new(&self.bin_path);
+                crate::inference::process::no_window(&mut cmd);
                 configure_death_signal(&mut cmd);
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);
@@ -991,6 +998,7 @@ impl InferenceEngine for AudioEngine {
                     .unwrap_or_else(|| Path::new("bin/audiocpp"));
 
                 let mut cmd = Command::new(&self.bin_path);
+                crate::inference::process::no_window(&mut cmd);
                 configure_death_signal(&mut cmd);
                 cmd.current_dir(bin_dir);
                 Self::configure_command_env(&mut cmd, bin_dir);

@@ -12,6 +12,8 @@ export RUNE_WORKER_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_REGISTRATION_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_MASTER_BIND_ADDRESS=127.0.0.1
 export RUNE_MASTER_PUBLISH_PORT=0
+export RUNE_WORKER_BIND_ADDRESS=127.0.0.1
+export RUNE_WORKER_PUBLISH_PORT=0
 export RUNE_HEALTHCHECK_HOST=127.0.0.1
 export RUNE_MASTER_SERVICE_HOST=master
 export RUNE_WORKER_SERVICE_HOST=worker
@@ -40,7 +42,6 @@ RUNE_CUDA_LIB_MOUNT=./tests/fixtures/docker \
   RUNE_FFMPEG_MOUNT=./tests/fixtures/docker/catalog.json \
   compose -f docker-compose.yml -f docker-compose.cuda.yml -f docker-compose.ffmpeg.yml config --quiet
 compose build
-docker run --rm "$RUNE_MASTER_IMAGE" --version | grep -F 'rune-infer-master '
 docker run --rm "$RUNE_WORKER_IMAGE" --version | grep -F 'rune-infer-worker '
 
 wait_for_worker() {
@@ -59,7 +60,7 @@ wait_for_worker() {
 
 compose up --no-build --wait --wait-timeout 90 -d
 wait_for_worker "\"http://$RUNE_WORKER_SERVICE_HOST:$RUNE_WORKER_PORT/\""
-for path in dashboard dashboard/activity.js dashboard/activity.css; do
+for path in '' models api; do
   compose exec -T master curl -fsS --max-time 10 "$master_url/$path" >/dev/null
 done
 catalog=$(compose exec -T master curl -fsS --max-time 15 \
@@ -67,6 +68,8 @@ catalog=$(compose exec -T master curl -fsS --max-time 15 \
 for id in ben3-fp32 birefnet-matting depth-anything-v2-small; do
   [[ $catalog == *"\"id\":\"$id\""* ]] || { echo "Missing $id in dashboard" >&2; exit 1; }
 done
+# The worker shows its own interface.
+compose exec -T worker curl -fsS --max-time 10 "http://$RUNE_HEALTHCHECK_HOST:$RUNE_WORKER_PORT/models" | grep -F '<div id="app">' >/dev/null
 compose down --volumes
 
 smoke build worker

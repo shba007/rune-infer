@@ -102,6 +102,7 @@ impl LlamaServerEngine {
             .ok_or("Set Keyhole local.context_length")?;
         let port = Self::find_free_port()?;
         let mut cmd = Command::new(&bin);
+        crate::inference::process::no_window(&mut cmd);
         crate::embedding::configure_child(&mut cmd, &bin);
         cmd.arg("serve")
             .arg(weights)

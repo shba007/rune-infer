@@ -160,7 +160,7 @@ pub fn detect_total_gpu_vram() -> Option<u64> {
 
 fn query_total_gpu_vram_uncached() -> Option<u64> {
     if let Ok(output) = crate::embedding::no_window(
-        std::process::Command::new("nvidia-smi")
+        crate::inference::process::quiet("nvidia-smi")
             .args(["--query-gpu=memory.total", "--format=csv,noheader,nounits"]),
     )
     .output()
@@ -211,7 +211,7 @@ fn query_total_gpu_vram_uncached() -> Option<u64> {
 
 pub fn detect_used_gpu_vram() -> Option<u64> {
     let output = crate::embedding::no_window(
-        std::process::Command::new("nvidia-smi")
+        crate::inference::process::quiet("nvidia-smi")
             .args(["--query-gpu=memory.used", "--format=csv,noheader,nounits"]),
     )
     .output()

@@ -225,6 +225,14 @@ fn apply_synchronizes_release_files_and_event_notes_exactly() {
     .unwrap();
     fs::write(root.join("Cargo.lock"),"version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"unrelated\"\nversion=\"1.2.3\"\n").unwrap();
     fs::write(root.join("keep.txt"), "owner data").unwrap();
+    let app = root.join("apps/worker/src-tauri");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(
+        app.join("Cargo.toml"),
+        "[package]\nname=\"rune-infer-desktop\"\nversion=\"0.7.0\"\n",
+    )
+    .unwrap();
+    fs::write(app.join("Cargo.lock"), "version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"rune-infer-desktop\"\nversion=\"0.7.0\"\n").unwrap();
     let prepared = plan(
         &v("0.7.0"),
         &v("0.7.0"),
@@ -236,6 +244,13 @@ fn apply_synchronizes_release_files_and_event_notes_exactly() {
     .unwrap();
     apply(root, &prepared).unwrap();
     validate_versions(root).unwrap();
+    for name in ["Cargo.toml", "Cargo.lock"] {
+        let written = fs::read_to_string(app.join(name)).unwrap();
+        assert!(
+            written.contains("0.8.0") && !written.contains("0.7.0"),
+            "{written}"
+        );
+    }
     let event = serde_json::json!({"release":{"tag_name":"v0.8.0","body":prepared.notes}});
     validate_event(root, &event).unwrap();
     fs::write(

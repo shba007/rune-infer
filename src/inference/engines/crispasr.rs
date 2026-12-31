@@ -110,6 +110,7 @@ impl CrispAsrEngine {
         };
 
         let mut cmd = Command::new(&abs_bin_path);
+        crate::inference::process::no_window(&mut cmd);
         configure_death_signal(&mut cmd);
         cmd.current_dir(bin_dir);
 

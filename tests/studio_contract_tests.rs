@@ -3,7 +3,6 @@ use axum::http::{Request, StatusCode};
 use rune_infer::api::{AppState, create_router};
 use rune_infer::config::{ModelConfig, ModelRegistry, ServerConfig};
 use rune_infer::inference::AppState as InferenceAppState;
-use rune_infer::proxy::ProxyService;
 use rune_infer::schema::ModelEntry;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -85,8 +84,7 @@ fn create_studio_test_app() -> (axum::Router, Arc<AppState>) {
     catalog.models.push(sample_cloud_model_config());
 
     let inference = Arc::new(InferenceAppState::new(&catalog));
-    let proxy = Arc::new(ProxyService::new(&catalog));
-    let state = Arc::new(AppState::new(inference, proxy, catalog));
+    let state = Arc::new(AppState::new(inference, catalog));
     let router = create_router((*state).clone());
     (router, state)
 }

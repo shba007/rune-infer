@@ -1,0 +1,1249 @@
+@import 'tailwindcss';
+@source './**/*.{vue,ts}';
+
+/* Sizes count from the 13px of the page, which would make the small ones 9.75px and 11.4px. */
+@theme {
+  --spacing: 4px;
+  --text-xs: 12px;
+  --text-sm: 13px;
+}
+
+:root {
+  color-scheme: dark;
+  --base: #181818;
+  --panel: #262626;
+  --secondary: #303030;
+  --well: #1f1f1f;
+  --hover: #3a3a3a;
+  --chosen: #3b3b3b;
+  --line: rgba(255, 255, 255, 0.075);
+  --text: #f6f6f6;
+  --muted: #a6a6a6;
+  --accent: #3cc391;
+  --accent-soft: #21392f;
+  --good: #3cc391;
+  --info: #12bcc6;
+  --warn: #e6b450;
+  --bad: #ff6b72;
+  --pink: #e88bc4;
+  /* Height of the bar fixed to the top of the window. Only a narrow window has one. */
+  --bar: 0px;
+  --mono: ui-monospace, 'Cascadia Code', SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: 'Inter Variable', Inter, 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    font: 13px/1.45 var(--sans);
+    background: var(--base);
+    color: var(--text);
+  }
+  h3 {
+    font-size: 1.17em;
+    font-weight: 700;
+  }
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+  button {
+    @apply rounded-full py-[7px] px-3.5 cursor-pointer font-medium;
+    background: var(--secondary);
+    border: 0;
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  button:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  button:disabled {
+    @apply cursor-not-allowed;
+    opacity: 0.4;
+  }
+  button.primary {
+    background: var(--accent);
+    color: #08150f;
+    font-weight: 600;
+  }
+  button.primary:hover:not(:disabled) {
+    background: #56d3a5;
+  }
+  button.danger {
+    background: transparent;
+    color: var(--bad);
+    box-shadow: inset 0 0 0 1px rgba(255, 107, 114, 0.35);
+  }
+  button.danger:hover:not(:disabled) {
+    background: rgba(255, 107, 114, 0.12);
+  }
+  button.icon {
+    @apply inline-grid place-items-center w-[34px] h-[34px] p-0;
+    background: transparent;
+    color: var(--muted);
+  }
+  button.icon:hover:not(:disabled) {
+    background: var(--panel);
+    color: var(--text);
+  }
+  /* The room around a text button does not move what is beside it. */
+  button.link {
+    @apply px-0 py-1 -my-1 rounded-md;
+    background: none;
+    color: var(--muted);
+  }
+  button.link:hover {
+    background: none;
+    color: var(--text);
+  }
+  input,
+  select {
+    @apply rounded-full py-[7px] px-3.5 min-w-0;
+    background: var(--panel);
+    border: 0;
+  }
+  select {
+    @apply cursor-pointer;
+  }
+  select option {
+    background: var(--panel);
+  }
+  input::placeholder {
+    color: var(--muted);
+  }
+  input[type='checkbox'] {
+    accent-color: var(--accent);
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  summary {
+    padding-block: 3px;
+    cursor: pointer;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* A page's name and purpose, with its controls beside them. */
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 20px;
+  margin-bottom: 18px;
+}
+.page-head h1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0;
+  font: 600 32px/1.15 var(--display);
+  letter-spacing: -0.02em;
+}
+.page-head p {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+/* One choice out of a few. */
+.seg {
+  display: inline-flex;
+  padding: 0;
+  border-radius: 999px;
+  background: var(--panel);
+}
+.seg button {
+  padding: 7px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.seg button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--text);
+}
+.seg button[aria-pressed='true'] {
+  background: #444;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--panel);
+  font: 600 12px/1.4 var(--sans);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7d7d7d;
+}
+.dot.completed,
+.dot.live {
+  background: var(--good);
+}
+.dot.ready {
+  background: var(--info);
+}
+.dot.in_flight {
+  background: #3b82f6;
+}
+.dot.limited,
+.dot.cancelled {
+  background: var(--warn);
+}
+.dot.failed {
+  background: var(--bad);
+}
+
+/* A model family's logo, shaped by a mask so it takes the colour of the text. */
+.logo {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-inline-end: 6px;
+  vertical-align: -2px;
+  background: currentColor;
+  mask: var(--logo) center / contain no-repeat;
+}
+
+/* On or off, beside its name. */
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.switch i {
+  position: relative;
+  width: 28px;
+  height: 16px;
+  border-radius: 999px;
+  background: #555;
+  transition: background 0.2s;
+}
+.switch i::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  transition: left 0.2s;
+}
+.switch[aria-checked='true'] i {
+  background: var(--accent);
+}
+.switch[aria-checked='true'] i::after {
+  left: 14px;
+}
+
+/* Line icons drawn in the colour of the text. */
+.glyph {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  fill: currentColor;
+  fill-rule: evenodd;
+}
+
+/* A finger needs more room than a mouse pointer. */
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type='checkbox'], [type='range']) {
+    min-height: 44px;
+  }
+  /* Smaller text in a field makes a phone zoom in on it. */
+  select,
+  input {
+    font-size: 16px;
+  }
+  .seg button {
+    min-width: 44px;
+  }
+  .switch {
+    padding-block: 9px;
+  }
+  summary {
+    padding-block: 12px;
+  }
+}
+
+@media (max-width: 899px) {
+  :root {
+    --bar: 60px;
+  }
+}
+@media (max-width: 640px) {
+  .page-head h1 {
+    font-size: 26px;
+  }
+}
+
+/* Shell: a sidebar beside the page, a top bar with a drawer when narrow. */
+.shell {
+  @apply flex min-h-screen items-stretch;
+}
+.sidebar {
+  @apply sticky top-0 flex h-screen w-[212px] shrink-0 flex-col gap-5 overflow-y-auto p-3.5;
+  background: var(--base);
+  border-right: 1px solid var(--line);
+}
+.brand {
+  @apply flex items-baseline gap-2 px-2.5 pt-2;
+  font: 600 17px/1.3 var(--display);
+  letter-spacing: -0.02em;
+}
+.sidebar nav {
+  @apply flex flex-col gap-1;
+}
+.sidebar nav a {
+  @apply no-underline flex w-full items-center gap-3 rounded-full py-[7px] px-3 font-medium;
+  color: var(--muted);
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.sidebar nav a:hover,
+.sidebar nav a.active {
+  background: var(--panel);
+  color: var(--text);
+}
+.sidebar nav svg {
+  @apply w-[17px] h-[17px] shrink-0;
+}
+.sidebar nav a.active svg {
+  color: var(--accent);
+}
+.sidebar-foot {
+  @apply mt-auto flex flex-col gap-2.5;
+}
+.sidebar-foot select {
+  @apply w-full;
+}
+.content {
+  @apply min-w-0 flex-1 p-7;
+}
+.content > * {
+  @apply w-full max-w-[1450px] mx-auto;
+}
+.topbar,
+.scrim {
+  display: none;
+}
+
+/* A page's cards arrive one after another when its tab opens. */
+.card {
+  @apply rounded-[26px] p-5 min-w-0;
+  background: var(--panel);
+}
+:is(.tab-view, .catalog, .monitor, .hardware, .lower) > .card,
+.workers {
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+:is(.catalog, .hardware, .lower) > .card:nth-child(2) {
+  animation-delay: 40ms;
+}
+:is(.catalog, .hardware, .lower) > .card:nth-child(3) {
+  animation-delay: 80ms;
+}
+:is(.catalog, .hardware, .lower) > .card:nth-child(4) {
+  animation-delay: 120ms;
+}
+.card h2 {
+  font: 600 14px/1.4 var(--sans);
+}
+.mono {
+  font-family: var(--mono);
+}
+.dim {
+  color: var(--muted);
+}
+.ok {
+  color: var(--good);
+}
+.info {
+  color: var(--info);
+}
+.warn {
+  color: var(--warn);
+}
+.err {
+  color: var(--bad);
+}
+
+.badge {
+  @apply inline-flex items-center gap-1 py-0.5 px-2.5 rounded-full text-[12px] font-medium max-w-full;
+  background: var(--secondary);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.badge.ok {
+  color: var(--good);
+  background: var(--accent-soft);
+}
+.badge.warn {
+  color: var(--warn);
+  background: #3b3220;
+}
+.badge.info {
+  color: var(--info);
+  background: #17363a;
+}
+.pill-row {
+  @apply flex flex-wrap gap-1.5;
+}
+
+/* Tables sit flush in their card. A narrow one leaves columns out instead of scrolling sideways,
+   which also lets the heads stay in view while the page scrolls. */
+.table-card {
+  @apply px-0 pb-2;
+  overflow: clip;
+  container-type: inline-size;
+}
+.table-card > h2,
+.table-card > .table-title {
+  @apply px-5;
+}
+table {
+  @apply w-full border-collapse text-[13px];
+}
+th,
+td {
+  @apply text-left py-2.5 px-3 whitespace-nowrap;
+  border-top: 1px solid var(--line);
+}
+th {
+  @apply font-medium text-[12px];
+  color: var(--muted);
+  border-top: 0;
+}
+thead th {
+  @apply sticky z-1;
+  top: var(--bar);
+  background: var(--panel);
+  box-shadow: 0 1px var(--line);
+}
+.table-card tbody:first-child tr:first-child td {
+  border-top: 0;
+}
+:is(th, td):first-child {
+  @apply pl-5;
+}
+:is(th, td):last-child {
+  @apply pr-5;
+}
+.end {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+tbody tr.open {
+  cursor: pointer;
+}
+tbody tr {
+  transition: background 0.1s;
+}
+tbody tr.open:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+tbody tr.selected {
+  background: rgba(60, 195, 145, 0.09);
+}
+td a {
+  color: inherit;
+  text-decoration: none;
+}
+td a:hover {
+  text-decoration: underline;
+}
+.name {
+  @apply flex items-center gap-1;
+  min-width: 200px;
+  white-space: normal;
+}
+.name .logo {
+  width: 18px;
+  height: 18px;
+  margin-inline-end: 8px;
+}
+.name strong {
+  @apply block font-semibold;
+}
+.name small {
+  @apply block text-[12px];
+  color: var(--muted);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+/* A filled share of a whole. */
+.track {
+  @apply h-[6px] w-full overflow-hidden rounded-full;
+  background: rgba(255, 255, 255, 0.07);
+}
+.track > i {
+  @apply block h-full rounded-full float-left;
+  background: var(--accent);
+  transition: width 0.5s;
+}
+
+/* Monitor */
+.monitor {
+  @apply grid gap-3.5;
+}
+.speed {
+  @apply p-0;
+  overflow: clip;
+}
+.speed-head {
+  @apply flex flex-wrap justify-between gap-x-5 gap-y-1 px-[22px] pt-4.5 text-[12px];
+  color: var(--muted);
+}
+.legend {
+  @apply inline-flex items-center gap-2;
+}
+.legend i {
+  @apply inline-block h-[2px] w-[13px] rounded-full;
+  background: var(--good);
+}
+/* Dashed guides behind a chart. */
+.plot::before {
+  content: '';
+  @apply absolute inset-0;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 4px, var(--panel) 4px 9px),
+    repeating-linear-gradient(180deg, transparent 0 calc(25% - 1px), rgba(255, 255, 255, 0.075) calc(25% - 1px) 25%);
+}
+.plot > svg {
+  @apply relative;
+}
+.figures {
+  @apply grid grid-cols-2 xl:grid-cols-4;
+  border-top: 1px solid var(--line);
+}
+.figures > div {
+  @apply px-[22px] py-3.5 min-w-0;
+}
+.figures > div + div {
+  border-left: 1px solid var(--line);
+}
+.figures dt {
+  @apply flex items-center gap-2 text-[12px];
+  color: var(--muted);
+}
+.figures dd {
+  @apply text-[12px];
+  color: var(--muted);
+}
+.figures dd:first-of-type {
+  font: 650 21px/1.4 var(--display);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.figures dd small {
+  @apply text-[13px] font-normal;
+  color: var(--muted);
+}
+.hardware {
+  @apply grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4;
+}
+.meter {
+  @apply flex flex-col gap-1.5 pt-4 px-[17px] pb-0;
+  min-height: 346px;
+  overflow: clip;
+}
+.meter header {
+  @apply flex items-center gap-2.5 min-w-0;
+}
+.meter header > span:last-child:not(:only-child) {
+  @apply ml-auto text-[12px] whitespace-nowrap;
+  color: var(--muted);
+}
+.meter h2 {
+  @apply truncate;
+}
+.meter .chip {
+  @apply grid place-items-center w-[30px] h-[30px] shrink-0 rounded-full;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.meter .chip svg {
+  @apply w-[16px] h-[16px];
+}
+.big {
+  font: 650 28px/1.3 var(--display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.big small {
+  @apply text-[13px] font-normal;
+  color: var(--muted);
+  letter-spacing: 0;
+}
+.pair {
+  @apply flex items-baseline justify-between gap-3 text-[12px];
+  color: var(--muted);
+}
+.pair b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.threads {
+  @apply flex h-[34px] gap-[2px] my-1.5;
+}
+.threads span {
+  @apply relative flex-1 overflow-hidden rounded-[2px];
+  background: rgba(255, 255, 255, 0.045);
+}
+.threads i {
+  @apply absolute inset-x-0 bottom-0;
+  background: #34ad82;
+  transition: height 0.5s;
+}
+.meter:has(.rates) {
+  @apply pb-4;
+}
+.bleed {
+  @apply mt-auto -mx-[17px] h-[128px];
+}
+.rates {
+  @apply grid grid-cols-2 gap-x-3;
+}
+.rates dt {
+  @apply flex items-center gap-2 text-[12px];
+  color: var(--muted);
+}
+.rates dd {
+  font: 650 16px/1.5 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.lower {
+  @apply grid gap-3.5 min-[1100px]:grid-cols-[minmax(250px,1fr)_minmax(0,3.08fr)] items-stretch;
+}
+.donut {
+  @apply relative w-[132px] h-[132px] my-4;
+}
+.donut > div {
+  @apply absolute inset-0 grid content-center justify-items-center text-center text-[12px];
+  color: var(--muted);
+}
+.donut strong {
+  font: 650 20px/1.3 var(--display);
+  color: var(--text);
+}
+.keys > div {
+  @apply flex items-center gap-2 py-[5px];
+}
+.keys dt {
+  @apply flex items-center gap-2.5;
+  color: var(--muted);
+}
+.keys dd {
+  @apply ml-auto font-semibold tabular-nums;
+}
+.square {
+  @apply inline-block w-[9px] h-[9px] rounded-full shrink-0;
+}
+.minis {
+  @apply grid gap-x-7 gap-y-4 mt-3 sm:grid-cols-2 xl:grid-cols-4;
+}
+
+/* Models: the list beside the chosen model. */
+.catalog {
+  @apply grid gap-3.5 min-[1100px]:grid-cols-[minmax(0,1fr)_340px] items-start;
+}
+.model-filters > * {
+  background: var(--secondary);
+}
+.model-filters > input {
+  @apply flex-1 min-w-[150px];
+}
+.model-filters > select {
+  @apply max-sm:flex-1 max-sm:min-w-[130px];
+}
+th .sort {
+  @apply inline-flex items-center gap-1 rounded-md px-0 py-1 -my-1;
+  background: none;
+  color: inherit;
+}
+th .sort:hover:not(:disabled),
+th .sort.on {
+  background: none;
+  color: var(--text);
+}
+.scores h3 {
+  @apply mb-1 font-medium;
+  color: var(--muted);
+}
+.scores details {
+  border-top: 1px solid var(--line);
+}
+.scores summary {
+  @apply flex cursor-pointer justify-between gap-4 py-[7px];
+}
+.scores summary strong {
+  @apply shrink-0 font-semibold;
+}
+.scores p {
+  @apply pb-2;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.scores a {
+  @apply mb-2 inline-block;
+  color: var(--accent);
+}
+summary {
+  @apply cursor-pointer;
+}
+/* Last known values: the worker or master did not answer the latest read. */
+.catalog tbody tr.stale td {
+  opacity: 0.75;
+}
+.inspector {
+  @apply grid gap-4 min-[1100px]:sticky min-[1100px]:top-5 min-[1100px]:max-h-[calc(100vh-40px)] overflow-y-auto;
+}
+.inspector h2 {
+  font: 600 19px/1.3 var(--display);
+  overflow-wrap: anywhere;
+}
+.facts {
+  @apply grid gap-0;
+}
+.facts > div {
+  @apply flex justify-between gap-4 py-[7px];
+  border-top: 1px solid var(--line);
+}
+.facts dt {
+  @apply shrink-0;
+  color: var(--muted);
+}
+.facts dd {
+  @apply text-right;
+  overflow-wrap: anywhere;
+}
+/* A file name is long and may wrap. Its size may not. */
+.files dt {
+  flex-shrink: 1;
+}
+.files dd {
+  white-space: nowrap;
+}
+.actions {
+  @apply flex flex-wrap gap-2;
+}
+
+/* Trouble that lasts stays in the page, above what it affects. */
+.notice {
+  @apply mb-3.5 rounded-[18px] py-3 px-5;
+  background: #3a2527;
+  color: #ffd9db;
+}
+.notice span {
+  color: #e5b3b6;
+}
+.table-card.stale tbody {
+  opacity: 0.75;
+}
+
+.workers {
+  @apply grid gap-3.5 grid-cols-[repeat(auto-fill,minmax(min(360px,100%),1fr))];
+}
+.worker-card {
+  @apply grid content-start gap-3.5;
+}
+.worker-card.focused {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.worker-card :is(h3, summary) {
+  @apply font-semibold;
+}
+.worker-card h3 .dim,
+.worker-card summary .dim {
+  @apply ml-1 font-normal;
+}
+.model-rows {
+  @apply mt-1 list-none p-0;
+}
+.model-rows li {
+  @apply grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 py-1.5;
+}
+.model-rows li + li {
+  border-top: 1px solid var(--line);
+}
+.model-rows li:only-child.dim {
+  @apply block;
+}
+.model-rows .logo {
+  width: 18px;
+  height: 18px;
+}
+
+/* What is being installed, above every page. */
+.transfer {
+  @apply mb-3.5 grid gap-2.5 py-3.5;
+}
+.transfer .track > i {
+  transition: width 0.6s linear;
+}
+
+.log-list {
+  @apply py-2 px-5 overflow-y-auto grid content-start gap-1 text-[12px];
+  height: calc(100vh - 172px);
+  font-family: var(--mono);
+}
+.log-list a {
+  color: var(--accent);
+  white-space: nowrap;
+}
+.log-row {
+  @apply grid grid-cols-[minmax(84px,auto)_60px_minmax(0,1fr)] gap-2 whitespace-pre-wrap;
+  word-break: break-word;
+}
+
+/* Appears only when there is something to say. */
+.toast {
+  @apply fixed bottom-5 left-1/2 z-40 grid gap-2.5 rounded-[20px] py-3 px-5;
+  width: max-content !important;
+  max-width: min(720px, calc(100vw - 24px)) !important;
+  transform: translateX(-50%);
+  background: #333;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  overflow-wrap: anywhere;
+}
+/* Hidden from sight only: a screen reader announces a message where it already knows the place. */
+.toast:not(:has(.shown)) {
+  clip-path: inset(50%);
+  pointer-events: none;
+}
+
+.modal-backdrop {
+  @apply fixed inset-0 flex items-center justify-center p-4 z-50;
+  background: rgba(10, 10, 10, 0.75);
+}
+.modal {
+  @apply rounded-[26px] p-6 w-full max-w-[440px] flex flex-col gap-3.5;
+  background: var(--panel);
+}
+dialog.modal {
+  @apply m-auto overflow-auto max-w-[min(440px,calc(100vw-32px))] max-h-[calc(100dvh-32px)];
+  color: inherit;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+dialog.modal:not([open]) {
+  display: none;
+}
+dialog.modal::backdrop {
+  background: rgba(10, 10, 10, 0.75);
+}
+.modal :is(h1, h2) {
+  margin: 0;
+  font: 600 20px/1.3 var(--display);
+}
+.modal input:not([type='checkbox']) {
+  background: var(--secondary);
+}
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .workers {
+    animation: none !important;
+  }
+  .track > i,
+  .threads i {
+    transition: none;
+  }
+}
+
+@media (max-width: 899px) {
+  .shell {
+    @apply flex-col;
+  }
+  .topbar {
+    @apply sticky top-0 z-30 flex items-center justify-between gap-3 px-3.5;
+    height: var(--bar);
+    background: var(--base);
+    border-bottom: 1px solid var(--line);
+  }
+  .topbar .brand {
+    @apply p-0;
+  }
+  .sidebar {
+    display: none;
+  }
+  .sidebar.open {
+    @apply fixed inset-y-0 left-0 z-40 flex w-[min(280px,85vw)];
+  }
+  .scrim,
+  .scrim:hover:not(:disabled) {
+    @apply fixed inset-0 z-30 block rounded-none p-0;
+    background: rgba(10, 10, 10, 0.7);
+  }
+  .content {
+    @apply flex-none p-3.5;
+  }
+  .figures > div:nth-child(odd) {
+    border-left: 0;
+  }
+  .figures > div:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+/* What a table leaves out when its card is narrow. What identifies a row and its state stays. */
+@container (max-width: 700px) {
+  .extra {
+    display: none;
+  }
+}
+@container (max-width: 600px) {
+  .minor {
+    display: none;
+  }
+  .name {
+    min-width: 0;
+  }
+  td {
+    white-space: normal;
+  }
+}
+
+@media (pointer: coarse) {
+  .sidebar nav a {
+    min-height: 44px;
+  }
+  button.icon {
+    @apply w-[44px];
+  }
+  /* Reaches further than it looks, so the lines keep their distance. */
+  button.link {
+    min-height: 0;
+    padding-block: 13px;
+    margin-block: -13px;
+  }
+  th .sort {
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -10px;
+  }
+  .log-list a {
+    padding-block: 15px;
+  }
+  .scores summary {
+    padding-block: 12px;
+  }
+  .check {
+    min-height: 44px;
+  }
+}
+
+/* On a phone cards stack. */
+@media (max-width: 640px) {
+  .meter {
+    min-height: 0;
+  }
+  .meter .bleed {
+    @apply mt-3 h-[90px];
+  }
+  .log-row {
+    @apply grid-cols-[auto_1fr] gap-y-0 mb-2;
+  }
+  .log-row > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* API: requests as they arrive, and everything about the chosen one. It is set a little tighter. */
+.api {
+  --spacing: 3.25px;
+}
+.control,
+.filter {
+  white-space: nowrap;
+}
+.filter {
+  @apply py-[3px] px-2.5;
+  min-height: 24px;
+}
+.tools > .control {
+  @apply font-normal text-[12px];
+  background: var(--panel);
+  font-family: var(--mono);
+}
+.surface {
+  @apply rounded-[26px];
+  overflow: clip;
+  background: var(--panel);
+}
+.filters :is(.seg, input, select) {
+  background: var(--secondary);
+}
+.connection-error {
+  @apply py-[10px] px-4 rounded-[16px] mb-3.5;
+  background: #3a2527;
+  color: #ffc9cc;
+}
+
+/* What went wrong, before anything else about the request. */
+.failure {
+  @apply py-3 px-4 rounded-[16px];
+  background: #3a2527;
+  overflow-wrap: anywhere;
+}
+.failure p {
+  @apply font-semibold text-[15px] whitespace-pre-wrap;
+  color: #ffd9db;
+}
+.failure small {
+  @apply text-[12px];
+  color: #e5b3b6;
+}
+
+.stat-grid {
+  @apply mb-3.5;
+}
+.stat {
+  @apply py-3.5 px-[22px] grid min-w-0;
+  box-shadow:
+    -1px 0 var(--line),
+    0 -1px var(--line);
+}
+.stat span,
+.stat small {
+  @apply text-[12px];
+  color: var(--muted);
+}
+.stat strong {
+  @apply tabular-nums;
+  font: 650 21px/1.4 var(--display);
+}
+
+.filters {
+  @apply p-3.5;
+  border-bottom: 1px solid var(--line);
+}
+.filters select {
+  max-width: min(100%, 270px);
+}
+.request-workspace {
+  @apply grid min-h-[455px] items-start;
+  grid-template-columns: minmax(240px, 290px) minmax(0, 1fr);
+}
+/* The list stays in view while the chosen request is read. */
+.request-list {
+  @apply sticky top-0 p-2.5 overflow-auto self-stretch;
+  max-height: 100vh;
+  border-right: 1px solid var(--line);
+}
+.fresh {
+  @apply sticky top-0 z-10 w-full mb-1 py-2 px-3 rounded-full font-semibold;
+  background: var(--accent);
+  color: #10231b;
+}
+.request-row {
+  @apply font-normal w-full grid gap-[2px] py-[9px] px-3 rounded-[16px] mb-[2px] text-start;
+  background: transparent;
+  transition: background 0.15s;
+}
+.request-row:hover {
+  background: var(--secondary);
+}
+.request-row.chosen {
+  background: var(--chosen);
+}
+.request-title {
+  @apply flex gap-[8px] items-center min-w-0;
+}
+.request-title strong {
+  @apply font-semibold;
+}
+.request-title strong,
+.request-model {
+  @apply text-ellipsis overflow-hidden whitespace-nowrap;
+}
+.request-title time {
+  @apply ml-auto shrink-0 text-[12px];
+  color: var(--muted);
+}
+.request-model,
+.request-meta {
+  @apply ml-[15px] text-[12px];
+  color: var(--muted);
+}
+.request-detail {
+  @apply p-5 min-w-0;
+}
+.detail-empty {
+  @apply min-h-[180px] text-center grid content-center gap-[4px];
+}
+.detail-empty small,
+.list-empty {
+  color: var(--muted);
+}
+.list-empty {
+  @apply py-[14px] px-3;
+}
+
+/* One request. Its parts arrive one after another. */
+.detail > * {
+  animation: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  min-width: 0;
+}
+.detail > :nth-child(2) {
+  animation-delay: 50ms;
+}
+.detail > :nth-child(3) {
+  animation-delay: 100ms;
+}
+.detail > :nth-child(4) {
+  animation-delay: 150ms;
+}
+.detail .pill {
+  background: var(--secondary);
+}
+.eyebrow {
+  @apply text-[12px];
+  color: var(--muted);
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+.title {
+  @apply mt-[2px];
+  font: 600 clamp(20px, 2.2vw, 28px)/1.2 var(--display);
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.title .logo {
+  width: 0.8em;
+  height: 0.8em;
+  margin-inline-end: 0.35em;
+  vertical-align: -0.06em;
+}
+.hero {
+  @apply grid gap-[14px];
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+.hero > div {
+  @apply min-w-0;
+}
+.detail .hero dd {
+  font: 650 clamp(18px, 1.8vw, 24px)/1.35 var(--display);
+}
+.timeline {
+  @apply flex h-[6px] overflow-hidden rounded-full gap-[2px];
+  background: var(--secondary);
+}
+.timeline i {
+  min-width: 3px;
+}
+.exchange {
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+}
+.key {
+  @apply inline-block w-[8px] h-[8px] mr-[6px] rounded-full;
+}
+.part {
+  @apply grid content-start gap-[8px] rounded-[20px] p-4 min-w-0;
+  background: var(--secondary);
+}
+.part h3 {
+  font-size: inherit;
+  font-weight: 600;
+}
+.part .seg {
+  background: var(--panel);
+  width: fit-content;
+}
+.part .control,
+.part .filter,
+.part select {
+  background: var(--panel);
+}
+.detail-grid {
+  @apply rounded-[20px] overflow-hidden;
+  background: var(--secondary);
+}
+.detail-grid > div {
+  @apply py-[10px] px-4 min-w-0;
+  box-shadow: 0 -1px var(--line);
+}
+.detail dt {
+  @apply text-[12px];
+  color: var(--muted);
+}
+.detail dd {
+  @apply tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+/* A finger needs more room than a mouse pointer. */
+@media (pointer: coarse) {
+  .control,
+  .filter {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .detail > * {
+    animation: none;
+  }
+}
+@media (max-width: 899px) {
+  .request-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .request-list {
+    @apply static max-h-[240px];
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .request-detail {
+    @apply p-3.5;
+  }
+}

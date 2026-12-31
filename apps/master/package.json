@@ -1,0 +1,33 @@
+{
+  "name": "rune-infer-master",
+  "private": true,
+  "description": "Rune Infer master: the gateway to workers and cloud providers, and its dashboard",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "postinstall": "nuxt prepare",
+    "dev": "nuxt dev",
+    "build": "nuxt build",
+    "start": "node .output/server/index.mjs",
+    "check": "tsc --noEmit -p .nuxt/tsconfig.server.json && vue-tsc --noEmit -p .nuxt/tsconfig.app.json"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "nuxt": "^4.7.1",
+    "rune-infer-ui": "workspace:*",
+    "vue": "catalog:",
+    "vue-router": "catalog:",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/node": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vue-tsc": "catalog:"
+  },
+  "engines": {
+    "node": "^24.14.0"
+  }
+}

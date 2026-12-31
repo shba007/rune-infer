@@ -7,8 +7,9 @@ services:
     restart: unless-stopped
     ports:
       - "${RUNE_MASTER_BIND_ADDRESS}:${RUNE_MASTER_PUBLISH_PORT}:${RUNE_MASTER_PORT}"
-    command: ["serve", "--headless", "--port", "${RUNE_MASTER_PORT}"]
     environment:
+      RUNE_MASTER_PORT: ${RUNE_MASTER_PORT}
+      RUNE_CLIENT_IP_HEADER: ${RUNE_CLIENT_IP_HEADER:-}
       RUNE_API_KEY: ${RUNE_MASTER_API_KEY}
       RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
     volumes:
@@ -33,6 +34,9 @@ services:
     depends_on:
       master:
         condition: service_healthy
+    # The worker's own interface. Keep it on this computer unless the network is trusted.
+    ports:
+      - "${RUNE_WORKER_BIND_ADDRESS:?set it in .env, as in .env.example}:${RUNE_WORKER_PUBLISH_PORT:?set it in .env, as in .env.example}:${RUNE_WORKER_PORT}"
     command: ["serve", "--port", "${RUNE_WORKER_PORT}"]
     environment:
       RUNE_API_KEY: ${RUNE_WORKER_API_KEY}

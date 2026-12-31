@@ -1,0 +1,8 @@
+$kind: http-request
+description: "Recent lines of the worker's log, kept in memory. `after` returns only lines with a higher id."
+url: "{{worker_url}}/v1/management/logs?after=0"
+method: GET
+queryParams:
+  - key: after
+    value: "0"
+order: 20154

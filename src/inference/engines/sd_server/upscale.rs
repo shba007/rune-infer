@@ -132,6 +132,7 @@ impl InferenceEngine for Upscaler {
                 .replace("__FOUR__", if *scale == 4 { "true" } else { "false" }),
         )?;
         let mut cmd = Command::new(&self.binary);
+        crate::inference::process::no_window(&mut cmd);
         crate::embedding::configure_child(&mut cmd, &self.binary);
         crate::embedding::no_window(&mut cmd);
         let result = cmd
