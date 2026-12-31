@@ -1,14 +1,20 @@
-$kind: http-request
-name: Detect Intent and Entities
-url: '{{base_url}}/v1/inference'
-method: POST
+$kind: "http-request"
+name: "Detect Intent and Entities"
+description: |-
+  Intent and entities of a text.
+
+  **Models** (set `nlu_model`): `mmbert32k-intent-classifier-merged`.
+
+  **Same response from:** `POST /v1/nlu/intents (same body without `type`)`.
+url: "{{base_url}}/v1/inference"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "nlu_intent",
@@ -17,5 +23,5 @@ body:
       "candidate_intents": ["book_flight", "check_weather", "cancel_reservation"],
       "candidate_entities": ["destination", "passenger", "time", "date"]
     }
-examples: .resources/Detect Intent and Entities.resources/examples
+examples: ".resources/Detect Intent and Entities.resources/examples"
 order: 2500

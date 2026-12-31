@@ -1,14 +1,20 @@
-$kind: http-request
-name: Recognize Objects
-url: '{{base_url}}/v1/inference'
-method: POST
+$kind: "http-request"
+name: "Recognize Objects"
+description: |-
+  Match a picture against named targets.
+
+  **Models** (set `image_embedding_model`): `dinov2-base`, `dinov2-giant`, `dinov2-giant-registers`, `dinov3-vit7b16`, `glintr100-arcface`, `w600k-r50-arcface`.
+
+  **Same response from:** `POST /v1/images/recognize (same body without `type`)`.
+url: "{{base_url}}/v1/inference"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "recognize_objects",
@@ -21,5 +27,5 @@ body:
         { "label": "silver_bracelet", "collection": "jewelry_inventory_collection" }
       ]
     }
-examples: .resources/Recognize Objects.resources/examples
+examples: ".resources/Recognize Objects.resources/examples"
 order: 3350

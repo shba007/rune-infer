@@ -1,14 +1,22 @@
-$kind: http-request
-name: Create Portrait Matte
+$kind: "http-request"
+name: "Create Portrait Matte"
 description: |-
+  An alpha matte from a picture.
+
+  **Models** (set `portrait_matting_model`): `ben3-fp32`, `birefnet-matting`.
+
+  **Same response from:** `POST /v1/images/portrait-mattings (same body without `type`)`.
+
+  ## Notes
+
   BEN3 returns a grayscale PNG aligned to the input. Override portrait_image_data_url with a PNG, JPEG or WebP data URI. White is foreground.
 url: "{{base_url}}/v1/inference"
-method: POST
+method: "POST"
 headers:
-  Content-Type: application/json
-  Authorization: Bearer {{api_key}}
+  Content-Type: "application/json"
+  Authorization: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "portrait_matting",
@@ -16,7 +24,7 @@ body:
       "image": "{{portrait_image_data_url}}"
     }
 scripts:
-  - type: afterResponse
+  - type: "afterResponse"
     code: |-
       pm.test("Create Portrait Matte", () => {
         pm.response.to.have.status(200);

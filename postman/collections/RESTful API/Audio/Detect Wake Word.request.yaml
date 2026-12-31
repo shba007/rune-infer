@@ -1,0 +1,32 @@
+$kind: "http-request"
+name: "Detect Wake Word"
+description: |-
+  Whether a wake word was said, and its score.
+
+  `samples` is mono 16-bit PCM at 16 kHz. The script below sends one second of silence; replace it with real audio.
+
+  **Models** (set `wakeword_model`): `sherpa-onnx-kws-zipformer-gigaspeech-3.3m-int8`.
+url: "{{base_url}}/v1/inference"
+method: "POST"
+headers:
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
+body:
+  type: "json"
+  content: |-
+    {
+      "type": "wake_word",
+      "model": "{{wakeword_model}}",
+      "sample_rate": 16000,
+      "samples": {{wakeword_samples}}
+    }
+scripts:
+  - type: "beforeRequest"
+    code: "pm.variables.set(\"wakeword_samples\", JSON.stringify(new Array(16000).fill(0)));"
+    language: "text/javascript"
+  - type: "afterResponse"
+    code: "pm.test(\"Detect Wake Word succeeds\", () => pm.response.to.have.status(200));"
+    language: "text/javascript"
+order: 4500

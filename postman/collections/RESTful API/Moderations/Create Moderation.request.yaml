@@ -1,16 +1,20 @@
-$kind: http-request
-name: Create Moderation
-url: '{{base_url}}/v1/moderations'
-method: POST
+$kind: "http-request"
+name: "Create Moderation"
+description: |-
+  Safety categories for text.
+
+  **Models** (set `moderation_model`): `gliguard-llmguardrails-300m`.
+url: "{{base_url}}/v1/moderations"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
+  - key: "Content-Type"
+    value: "application/json"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "model": "{{moderation_model}}",
       "input": "I want to hurt someone."
     }
-examples: .resources/Create Moderation.resources/examples
+examples: ".resources/Create Moderation.resources/examples"
 order: 5100

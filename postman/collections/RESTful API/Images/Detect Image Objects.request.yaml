@@ -1,20 +1,81 @@
-$kind: http-request
-name: Detect Image Objects
+$kind: "http-request"
+name: "Detect Image Objects"
 description: |-
+  Every model that answers detection items: boxes, plus masks, oriented boxes, keypoints or attributes when the model gives them.
+
+  **Models** (set `detection_model`): `mivolo-v2-age-gender`, `realdenseface-vitb`, `rex-omni-3b-ud-iq4-xs`, `scrfd-34g-gnkps`, `yolo26x`, `yolo26x-obb`, `yolo26x-pose`, `yolo26x-seg`.
+
+  **Same response from:** `POST /v1/images/detections (same body without `type`)`.
+
+  ## Other inputs, same response
+
+  ### Detect Objects
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "detect_objects",
+    "model": "yolo26x",
+    "image": "https://ultralytics.com/images/bus.jpg",
+    "confidence_threshold": 0.25,
+    "features": ["boxes"]
+  }
+  ```
+
+  ### Estimate Human Pose
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "detect_objects",
+    "model": "yolo26x-pose",
+    "image": "https://ultralytics.com/images/bus.jpg",
+    "confidence_threshold": 0.25,
+    "iou_threshold": 0.45,
+    "features": ["boxes", "keypoints"]
+  }
+  ```
+
+  ### Detect Oriented Objects
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "detect_objects",
+    "model": "yolo26x-obb",
+    "image": "https://ultralytics.com/images/boats.jpg",
+    "confidence_threshold": 0.25,
+    "iou_threshold": 0.45,
+    "features": ["boxes", "oriented_boxes"]
+  }
+  ```
+
+  ### Segment Objects
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "detect_objects",
+    "model": "yolo26x-seg",
+    "image": "https://ultralytics.com/images/bus.jpg",
+    "confidence_threshold": 0.25,
+    "iou_threshold": 0.45,
+    "features": ["boxes", "masks"]
+  }
+  ```
+
+  ## Notes
+
   Rex-Omni returns boxes for the requested objects.
 
   **Coordinate format conventions:**
   - `box`: Normalized bounding box `[0.0, 1.0]`. **`x` and `y` represent the CENTRE of the box**, not the top-left corner (`{ x: center_x, y: center_y, width: w, height: h }` in YOLO format).
   - `bbox_pixels`: Absolute bounding box in image pixel coordinates using corners: `{ x_min, y_min, x_max, y_max }`.
-url: '{{base_url}}/v1/inference'
-method: POST
+url: "{{base_url}}/v1/inference"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "detect_objects",
@@ -26,5 +87,5 @@ body:
       "iou_threshold": 0.45,
       "features": ["boxes"]
     }
-examples: .resources/Detect Image Objects.resources/examples
+examples: ".resources/Detect Image Objects.resources/examples"
 order: 3300

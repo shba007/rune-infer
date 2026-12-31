@@ -1,0 +1,28 @@
+$kind: http-example
+name: 200 OK - Generate Mesh Route
+request:
+  url: "{{base_url}}/v1/meshes/generations"
+  method: POST
+  headers:
+    - key: Content-Type
+      value: "application/json"
+    - key: Authorization
+      value: "Bearer {{api_key}}"
+  body:
+    type: json
+    content: |-
+      {
+        "model": "{{mesh_model}}",
+        "image": "{{portrait_image_data_url}}"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    - key: Content-Type
+      value: "model/gltf-binary"
+  body:
+    type: text
+    content: |-
+      <4396508 bytes of model/gltf-binary>
+order: 2000

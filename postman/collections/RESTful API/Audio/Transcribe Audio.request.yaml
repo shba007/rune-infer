@@ -1,0 +1,63 @@
+$kind: "http-request"
+name: "Transcribe Audio"
+description: |-
+  Speech in, `text` out, with segments and speakers when the model and `response_format` give them.
+
+  **Models** (set `asr_model`): `nemotron-3-diarization-100m-q8-0`, `parakeet-tdt-v3-0.6b-q8-0`, `sov-transcribe-1-q4-k-m`, `whisper-large-v3`.
+
+  ## Other inputs, same response
+
+  ### undefined
+  `POST {{base_url}}/v1/audio/transcriptions`
+  Form fields: `file` (file), `model` = {{asr_model}}, `language` = en, `response_format` = json, `temperature` = 0.0, `diarization` = true
+
+  ### Speaker-Labelled Audio Transcription
+  `POST {{base_url}}/v1/audio/transcriptions`
+  Form fields: `file` (file), `model` = whisper-large-v3, `diarization_model` = nemotron-3-diarization-100m-q8-0, `response_format` = diarized_json, `language` = en
+
+  ### undefined
+  `POST {{base_url}}/v1/audio/translations`
+  Form fields: `file` (file), `model` = {{asr_model}}, `response_format` = json, `temperature` = 0.0
+
+  ## Notes
+
+  Transcribe a local audio file with the exact model ID {{asr_model}}.
+  Choose your audio file in Body. Leaving language disabled requests a
+  transcript in the original language; enable it to specify a language code.
+  json and text are supported. Subtitle and timestamp formats are rejected
+  because this engine does not provide transcription timestamps.
+url: "{{base_url}}/v1/audio/transcriptions"
+method: "POST"
+headers:
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
+body:
+  type: "formdata"
+  content:
+    - key: "file"
+      type: "file"
+      src: ""
+    - key: "model"
+      type: "text"
+      value: "{{asr_model}}"
+    - key: "language"
+      type: "text"
+      value: "en"
+      disabled: true
+    - key: "response_format"
+      type: "text"
+      value: "json"
+    - key: "temperature"
+      type: "text"
+      value: "0"
+scripts:
+  - type: "afterResponse"
+    code: |-
+      pm.test("LFM3 transcription succeeds", () => pm.response.to.have.status(200));
+      if (pm.response.code === 200) {
+        const mime = pm.response.headers.get("Content-Type") || "";
+        const text = mime.includes("application/json") ? pm.response.json().text : pm.response.text();
+        pm.test("Returns nonempty transcription text", () => pm.expect(text.trim()).not.to.eql(""));
+      }
+order: 4010
+examples: ".resources/Transcribe Audio.resources/examples"

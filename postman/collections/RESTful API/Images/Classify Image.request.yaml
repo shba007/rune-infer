@@ -1,25 +1,30 @@
 $kind: http-request
-name: Classify Image
 description: |-
+  Every model that answers `heads` or `measurements`: labels, age-free face traits, liveness, gaze, head pose and aesthetic score. Send the crop the model was trained on.
+
+  **Models** (set `classification_model`): `aesthetic-score-mlp`, `enet-b2-emotion`, `fairface-redconsole-cnano`, `minifasnet-v2-liveness`, `resnet50-gaze-estimation`, `sixdrepnet-head-pose`.
+
+  **Same response from:** `POST /v1/images/classifications (same body without `type`)`.
+
+  ## Notes
+
   Classify an image with a catalog-declared ONNX model (for example
   enet-b2-emotion, fairface-demographics or minifasnet-v2-liveness). Each model
   output is one head with its top labels and softmax scores; id-only outputs
   such as FairFace return the chosen label with score 1. The model expects the
   crop it was trained on (a face crop for these examples); Infer does not detect
   or crop. Declare the model with extra.onnx_recipe in catalog.json.
-url: '{{base_url}}/v1/inference'
+url: "{{base_url}}/v1/inference"
 method: POST
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  Content-Type: application/json
+  Authorization: Bearer {{api_key}}
 body:
   type: json
   content: |-
     {
       "type": "image_classification",
-      "model": "enet-b2-emotion",
+      "model": "aesthetic-score-mlp",
       "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
       "top_k": 3
     }
@@ -29,10 +34,9 @@ scripts:
       pm.test("Classification succeeds", () => pm.response.to.have.status(200));
       if (pm.response.code === 200) {
         const result = pm.response.json();
-        pm.test("Returns scored heads", () => {
-          pm.expect(result.heads).to.be.an("array").that.is.not.empty;
-          pm.expect(result.heads[0].scores[0]).to.have.keys("index", "label", "score");
+        pm.test("Returns heads or measurements", () => {
+          pm.expect(result.heads.length + (result.measurements || []).length).to.be.above(0);
         });
       }
 order: 3306
-examples: ".resources/Classify Image.resources/examples"
+examples: .resources/Classify Image.resources/examples

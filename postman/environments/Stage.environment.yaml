@@ -10,6 +10,11 @@ values:
     enabled: true
     type: default
     description: "Master client key. Keep it as a local value."
+  - key: master_key
+    value: ""
+    enabled: true
+    type: default
+    description: "Master key for workers and request history. Keep it as a local value."
   - key: worker_url
     value: ""
     enabled: true

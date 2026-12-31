@@ -35,14 +35,14 @@ async function submit() {
       <h1>Sign in to Rune Infer</h1>
       <p class="dim">
         Use the key set as
-        <span class="mono">{{ kind === 'worker' ? 'RUNE_WORKER_KEY' : 'RUNE_API_KEY' }}</span> on the
+        <span class="mono">{{ kind === 'worker' ? 'RUNE_WORKER_KEY' : 'RUNE_MASTER_KEY' }}</span> on the
         {{ kind }}.
       </p>
       <input
         ref="field"
         type="password"
-        :placeholder="kind === 'master' ? 'Master API key' : 'Worker API key'"
-        :aria-label="kind === 'master' ? 'Master API key' : 'Worker API key'"
+        :placeholder="kind === 'master' ? 'Master key' : 'Worker API key'"
+        :aria-label="kind === 'master' ? 'Master key' : 'Worker API key'"
         :aria-describedby="problem ? 'sign-in-problem' : undefined"
         autocomplete="current-password"
         required />

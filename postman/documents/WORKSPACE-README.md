@@ -4,7 +4,7 @@
 
 | Item | Purpose |
 | --- | --- |
-| `RESTful API` collection | Every HTTP route, with saved responses. **Worker Management** talks to a worker directly. **Dedicated Routes** holds the per-task alternatives to `POST /v1/inference`. |
+| `RESTful API` collection | One request per response shape, with saved responses; its description lists the models that answer it and the other routes and inputs that give the same shape. **Worker Management** talks to a worker directly. |
 | `WebSocket API` collection | The live dialogue session at `/v1/live/sessions`. |
 | `RESTful API` spec | OpenAPI 3.1 description of the same routes. |
 | `restful-api` mock | Answers from the spec, so clients can run without Infer. |

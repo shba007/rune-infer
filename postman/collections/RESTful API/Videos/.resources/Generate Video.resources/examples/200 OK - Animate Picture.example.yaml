@@ -1,0 +1,40 @@
+$kind: http-example
+name: 200 OK - Animate Picture
+request:
+  url: '{{base_url}}/v1/inference'
+  method: POST
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "type": "video_generation",
+        "model": "{{video_model}}",
+        "prompt": "The fox turns its head and starts to run through the snow",
+        "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        "frames": 33,
+        "fps": 24,
+        "seed": 42
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    content-type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "created": 1798560000,
+        "data": [
+          {
+            "b64_json": "GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwH/////////...(truncated base64 WebM)",
+            "mime_type": "video/webm",
+            "output_format": "webm",
+            "fps": 24,
+            "frame_count": 33
+          }
+        ]
+      }
+order: 1000

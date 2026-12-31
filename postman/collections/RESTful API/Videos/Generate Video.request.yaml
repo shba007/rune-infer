@@ -1,10 +1,33 @@
-$kind: http-request
+$kind: "http-request"
+name: "Generate Video"
+description: |-
+  Video from text, or from a first and last picture.
+
+  **Models** (set `video_model`): `hyperflow-h3-flash-13.7b-q4-k-m`, `minimax-h3-fl2va-ud-q2-k-xl`, `wan2.2-ti2v-5b-q8-0`.
+
+  **Same response from:** `POST /v1/videos/generations`.
+
+  ## Other inputs, same response
+
+  ### undefined
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "video_generation",
+    "model": "{{video_model}}",
+    "prompt": "The fox turns its head and starts to run through the snow",
+    "image": "data:image/png;base64,<...>",
+    "frames": 33,
+    "fps": 24,
+    "seed": 42
+  }
+  ```
 url: "{{base_url}}/v1/inference"
-method: POST
+method: "POST"
 headers:
-  Content-Type: application/json
+  Content-Type: "application/json"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "video_generation",
@@ -20,7 +43,7 @@ body:
       "output_format": "webm"
     }
 scripts:
-  - type: afterResponse
+  - type: "afterResponse"
     code: |-
       const template = `
       <!DOCTYPE html>
@@ -72,6 +95,6 @@ scripts:
       if (pm.response.code === 200) {
           pm.visualizer.set(template, pm.response.json());
       }
-    language: text/javascript
-examples: .resources/Generate Video.resources/examples
+    language: "text/javascript"
+examples: ".resources/Generate Video.resources/examples"
 order: 1000

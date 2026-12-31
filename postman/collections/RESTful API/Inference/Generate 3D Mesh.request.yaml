@@ -1,14 +1,22 @@
-$kind: http-request
-name: Generate 3D Mesh
+$kind: "http-request"
+name: "Generate 3D Mesh"
 description: |-
+  A mesh from a picture or from head parameters, depending on the model.
+
+  **Models** (set `mesh_model`): `gnm-head-v3`, `trellis-2-4b-q4`.
+
+  **Same response from:** `POST /v1/meshes/generations`.
+
+  ## Notes
+
   TRELLIS.2 uses the image in portrait_image_data_url. Allow several minutes. Use Send and Download and save as model.glb.
 url: "{{base_url}}/v1/inference"
-method: POST
+method: "POST"
 headers:
-  Content-Type: application/json
-  Authorization: Bearer {{api_key}}
+  Content-Type: "application/json"
+  Authorization: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "mesh_generation",
@@ -16,7 +24,7 @@ body:
       "image": "{{portrait_image_data_url}}"
     }
 scripts:
-  - type: afterResponse
+  - type: "afterResponse"
     code: |-
       pm.test("Generate 3D Mesh", () => {
         pm.response.to.have.status(200);

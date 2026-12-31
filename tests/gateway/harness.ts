@@ -15,6 +15,7 @@ const command = process.env.RUNE_GATEWAY_COMMAND ?? 'node apps/master/.output/se
 export const SILENCE_MS = Number(process.env.RUNE_GATEWAY_SILENCE_SECONDS ?? 20) * 1000
 
 export const CLIENT_KEY = randomBytes(24).toString('hex')
+export const MASTER_KEY = randomBytes(24).toString('hex')
 export const WORKER_KEY = randomBytes(24).toString('hex')
 export const REPORTED_KEY = randomBytes(24).toString('hex')
 export const PROVIDER_KEY = randomBytes(24).toString('hex')
@@ -235,6 +236,7 @@ export class Gateway {
         RUNE_MASTER_HOST: '127.0.0.1',
         RUNE_MASTER_PORT: String(port),
         RUNE_API_KEY: CLIENT_KEY,
+        RUNE_MASTER_KEY: MASTER_KEY,
         RUNE_WORKER_KEY: WORKER_KEY,
         RUNE_PRIVATE_WORKERS: privateWorkers.join(','),
         FAKE_PROVIDER_KEY: PROVIDER_KEY,
@@ -285,7 +287,7 @@ export class Gateway {
 
   fetch(path: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers)
-    if (!headers.has('authorization') && !headers.has('x-api-key')) headers.set('authorization', `Bearer ${CLIENT_KEY}`)
+    if (!headers.has('authorization') && !headers.has('x-api-key')) headers.set('authorization', `Bearer ${/^\/v1\/(dashboard|workers|telemetry)\b/.test(path) ? MASTER_KEY : CLIENT_KEY}`)
     // Bun gives up on a quiet request after five minutes unless told otherwise.
     return fetch(this.origin + path, { redirect: 'manual', timeout: false, ...init, headers } as RequestInit)
   }

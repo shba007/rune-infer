@@ -1,10 +1,78 @@
-$kind: http-request
+$kind: "http-request"
+name: "Generate Image"
+description: |-
+  Every operation that answers `{ created, data: [{ b64_json }] }`: generation, editing, upscaling, restoration and style transfer.
+
+  **Models** (set `image_model`): `kandinsky-imagesr-2.0-4b-bf16`, `kandinsky-imagesr-2.0-4b-q8-0`, `krea-2-nsfw-v5`, `krea-2-raw-12b-q4-k-m`, `ming-image-0.2-design-6b-q8-0`, `minimax-h3-image-33.1b-q3-k-m`, `minimax-h3-image-sakura-33.1b-q3-k-m`, `moss-image-sft-5.1b-q8-0`, `moss-image-sft-uncensored`, `qwen-image-2.1-7b-q4-k-m`, `qwen-image-2.1-turbo-7b-q8-0`, `qwen-image-2.1-uncensored-7b-q8-0`, `qwen-image-edit-2511-20.4b-q3-k-l`.
+
+  **Same response from:** `POST /v1/images/upscales`, `POST /v1/images/restorations`, `POST /v1/images/style-transfers`.
+
+  ## Other inputs, same response
+
+  ### Generate Image with Sakura
+  `POST {{base_url}}/v1/images/generations`
+  ```json
+  {
+    "model": "{{sakura_model}}",
+    "prompt": "A ceramic blue teapot on a wooden table in soft sunlight",
+    "size": "512x512",
+    "n": 1,
+    "response_format": "b64_json"
+  }
+  ```
+
+  ### undefined
+  `POST {{base_url}}/v1/images/edits`
+  Form fields: `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `image[]` (file), `mask` (file), `prompt` = Change the red mug to blue. Keep the same mug, lighting and background., `model` = qwen-image-edit-2511, `n` = 1, `size` = 512x512, `response_format` = b64_json, `steps` = 30, `cfg_scale` = 5, `seed` = 42
+
+  ### Create Image Variation via Image Edits
+  `POST {{base_url}}/v1/images/edits`
+  Form fields: `image` (file), `model` = qwen-image-edit-2511-20.4b-q3-k-l, `prompt` = Create a subtle variation of this image. Preserve the same main subject, its defining colors and materials, and the original visual style. Make small changes to composition and fine details while keeping the subject recognizable., `n` = 1, `size` = 512x512, `response_format` = b64_json, `steps` = 30, `cfg_scale` = 5, `seed` = 42
+
+  ### Image Upscale
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "image_upscale",
+    "model": "{{upscale_model}}",
+    "image": "data:image/png;base64,<...>",
+    "image": "{{portrait_image_data_url}}",
+    "scale": 2,
+    "response_format": "b64_json"
+  }
+  ```
+
+  ### Image Restoration
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "image_restoration",
+    "model": "{{restoration_model}}",
+    "image": "data:image/png;base64,<...>",
+    "fidelity_weight": 0.7,
+    "face_upsample": true,
+    "response_format": "b64_json"
+  }
+  ```
+
+  ### Image Style Transfer
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "type": "image_style_transfer",
+    "model": "{{style_model}}",
+    "content_image": "data:image/png;base64,<...>",
+    "style_image": "data:image/png;base64,<...>",
+    "strength": 0.85,
+    "response_format": "b64_json"
+  }
+  ```
 url: "{{base_url}}/v1/images/generations"
-method: POST
+method: "POST"
 headers:
-  Content-Type: application/json
+  Content-Type: "application/json"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "model": "{{image_model}}",
@@ -15,7 +83,7 @@ body:
       "response_format": "b64_json"
     }
 scripts:
-  - type: afterResponse
+  - type: "afterResponse"
     code: |-
       const template = `
       <!DOCTYPE html>
@@ -158,6 +226,6 @@ scripts:
       if (pm.response.code === 200) {
           pm.visualizer.set(template, pm.response.json());
       }
-    language: text/javascript
-examples: .resources/Generate Image.resources/examples
+    language: "text/javascript"
+examples: ".resources/Generate Image.resources/examples"
 order: 3000

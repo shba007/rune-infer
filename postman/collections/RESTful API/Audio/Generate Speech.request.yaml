@@ -1,0 +1,65 @@
+$kind: "http-request"
+name: "Generate Speech"
+description: |-
+  Every model that answers with audio bytes: text to speech, voice cloning, music, sound effects and speech to speech.
+
+  **Models** (set `tts_model`): `acestep-v1.5-turbo-4.5b-q8-0`, `audio8-tts-preview-0.6b`, `audioldm2-large`, `fish-audio-drama-3-35b-q4-k-m`, `fish-audio-s2-pro`, `haru-4b-q4-k`, `higgs-audio-v3-tts-4b-q8-0`, `indic-f5`, `kokoro-82m-q8-0`, `omnivoice-1.5b-q8-0`, `qwen3-tts-customvoice-1.7b-q8-0`, `underdog-woof`, `vevo2-3b-q8-0`, `voxcpm2-2.4b-q8-0`.
+
+  **Same response from:** `POST /v1/audio/speech-to-speech`.
+
+  ## Other inputs, same response
+
+  ### Audio Speech (Default Voice)
+  `POST {{base_url}}/v1/audio/speech`
+  ```json
+  {
+    "model": "fish-audio-s2-pro",
+    "input": "Hello. This is a speech test.",
+    "response_format": "wav",
+    "speed": 1.0
+  }
+  ```
+
+  ### Audio Speech (Default Voice Alternative)
+  `POST {{base_url}}/v1/audio/speech`
+  ```json
+  {
+    "model": "{{tts_model}}",
+    "input": "Hello. This is a speech test.",
+    "response_format": "wav",
+    "speed": 1.0
+  }
+  ```
+
+  ### Audio Speech (Named Voice)
+  `POST {{base_url}}/v1/audio/speech`
+  ```json
+  {
+    "model": "{{tts_model}}",
+    "input": "Hello. This is a speech test.",
+    "voice": "female",
+    "response_format": "wav",
+    "speed": 1.0
+  }
+  ```
+
+  ### Speech-to-Speech Translation
+  `POST {{base_url}}/v1/inference?type=speech_to_speech`
+  Form fields: `file` (file), `model` = {{s2st_model}}, `target_language` = fra, `source_language` = auto, `response_format` = wav
+url: "{{base_url}}/v1/audio/speech"
+method: "POST"
+headers:
+  - key: "Content-Type"
+    value: "application/json"
+body:
+  type: "json"
+  content: |-
+    {
+      "model": "{{tts_model}}",
+      "input": "Rune Infer is a standalone config-driven model server written in Rust.",
+      "voice": "default",
+      "response_format": "wav",
+      "speed": 1.0
+    }
+examples: ".resources/Generate Speech.resources/examples"
+order: 4100

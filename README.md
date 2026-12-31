@@ -78,7 +78,7 @@ address. To run them yourself, start the worker in one terminal:
 rune-infer-worker serve
 ```
 
-and the built master in another, with `RUNE_API_KEY` set to a key you choose:
+and the built master in another, with `RUNE_API_KEY` and `RUNE_MASTER_KEY` set to two different keys you choose:
 
 ```sh
 node apps/master/.output/server/index.mjs
@@ -112,7 +112,7 @@ or configure `"masters"` in `<home>/config/config.json` / `RUNE_MASTERS` JSON:
 Masters prefer keeping models warm across workers rather than evicting another
 model on an already-occupied worker (avoiding eviction first, then fewest active
 requests, warm/loading affinity, least-occupied capacity spread, stalest eviction
-victim, and locality). Sign in to the web dashboard using the master `RUNE_API_KEY`
+victim, and locality). Sign in to the web dashboard using `RUNE_MASTER_KEY`
 to inspect workers, install, update and uninstall engines and models, load and unload
 models, browse their files, and follow or clear the logs.
 
@@ -120,7 +120,7 @@ models, browse their files, and follow or clear the logs.
 
 ## Works out of the box with
 
-Start the Rune Infer master with a registered worker and an installed chat model. These recipes use the master API key (`RUNE_API_KEY`) and the example model ID `qwen3.5-4b-q4-k-m`. To use another model, copy its ID from `GET /v1/models`.
+Start the Rune Infer master with a registered worker and an installed chat model. These recipes use the API key (`RUNE_API_KEY`) and the example model ID `qwen3.5-4b-q4-k-m`. To use another model, copy its ID from `GET /v1/models`.
 
 ### Claude Code
 
@@ -141,7 +141,7 @@ Use a URL that the Open WebUI server can reach. The loopback URL below assumes O
 ```text
 Admin Settings → Connections → OpenAI API → Add Connection
 URL: http://127.0.0.1:4202/v1
-API Key: <Rune Infer master API key>
+API Key: <Rune Infer API key>
 Save the connection.
 Select qwen3.5-4b-q4-k-m in Chat.
 ```
@@ -152,7 +152,7 @@ Cursor sends custom-model requests through its servers. Replace `infer.example.c
 
 ```text
 Cursor Settings → Models
-Use OpenAI API Key: On · Key: <Rune Infer master API key>
+Use OpenAI API Key: On · Key: <Rune Infer API key>
 Override OpenAI Base URL: On · URL: https://infer.example.com/v1
 Add Model: qwen3.5-4b-q4-k-m
 Select qwen3.5-4b-q4-k-m in Chat.
@@ -189,6 +189,7 @@ Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Mode
 | `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT` | Address the master listens on. `--host` and `--port` win over these, and these win over `server.json` | `127.0.0.1`, `4202` for a new setup |
 | `RUNE_WORKER_HOST`, `RUNE_WORKER_PORT` | Address the worker listens on, with the same order. In Docker, where its own pages are published | `127.0.0.1`, `8080` for a new setup |
 | `RUNE_API_KEY` | Key outside clients send to Rune Infer (used if `server.api_key` is null) | — |
+| `RUNE_MASTER_KEY` | Key for the master's dashboard, `/v1/workers` and `/v1/telemetry`. Required by a master, and different from the other keys | — |
 | `RUNE_WORKER_KEY` | Key between a master and its workers: registration and the master's calls. A worker that has it takes it instead of `RUNE_API_KEY` | — |
 | `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
 | `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration. Leave unset to have the worker connect to the master | — |
@@ -219,7 +220,7 @@ All endpoints except `/health` require authentication when `server.api_key` or `
 | `/v1/capabilities` | `GET` | Discover execution constraints and operation schemas for text embeddings, reranking, and image captions. |
 | `/v1/models` | `GET` | List configured models with capability flags and MTP draft headers (`x-mtp-available`). |
 | `/v1/models/{model}` | `GET` | Retrieve metadata and capabilities for a specific model ID. |
-| `/v1/workers` | `GET` | List registered workers and their model IDs on the master. |
+| `/v1/workers` | `GET` | List registered workers and their model IDs on the master. Needs `RUNE_MASTER_KEY`. |
 | `/v1/chat/completions` | `POST` | OpenAI-compatible chat completion. Supports SSE streaming (`stream: true`), multimodal inputs, tools, and JSON schema. |
 | `/v1/embeddings` | `POST` | Text embeddings generation (supported by native `encoder` or remote providers). |
 | `/v1/moderations` | `POST` | Content safety moderation checks. |
@@ -293,8 +294,8 @@ computer. They share only `RUNE_WORKER_KEY` and the master's address.
 | `apps/master` | [.env.example](apps/master/.env.example) | [docker-compose.yml](apps/master/docker-compose.yml) | [docker-compose.prod.yml](apps/master/docker-compose.prod.yml) |
 | `apps/worker` | [.env.example](apps/worker/.env.example) | [docker-compose.yml](apps/worker/docker-compose.yml) | [docker-compose.prod.yml](apps/worker/docker-compose.prod.yml) |
 
-In each folder you use, copy `.env.example` to `.env`. Set `RUNE_API_KEY` for the master, and
-the same `RUNE_WORKER_KEY`, different from the API key, for both. Neither role starts without its key.
+In each folder you use, copy `.env.example` to `.env`. Set `RUNE_API_KEY` and `RUNE_MASTER_KEY` for the master, and
+the same `RUNE_WORKER_KEY` for both, all different. Neither role starts without its keys.
 
 ```sh
 openssl rand -hex 32
@@ -310,7 +311,7 @@ curl -fsS http://127.0.0.1:4202/health
 ```
 
 The last command lists installable models. Run it again with a model ID to install that model.
-Clients use the master API key at `http://127.0.0.1:4202/v1`. The worker has its own pages for
+Clients use `RUNE_API_KEY` at `http://127.0.0.1:4202/v1`; sign in to the master's dashboard with `RUNE_MASTER_KEY`. The worker has its own pages for
 its engines, models and logs at `http://127.0.0.1:4204`; sign in with `RUNE_WORKER_KEY`.
 
 `RUNE_MASTER_URL` in the worker's `.env` is the master's address as the worker reaches it. The
@@ -366,7 +367,7 @@ RUNE_WORKER_KEY=<key of the first master>,<key of the second master>
   also needs `RUNE_API_KEY`: that is the key the masters call it with.
 - Use origins without `/v1`. HTTP sends the keys in clear text, so use it only on a trusted
   private network or VPN.
-- Check `GET /v1/workers` on each master with that master's API key. Then send a chat request to
+- Check `GET /v1/workers` on each master with that master's `RUNE_MASTER_KEY`. Then send a chat request to
   each one, because registration alone does not prove that the master can reach the worker.
 
 ### Fallback and private devices

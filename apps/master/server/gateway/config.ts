@@ -77,6 +77,7 @@ export interface Settings {
   host: string
   port: number
   apiKey: string
+  masterKey: string
   workerKey?: string
   /** The header in which a proxy in front of the master names the visitor. */
   clientIpHeader?: string
@@ -131,8 +132,13 @@ function read(directory: string): Settings {
 
   const apiKey = server.api_key?.trim() || env('RUNE_API_KEY')
   if (!apiKey) throw new Error('The master needs RUNE_API_KEY')
+  const masterKey = env('RUNE_MASTER_KEY')
+  if (!masterKey) throw new Error('The master needs RUNE_MASTER_KEY')
   const workerKey = env('RUNE_WORKER_KEY')
   if (workerKey === apiKey) throw new Error('RUNE_API_KEY and RUNE_WORKER_KEY must be different')
+  if (masterKey === apiKey || masterKey === workerKey) {
+    throw new Error('RUNE_MASTER_KEY must differ from RUNE_API_KEY and RUNE_WORKER_KEY')
+  }
 
   const port = env('RUNE_MASTER_PORT') ?? server.port ?? defaults.listen.master.port
   if (!/^\d{1,5}$/.test(String(port)) || Number(port) > 65535) {
@@ -142,6 +148,7 @@ function read(directory: string): Settings {
     host: env('RUNE_MASTER_HOST') ?? server.host ?? defaults.listen.master.host,
     port: Number(port),
     apiKey,
+    masterKey,
     workerKey,
     clientIpHeader: env('RUNE_CLIENT_IP_HEADER')?.toLowerCase(),
     privateWorkers: privateWorkers(

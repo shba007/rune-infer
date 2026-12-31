@@ -25,6 +25,10 @@ const PREFLIGHT: OutgoingHttpHeaders = {
 /** Whether the gateway answers this path. The dashboard pages answer the others. */
 export const owns = (path: string) => path === '/health' || path.startsWith('/v1/') || path.startsWith(`${DASHBOARD}/`)
 
+/** Whether the path shows or changes the master itself, which takes the master key. */
+const isOwners = (path: string) =>
+  path.startsWith(MANAGEMENT) || path === '/v1/workers' || path === '/v1/telemetry' || path.startsWith('/v1/telemetry/')
+
 /** Read-only calls that the API and the signed-in dashboard share. */
 function read(path: string): Reply | undefined {
   if (path === '/v1/models') return listModels()
@@ -62,7 +66,8 @@ async function api(request: Incoming): Promise<Reply | undefined> {
   if (path === '/health') return json({ status: 'ok', mode: 'master' })
   if (path === '/v1/workers/register' && method === 'POST') return register(request)
   if (path === '/v1/workers/register' && method === 'DELETE') return deregister(request)
-  if (!hasKey(request.headers, settings.apiKey)) return unauthorized()
+  // The two keys open separate calls, so a client can never reach what the owner manages.
+  if (!hasKey(request.headers, isOwners(path) ? settings.masterKey : settings.apiKey)) return unauthorized()
   if (path.startsWith(MANAGEMENT)) return manage(request, path.slice(MANAGEMENT.length))
   if (path === '/v1/routes/resolve' && method === 'POST') return resolveRoute(request)
   if (method === 'GET') {

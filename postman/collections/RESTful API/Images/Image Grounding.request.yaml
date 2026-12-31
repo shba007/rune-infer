@@ -1,22 +1,30 @@
-$kind: http-request
-name: Image Grounding
+$kind: "http-request"
+name: "Image Grounding"
 description: |-
+  One point and box for a described thing.
+
+  **Models** (set `grounding_model`): `minicpm-o-4.5-8.2b-q8-0`, `qwen3.5-4b-q4-k-m`, `rex-omni-3b-ud-iq4-xs`.
+
+  **Same response from:** `POST /v1/images/grounding (same body without `type`)`.
+
+  ## Notes
+
   Locates UI elements or objects described by text query and returns grounding coordinates.
-  
+
   **Coordinate format conventions:**
   - `box_2d`: Normalized to `[0, 1000]` integer scale (**NOT in pixels**). Order is `[ymin, xmin, ymax, xmax]` (standard Qwen-VL / Florence-2 format).
   - `box_normalized`: Bounding box scaled to `[0.0, 1.0]` float range: `[ymin, xmin, ymax, xmax]`.
   - `point`: Click coordinates normalized to `[0, 1000]` integer scale: `[x, y]`.
   - `point_pixels`: Click coordinates in actual image pixel space: `[px_x, px_y]`.
-url: '{{base_url}}/v1/inference'
-method: POST
+url: "{{base_url}}/v1/inference"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "type": "image_grounding",
@@ -24,5 +32,5 @@ body:
       "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
       "query": "Save button"
     }
-examples: .resources/Image Grounding.resources/examples
+examples: ".resources/Image Grounding.resources/examples"
 order: 3350

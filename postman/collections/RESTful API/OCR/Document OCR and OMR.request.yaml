@@ -1,14 +1,18 @@
-$kind: http-request
-name: Document OCR and OMR
-url: '{{base_url}}/v1/ocr'
-method: POST
+$kind: "http-request"
+name: "Document OCR and OMR"
+description: |-
+  Text and pages of a document.
+
+  **Models** (set `ocr_model`): `paddleocr-vl-1.6-0.9b-bf16`.
+url: "{{base_url}}/v1/ocr"
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
-  - key: Authorization
-    value: 'Bearer {{api_key}}'
+  - key: "Content-Type"
+    value: "application/json"
+  - key: "Authorization"
+    value: "Bearer {{api_key}}"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "model": "{{ocr_model}}",
@@ -22,5 +26,5 @@ body:
       ],
       "response_format": "json"
     }
-examples: .resources/Document OCR and OMR.resources/examples
+examples: ".resources/Document OCR and OMR.resources/examples"
 order: 6000

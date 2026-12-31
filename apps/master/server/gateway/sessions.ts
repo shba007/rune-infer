@@ -45,7 +45,7 @@ export async function signIn(request: Incoming): Promise<Reply> {
     reply.headers['retry-after'] = String(Math.ceil((failed.until - now) / 1000))
     return reply
   }
-  if (!hasKey(request.headers, settings.apiKey)) {
+  if (!hasKey(request.headers, settings.masterKey)) {
     for (const [address, entry] of failures) if (entry.until <= now) failures.delete(address)
     const entry = failures.get(request.address) ?? { count: 0, until: now + FAILURE_WINDOW_MS }
     entry.count++

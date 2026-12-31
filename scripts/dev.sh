@@ -66,7 +66,12 @@ RUNE_WORKER_KEY=${RUNE_WORKER_KEY:-$(secret)}
 export RUNE_MASTER_URL="http://${master_host/#0.0.0.0/127.0.0.1}:$master_port"
 export RUNE_WORKER_URL="http://${worker_host/#0.0.0.0/127.0.0.1}:$worker_port"
 
-master_key=$(setting RUNE_API_KEY)
+api_key=$(setting RUNE_API_KEY)
+if [[ -z $api_key ]]; then
+  api_key=$(secret)
+  echo "API key for this run: $api_key"
+fi
+master_key=$(setting RUNE_MASTER_KEY)
 if [[ -z $master_key ]]; then
   master_key=$(secret)
   echo "Master key for this run: $master_key"
@@ -110,7 +115,7 @@ for ((attempt=0; attempt<120; attempt++)); do
     if [[ -f apps/master/.env ]]; then
       node_args=(--env-file=apps/master/.env "${node_args[@]}")
     fi
-    export RUNE_API_KEY=$master_key RUNE_MASTER_HOST=$master_host RUNE_MASTER_PORT=$master_port
+    export RUNE_API_KEY=$api_key RUNE_MASTER_KEY=$master_key RUNE_MASTER_HOST=$master_host RUNE_MASTER_PORT=$master_port
     if [[ ${TERM_PROGRAM:-} == mintty && -t 0 && -t 1 ]] && command -v winpty >/dev/null; then
       winpty node "${node_args[@]}"
     else

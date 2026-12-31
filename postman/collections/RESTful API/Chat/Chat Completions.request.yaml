@@ -1,0 +1,292 @@
+$kind: "http-request"
+name: "Chat Completions"
+description: |-
+  Every model that answers in a `chat.completion` object: text, image, video and audio input, reasoning, tool calls and structured output.
+
+  **Models** (set `chat_model`): `apodex-1.1-mini`, `apodex/apodex-1.1-mini:free`, `cactus-needle-3`, `dots-3-note-preview`, `dots-studio/dots-3-note-preview:free`, `gemini-3.8-flash`, `gemini-4-carbon`, `gemini-4-hydrogen`, `gemini-4-neon`, `holo3.1-4b-q4-k-m`, `holo4-27b-q4-k-m`, `inkling-2-mini-26.4b-iq4-nl`, `inkling-2-mini-26.4b-nvfp4-mx8`, `inkling-2-mini-uncensored-26.4b-ad-iq3-s`, `inkling-2-mini-uncensored-26.4b-ad-iq4-xs`, `lfm3-1.7b-q4-k-m`, `minicpm-o-4.5-8.2b-q8-0`, `muse-glimmer-1.5-30b-chips-ud-iq3-m`, `muse-glimmer-1.5-30b-chips-v2-ud-iq2-m`, `muse-glimmer-1.5-30b-nvfp4`, `muse-glimmer-1.5-30b-stq-2.50-attn-3.00`, `muse-glimmer-1.5-30b-ud-iq2-m`, `nemotron-3.5-super-vl`, `nvidia/nemotron-3.5-super-vl:free`, `ornith-1.5-9b-q8-0`, `paddleocr-vl-1.6-0.9b-bf16`, `qwen2.5-vl-instruct-7b-ud-q4-k-xl`, `qwen3.5-0.8b-bf16`, `qwen3.5-4b-q4-k-m`, `qwen3.8-27b-ud-iq3-s`, `qwen3.8-flash-next-125b-ud-iq1-s`, `qwen3.8-heretic-uncensored-27b-iq4-xs`, `qwen4-35b-a3b-gsq-rco-iq3-s`, `qwen4-35b-a3b-nvfp4`, `qwen4-35b-a3b-ud-iq2-xs`, `qwen4-35b-a3b-ud-iq4-xs`, `qwen4-heretic-35b-a3b-iq2-m`, `qwen4-unbound-35b-a3b-nvfp4`, `stealth/space-bunny-alpha`.
+
+  ## Other inputs, same response
+
+  ### undefined
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{vision_model}}",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Describe the shapes and their positions in this image."
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "{{portrait_image_data_url}}"
+            }
+          }
+        ]
+      }
+    ]
+  }
+  ```
+
+  ### undefined
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{omni_model}}",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Analyze the UI screenshot and transcribe the user's spoken voice command to trigger the right action."
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,<...>"
+            }
+          },
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "data": "<base64>",
+              "format": "wav"
+            }
+          }
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "click_coordinate",
+          "description": "Click screen coordinates",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            },
+            "required": ["x", "y"]
+          }
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  }
+  ```
+
+  ### Chat Completions (Video and Audio)
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{omni_model}}",
+    "messages": [
+      {
+        "role": "system",
+        "content": "Answer questions about the video using what you see and hear."
+      },
+      {
+        "role": "user",
+        "content": [
+          { "type": "text", "text": "Describe the video and transcribe the spoken words." },
+          {
+            "type": "video_url",
+            "video_url": { "url": "{{lfm3_video_data_url}}" }
+          }
+        ]
+      }
+    ],
+    "temperature": 0,
+    "top_k": 1,
+    "max_tokens": 384,
+    "stream": false
+  }
+  ```
+
+  ### Chat Completions (Audio Transcription)
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{omni_model}}",
+    "messages": [
+      { "role": "system", "content": "Perform ASR in English." },
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "input_audio",
+            "input_audio": {
+              "data": "{{lfm3_audio_base64}}",
+              "format": "wav"
+            }
+          }
+        ]
+      }
+    ],
+    "temperature": 0,
+    "top_k": 1,
+    "max_tokens": 512,
+    "stream": false
+  }
+  ```
+
+  ### Chat Completions (Reasoning & Thinking)
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{chat_model}}",
+    "messages": [
+      {
+        "role": "user",
+        "content": "In a room of 30 people, what is the exact probability that at least two people share a birthday? Show your step-by-step mathematical reasoning."
+      }
+    ],
+    "reasoning_effort": "low",
+    "max_tokens": 4096
+  }
+  ```
+
+  ### Chat Completions (Structured Output JSON)
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{chat_model}}",
+    "messages": [
+      {
+        "role": "user",
+        "content": "Extract entity details: Dr. Jane Doe is a 42-year-old astrophysicist from Cambridge."
+      }
+    ],
+    "response_format": {
+      "type": "json_schema",
+      "json_schema": {
+        "name": "PersonExtraction",
+        "strict": true,
+        "schema": {
+          "type": "object",
+          "properties": {
+            "full_name": { "type": "string" },
+            "age": { "type": "integer" },
+            "occupation": { "type": "string" },
+            "city": { "type": "string" }
+          },
+          "required": ["full_name", "age", "occupation", "city"],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+  ```
+
+  ### Chat Completions (Tools & Function Calling)
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "{{chat_model}}",
+    "messages": [
+      {
+        "role": "user",
+        "content": "What's the weather in Amsterdam right now in Celsius?"
+      }
+    ],
+    "tools": [
+      {
+        "type": "function",
+        "function": {
+          "name": "get_current_weather",
+          "description": "Get current weather condition for a location",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "location": {
+                "type": "string",
+                "description": "City and country, e.g. Amsterdam, Netherlands"
+              },
+              "unit": {
+                "type": "string",
+                "enum": ["celsius", "fahrenheit"]
+              }
+            },
+            "required": ["location"]
+          }
+        }
+      }
+    ],
+    "tool_choice": "auto"
+  }
+  ```
+
+  ### Image Caption via Chat Completions
+  `POST {{base_url}}/v1/chat/completions`
+  ```json
+  {
+    "model": "qwen3.5-4b-q4-k-m",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "type": "text",
+            "text": "Provide a concise, single-sentence caption for this image."
+          },
+          {
+            "type": "image_url",
+            "image_url": {
+              "url": "data:image/png;base64,<...>"
+            }
+          }
+        ]
+      }
+    ],
+    "max_tokens": 256,
+    "temperature": 0.2,
+    "reasoning_effort": "none"
+  }
+  ```
+
+  ### Execute Task
+  `POST {{base_url}}/v1/inference`
+  ```json
+  {
+    "model": "{{chat_model}}",
+    "type": "tool_call",
+    "prompt": "Reply with READY only.",
+    "schema": [],
+    "images": [],
+    "audios": [],
+    "max_tokens": 64,
+    "temperature": 0
+  }
+  ```
+url: "{{base_url}}/v1/chat/completions"
+method: "POST"
+headers:
+  Content-Type: "application/json"
+body:
+  type: "json"
+  content: |-
+    {
+      "model": "{{chat_model}}",
+      "messages": [
+        {
+          "role": "system",
+          "content": "You are a concise, helpful assistant."
+        },
+        {
+          "role": "user",
+          "content": "Explain Rust ownership in one sentence."
+        }
+      ],
+      "temperature": 0.7,
+      "max_tokens": 1024,
+      "stream": false
+    }
+examples: ".resources/Chat Completions.resources/examples"
+order: 2000

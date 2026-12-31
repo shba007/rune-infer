@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CLIENT_KEY, Fake, Gateway, WORKER_KEY, REPORTED_KEY, remote } from './harness'
+import { CLIENT_KEY, MASTER_KEY, Fake, Gateway, WORKER_KEY, REPORTED_KEY, remote } from './harness'
 
 let gateway: Gateway
 let worker: Fake
@@ -26,9 +26,6 @@ describe('the client key', () => {
   const guarded: [string, string, string | undefined][] = [
     ['GET', '/v1/models', undefined],
     ['GET', '/v1/models/local-model', undefined],
-    ['GET', '/v1/workers', undefined],
-    ['GET', '/v1/telemetry', undefined],
-    ['GET', '/v1/telemetry/1/trace', undefined],
     ['GET', '/v1/capabilities', undefined],
     ['POST', '/v1/routes/resolve', '{"operation":"text_chat"}'],
     ['POST', '/v1/chat/completions', chat],
@@ -43,6 +40,7 @@ describe('the client key', () => {
       { 'x-api-key': 'wrong' },
       { authorization: `Bearer ${REPORTED_KEY}` },
       { authorization: `Bearer ${WORKER_KEY}` },
+      { authorization: `Bearer ${MASTER_KEY}` },
     ]
     for (const headers of wrong) {
       const response = await fetch(gateway.origin + path, {
@@ -60,6 +58,23 @@ describe('the client key', () => {
     for (const headers of [{ authorization: `Bearer ${CLIENT_KEY}` }, { 'x-api-key': CLIENT_KEY }]) {
       expect((await gateway.ask('/v1/models', { headers })).status).toBe(200)
       expect((await gateway.post('/v1/chat/completions', chat, headers)).status).toBe(200)
+    }
+  })
+})
+
+describe('the master key', () => {
+  test.each(['/v1/workers', '/v1/telemetry', '/v1/telemetry/1/trace', '/v1/dashboard/state'])(
+    '%s refuses every other key',
+    async (path) => {
+      for (const key of ['wrong', CLIENT_KEY, WORKER_KEY, REPORTED_KEY]) {
+        expect((await gateway.ask(path, { headers: { authorization: `Bearer ${key}` } })).status).toBe(401)
+      }
+    }
+  )
+
+  test('opens what the owner manages', async () => {
+    for (const path of ['/v1/workers', '/v1/telemetry', '/v1/dashboard/logs']) {
+      expect((await gateway.ask(path, { headers: { authorization: `Bearer ${MASTER_KEY}` } })).status).toBe(200)
     }
   })
 })
@@ -151,7 +166,7 @@ describe('dashboard sign-in', () => {
       body,
       headers: { 'x-rune-dashboard': '1', 'content-type': 'application/json', ...headers },
     })
-  const login = (remember: boolean, key = CLIENT_KEY, headers = {}) =>
+  const login = (remember: boolean, key = MASTER_KEY, headers = {}) =>
     call('POST', session, { authorization: `Bearer ${key}`, ...headers }, JSON.stringify({ remember }))
   const cookieOf = (response: Response) => response.headers.get('set-cookie')!.split(';')[0]!
 
@@ -163,14 +178,14 @@ describe('dashboard sign-in', () => {
     for (const part of ['HttpOnly', 'SameSite=Strict', 'Path=/dashboard/api', 'Max-Age=604800']) {
       expect(cookie).toContain(part)
     }
-    expect(cookie).not.toContain(CLIENT_KEY)
+    expect(cookie).not.toContain(MASTER_KEY)
     // Over plain HTTP a Secure cookie would never come back.
     expect(cookie).not.toContain('Secure')
   })
 
   test('is Secure on an HTTPS page, and lasts for the browser session unless remembered', async () => {
     const host = new URL(gateway.origin).host
-    const response = await login(false, CLIENT_KEY, { origin: `https://${host}` })
+    const response = await login(false, MASTER_KEY, { origin: `https://${host}` })
     expect(response.headers.get('set-cookie')).toContain('Secure')
     expect(response.headers.get('set-cookie')).not.toContain('Max-Age')
   })
@@ -192,7 +207,7 @@ describe('dashboard sign-in', () => {
       })
     try {
       for (let sent = 0; sent < 10; sent++) expect((await attempt('wrong')).status).toBe(401)
-      const refused = await attempt(CLIENT_KEY)
+      const refused = await attempt(MASTER_KEY)
       expect(refused.status).toBe(429)
       expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
       expect((await guarded.ask('/v1/models')).status).toBe(200)
@@ -214,8 +229,8 @@ describe('dashboard sign-in', () => {
       for (let sent = 0; sent < 10; sent++) {
         expect((await attempt('wrong', `10.0.0.${sent}, 203.0.113.7`)).status).toBe(401)
       }
-      expect((await attempt(CLIENT_KEY, '10.9.9.9, 203.0.113.7')).status).toBe(429)
-      expect((await attempt(CLIENT_KEY, '203.0.113.8')).status).toBe(204)
+      expect((await attempt(MASTER_KEY, '10.9.9.9, 203.0.113.7')).status).toBe(429)
+      expect((await attempt(MASTER_KEY, '203.0.113.8')).status).toBe(204)
     } finally {
       await guarded.stop()
     }
@@ -252,6 +267,8 @@ describe('starting', () => {
   test.each([
     ['without a client key', { RUNE_API_KEY: undefined }],
     ['when workers would register with the client key', { RUNE_WORKER_KEY: CLIENT_KEY }],
+    ['without a master key', { RUNE_MASTER_KEY: undefined }],
+    ['when the master key is the client key', { RUNE_MASTER_KEY: CLIENT_KEY }],
     ['when a private worker is not an address', { RUNE_PRIVATE_WORKERS: 'my-pc' }],
     ['when the catalog has a typing mistake', {}, [remote('typo', 'custom', 'http://127.0.0.1:1', { rate_limt: {} })]],
   ])(
@@ -264,6 +281,7 @@ describe('starting', () => {
       expect(stopped).not.toBe('still running')
       expect(stopped).not.toBe(0)
       expect(log).not.toContain(CLIENT_KEY)
+      expect(log).not.toContain(MASTER_KEY)
     },
     15_000
   )

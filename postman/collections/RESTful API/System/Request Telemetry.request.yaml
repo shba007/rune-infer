@@ -4,3 +4,7 @@ url: "{{base_url}}/v1/telemetry"
 method: GET
 examples: ".resources/Request Telemetry.resources/examples"
 order: 1400
+auth:
+  type: bearer
+  credentials:
+    token: "{{master_key}}"

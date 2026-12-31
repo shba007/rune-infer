@@ -1,12 +1,20 @@
-$kind: http-request
-description: "Order documents by relevance to a query."
+$kind: "http-request"
+name: "Rerank Documents"
+description: |-
+  Documents ordered by relevance.
+
+  **Models**: `qwen3-reranker-0.6b-q4-k-m`.
+
+  ## Notes
+
+  Order documents by relevance to a query.
 url: "{{base_url}}/v1/rerank"
-method: POST
+method: "POST"
 headers:
-  - key: Content-Type
-    value: application/json
+  - key: "Content-Type"
+    value: "application/json"
 body:
-  type: json
+  type: "json"
   content: |-
     {
       "model": "qwen3-reranker-0.6b-q4-k-m",

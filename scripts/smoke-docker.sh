@@ -8,6 +8,7 @@ export MSYS_NO_PATHCONV=1
 # Compose resolves relative paths from the first file's folder, apps/master.
 files=(-f apps/master/docker-compose.yml -f apps/worker/docker-compose.yml)
 export RUNE_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
+export RUNE_MASTER_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_WORKER_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_MASTER_HOST=127.0.0.1
 export RUNE_MASTER_PORT=14202
@@ -49,7 +50,7 @@ wait_for_worker() {
   local expected=$1 attempt response
   for ((attempt=0; attempt<30; attempt++)); do
     if response=$(compose exec -T master curl -fsS --max-time 5 \
-      -H "Authorization: Bearer $RUNE_API_KEY" "$master_url"/v1/workers) \
+      -H "Authorization: Bearer $RUNE_MASTER_KEY" "$master_url"/v1/workers) \
       && [[ $response == *"$expected"* ]]; then
       return
     fi
@@ -65,7 +66,7 @@ for path in '' models api; do
   compose exec -T master curl -fsS --max-time 10 "$master_url/$path" >/dev/null
 done
 catalog=$(compose exec -T master curl -fsS --max-time 15 \
-  -H "Authorization: Bearer $RUNE_API_KEY" "$master_url"/v1/dashboard/state)
+  -H "Authorization: Bearer $RUNE_MASTER_KEY" "$master_url"/v1/dashboard/state)
 for id in ben3-fp32 birefnet-matting depth-anything-v2-small; do
   [[ $catalog == *"\"id\":\"$id\""* ]] || { echo "Missing $id in dashboard" >&2; exit 1; }
 done
