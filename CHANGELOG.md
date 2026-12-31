@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## v0.29.1
+
+[compare changes](https://github.com/shba007/rune-infer/compare/v0.29.0...v0.29.1)
+
+### 🩹 Fixes
+
+- Remove unnecessary 'with' clause in CI workflow ([f41f438](https://github.com/shba007/rune-infer/commit/f41f438))
+
+### 🏡 Chore
+
+- Replace cargo-husky and xtask with husky, commitlint and release script ([9af3416](https://github.com/shba007/rune-infer/commit/9af3416))
+- Split env and compose files into apps/master and apps/worker ([8e72d90](https://github.com/shba007/rune-infer/commit/8e72d90))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi
+
 ## [v0.29.0](https://github.com/shba007/rune-infer/compare/v0.28.1..v0.29.0) - 2026-12-31
 
 #### 🚀 Features
