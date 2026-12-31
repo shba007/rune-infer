@@ -4146,7 +4146,7 @@ dependencies = [
 
 [[package]]
 name = "rune-infer"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -4185,7 +4185,7 @@ dependencies = [
 
 [[package]]
 name = "rune-infer-desktop"
-version = "0.28.1"
+version = "0.29.0"
 dependencies = [
  "anyhow",
  "rune-infer",

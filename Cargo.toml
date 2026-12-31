@@ -4,7 +4,7 @@ exclude = ["apps/worker/src-tauri", "xtask"]
 resolver = "3"
 
 [workspace.package]
-version = "0.28.1"
+version = "0.29.0"
 authors = ["Shirsendu Bairagi <shirsendu2001@gmail.com>"]
 license = "MIT"
 repository = "https://github.com/shba007/rune-infer.git"
