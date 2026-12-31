@@ -279,6 +279,48 @@ pub(super) async fn storage(
     })
 }
 
+pub(super) async fn folders(
+    State(state): State<Arc<AppState>>,
+) -> Reply<Json<crate::folders::Folders>> {
+    store(&state)?;
+    let home = crate::engine_inventory::managed_root().map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Cannot resolve the worker's home",
+        )
+    })?;
+    Ok(Json(crate::folders::current(&state.config().server, &home)))
+}
+
+pub(super) async fn set_folders(
+    State(state): State<Arc<AppState>>,
+    Json(change): Json<crate::folders::Change>,
+) -> Result<Json<crate::folders::Folders>, (StatusCode, String)> {
+    let plain = |(status, message): (StatusCode, &str)| (status, message.to_string());
+    let saving = state.clone();
+    tokio::task::spawn_blocking(move || {
+        let plain = |(status, message): (StatusCode, &str)| (status, message.to_string());
+        // No install may be running, or it would finish in the folder being left.
+        let _guard = removal_guard(&saving).map_err(plain)?;
+        let store = store(&saving).map_err(plain)?;
+        crate::folders::save(&store.server, &change)
+            .map_err(|error| (StatusCode::BAD_REQUEST, format!("{error:#}")))?;
+        // Now, not at the next look at the file: a paused worker is not looking.
+        let config = crate::config::ModelRegistry::from_worker_files(&store.server, &store.catalog)
+            .map_err(|error| (StatusCode::INTERNAL_SERVER_ERROR, format!("{error:#}")))?;
+        saving.reload_catalog(config);
+        Ok::<_, (StatusCode, String)>(())
+    })
+    .await
+    .map_err(|_| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Saving the folders failed".to_string(),
+        )
+    })??;
+    folders(State(state)).await.map_err(plain)
+}
+
 /// The catalog as it is on disk, which can be ahead of the one in use.
 fn saved_catalog(state: &AppState) -> Option<serde_json::Value> {
     let store = store(state).ok()?;

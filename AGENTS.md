@@ -12,13 +12,11 @@ both. Embedding hosts select `rune_infer::worker::serve_embedded`.
 local or cloud — goes through this one endpoint. It is intended as the
 foundation of a larger Rune ecosystem.
 
-**Migration under way (decided 2026-12-29):** the master became one Nuxt app for
-the cloud and replaced the Rust master (cycle 7). The worker gets a Vue interface
-in two modes: a Tauri desktop app, and a container opened in a browser. Neither
-keeps a command line. Follow the cycles in `docs/MONOREPO-MIGRATION.md` and delete
-code only after its replacement passes the same tests. The master's pages, and
-the worker's own, come from `packages/ui`, which knows nothing about Nuxt. The
-container worker serves them from `apps/worker` (cycle 8).
+**Layout (decided 2026-12-29, finished 2026-12-31):** the master is one Nuxt app
+for the cloud. The worker has a Vue interface in two modes: a Tauri desktop app,
+and a container opened in a browser. The master's pages, and the worker's own,
+come from `packages/ui`, which knows nothing about Nuxt. The container worker
+serves them from `apps/worker`.
 
 Read the goals, non-goals, and roadmap in `system-design.excalidraw` before
 proposing work. The code is the source of truth for implementation status.
@@ -337,6 +335,12 @@ restart needed (runtime hot-reload detects changes every 2s).
 - **Registry entries without a download:** a reviewed ONNX image model that was converted
   locally has an empty `url`. It is recognised by size and hash but cannot be installed
   from the dashboard. Needle's `.cact` files install like any other model.
+- **Folders:** `server.model_install_root` (downloads) and `server.engines_dir`
+  (managed engines) are absolute paths the owner can set on the worker's Models and
+  Engines pages (`/v1/management/folders`), applied without a restart.
+  `--engines-dir` and `RUNE_ENGINES_DIR` win over the file and lock the setting.
+  Nothing is moved: a previous model folder stays listed under
+  `model_storage_roots`; engines must be installed again.
 - **Strict parsing:** unknown keys anywhere in a model are errors, so a typo
   can no longer be silently ignored.
 - **No hardcoded model names in source.** `find()` resolves an exact id, then a

@@ -11,7 +11,7 @@ mod install;
 mod tests;
 mod validation;
 
-pub use install::{download_for_cli, download_from_folder_for_cli, install, install_observed};
+pub use install::{download_from_folder_for_cli, install, install_observed};
 pub(crate) use install::{
     model_install_lock, model_install_root, move_no_replace, read_regular, regular_dir,
     rename_no_replace, update_available, update_observed, write_new,

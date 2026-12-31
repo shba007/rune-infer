@@ -44,7 +44,6 @@ image = { version = "0.25", default-features = false, features = [
 	"jpeg",
 	"webp",
 ] }
-encoding_rs = "0.8.42"
 regex = "1"
 tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"] }
 base64 = "0.23"

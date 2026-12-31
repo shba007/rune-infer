@@ -120,6 +120,7 @@ pub(crate) fn worker_state(
     inference: Arc<InferenceAppState>,
     files: Option<(&Path, &Path)>,
 ) -> AppState {
+    crate::engine_inventory::set_saved_engines_dir(config.server.engines_dir.as_deref());
     let mut state = AppState::new(inference, config);
     if let Some((server, catalog)) = files {
         state.management = Some(Arc::new(crate::api::management::CatalogStore::new(

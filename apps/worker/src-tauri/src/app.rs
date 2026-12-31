@@ -7,6 +7,7 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_updater::UpdaterExt;
 
 /// Start at sign-in without a window.
@@ -130,6 +131,20 @@ fn open_settings(shared: State<'_, Shared>) -> Result<(), String> {
         .map_err(|error| error.to_string())
 }
 
+/// The system's folder window, for the pages' folder settings. Async, so it does not block the window.
+#[tauri::command]
+async fn pick_folder(app: AppHandle, start: String) -> Result<Option<String>, String> {
+    let mut dialog = app.dialog().file().set_directory(start);
+    if let Some(window) = app.get_webview_window("main") {
+        dialog = dialog.set_parent(&window);
+    }
+    dialog
+        .blocking_pick_folder()
+        .map(|folder| folder.into_path().map(|path| path.display().to_string()))
+        .transpose()
+        .map_err(|error| error.to_string())
+}
+
 /// Only a release build names where updates come from and who must have signed them.
 fn updates(app: &AppHandle) -> bool {
     app.config().plugins.0.contains_key("updater")
@@ -199,6 +214,7 @@ pub fn run() -> anyhow::Result<()> {
     let mut builder = tauri::Builder::default()
         // First, so that a second launch only brings this one forward.
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             MacosLauncher::LaunchAgent,
             Some(vec![HIDDEN]),
@@ -214,6 +230,7 @@ pub fn run() -> anyhow::Result<()> {
             set_autostart,
             connect,
             open_settings,
+            pick_folder,
             check_update,
             install_update
         ])

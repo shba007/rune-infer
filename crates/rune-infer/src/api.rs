@@ -102,6 +102,7 @@ impl AppState {
 
     pub fn reload_catalog(&self, new_config: ModelRegistry) {
         let new_config = new_config.into_worker();
+        crate::engine_inventory::set_saved_engines_dir(new_config.server.engines_dir.as_deref());
         if let Ok(mut reg) = self.inference.registry.lock() {
             reg.reload_catalog(new_config.clone());
         }
@@ -123,6 +124,10 @@ pub(crate) fn management_routes() -> Router<Arc<AppState>> {
                 .layer(DefaultBodyLimit::max(1_100_000)),
         )
         .route("/management/roles", get(management::roles))
+        .route(
+            "/management/folders",
+            get(management::folders).post(management::set_folders),
+        )
         .route(
             "/management/storage",
             get(management::storage).delete(management::remove_storage),

@@ -55,15 +55,36 @@ pub fn set_default_engines_dir(workspace_root: &std::path::Path) {
     let _ = DEFAULT_ENGINES_DIR.set(workspace_root.join("bin"));
 }
 
+static SAVED_ENGINES_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
+
+/// The folder `server.json` names. A relative one is ignored.
+pub(crate) fn set_saved_engines_dir(path: Option<&std::path::Path>) {
+    let mut saved = SAVED_ENGINES_DIR
+        .write()
+        .unwrap_or_else(|poison| poison.into_inner());
+    *saved = path.filter(|path| path.is_absolute()).map(PathBuf::from);
+}
+
+fn started_engines_dir() -> Option<PathBuf> {
+    ENGINES_DIR.get().cloned().or_else(|| {
+        std::env::var_os(ENGINES_DIR_ENV)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    })
+}
+
+pub(crate) fn engines_dir_fixed() -> bool {
+    started_engines_dir().is_some()
+}
+
 pub(crate) fn bin_dir(root: &std::path::Path) -> PathBuf {
-    ENGINES_DIR
-        .get()
-        .cloned()
+    started_engines_dir()
         .or_else(|| {
-            std::env::var_os(ENGINES_DIR_ENV)
-                .filter(|value| !value.is_empty())
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
+            SAVED_ENGINES_DIR
+                .read()
+                .unwrap_or_else(|poison| poison.into_inner())
+                .clone()
         })
         .or_else(|| DEFAULT_ENGINES_DIR.get().cloned())
         .unwrap_or_else(|| root.join("bin"))

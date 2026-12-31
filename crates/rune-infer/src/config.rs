@@ -388,6 +388,9 @@ pub struct ServerConfig {
     pub model_storage_roots: Vec<std::path::PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_install_root: Option<std::path::PathBuf>,
+    /// Where managed engines are installed, unless the worker was started with a folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engines_dir: Option<std::path::PathBuf>,
     /// Master only: worker URLs that may receive sensitive requests.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub private_workers: Vec<String>,

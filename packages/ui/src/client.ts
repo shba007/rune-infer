@@ -26,6 +26,8 @@ export interface AppControls {
   /** An empty address disconnects. The app restarts. */
   connect(master: string, key: string): Promise<void>
   openSettings(): Promise<void>
+  /** The system's folder window. Null when it was closed without a choice. */
+  pickFolder(start: string): Promise<string | null>
   checkUpdate(): Promise<string | null>
   installUpdate(): Promise<void>
 }

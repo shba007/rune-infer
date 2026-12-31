@@ -7,6 +7,7 @@ import Icon from '../components/Icon.vue'
 import ModelFiles from '../components/ModelFiles.vue'
 import ModelInspector from '../components/ModelInspector.vue'
 import ModelLogo from '../components/ModelLogo.vue'
+import FolderSetting from '../components/FolderSetting.vue'
 import { useDashboard } from '../dashboard'
 import { bytes, compact } from '../format'
 import { benchmark, engineOf, type Kind, measured, order, points, sizes, standing } from '../models'
@@ -272,6 +273,7 @@ onDeactivated(() => void (rune.wants.storage = false))
         </div>
       </template>
     </header>
+    <FolderSetting v-if="client.kind === 'worker'" which="models" />
 
     <div v-show="!filing" class="catalog">
       <section v-show="!alone" class="card table-card pt-3.5!">

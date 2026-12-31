@@ -7,8 +7,8 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
-    "desktop": "tauri dev",
-    "desktop:build": "tauri build",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build",
     "check": "vue-tsc --noEmit"
   },
   "dependencies": {

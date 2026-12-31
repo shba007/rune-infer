@@ -165,15 +165,6 @@ fn updated_entry(old: &serde_json::Value, new: &serde_json::Value) -> serde_json
     entry
 }
 
-pub fn download_for_cli(
-    root: &Path,
-    server: &Path,
-    catalog: &Path,
-    id: Option<&str>,
-) -> Result<()> {
-    download_from_folder_for_cli(root, server, catalog, id, None)
-}
-
 pub fn download_from_folder_for_cli(
     root: &Path,
     server: &Path,
@@ -181,6 +172,10 @@ pub fn download_from_folder_for_cli(
     id: Option<&str>,
     folder: Option<&Path>,
 ) -> Result<()> {
+    let saved = read_regular(server)?
+        .and_then(|bytes| serde_json::from_slice::<crate::schema::ServerFile>(&bytes).ok())
+        .and_then(|file| file.server.engines_dir);
+    crate::engine_inventory::set_saved_engines_dir(saved.as_deref());
     let models = bundled()?;
     let Some(id) = id else {
         for model in &models {

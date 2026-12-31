@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, onActivated, ref } from 'vue'
 import Icon from '../components/Icon.vue'
+import { useClient } from '../client'
+import FolderSetting from '../components/FolderSetting.vue'
 import { useDashboard } from '../dashboard'
 import { host } from '../format'
 import type { Engine } from '../types'
 
 const rune = useDashboard()
+const worker = useClient().kind === 'worker'
 const checking = ref('')
 onActivated(() => rune.readEngines())
 
@@ -56,6 +59,7 @@ async function check(engine: Engine) {
         </button>
       </div>
     </header>
+    <FolderSetting v-if="worker" which="engines" />
     <p v-if="rune.engines.error && rows.length" class="warn mb-3" role="status">
       Could not read the engines again: {{ rune.engines.error }} Showing the last list.
     </p>

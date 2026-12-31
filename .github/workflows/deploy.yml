@@ -79,7 +79,7 @@ jobs:
           jq -n --arg key "$UPDATER_PUBKEY" --arg url "https://github.com/$REPO/releases/latest/download/latest.json" \
             '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $key, endpoints: [$url]}}}' \
             > apps/worker/updater.json
-          bun run --cwd apps/worker desktop:build --config updater.json
+          bun run --cwd apps/worker tauri:build --config updater.json
       - name: Name the files for the release
         shell: bash
         env:

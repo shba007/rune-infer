@@ -4,7 +4,7 @@ Work in the order listed, one independently testable change at a time. The order
 
 ## Approved defaults
 
-- The master becomes a Nuxt app in the cloud. Workers get their own interface: a desktop app, or a browser page from the container. See `docs/MONOREPO-MIGRATION.md`. Keep Sherpa ONNX as the sole wake-word engine.
+- The master becomes a Nuxt app in the cloud. Workers get their own interface: a desktop app, or a browser page from the container. Keep Sherpa ONNX as the sole wake-word engine.
 - Master routes requests. Workers run local inference only. Use native binaries or Rust, without Python or PyTorch services.
 - The master captures bounded payload previews of recent calls in memory. The master client key reads them; there is no separate trace key or opt-in.
 

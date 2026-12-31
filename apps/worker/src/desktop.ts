@@ -16,6 +16,7 @@ const app: AppControls = {
   setAutostart: (enabled) => ask('set_autostart', { enabled }),
   connect: (master, key) => ask('connect', { master, key }),
   openSettings: () => ask('open_settings'),
+  pickFolder: (start) => ask<string | null>('pick_folder', { start }),
   checkUpdate: () => ask<string | null>('check_update'),
   installUpdate: () => ask('install_update'),
 }
