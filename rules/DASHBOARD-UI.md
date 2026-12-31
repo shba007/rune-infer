@@ -1,7 +1,7 @@
 # Dashboard rules
 
 The pages are in `packages/ui`, the master's server in `apps/master`. A container
-worker serves the same pages on `RUNE_WORKER_PUBLISH_PORT` (4204), signed in with
+worker serves the same pages on `RUNE_WORKER_PORT` (4204 in Docker), signed in with
 `RUNE_WORKER_KEY`; for a native worker build `apps/worker` and set
 `RUNE_WORKER_UI_DIR=apps/worker/dist`.
 

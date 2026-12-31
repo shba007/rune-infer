@@ -1,0 +1,30 @@
+name: code-infer
+services:
+  worker:
+    build:
+      context: ../..
+      target: ${RUNE_WORKER_DOCKER_TARGET}
+    restart: unless-stopped
+    # The worker's own interface. Keep it on this computer unless the network is trusted.
+    ports:
+      - "${RUNE_WORKER_HOST:?set it in .env, as in .env.example}:${RUNE_WORKER_PORT:?set it in .env, as in .env.example}:${RUNE_WORKER_PORT}"
+    environment:
+      RUNE_WORKER_PORT: ${RUNE_WORKER_PORT}
+      RUNE_WORKER_KEY: ${RUNE_WORKER_KEY}
+      RUNE_MASTER_URL: ${RUNE_MASTER_URL}
+      RUNE_WORKER_URL: ${RUNE_WORKER_URL:-}
+      RUNE_WORKER_NAME: ${RUNE_WORKER_NAME:-}
+    # Lets a worker reach a master on the same computer.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - ${RUNE_WORKER_CONFIG_MOUNT}:/app/config
+      - ${RUNE_WORKER_ENGINES_MOUNT}:/app/bin
+      - ${RUNE_WORKER_MODELS_MOUNT}:/app/models
+      - worker-logs:/app/logs
+
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+  worker-logs:

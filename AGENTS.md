@@ -95,8 +95,10 @@ Cargo workspace, neither of which is how the project turned out.)
   config-defined pipelines/DAGs. (`/v1/audio/speech-to-speech` exists as a
   legacy convenience; do not extend that pattern.)
 - Not a chat UI. Not a training/fine-tuning tool. Not a distributed server —
-  single process, single machine. `docker-compose.prod.yml` is a Swarm stack for
-  deployment only: one master and one worker replica (decided 2026-12-27).
+  single process, single machine. The master and worker have their own env and
+  Compose files under `apps/`, and may run on different machines. The master's
+  `docker-compose.prod.yml` is a Swarm stack with one replica; a worker runs with
+  plain Compose, because Swarm cannot give it the GPU (decided 2026-12-31).
 - Not hardened for multi-tenant public internet in the near term (single API
   key today; per-key quotas are not planned yet).
 
@@ -367,7 +369,7 @@ Rules:
   pre-commit hook scans for secrets. The same templating works for any string,
   e.g. a shared `{{MODELS_DIR}}` prefix in model paths.
 - Keep server defaults in `config/server.json` and model entries in `config/catalog.json`.
-- Listen addresses: `--host`/`--port`, then `RUNE_MASTER_HOST`/`RUNE_MASTER_PORT` or `RUNE_WORKER_HOST`/`RUNE_WORKER_PORT`, then `server.json`. `setup` starts from `bundled_defaults.listen`. Compose files, scripts, the dashboard dev server and the playground take addresses from `.env` or `.env.example`; do not hardcode them. Engine subprocesses always use loopback with a free port.
+- Listen addresses: `--host`/`--port`, then `RUNE_MASTER_HOST`/`RUNE_MASTER_PORT` or `RUNE_WORKER_HOST`/`RUNE_WORKER_PORT`, then `server.json`. `setup` starts from `bundled_defaults.listen`. Compose files, scripts and the dashboard dev server take addresses from `.env` or `.env.example` in `apps/master` and `apps/worker`; do not hardcode them. There is no root `.env`; a native run from a checkout gets those values through `scripts/dev.sh`. Engine subprocesses always use loopback with a free port.
 - **Two keys** (decided 2026-12-31): `RUNE_API_KEY` is what outside clients send to
   Rune Infer; `RUNE_WORKER_KEY` is what a master and its workers use, for
   registration and for the calls to a worker. Do not add another.

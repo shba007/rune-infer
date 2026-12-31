@@ -14,8 +14,8 @@
 | Environment | Start it with | `base_url` |
 | --- | --- | --- |
 | Development | `bash scripts/dev.sh` | `http://127.0.0.1:4202` |
-| Stage | `docker compose up --build -d --wait` | `http://127.0.0.1:4202` |
-| Production | `docker-compose.prod.yml` | Placeholder. Set the real origin locally. |
+| Stage | `docker compose up --build -d --wait` in `apps/master` | `http://127.0.0.1:4202` |
+| Production | `apps/master/docker-compose.prod.yml` | Placeholder. Set the real origin locally. |
 
 Development and Stage use the same port, so run one at a time. Set `api_key` to the master key and
 `worker_api_key` to the worker key as local values. Never commit them.

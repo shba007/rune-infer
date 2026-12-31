@@ -1,3 +1,5 @@
 updater.json
 
 app-sign.key*
+# This computer's Docker settings
+local/

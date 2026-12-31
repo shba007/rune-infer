@@ -4,7 +4,7 @@ values:
     value: "http://127.0.0.1:4202"
     enabled: true
     type: default
-    description: "Local Docker: run `docker compose up --build -d --wait`."
+    description: "Local Docker: run `docker compose up --build -d --wait` in apps/master."
   - key: api_key
     value: ""
     enabled: true
@@ -14,7 +14,7 @@ values:
     value: ""
     enabled: true
     type: default
-    description: "docker-compose.yml does not publish the worker port."
+    description: "The worker's compose file publishes only its own pages."
   - key: worker_api_key
     value: ""
     enabled: true

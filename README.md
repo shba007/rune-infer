@@ -58,7 +58,7 @@ Video input needs FFmpeg on `PATH`.
 #### Master
 
 The master runs from its container image: `ghcr.io/shba007/rune-infer-master`. See
-[docker-compose.prod.yml](docker-compose.prod.yml).
+[apps/master/docker-compose.prod.yml](apps/master/docker-compose.prod.yml).
 
 #### Build from source
 
@@ -187,7 +187,7 @@ Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Mode
 |---|---|---|
 | `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
 | `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT` | Address the master listens on. `--host` and `--port` win over these, and these win over `server.json` | `127.0.0.1`, `4202` for a new setup |
-| `RUNE_WORKER_HOST`, `RUNE_WORKER_PORT` | Address the worker listens on, with the same order | `127.0.0.1`, `8080` for a new setup |
+| `RUNE_WORKER_HOST`, `RUNE_WORKER_PORT` | Address the worker listens on, with the same order. In Docker, where its own pages are published | `127.0.0.1`, `8080` for a new setup |
 | `RUNE_API_KEY` | Key outside clients send to Rune Infer (used if `server.api_key` is null) | — |
 | `RUNE_WORKER_KEY` | Key between a master and its workers: registration and the master's calls. A worker that has it takes it instead of `RUNE_API_KEY` | — |
 | `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
@@ -285,56 +285,69 @@ paths. It accepts a bound TCP listener and a shutdown future.
 
 ## Docker Deployment
 
-| File | Use |
-|---|---|
-| [docker-compose.yml](docker-compose.yml) | Build and test both roles locally. The master is published on `127.0.0.1:4202`. |
-| [docker-compose.prod.yml](docker-compose.prod.yml) | Production Docker Swarm stack with the released [GHCR images](https://github.com/shba007/rune-infer/releases) for Linux amd64 and arm64. |
+The master and the worker have their own env and Compose files, so each can run on its own
+computer. They share only `RUNE_WORKER_KEY` and the master's address.
 
-Both files read every value from `.env` and have no built-in defaults. Copy the example, then set
-`RUNE_API_KEY` and `RUNE_WORKER_KEY` to two different secrets.
-Neither role starts with an empty key.
+| Folder | Env example | Local build | Production |
+|---|---|---|---|
+| `apps/master` | [.env.example](apps/master/.env.example) | [docker-compose.yml](apps/master/docker-compose.yml) | [docker-compose.prod.yml](apps/master/docker-compose.prod.yml) |
+| `apps/worker` | [.env.example](apps/worker/.env.example) | [docker-compose.yml](apps/worker/docker-compose.yml) | [docker-compose.prod.yml](apps/worker/docker-compose.prod.yml) |
+
+In each folder you use, copy `.env.example` to `.env`. Set `RUNE_API_KEY` for the master, and
+the same `RUNE_WORKER_KEY`, different from the API key, for both. Neither role starts without its key.
 
 ```sh
-cp .env.example .env
 openssl rand -hex 32
 ```
 
 ### Local build
 
 ```sh
-docker compose up --build -d --wait
+(cd apps/master && docker compose up --build -d --wait)
+(cd apps/worker && docker compose up --build -d --wait)
 curl -fsS http://127.0.0.1:4202/health
-docker compose exec worker rune-infer-worker download
+(cd apps/worker && docker compose exec worker rune-infer-worker download)
 ```
 
-The worker has its own pages for its engines, models and logs at
-`http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with `RUNE_WORKER_KEY`.
+The last command lists installable models. Run it again with a model ID to install that model.
+Clients use the master API key at `http://127.0.0.1:4202/v1`. The worker has its own pages for
+its engines, models and logs at `http://127.0.0.1:4204`; sign in with `RUNE_WORKER_KEY`.
 
-The last command lists installable models. Run it again with a model ID to
-install that model. Clients use the master API key at `http://127.0.0.1:4202/v1`.
-Use `docker compose logs -f` to follow both services. If port 4202 is in use, change
-`RUNE_MASTER_PUBLISH_PORT`. `RUNE_MASTER_PORT` and `RUNE_WORKER_PORT` are the ports inside the
-containers, and `RUNE_MASTER_SERVICE_HOST` and `RUNE_WORKER_SERVICE_HOST` are the names the containers
-use for each other. The `RUNE_*_MOUNT` values accept a volume name or a host path.
+`RUNE_MASTER_URL` in the worker's `.env` is the master's address as the worker reaches it. The
+worker connects out to it, so it works behind a router. Set `RUNE_WORKER_URL` only when the
+master should call the worker, and publish that address with `RUNE_WORKER_HOST`.
+The `RUNE_*_MOUNT` values accept a volume name or a host path.
 
-Add the [NVIDIA GPU override](docker-compose.cuda.yml) with the host's NVIDIA
-container runtime and `RUNE_CUDA_LIB_MOUNT` set to the Linux CUDA library
-directory. Add the [FFmpeg override](docker-compose.ffmpeg.yml) with
-`RUNE_FFMPEG_MOUNT` set to a Linux FFmpeg executable for media workflows.
+For an NVIDIA GPU, name the [CUDA](apps/worker/docker-compose.cuda.yml) or
+[Vulkan](apps/worker/docker-compose.vulkan.yml) override in the worker's `COMPOSE_FILE`. CUDA also
+needs `RUNE_CUDA_LIB_MOUNT`, the Linux CUDA library directory. The
+[FFmpeg override](apps/worker/docker-compose.ffmpeg.yml) takes `RUNE_FFMPEG_MOUNT`, a Linux
+FFmpeg executable for media workflows.
 
 ### Production
 
-Set `RUNE_VERSION` to a published release. Swarm does not read `.env`, so export it first.
+Put production values in `.env.prod` in the same folders. The master runs as a Docker Swarm stack
+with the released [GHCR images](https://github.com/shba007/rune-infer/releases). Swarm does not read
+env files, so export them first.
 
 ```sh
+cd apps/master
 docker swarm init
-set -a; . ./.env; set +a
+set -a; . ./.env.prod; set +a
 docker stack deploy -c docker-compose.prod.yml rune-infer
 ```
 
-The stack publishes no host port. Attach your reverse proxy to the `rune-infer_front-tier` network and
-route it to `RUNE_MASTER_SERVICE_HOST` and `RUNE_MASTER_PORT` (`master:4202` in the example file). The worker is reachable only by the master. Both roles run one replica,
-because worker registrations are held in the master's memory and models live in volumes on one node.
+The stack publishes no host port. Attach your reverse proxy, with WebSocket support, to the
+`rune-infer_front-tier` network and route it to `master` on `RUNE_MASTER_PORT`.
+
+On each worker computer, set `RUNE_MASTER_URL` to the proxy's address and start the worker. Plain
+Compose is used here because Swarm cannot give a container the GPU.
+
+```sh
+cd apps/worker
+docker compose --env-file .env.prod -p rune-infer -f docker-compose.prod.yml up -d --wait
+# With an NVIDIA GPU, add: -f docker-compose.cuda.yml
+```
 
 ### Several masters
 

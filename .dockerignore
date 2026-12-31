@@ -8,11 +8,14 @@ apps/*/.nuxt
 apps/*/.output
 apps/worker/dist
 apps/worker/src-tauri
+apps/worker/local
 Cargo.lock.bak
 
-.env
-.env.*
-!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+**/*.key
+**/*.key.pub
 
 logs
 *.log

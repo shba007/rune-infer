@@ -1,0 +1,24 @@
+services:
+  worker:
+    image: ghcr.io/shba007/rune-infer-worker:latest
+    restart: unless-stopped
+    environment:
+      RUNE_WORKER_PORT: ${RUNE_WORKER_PORT}
+      RUNE_WORKER_KEY: ${RUNE_WORKER_KEY}
+      RUNE_MASTER_URL: ${RUNE_MASTER_URL:?Set the master's address}
+      RUNE_WORKER_URL: ${RUNE_WORKER_URL:-}
+      RUNE_WORKER_NAME: ${RUNE_WORKER_NAME:-}
+    # Lets a worker reach a master on the same computer.
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    volumes:
+      - worker-config:/app/config
+      - worker-engines:/app/bin
+      - worker-models:/app/models
+      - worker-logs:/app/logs
+
+volumes:
+  worker-config:
+  worker-engines:
+  worker-models:
+  worker-logs:

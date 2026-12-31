@@ -3,7 +3,7 @@ set -euo pipefail
 
 if [[ ${1:-} == --help ]]; then
   echo 'Usage: bash scripts/dev.sh'
-  echo 'Addresses: RUNE_MASTER_HOST, RUNE_MASTER_PORT, RUNE_WORKER_HOST, RUNE_WORKER_PORT (environment, then .env, then .env.example)'
+  echo 'Addresses: RUNE_MASTER_HOST, RUNE_MASTER_PORT, RUNE_WORKER_HOST, RUNE_WORKER_PORT (environment, then .env, then .env.example, in apps/master and apps/worker)'
   echo 'Port overrides for this script: RUNE_DEV_MASTER_PORT, RUNE_DEV_WORKER_PORT'
   echo 'Cloud models: put config/catalog.json in target/dev-master, or set RUNE_MASTER_HOME'
   exit 0
@@ -16,7 +16,7 @@ fi
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 setting() {
   local name=$1 file value=${!1:-}
-  for file in .env .env.example; do
+  for file in apps/{master,worker}/.env apps/{master,worker}/.env.example; do
     if [[ -z $value && -f $file ]]; then
       value=$(sed -n "s/^$name=//p" "$file" | tail -n 1 | tr -d "\"' \r")
     fi
@@ -62,8 +62,9 @@ secret() { od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]'; }
 export RUNE_WORKER_KEY
 RUNE_WORKER_KEY=$(setting RUNE_WORKER_KEY)
 RUNE_WORKER_KEY=${RUNE_WORKER_KEY:-$(secret)}
-export RUNE_MASTER_URL="http://$master_host:$master_port"
-export RUNE_WORKER_URL="http://$worker_host:$worker_port"
+# A listen-on-everything address cannot be called.
+export RUNE_MASTER_URL="http://${master_host/#0.0.0.0/127.0.0.1}:$master_port"
+export RUNE_WORKER_URL="http://${worker_host/#0.0.0.0/127.0.0.1}:$worker_port"
 
 master_key=$(setting RUNE_API_KEY)
 if [[ -z $master_key ]]; then
@@ -90,15 +91,24 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$worker" serve --host "$worker_host" --port "$worker_port" >>"$log" 2>&1 &
+(
+  if [[ -f apps/worker/.env ]]; then
+    keep=("$RUNE_MASTER_URL" "$RUNE_WORKER_URL" "$RUNE_WORKER_KEY")
+    set -a
+    . apps/worker/.env
+    set +a
+    export RUNE_MASTER_URL=${keep[0]} RUNE_WORKER_URL=${keep[1]} RUNE_WORKER_KEY=${keep[2]}
+  fi
+  exec "$worker" serve --host "$worker_host" --port "$worker_port"
+) >>"$log" 2>&1 &
 worker_pid=$!
 for ((attempt=0; attempt<120; attempt++)); do
   if curl --noproxy '*' --fail --silent --max-time 1 "$RUNE_WORKER_URL/health" >/dev/null; then
     echo "Rune Infer API: $RUNE_MASTER_URL/v1"
     echo "Worker log: $log"
     node_args=(apps/master/.output/server/index.mjs)
-    if [[ -f .env ]]; then
-      node_args=(--env-file=.env "${node_args[@]}")
+    if [[ -f apps/master/.env ]]; then
+      node_args=(--env-file=apps/master/.env "${node_args[@]}")
     fi
     export RUNE_API_KEY=$master_key RUNE_MASTER_HOST=$master_host RUNE_MASTER_PORT=$master_port
     if [[ ${TERM_PROGRAM:-} == mintty && -t 0 && -t 1 ]] && command -v winpty >/dev/null; then

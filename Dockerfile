@@ -89,7 +89,7 @@ CMD ["serve"]
 
 # Opt-in layer observer for the Request trace page. It rebuilds only the server library of
 # Unsloth's llama.cpp b13171-mix-ed41b12 prebuilt, from the exact source in that release, so
-# it fits that prebuilt and no other. See deploy/netbird/trace.yml.
+# it fits that prebuilt and no other. See rules/LLAMA-TRACE.md.
 FROM toolchain AS llama-trace-builder
 ADD --checksum=sha256:1a0cd3933661ef58aea346243071a089759544073cfc5fe56373176b3eb506f8 \
     https://github.com/unslothai/llama.cpp/releases/download/b13171-mix-ed41b12/llama.cpp-source-commit-7e35f9827dd02976a6833203aba9bc5212b21f6a.tar.gz \

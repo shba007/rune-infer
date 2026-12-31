@@ -1,0 +1,22 @@
+name: rune-infer-master
+services:
+  master:
+    build:
+      context: ../..
+      target: master-runtime
+    restart: unless-stopped
+    ports:
+      - "${RUNE_MASTER_HOST:?set it in .env, as in .env.example}:${RUNE_MASTER_PORT:?set it in .env, as in .env.example}:${RUNE_MASTER_PORT}"
+    environment:
+      RUNE_MASTER_PORT: ${RUNE_MASTER_PORT}
+      RUNE_API_KEY: ${RUNE_API_KEY}
+      RUNE_WORKER_KEY: ${RUNE_WORKER_KEY}
+      RUNE_CLIENT_IP_HEADER: ${RUNE_CLIENT_IP_HEADER:-}
+      RUNE_PRIVATE_WORKERS: ${RUNE_PRIVATE_WORKERS:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+    volumes:
+      - ${RUNE_MASTER_CONFIG_MOUNT}:/app/config:ro
+
+volumes:
+  master-config:
