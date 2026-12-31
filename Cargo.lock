@@ -2468,6 +2468,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-infer-worker"
+version = "0.28.1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "dotenvy",
+ "reqwest",
+ "rune-infer",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "windows-sys 0.59.0",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

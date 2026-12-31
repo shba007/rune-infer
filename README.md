@@ -42,25 +42,18 @@ The master routes requests to cloud providers and registered workers and serves 
 
 #### Worker
 
-Prebuilt worker binaries are available for Linux (x64, arm64), macOS (Apple Silicon), and Windows (x64, arm64).
+On a computer with a screen, install the desktop app from the
+[latest release](https://github.com/shba007/rune-infer/releases/latest):
+`rune-infer-desktop-windows-x64-setup.exe`, the Linux AppImage or the macOS app
+(Apple Silicon). It runs in the tray, and updates itself. Only the Windows app has
+been tried on a real computer.
 
-**Linux & macOS:**
+On a server, run the container: `ghcr.io/shba007/rune-infer-worker`.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/shba007/rune-infer/main/install.sh | sh
-```
-
-**Windows (PowerShell 5.1+ / 7+):**
-
-```powershell
-irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
-```
-
-The worker goes in `~/.rune` beside Kit after checksum verification. To connect it
-to a master, set `RUNE_WORKER_KEY` to the master's worker key, then run
-`rune-infer-worker worker-setup --master https://master.example.com --start-at-sign-in`
-and `rune-infer-worker worker-start` (`worker-stop` pauses). The worker opens the
-connection itself, so it works behind a router. Video input needs FFmpeg on `PATH`.
+To connect a worker to a master, enter the master's address and worker key in the
+app under Overview, or set `RUNE_MASTER_URL` and `RUNE_WORKER_KEY` for the
+container. The worker opens the connection itself, so it works behind a router.
+Video input needs FFmpeg on `PATH`.
 
 #### Master
 
@@ -75,15 +68,6 @@ The worker needs only Rust. The master is a Nuxt app and needs Bun 1.4.5 or newe
 cargo build --release --locked --bin rune-infer-worker
 bun install && bun run --cwd apps/master build
 ```
-
-#### Self-update
-
-```sh
-rune-infer-worker self-update --check
-rune-infer-worker self-update
-```
-
-The updater verifies the release checksum and executable version before replacing the worker binary. It preserves configuration and models. `--check` verifies the archive without installing it. Use `--version <release>` to select a release, then restart the worker after updating.
 
 ### 2. Start the worker and master
 
@@ -462,8 +446,9 @@ Tested with **`qwen3.8-27b`** (~13.8 GiB) and **`ternary-bonsai-2-27b-pq2-0`** (
 ```text
 rune-infer/
 ├── config/                # Default server.json and catalog.json
-├── src/
-│   ├── main.rs / lib.rs   # Entrypoints, CLI definitions, library exports
+├── crates/worker-server/  # The container's entry point: `serve` and `download`
+├── crates/rune-infer/src/ # The worker as a library; Studio uses it too
+│   ├── lib.rs             # Library exports
 │   ├── api.rs, api/       # Router, auth, handlers (chat, audio, images, etc.)
 │   ├── config.rs          # Registry schema, validation, env interpolation, budgets
 │   ├── detect.rs          # GGUF binary header parser and architecture classification
@@ -476,7 +461,7 @@ rune-infer/
 │   ├── inference/         # Subprocess lifecycle, LRU cache, VRAM tracking, engines/
 ├── apps/master/           # Master: gateway, cloud adapters and dashboard (Nuxt)
 ├── packages/ui/           # Dashboard pages and generated API types
-├── tests/                 # Rust tests, and outside tests for the master
+├── tests/gateway/         # Outside tests for the master
 ├── .cargo-husky/          # Pre-commit secret scanning and formatting hooks
 ├── xtask/                 # Rust release preparation and validation
 └── cog.toml               # Cocogitto conventional commit validation

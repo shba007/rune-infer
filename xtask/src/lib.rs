@@ -213,7 +213,7 @@ pub fn git(root: &Path, args: &[&str]) -> Result<String> {
 const APP_MANIFEST: &str = "apps/worker/src-tauri/Cargo.toml";
 const APP_LOCK: &str = "apps/worker/src-tauri/Cargo.lock";
 /// The packages in each lock file that carry the release version.
-const PACKAGES: [&str; 1] = ["rune-infer"];
+const PACKAGES: [&str; 2] = ["rune-infer", "rune-infer-worker"];
 const APP_PACKAGES: [&str; 2] = ["rune-infer", "rune-infer-desktop"];
 
 fn read_toml(path: &Path) -> Result<DocumentMut> {
@@ -222,7 +222,7 @@ fn read_toml(path: &Path) -> Result<DocumentMut> {
 
 fn write_version(root: &Path, manifest: &str, lock: &str, names: &[&str], to: &str) -> Result<()> {
     let mut cargo = read_toml(&root.join(manifest))?;
-    cargo["package"]["version"] = value(to);
+    *version_item(&mut cargo)? = value(to);
     let mut locked = read_toml(&root.join(lock))?;
     let packages = locked["package"]
         .as_array_of_tables_mut()
@@ -245,7 +245,7 @@ fn check_version(root: &Path, manifest: &str, lock: &str, names: &[&str], at: &s
     let packages = locked["package"]
         .as_array_of_tables()
         .ok_or("Missing lock packages")?;
-    if cargo["package"]["version"].as_str() != Some(at)
+    if version_of(&cargo) != Some(at)
         || !names.iter().all(|name| {
             packages
                 .iter()
@@ -255,6 +255,31 @@ fn check_version(root: &Path, manifest: &str, lock: &str, names: &[&str], at: &s
         return Err(format!("{manifest} and {lock} versions must agree with {at}").into());
     }
     Ok(())
+}
+
+/// A workspace keeps the version its crates share; the desktop app, a single package, keeps its own.
+fn version_of(manifest: &DocumentMut) -> Option<&str> {
+    manifest
+        .get("workspace")
+        .and_then(|workspace| workspace.get("package"))
+        .or_else(|| manifest.get("package"))?
+        .get("version")?
+        .as_str()
+}
+
+fn version_item(manifest: &mut DocumentMut) -> Result<&mut toml_edit::Item> {
+    // The desktop app has an empty `[workspace]` of its own, so its presence says nothing.
+    let shared = manifest
+        .get("workspace")
+        .is_some_and(|workspace| workspace.get("package").is_some());
+    let table = if shared {
+        &mut manifest["workspace"]["package"]
+    } else {
+        &mut manifest["package"]
+    };
+    table
+        .get_mut("version")
+        .ok_or_else(|| "Missing Cargo package version".into())
 }
 
 /// The file without its release version, to tell a version change from any other.
@@ -274,17 +299,15 @@ fn without_version(text: &str, lock: bool, names: &[&str]) -> Result<String> {
             }
         }
     } else {
-        doc["package"]["version"] = value("0.0.0");
+        *version_item(&mut doc)? = value("0.0.0");
     }
     Ok(doc.to_string())
 }
 
 pub fn version(root: &Path) -> Result<Version> {
-    let cargo = fs::read_to_string(root.join("Cargo.toml"))?.parse::<DocumentMut>()?;
+    let cargo = read_toml(&root.join("Cargo.toml"))?;
     Ok(Version::parse(
-        cargo["package"]["version"]
-            .as_str()
-            .ok_or("Missing Cargo package version")?,
+        version_of(&cargo).ok_or("Missing Cargo package version")?,
     )?)
 }
 
@@ -525,7 +548,10 @@ pub fn ci_required(root: &Path, before: &str) -> Result<bool> {
         .lines()
         .partition(|p| [APP_MANIFEST, APP_LOCK].contains(p));
     for path in app {
-        let before = git(root, &["show", &format!("{before}:{path}")])?;
+        // A file that did not exist before is a source change.
+        let Ok(before) = git(root, &["show", &format!("{before}:{path}")]) else {
+            return Ok(true);
+        };
         let after = fs::read_to_string(root.join(path))?;
         let lock = path == APP_LOCK;
         if without_version(&before, lock, &APP_PACKAGES)?

@@ -10,7 +10,7 @@ read-only previews are used locally.
 ## Pipeline and owner actions
 
 1. Owner pushes reviewed semantic commits to develop. Rust CI runs Linux/Windows
-   build/tests/Clippy/format, including bootstrap and Docker Compose acceptance. Only
+   build/tests/Clippy/format, including Docker Compose acceptance. Only
    develop pushes trigger integration/preparation, including merge/release commits.
    PR events and release-branch pushes do not duplicate the pipeline. A lightweight
    Rust classification job skips the full matrix/preparation for validated release
@@ -48,12 +48,12 @@ read-only previews are used locally.
    using the exact prepared section as the body. Release creation triggers the
    existing release.published artifact workflow. Each artifact job checks out the
    release tag and validates the event tag/body with the same note extractor before
-   uploading archives, checksums and bootstrap installers. Existing assets/tags
+   uploading the app, its signatures and checksums. Existing assets/tags
    are never replaced. Owner verifies actual event delivery and downloads.
 
 ## Desktop app
 
-The same release carries the desktop app beside the command-line archives:
+A release carries the desktop app:
 `rune-infer-desktop-windows-x64-setup.exe`,
 `rune-infer-desktop-linux-x64.AppImage` and
 `rune-infer-desktop-macos-arm64.app.tar.gz`, each with its signature and checksum,
@@ -72,7 +72,7 @@ bun run --cwd apps/worker tauri signer generate -w "$HOME\.tauri\rune-infer.key"
 In the repository's Actions settings add the secrets `TAURI_SIGNING_PRIVATE_KEY`
 (the private key file's content) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, and the
 variable `TAURI_UPDATER_PUBKEY` (the `.pub` file's content). Without them the app
-jobs fail and the archives are published as before.
+jobs fail and the release carries only the container images.
 
 `xtask` writes the version into `apps/worker/src-tauri` as well.
 
@@ -163,8 +163,7 @@ through develop/preparation/promotion rather than assuming an old rerun uses it.
 
 ## Scope and remaining tooling
 
-Bootstrap install.sh/install.ps1 stay usable without a Rust SDK; runtime home
-resolution is in Rust. Optional Python live-model helpers remain outside
+Runtime home resolution is in Rust. Optional Python live-model helpers remain outside
 CI release generation. They are not duplicate
 version/changelog generators. Infer stays an HTTP inference server with a web dashboard;
 Screen Insight remains Studio orchestration. No model/modality scope expanded.
@@ -172,6 +171,5 @@ Screen Insight remains Studio orchestration. No model/modality scope expanded.
 Tests cover package-calculated pre/post-1.0 versions, all semantic types, exclusions,
 linked/grouped output, repeat preparation, historical preservation, synchronized
 manifests, exact artifact notes, no-pending versus invalid pending and title-free
-eligibility. Windows/Git Bash bootstrap and Rust workspace tests cover
-current home selection, bootstrap conflicts and preservation of Kit data.
-Deploy builds and smoke-tests the master and worker images on Linux AMD64 and ARM64. After both builds succeed, GHCR serves multi-platform release tags for `ghcr.io/shba007/rune-infer-master` and `ghcr.io/shba007/rune-infer-worker`. GitHub releases carry the native installers and binary archives.
+eligibility. Rust workspace tests cover home selection.
+Deploy builds and smoke-tests the master and worker images on Linux AMD64 and ARM64. After both builds succeed, GHCR serves multi-platform release tags for `ghcr.io/shba007/rune-infer-master` and `ghcr.io/shba007/rune-infer-worker`. GitHub releases carry the desktop app.

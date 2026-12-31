@@ -20,98 +20,7 @@ env:
   VERSION: ${{ github.ref_name }}
 
 jobs:
-  build-worker:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: 'macos-latest'
-            name: macos-arm64
-            target: aarch64-apple-darwin
-            ext: ''
-
-          - platform: 'ubuntu-latest'
-            name: linux-x64
-            target: x86_64-unknown-linux-gnu
-            ext: ''
-
-          # Native arm64 runners (free for public repositories).
-          - platform: 'ubuntu-24.04-arm'
-            name: linux-arm64
-            target: aarch64-unknown-linux-gnu
-            ext: ''
-
-          - platform: 'windows-latest'
-            name: windows-x64
-            target: x86_64-pc-windows-msvc
-            ext: '.exe'
-
-          # Newest target: a failure here must not block the other platforms.
-          - platform: 'windows-11-arm'
-            name: windows-arm64
-            target: aarch64-pc-windows-msvc
-            ext: '.exe'
-            experimental: true
-
-    continue-on-error: ${{ matrix.experimental || false }}
-    runs-on: ${{ matrix.platform }}
-
-    steps:
-      - name: 📥 Checkout Repo
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          ref: ${{ github.event.release.tag_name }}
-          persist-credentials: false
-
-      - name: 🦀 Setup Rust Toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-
-      - name: ⚡ Cache Cargo Dependencies & Target
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: ${{ matrix.target }}
-
-      - name: ⚙️ Build Artifact
-        run: cargo build --release --locked --target ${{ matrix.target }} --bin rune-infer-worker
-
-      - name: Verify release tag and exact prepared body
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
-
-      - name: 📦 Package (archive + SHA-256)
-        shell: bash
-        env:
-          TARGET: ${{ matrix.target }}
-          PLATFORM: ${{ matrix.name }}
-          EXT: ${{ matrix.ext }}
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          SRC="target/${TARGET}/release"
-          BIN_NAME=rune-infer-worker
-          NAME="${BIN_NAME}-${PLATFORM}"
-          if [ "$EXT" = ".exe" ]; then
-            ARCHIVE="${NAME}.zip"
-            pwsh -NoProfile -Command "Compress-Archive -Path '$SRC/${BIN_NAME}.exe' -DestinationPath 'dist/$ARCHIVE'"
-          else
-            ARCHIVE="${NAME}.tar.gz"
-            tar -C "$SRC" -czf "dist/$ARCHIVE" "${BIN_NAME}"
-          fi
-          (cd dist && (sha256sum "$ARCHIVE" 2>/dev/null || shasum -a 256 "$ARCHIVE") > "$ARCHIVE.sha256")
-          ls -l dist
-
-      - name: ⬆️ Upload release assets
-        uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: dist/*
-          file_glob: true
-          overwrite: false
-          tag: ${{ env.VERSION }}
-
-  # The desktop app, published beside the command-line archives.
+  # The desktop app.
   build-app:
     strategy:
       fail-fast: false
@@ -170,7 +79,7 @@ jobs:
           jq -n --arg key "$UPDATER_PUBKEY" --arg url "https://github.com/$REPO/releases/latest/download/latest.json" \
             '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $key, endpoints: [$url]}}}' \
             > apps/worker/updater.json
-          bun run --cwd apps/worker desktop:build --config ../updater.json
+          bun run --cwd apps/worker desktop:build --config updater.json
       - name: Name the files for the release
         shell: bash
         env:
@@ -215,25 +124,6 @@ jobs:
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
           file: latest.json
-          overwrite: false
-          tag: ${{ env.VERSION }}
-
-  # Make the installers available from the release itself, too.
-  upload-installers:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ github.event.release.tag_name }}
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify release tag and exact prepared body
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
-      - uses: svenstaro/upload-release-action@v2
-        with:
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          file: install.*
-          file_glob: true
           overwrite: false
           tag: ${{ env.VERSION }}
 

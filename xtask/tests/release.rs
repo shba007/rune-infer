@@ -220,16 +220,16 @@ fn apply_synchronizes_release_files_and_event_notes_exactly() {
     let root = temp.path();
     fs::write(
         root.join("Cargo.toml"),
-        "[package]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n",
+        "[workspace.package]\nversion=\"0.7.0\"\n",
     )
     .unwrap();
-    fs::write(root.join("Cargo.lock"),"version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"unrelated\"\nversion=\"1.2.3\"\n").unwrap();
+    fs::write(root.join("Cargo.lock"),"version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"rune-infer-worker\"\nversion=\"0.7.0\"\n[[package]]\nname=\"unrelated\"\nversion=\"1.2.3\"\n").unwrap();
     fs::write(root.join("keep.txt"), "owner data").unwrap();
     let app = root.join("apps/worker/src-tauri");
     fs::create_dir_all(&app).unwrap();
     fs::write(
         app.join("Cargo.toml"),
-        "[package]\nname=\"rune-infer-desktop\"\nversion=\"0.7.0\"\n",
+        "[package]\nname=\"rune-infer-desktop\"\nversion=\"0.7.0\"\n[workspace]\n",
     )
     .unwrap();
     fs::write(app.join("Cargo.lock"), "version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"rune-infer-desktop\"\nversion=\"0.7.0\"\n").unwrap();
@@ -281,7 +281,7 @@ fn apply_synchronizes_release_files_and_event_notes_exactly() {
     );
     fs::write(
         root.join("Cargo.toml"),
-        "[package]\nname=\"rune-infer\"\nversion=\"invalid-version\"\n",
+        "[workspace.package]\nversion=\"invalid-version\"\n",
     )
     .unwrap();
     assert!(validate_versions(root).is_err());
@@ -319,8 +319,7 @@ fn prepared_note_receipt_rejects_post_preparation_changes() {
 
 #[test]
 fn release_merge_classifier_never_skips_source_or_dependency_changes() {
-    let manifest =
-        "[package]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[dependencies]\nserde=\"1\"\n";
+    let manifest = "[workspace.package]\nversion=\"0.7.0\"\n[dependencies]\nserde=\"1\"\n";
     let lock = "version=4\n[[package]]\nname=\"rune-infer\"\nversion=\"0.7.0\"\n[[package]]\nname=\"serde\"\nversion=\"1.0.0\"\n";
     let next_manifest = manifest.replace("0.7.0", "0.8.0");
     let next_lock = lock.replace("0.7.0", "0.8.0");

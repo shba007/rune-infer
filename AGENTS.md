@@ -106,7 +106,8 @@ Cargo workspace, neither of which is how the project turned out.)
 
 ## 3. Architecture (as built)
 
-The worker is the Rust crate `rune-infer` (`src/lib.rs` + `src/main.rs`), an axum
+The worker is the Rust crate `rune-infer` (`crates/rune-infer`; module paths below are
+under its `src/`), with the container's entry point in `crates/worker-server`. It is an axum
 HTTP server. The master is TypeScript in `apps/master`, run by Node.
 
 ```
@@ -117,7 +118,7 @@ HTTP server. The master is TypeScript in `apps/master`, run by Node.
             anthropic / google / openai-style  worker (called at its address,
             rate limit, queue, retries         or through the tunnel it opens)
 
- worker: clap CLI (main.rs) ── config.rs (server.json, catalog.json, {{ENV}})
+ worker: entry point (worker-server, or the desktop app) ── config.rs (server.json, catalog.json, {{ENV}})
            │
          axum router (api.rs) ── Bearer / x-api-key, the /v1/* endpoints
            │
@@ -145,7 +146,7 @@ Key modules:
   sniffing, local model discovery, cloud provider presets + key validation,
   config/`.env` merge-writing.
 - `web.rs` — a worker's own pages (`RUNE_WORKER_UI_DIR`, built from `apps/worker`): sign-in with the worker key, a cookie that opens only the model list and `/v1/management`, and the log kept in memory. It stays outside the API's CORS layer.
-- `host.rs` and `apps/worker/src-tauri` — the desktop app (cycle 9): the worker inside a Tauri window and tray, with its pages calling the app instead of the network. It is its own Cargo workspace. The worker's command line stays until cycle 10, because the installers call it.
+- `host.rs` and `apps/worker/src-tauri` — the desktop app (cycle 9): the worker inside a Tauri window and tray, with its pages calling the app instead of the network. It is its own Cargo workspace. The container's entry point keeps `serve` and `download`.
 - `apps/master` — the master: `server/gateway` holds routing, cloud adapters, sessions, history and the worker tunnel; `packages/ui` holds the dashboard: Overview (live hardware and generation speed), API (request history), Workers, Engines, Models (with the files on disk) and Logs, in that order and without keyboard shortcuts (decided 2026-12-28). `src/resources.rs` measures the worker's machine while Overview is open and is read through `/v1/management/resources`. API types come from Rust through `ts-rs` into `packages/ui/src/generated`. Keep build output out of Git.
 - `config.rs` — `ModelRegistry`, `ModelConfig`, `Modality`, `ProviderType`,
   validation, capability resolution, token budgets. `{{VAR}}` placeholders are
@@ -392,20 +393,15 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
 - `rune-infer-worker serve` is headless. Its `download [id]` command lists
   installable models or installs reviewed weights and registers the selected
   model. Worker management owns the engine and model state.
-- The worker initializes its config with `setup` and binds to loopback by
+- The worker writes its default config on first start and binds to loopback by
   default. The master dashboard sends install, progress and
   cancellation requests to an active registered worker using its credential.
-- Releases also carry the signed desktop app and `latest.json`, which installed
-  apps update from (`docs/RELEASING.md`). The command-line archives and installers
-  stay until a release with both has been checked (migration cycle 11).
-- Releases package the worker as `rune-infer-worker-{platform}.zip` or `.tar.gz`
-  with a `.sha256` companion, and both roles as container images. The installers
-  install the worker only. Worker self-update validates that archive,
-  updates the invoked binary, and preserves configuration and Kit files.
-- Known gaps: release binaries are unsigned (SmartScreen/Gatekeeper warn); no
-  uninstall script. `windows-arm64` is built `continue-on-error` (newest
-  target; `install.ps1` falls back to the x64 build under emulation if it is
-  missing). arm64 builds use GitHub's native arm runners, which are free only
+- Releases carry the signed desktop app and `latest.json`, which installed apps
+  update from (`docs/RELEASING.md`), and both roles as container images. There
+  are no command-line archives, install scripts or `self-update` (removed in
+  migration cycle 11).
+- Known gaps: the app is not code-signed (SmartScreen/Gatekeeper warn), and its
+  Linux and macOS builds have not been tried. arm64 images use GitHub's native arm runners, which are free only
   for public repositories. The runtime engine downloaders are arch-aware on
   the main path, but several offline fallbacks (llama-server, sd-server,
   crispasr, nemo-speech) still assume x64 on Linux/Windows - verify before
@@ -422,7 +418,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
    upstream engines allow.
 3. **Gateway features** — usage/cost tracking and metrics, caching/request
    dedupe; extend existing remote rate limiting and retries.
-4. **Packaging & distribution** — native installers cover the worker and GHCR images cover both roles. Remaining work includes code signing and more deployment options.
+4. **Packaging & distribution** — the desktop app and GHCR images cover the worker; a GHCR image covers the master. Remaining work includes code signing and more deployment options.
 5. **Per-request LoRA** and **multi-model concurrency + idle unload**
    (`max_loaded_models > 1`; LRU exists, idle unload and LoRA do not).
 6. **Config hot-reload** and config file splitting.
@@ -443,7 +439,7 @@ Deferred: per-model request concurrency / parallel slots.
 - Agents must never author or edit CHANGELOG entries. CI uses pinned Cocogitto for semantic parsing, version calculation and Cocogitto rendering; only fixture/dry-run output is allowed locally. Below 1.0, breaking changes advance minor; features advance minor and maintenance advances patch. Every main push validates metadata and either publishes an unpublished prepared release, succeeds with an explicit no-pending result, or fails on invalid pending metadata.
 - All valid semantic commit types may prepare releases; exclude routine release/autoformat bookkeeping, invalid commits, internal planning identifiers and placeholders. Preserve published history. Publication extracts the exact prepared version section, never new Git-history prose. One preparation PR is reused, with ci(release): update version as commit/title; .release/prepared.json prevents loops. Normal source merges still receive tests. A validated preparation merge that changes only generated release metadata skips duplicate build/test/preparation; source or dependency changes never qualify.
 - Owner merges the preparation PR into develop (merge or squash), then promotes develop to main using a MERGE COMMIT preserving ancestry; no special merge title is required. Merging into develop alone does not publish. See docs/RELEASING.md for validation, tokens, PR events and artifact delivery.
-- Prefer Rust for new repository-owned release utilities and validation. Keep shell/PowerShell bootstrap installers usable without Rust; optional demo/visual tooling is outside this focused change.
+- Prefer Rust for new repository-owned release utilities and validation. Optional demo/visual tooling is outside this focused change.
 - Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
 - **Ask before adding new features or new dependencies/libraries.**

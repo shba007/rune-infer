@@ -31,7 +31,7 @@ temp/playground/       not a workspace member
 
 Rust is then only the worker, so the earlier three-way split of the Rust code is not needed. Master and worker share the API types and the Vue components, and nothing else.
 
-`config/`, `registry/` and the installers stay at the root because released versions download them by address.
+`config/` and `registry/` stay at the root because released versions download them by address.
 
 ## How the cloud master reaches a worker
 
@@ -102,7 +102,7 @@ Built in cycle 6. A worker behind a router opens the connection itself, so the P
 | 8 (done) | `apps/worker` interface, served by the container | — | The Docker GPU worker can be managed in a browser |
 | 9 | Tauri desktop app | Moved to 10, with the installers that call them | Install, chat, image, ONNX, LiteRT, pause, quit and update work on Windows |
 | 10 | Signed app releases beside the old archives | — | An old install and a clean PC both reach the new version |
-| 11 | Final folders | Old installers, worker commands, sign-in startup code, self-update | All checks pass |
+| 11 (done) | Final folders | Old installers, worker commands, sign-in startup code, self-update | All checks pass |
 
 Since cycle 7 the Nuxt master is the only one. Release cycles 6 and 7 together, because cycle 6 removed the invitation pool that the Rust master had.
 

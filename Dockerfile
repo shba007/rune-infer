@@ -35,18 +35,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 FROM toolchain AS build-base
 
-COPY Cargo.toml Cargo.lock build.rs ./
+COPY Cargo.toml Cargo.lock ./
 COPY config ./config
 COPY registry ./registry
 COPY public/icons/models ./public/icons/models
-COPY src ./src
-COPY benches ./benches
-COPY tests/fixtures/audio/speech-test.wav ./tests/fixtures/audio/speech-test.wav
+COPY crates ./crates
 
 FROM build-base AS worker-builder
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/build/target,sharing=locked \
-    cargo clean --release -p rune-infer \
+    cargo clean --release -p rune-infer -p rune-infer-worker \
     && CARGO_PROFILE_RELEASE_OPT_LEVEL=s \
     cargo build --locked --release --jobs 2 --bin rune-infer-worker \
     && cp target/release/rune-infer-worker /tmp/rune-infer-worker

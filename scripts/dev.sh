@@ -72,7 +72,7 @@ if [[ -z $master_key ]]; then
 fi
 export RUNE_MASTER_HOME=${RUNE_MASTER_HOME:-$PWD/target/dev-master}
 mkdir -p -- "$RUNE_MASTER_HOME"
-"$worker" setup
+
 
 log=target/dev-worker.log
 mkdir -p -- "$(dirname -- "$log")"
