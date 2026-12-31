@@ -2420,7 +2420,7 @@ dependencies = [
 
 [[package]]
 name = "rune-infer"
-version = "0.29.1"
+version = "0.30.0"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "rune-infer-worker"
-version = "0.29.1"
+version = "0.30.0"
 dependencies = [
  "anyhow",
  "clap",
