@@ -9,6 +9,7 @@
     "dev": "nuxt dev",
     "build": "nuxt build",
     "start": "node .output/server/index.mjs",
+    "test": "vitest run",
     "check": "tsc --noEmit -p .nuxt/tsconfig.server.json && vue-tsc --noEmit -p .nuxt/tsconfig.app.json"
   },
   "dependencies": {
@@ -21,10 +22,21 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@iconify-json/lucide": "^1.2.171",
+    "@nuxt/a11y": "^1.0.0-alpha.1",
+    "@nuxt/fonts": "^1.2.2",
+    "@nuxt/hints": "^1.1.7",
+    "@nuxt/icon": "^2.6.5",
+    "@nuxt/image": "^2.2.1",
+    "@nuxt/test-utils": "^4.5.0",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
+    "@vite-pwa/nuxt": "^2.0.5",
+    "@vue/test-utils": "^2.6.0",
+    "happy-dom": "^21.0.4",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",
+    "vitest": "^5.1.2",
     "vue-tsc": "catalog:"
   },
   "engines": {

@@ -49,9 +49,7 @@ const now = computed(() => {
       :aria-valuenow="now.share == null ? undefined : Math.floor(now.share)">
       <i :style="{ width: `${now.share ?? 0}%` }"></i>
     </div>
-    <p
-      class="flex flex-wrap justify-between gap-x-4 text-[12px] tabular-nums"
-      :class="!known || job.error ? 'err' : 'dim'">
+    <p class="flex flex-wrap justify-between gap-x-4 text-xs tabular-nums" :class="!known || job.error ? 'err' : 'dim'">
       <span v-if="!known">This worker is not registered right now.</span>
       <span v-else-if="job.error">Cannot read its progress: {{ job.error }}</span>
       <template v-else>

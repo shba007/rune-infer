@@ -35,6 +35,7 @@ jobs:
           bun run lint
           bun test ./packages/ui/test ./apps/master/test ./scripts/release.test.mjs
           bun run --cwd apps/master build
+          bun run --cwd apps/master test
           bun run --cwd apps/worker build
       - name: Test the master from the outside
         run: bun test ./tests/gateway

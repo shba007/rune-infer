@@ -18,9 +18,14 @@ export type IconName = keyof typeof shapes
 </script>
 
 <script setup lang="ts">
+import { inject } from 'vue'
+import { partsKey } from '../parts'
+
 defineProps<{ name: IconName }>()
+const { icon } = inject(partsKey, {})
 </script>
 
 <template>
-  <svg viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path :d="shapes[name]" /></svg>
+  <component :is="icon" v-if="icon" :name="name" class="glyph" aria-hidden="true" />
+  <svg v-else viewBox="0 0 24 24" class="glyph" aria-hidden="true"><path :d="shapes[name]" /></svg>
 </template>

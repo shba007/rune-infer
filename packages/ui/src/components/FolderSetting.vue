@@ -92,7 +92,7 @@ onMounted(() => run(() => client.call(PATH)))
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div class="min-w-0 flex-1">
         <h2>{{ label }}</h2>
-        <p v-if="folder" class="mono dim text-[12px] break-all">{{ folder.path }}</p>
+        <p v-if="folder" class="mono dim text-xs break-all">{{ folder.path }}</p>
       </div>
       <button v-if="folder && which === 'models'" type="button" :disabled="busy" @click="scan">Find models</button>
       <template v-if="folder && !folder.fixed">
@@ -101,16 +101,18 @@ onMounted(() => run(() => client.call(PATH)))
         <button v-if="folder.custom" type="button" class="link" :disabled="busy" @click="save('')">Use default</button>
       </template>
     </div>
-    <p v-if="folder" class="dim pt-2 text-[12px]">
+    <p v-if="folder" class="dim pt-2 text-xs">
       {{ folder.fixed ? 'Set when the worker was started (--engines-dir or RUNE_ENGINES_DIR).' : effect }}
     </p>
     <form v-if="editing" class="flex flex-wrap gap-2 pt-2" @submit.prevent="save(typed)">
       <input v-model="typed" class="min-w-0 flex-1" type="text" :aria-label="`${label} path`" required />
       <button type="submit" class="primary" :disabled="busy">Save</button>
     </form>
-    <p v-if="found !== undefined" class="dim pt-2 text-[12px]" role="status">
-      {{ found ? `Checking ${plural(found, 'model')} before listing them.` : 'No new models were found in this folder.' }}
+    <p v-if="found !== undefined" class="dim pt-2 text-xs" role="status">
+      {{
+        found ? `Checking ${plural(found, 'model')} before listing them.` : 'No new models were found in this folder.'
+      }}
     </p>
-    <p v-if="problem" class="err pt-2 text-[12px]" role="alert">{{ problem }}</p>
+    <p v-if="problem" class="err pt-2 text-xs" role="alert">{{ problem }}</p>
   </section>
 </template>

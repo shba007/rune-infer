@@ -381,17 +381,17 @@ canvas.dragging {
     0 0 3px #000;
 }
 .tag strong {
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 .tag span {
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
   color: var(--muted);
 }
 .tag.small strong {
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
   font-weight: 550;
   letter-spacing: 0;
   text-transform: none;
@@ -402,7 +402,7 @@ canvas.dragging {
   max-width: 180px;
   padding: 4px 9px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
   pointer-events: none;
   background: #333;
 }

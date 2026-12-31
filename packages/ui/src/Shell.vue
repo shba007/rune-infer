@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, provide, ref, watch } from 'vue'
+import { computed, inject, provide, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
+import logo from '../../../public/logo.svg?url'
 import { useClient } from './client'
+import { partsKey } from './parts'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import Icon, { type IconName } from './components/Icon.vue'
 import TransferCard from './components/TransferCard.vue'
@@ -9,6 +11,7 @@ import { createDashboard, dashboardKey } from './dashboard'
 import { host } from './format'
 
 const client = useClient()
+const { image = 'img' } = inject(partsKey, {})
 const rune = createDashboard(client)
 provide(dashboardKey, rune)
 
@@ -44,16 +47,15 @@ async function signOut() {
 <template>
   <div class="shell" @keydown.esc="menu = false">
     <div class="topbar">
-      <div class="brand">Rune Infer</div>
+      <div class="brand"><component :is="image" :src="logo" alt="" />Rune Infer</div>
       <button type="button" :aria-expanded="menu" aria-controls="sidebar" @click="menu = !menu">Menu</button>
     </div>
     <button v-if="menu" type="button" class="scrim" aria-label="Close menu" @click="menu = false"></button>
     <aside id="sidebar" class="sidebar" :class="{ open: menu }">
       <div class="brand">
+        <component :is="image" :src="logo" alt="" />
         Rune Infer
-        <span class="dim text-[12px] font-normal tracking-normal">{{
-          rune.data && `v${rune.data.server.version}`
-        }}</span>
+        <span class="dim text-xs font-normal tracking-normal">{{ rune.data && `v${rune.data.server.version}` }}</span>
       </div>
       <nav aria-label="Dashboard">
         <RouterLink
@@ -67,7 +69,7 @@ async function signOut() {
         </RouterLink>
       </nav>
       <div class="sidebar-foot">
-        <label v-if="client.kind === 'master'" class="dim px-2.5 text-[12px]" for="worker-select">Worker</label>
+        <label v-if="client.kind === 'master'" class="dim px-2.5 text-xs" for="worker-select">Worker</label>
         <select
           v-if="client.kind === 'master'"
           id="worker-select"
@@ -83,7 +85,7 @@ async function signOut() {
             {{ host(rune.worker) }} (not registered)
           </option>
         </select>
-        <div v-if="!client.app" class="flex justify-end px-2.5 pt-1 text-[12px]">
+        <div v-if="!client.app" class="flex justify-end px-2.5 pt-1 text-xs">
           <button type="button" class="link" @click="signOut">Sign out</button>
         </div>
       </div>

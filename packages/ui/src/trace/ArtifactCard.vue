@@ -51,7 +51,7 @@ const marked = computed(() => overlay?.toDataURL())
   <div class="part scroll-mt-16" :class="{ focused }" :data-artifact="item.id">
     <h3 class="flex items-center justify-between gap-2">
       {{ item.title }}
-      <span class="dim text-[12px] font-normal tracking-wider uppercase">{{ item.role }}</span>
+      <span class="dim text-xs font-normal tracking-wider uppercase">{{ item.role }}</span>
     </h3>
     <p v-if="item.kind === 'text'" class="max-h-[420px] overflow-auto break-words whitespace-pre-wrap">
       {{ item.text.slice(0, 20_000) }}
@@ -159,7 +159,7 @@ const marked = computed(() => overlay?.toDataURL())
   grid-template-columns: minmax(70px, 40%) minmax(0, 1fr) auto;
   gap: 10px;
   align-items: center;
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
 }
 .score > span {
   overflow: hidden;

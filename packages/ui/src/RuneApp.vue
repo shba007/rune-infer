@@ -2,10 +2,12 @@
 import { onMounted, provide, ref } from 'vue'
 import { type Client, clientKey } from './client'
 import SignIn from './components/SignIn.vue'
+import { type Parts, partsKey } from './parts'
 import Shell from './Shell.vue'
 
-const { client } = defineProps<{ client: Client }>()
+const { client, parts = {} } = defineProps<{ client: Client; parts?: Parts }>()
 provide(clientKey, client)
+provide(partsKey, parts)
 
 const state = ref<'checking' | 'out' | 'in'>('checking')
 

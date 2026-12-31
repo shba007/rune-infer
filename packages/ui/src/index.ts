@@ -1,4 +1,5 @@
 export { type Call, type Client, httpClient } from './client'
+export type { Parts } from './parts'
 export { default as RuneApp } from './RuneApp.vue'
 export { routes, scrollBehavior } from './routes'
 export { workerClient } from './worker'

@@ -68,7 +68,7 @@ const traffic = computed(() =>
         <h2>CPU</h2>
       </header>
       <div class="big">{{ fixed(last?.cpu, '%') }}</div>
-      <p v-if="processor" class="dim text-[12px]">{{ processor }}</p>
+      <p v-if="processor" class="dim text-xs">{{ processor }}</p>
       <div class="threads" aria-hidden="true">
         <span v-for="(load, index) in resources?.threads" :key="index" :title="fixed(load, '%')">
           <i :style="{ height: `${load}%` }"></i>
@@ -77,7 +77,7 @@ const traffic = computed(() =>
       <p class="pair"><span>Infer and its engines</span><b>{{ fixed(last?.own_cpu, '% of the machine', 1) }}</b></p>
       <div class="bleed">
         <TimeChart
-          :series="[{ points: line((sample) => sample.cpu), color: 'var(--good)', fill: true }]"
+          :series="[{ points: line((sample) => sample.cpu), color: 'var(--accent)', fill: true }]"
           :from="from"
           :to="to"
           :max="100" />
@@ -91,7 +91,7 @@ const traffic = computed(() =>
         <span>{{ fixed(share(last?.memory_used, last?.memory_total), '% used') }}</span>
       </header>
       <div class="big">{{ bytes(last?.memory_used) }} <small>/ {{ bytes(last?.memory_total) }}</small></div>
-      <p v-if="last?.memory_total" class="dim text-[12px]">
+      <p v-if="last?.memory_total" class="dim text-xs">
         {{ bytes(last.memory_total - (last.memory_used ?? 0)) }} available
       </p>
       <div class="track mt-1">
@@ -99,7 +99,7 @@ const traffic = computed(() =>
         <i :style="{ ...width(others, last?.memory_total), background: 'var(--info)' }"></i>
       </div>
       <p class="pair">
-        <span><b class="square bg-(--good)"></b> Infer {{ bytes(last?.own_memory) }}</span>
+        <span><b class="square bg-(--accent)"></b> Infer {{ bytes(last?.own_memory) }}</span>
         <span><b class="square bg-(--info)"></b> Other {{ bytes(others) }}</span>
       </p>
       <template v-if="last?.swap_total">
@@ -131,7 +131,7 @@ const traffic = computed(() =>
       </header>
       <template v-if="gpu">
         <div class="big">{{ fixed(gpu.load, '%') }} <small>load</small></div>
-        <p class="dim text-[12px]">{{ gpu.name }}</p>
+        <p class="dim text-xs">{{ gpu.name }}</p>
         <p class="pair">
           <span>{{ heat }}</span>
           <span v-if="energy > 0">{{ fixed(energy, ' Wh', energy < 10 ? 2 : 1) }} in {{ minutes }}m</span>
@@ -156,7 +156,7 @@ const traffic = computed(() =>
             :max="100" />
         </div>
       </template>
-      <p v-else class="dim text-[12px]">
+      <p v-else class="dim text-xs">
         {{ last ? 'No NVIDIA GPU answered on this worker.' : 'Waiting for the first reading.' }}
       </p>
     </section>
@@ -177,7 +177,7 @@ const traffic = computed(() =>
         </div>
       </template>
       <template v-for="{ name, rates, series, max } in traffic" :key="name">
-        <h3 class="mt-1.5 text-[12px] font-semibold">{{ name }}</h3>
+        <h3 class="mt-1.5 text-xs font-semibold">{{ name }}</h3>
         <dl class="rates">
           <div v-for="rate in rates" :key="rate.name">
             <dt><i class="square" :style="{ background: rate.color }"></i>{{ rate.name }}</dt>

@@ -39,7 +39,7 @@ function open(event: MouseEvent, row: RequestRecord) {
           <td role="rowheader" class="w-full max-w-0">
             <RouterLink :to="at(row)" draggable="false">
               <i class="dot mr-2" :class="briefOutcome(row).tone"></i>{{ briefOutcome(row).label }}
-              <span class="mono dim block truncate text-[12px]">{{ row.model || row.endpoint }}</span>
+              <span class="mono dim block truncate text-xs">{{ row.model || row.endpoint }}</span>
             </RouterLink>
           </td>
           <td class="end minor">{{ number(row.prompt_tokens || null) }}</td>
@@ -51,6 +51,6 @@ function open(event: MouseEvent, row: RequestRecord) {
         </tr>
       </tbody>
     </table>
-    <p v-else class="dim px-5 pb-3 text-[12px]">No requests yet. Point an OpenAI or Anthropic client at this master.</p>
+    <p v-else class="dim px-5 pb-3 text-xs">No requests yet. Point an OpenAI or Anthropic client at this master.</p>
   </section>
 </template>

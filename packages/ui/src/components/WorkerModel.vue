@@ -16,10 +16,10 @@ const live = computed(() => rune.data?.models.some((model) => model.id === id &&
   <li>
     <ModelLogo :model="id" />
     <span class="min-w-0 break-all">
-      {{ id }}<small v-if="failure" class="err block text-[12px]">{{ failure }}</small>
+      {{ id }}<small v-if="failure" class="err block text-xs">{{ failure }}</small>
     </span>
     <span v-if="doing" class="info whitespace-nowrap" role="status">{{ doing }}…</span>
-    <span v-else-if="live && !loaded" class="dim text-right text-[12px]">Live sessions only</span>
+    <span v-else-if="live && !loaded" class="dim text-right text-xs">Live sessions only</span>
     <button
       v-else
       type="button"

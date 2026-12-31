@@ -16,7 +16,7 @@ defineProps<{ text: string; probability: number; first: boolean }>()
   grid-template-columns: minmax(60px, 140px) minmax(0, 1fr) 52px;
   gap: 10px;
   align-items: center;
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
 }
 .bar code {
   overflow: hidden;

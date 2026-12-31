@@ -57,7 +57,7 @@ const facts = computed(() => {
 <template>
   <div>
     <h2><ModelLogo :model="m.id" />{{ m.name }}</h2>
-    <p v-if="m.name !== m.id" class="mono dim mt-1 text-[12px] break-all">{{ m.id }}</p>
+    <p v-if="m.name !== m.id" class="mono dim mt-1 text-xs break-all">{{ m.id }}</p>
   </div>
   <p :class="standing.cls"><i class="dot mr-2" :class="standing.tone"></i>{{ standing.text }}</p>
   <p v-if="waited" class="dim">{{ waited }}</p>
@@ -66,7 +66,7 @@ const facts = computed(() => {
     <p :class="{ warn: standing.kind === 'broken' }">{{ explain(m.blocker) }}</p>
     <details v-if="explain(m.blocker) !== m.blocker" class="dim">
       <summary>Technical detail</summary>
-      <p class="mono mt-1.5 text-[12px] break-words">{{ m.blocker }}</p>
+      <p class="mono mt-1.5 text-xs break-words">{{ m.blocker }}</p>
     </details>
   </template>
   <template v-if="rune.worker && rune.ready && m.locality !== 'cloud'">

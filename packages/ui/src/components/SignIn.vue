@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref, useTemplateRef } from 'vue'
+import { inject, onMounted, ref, useTemplateRef } from 'vue'
+import logo from '../../../../public/logo.svg?url'
+import { partsKey } from '../parts'
 
 const { signIn, kind } = defineProps<{
   signIn: (key: string, remember: boolean) => Promise<void>
   kind: 'master' | 'worker'
 }>()
 
+const { image = 'img' } = inject(partsKey, {})
 const field = useTemplateRef('field')
 const remember = ref(false)
 const busy = ref(false)
@@ -32,11 +35,11 @@ async function submit() {
 <template>
   <main class="modal-backdrop">
     <form class="modal" @submit.prevent="submit">
+      <component :is="image" :src="logo" alt="" class="h-14 w-14" />
       <h1>Sign in to Rune Infer</h1>
       <p class="dim">
         Use the key set as
-        <span class="mono">{{ kind === 'worker' ? 'RUNE_WORKER_KEY' : 'RUNE_MASTER_KEY' }}</span> on the
-        {{ kind }}.
+        <span class="mono">{{ kind === 'worker' ? 'RUNE_WORKER_KEY' : 'RUNE_MASTER_KEY' }}</span> on the {{ kind }}.
       </p>
       <input
         ref="field"
@@ -46,7 +49,7 @@ async function submit() {
         :aria-describedby="problem ? 'sign-in-problem' : undefined"
         autocomplete="current-password"
         required />
-      <label class="check dim flex min-h-6 items-center gap-2 text-[12px]">
+      <label class="check dim flex min-h-6 items-center gap-2 text-xs">
         <input v-model="remember" type="checkbox" /> Remember in this browser
       </label>
       <div v-if="problem" id="sign-in-problem" class="err" role="alert">{{ problem }}</div>

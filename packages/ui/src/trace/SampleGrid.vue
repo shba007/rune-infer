@@ -42,7 +42,7 @@ const top = computed(() => peak(values))
   overflow: hidden;
   border-radius: 4px;
   text-align: center;
-  font: 12px var(--mono);
+  font: calc(12px + 1pt) var(--mono);
   color: var(--text);
   background: rgba(60, 195, 145, var(--level));
 }

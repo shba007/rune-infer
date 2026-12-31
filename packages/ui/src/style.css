@@ -1,41 +1,46 @@
 @import 'tailwindcss';
 @source './**/*.{vue,ts}';
 
-/* Sizes count from the 13px of the page, which would make the small ones 9.75px and 11.4px. */
+/* Sizes are fixed in pixels, one point over the 12px and 13px the pages were drawn at. */
 @theme {
   --spacing: 4px;
-  --text-xs: 12px;
-  --text-sm: 13px;
+  --text-xs: calc(12px + 1pt);
+  --text-sm: calc(13px + 1pt);
 }
 
 :root {
   color-scheme: dark;
-  --base: #181818;
-  --panel: #262626;
-  --secondary: #303030;
-  --well: #1f1f1f;
-  --hover: #3a3a3a;
-  --chosen: #3b3b3b;
-  --line: rgba(255, 255, 255, 0.075);
-  --text: #f6f6f6;
-  --muted: #a6a6a6;
-  --accent: #3cc391;
-  --accent-soft: #21392f;
-  --good: #3cc391;
-  --info: #12bcc6;
+  --base: #0b0b0f;
+  --panel: #101015;
+  --secondary: #15151c;
+  --well: #000000;
+  --hover: #20202a;
+  --chosen: rgba(97, 114, 255, 0.14);
+  --line: #20202a;
+  --line-strong: #323242;
+  --text: #ffffff;
+  --muted: #8a8a98;
+  --accent: #6172ff;
+  --accent-ink: #ffffff;
+  --accent-text: #a0aaff;
+  --accent-soft: rgba(97, 114, 255, 0.14);
+  --good: #22c55e;
+  --info: #a0aaff;
   --warn: #e6b450;
-  --bad: #ff6b72;
+  --bad: #e5484d;
   --pink: #e88bc4;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
   /* Height of the bar fixed to the top of the window. Only a narrow window has one. */
   --bar: 0px;
   --mono: ui-monospace, 'Cascadia Code', SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'Inter Variable', Inter, 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
-  --display: 'Inter Variable', Inter, 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
+  --sans: Inter, 'Inter Variable', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --display: Inter, 'Inter Variable', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
 }
 
 @layer base {
   html {
-    font: 13px/1.45 var(--sans);
+    font: calc(13px + 1pt)/1.45 var(--sans);
     background: var(--base);
     color: var(--text);
   }
@@ -50,15 +55,16 @@
     color: inherit;
   }
   button {
-    @apply rounded-full py-[7px] px-3.5 cursor-pointer font-medium;
+    @apply rounded-[9px] py-[7px] px-3.5 cursor-pointer font-medium;
     background: var(--secondary);
-    border: 0;
+    border: 1px solid var(--line);
     transition:
       background 0.15s,
       color 0.15s;
   }
   button:hover:not(:disabled) {
     background: var(--hover);
+    border-color: var(--line-strong);
   }
   button:disabled {
     @apply cursor-not-allowed;
@@ -66,23 +72,27 @@
   }
   button.primary {
     background: var(--accent);
-    color: #08150f;
+    border-color: transparent;
+    color: var(--accent-ink);
     font-weight: 600;
   }
   button.primary:hover:not(:disabled) {
-    background: #56d3a5;
+    background: #7180ff;
+    border-color: transparent;
   }
   button.danger {
     background: transparent;
     color: var(--bad);
-    box-shadow: inset 0 0 0 1px rgba(255, 107, 114, 0.35);
+    border-color: rgba(229, 72, 77, 0.45);
   }
   button.danger:hover:not(:disabled) {
-    background: rgba(255, 107, 114, 0.12);
+    background: rgba(229, 72, 77, 0.12);
+    border-color: var(--bad);
   }
   button.icon {
     @apply inline-grid place-items-center w-[34px] h-[34px] p-0;
     background: transparent;
+    border-color: transparent;
     color: var(--muted);
   }
   button.icon:hover:not(:disabled) {
@@ -93,6 +103,7 @@
   button.link {
     @apply px-0 py-1 -my-1 rounded-md;
     background: none;
+    border: 0;
     color: var(--muted);
   }
   button.link:hover {
@@ -101,9 +112,9 @@
   }
   input,
   select {
-    @apply rounded-full py-[7px] px-3.5 min-w-0;
-    background: var(--panel);
-    border: 0;
+    @apply rounded-[9px] py-[7px] px-3.5 min-w-0;
+    background: var(--secondary);
+    border: 1px solid var(--line);
   }
   select {
     @apply cursor-pointer;
@@ -114,8 +125,36 @@
   input::placeholder {
     color: var(--muted);
   }
+  /* A round box with a dot, as in CodeFrame. */
   input[type='checkbox'] {
-    accent-color: var(--accent);
+    appearance: none;
+    flex: none;
+    display: inline-grid;
+    place-content: center;
+    width: 18px;
+    height: 18px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    border: 2px solid var(--line-strong);
+    border-radius: 9999px;
+    background: var(--panel);
+    cursor: pointer;
+  }
+  input[type='checkbox']::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 9999px;
+    background: var(--accent);
+    scale: 0;
+    transition: scale 0.14s;
+  }
+  input[type='checkbox']:checked {
+    border-color: var(--accent);
+  }
+  input[type='checkbox']:checked::before {
+    scale: 1;
   }
   :focus-visible {
     outline: 2px solid var(--accent);
@@ -149,13 +188,13 @@
   align-items: center;
   gap: 6px 14px;
   margin: 0;
-  font: 600 32px/1.15 var(--display);
+  font: 600 calc(32px + 1pt)/1.15 var(--display);
   letter-spacing: -0.02em;
 }
 .page-head p {
   margin: 5px 0 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: calc(14px + 1pt);
 }
 .tools {
   display: flex;
@@ -167,14 +206,16 @@
 /* One choice out of a few. */
 .seg {
   display: inline-flex;
-  padding: 0;
-  border-radius: 999px;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
   background: var(--panel);
 }
 .seg button {
-  padding: 7px 13px;
+  padding: 5px 13px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 7px;
   background: transparent;
   color: var(--muted);
   font-weight: 500;
@@ -186,8 +227,8 @@
   color: var(--text);
 }
 .seg button[aria-pressed='true'] {
-  background: #444;
-  color: var(--text);
+  background: var(--accent-soft);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -199,7 +240,8 @@
   padding: 4px 12px;
   border-radius: 999px;
   background: var(--panel);
-  font: 600 12px/1.4 var(--sans);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font: 600 calc(12px + 1pt)/1.4 var(--sans);
   letter-spacing: 0;
   white-space: nowrap;
 }
@@ -209,7 +251,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #7d7d7d;
+  background: var(--muted);
 }
 .dot.completed,
 .dot.live {
@@ -219,7 +261,7 @@
   background: var(--info);
 }
 .dot.in_flight {
-  background: #3b82f6;
+  background: var(--accent);
 }
 .dot.limited,
 .dot.cancelled {
@@ -259,7 +301,7 @@
   width: 28px;
   height: 16px;
   border-radius: 999px;
-  background: #555;
+  background: var(--line-strong);
   transition: background 0.2s;
 }
 .switch i::after {
@@ -299,7 +341,7 @@
   /* Smaller text in a field makes a phone zoom in on it. */
   select,
   input {
-    font-size: 16px;
+    font-size: calc(16px + 1pt);
   }
   .seg button {
     min-width: 44px;
@@ -319,7 +361,7 @@
 }
 @media (max-width: 640px) {
   .page-head h1 {
-    font-size: 26px;
+    font-size: calc(26px + 1pt);
   }
 }
 
@@ -328,35 +370,41 @@
   @apply flex min-h-screen items-stretch;
 }
 .sidebar {
-  @apply sticky top-0 flex h-screen w-[212px] shrink-0 flex-col gap-5 overflow-y-auto p-3.5;
-  background: var(--base);
+  @apply sticky top-0 flex h-screen w-[228px] shrink-0 flex-col gap-5 overflow-y-auto p-3.5;
+  background: var(--panel);
   border-right: 1px solid var(--line);
 }
 .brand {
-  @apply flex items-baseline gap-2 px-2.5 pt-2;
-  font: 600 17px/1.3 var(--display);
+  @apply flex items-center gap-2.5 px-2 pt-2 whitespace-nowrap;
+  font: 600 calc(17px + 1pt)/1.3 var(--display);
   letter-spacing: -0.02em;
+}
+.brand img {
+  @apply h-[30px] w-[30px] shrink-0;
 }
 .sidebar nav {
   @apply flex flex-col gap-1;
 }
 .sidebar nav a {
-  @apply no-underline flex w-full items-center gap-3 rounded-full py-[7px] px-3 font-medium;
+  @apply no-underline flex w-full items-center gap-3 rounded-[9px] py-2 px-3 font-medium;
   color: var(--muted);
   transition:
     background 0.15s,
     color 0.15s;
 }
-.sidebar nav a:hover,
+.sidebar nav a:hover {
+  background: var(--secondary);
+  color: var(--text);
+}
 .sidebar nav a.active {
-  background: var(--panel);
+  background: var(--accent-soft);
   color: var(--text);
 }
 .sidebar nav svg {
   @apply w-[17px] h-[17px] shrink-0;
 }
 .sidebar nav a.active svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sidebar-foot {
   @apply mt-auto flex flex-col gap-2.5;
@@ -377,8 +425,9 @@
 
 /* A page's cards arrive one after another when its tab opens. */
 .card {
-  @apply rounded-[26px] p-5 min-w-0;
+  @apply rounded-[14px] p-5 min-w-0;
   background: var(--panel);
+  border: 1px solid var(--line);
 }
 :is(.tab-view, .catalog, .monitor, .hardware, .lower) > .card,
 .workers {
@@ -394,7 +443,7 @@
   animation-delay: 120ms;
 }
 .card h2 {
-  font: 600 14px/1.4 var(--sans);
+  font: 600 calc(14px + 1pt)/1.4 var(--sans);
 }
 .mono {
   font-family: var(--mono);
@@ -416,22 +465,22 @@
 }
 
 .badge {
-  @apply inline-flex items-center gap-1 py-0.5 px-2.5 rounded-full text-[12px] font-medium max-w-full;
+  @apply inline-flex items-center gap-1 py-0.5 px-2.5 rounded-full text-xs font-medium max-w-full;
   background: var(--secondary);
   color: var(--muted);
   overflow-wrap: anywhere;
 }
 .badge.ok {
   color: var(--good);
-  background: var(--accent-soft);
+  background: rgba(34, 197, 94, 0.13);
 }
 .badge.warn {
   color: var(--warn);
-  background: #3b3220;
+  background: rgba(230, 180, 80, 0.14);
 }
 .badge.info {
   color: var(--info);
-  background: #17363a;
+  background: var(--accent-soft);
 }
 .pill-row {
   @apply flex flex-wrap gap-1.5;
@@ -449,7 +498,7 @@
   @apply px-5;
 }
 table {
-  @apply w-full border-collapse text-[13px];
+  @apply w-full border-collapse text-sm;
 }
 th,
 td {
@@ -457,7 +506,8 @@ td {
   border-top: 1px solid var(--line);
 }
 th {
-  @apply font-medium text-[12px];
+  @apply font-semibold text-xs uppercase;
+  letter-spacing: 0.06em;
   color: var(--muted);
   border-top: 0;
 }
@@ -490,7 +540,7 @@ tbody tr.open:hover {
   background: rgba(255, 255, 255, 0.03);
 }
 tbody tr.selected {
-  background: rgba(60, 195, 145, 0.09);
+  background: var(--accent-soft);
 }
 td a {
   color: inherit;
@@ -501,7 +551,7 @@ td a:hover {
 }
 .name {
   @apply flex items-center gap-1;
-  min-width: 200px;
+  min-width: 236px;
   white-space: normal;
 }
 .name .logo {
@@ -513,7 +563,7 @@ td a:hover {
   @apply block font-semibold;
 }
 .name small {
-  @apply block text-[12px];
+  @apply block text-xs;
   color: var(--muted);
   font-family: var(--mono);
   overflow-wrap: anywhere;
@@ -539,7 +589,7 @@ td a:hover {
   overflow: clip;
 }
 .speed-head {
-  @apply flex flex-wrap justify-between gap-x-5 gap-y-1 px-[22px] pt-4.5 text-[12px];
+  @apply flex flex-wrap justify-between gap-x-5 gap-y-1 px-[22px] pt-4.5 text-xs;
   color: var(--muted);
 }
 .legend {
@@ -547,7 +597,7 @@ td a:hover {
 }
 .legend i {
   @apply inline-block h-[2px] w-[13px] rounded-full;
-  background: var(--good);
+  background: var(--accent);
 }
 /* Dashed guides behind a chart. */
 .plot::before {
@@ -571,20 +621,20 @@ td a:hover {
   border-left: 1px solid var(--line);
 }
 .figures dt {
-  @apply flex items-center gap-2 text-[12px];
+  @apply flex items-center gap-2 text-xs;
   color: var(--muted);
 }
 .figures dd {
-  @apply text-[12px];
+  @apply text-xs;
   color: var(--muted);
 }
 .figures dd:first-of-type {
-  font: 650 21px/1.4 var(--display);
+  font: 650 calc(21px + 1pt)/1.4 var(--display);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 .figures dd small {
-  @apply text-[13px] font-normal;
+  @apply text-sm font-normal;
   color: var(--muted);
 }
 .hardware {
@@ -599,7 +649,7 @@ td a:hover {
   @apply flex items-center gap-2.5 min-w-0;
 }
 .meter header > span:last-child:not(:only-child) {
-  @apply ml-auto text-[12px] whitespace-nowrap;
+  @apply ml-auto text-xs whitespace-nowrap;
   color: var(--muted);
 }
 .meter h2 {
@@ -608,23 +658,23 @@ td a:hover {
 .meter .chip {
   @apply grid place-items-center w-[30px] h-[30px] shrink-0 rounded-full;
   background: var(--accent-soft);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .meter .chip svg {
   @apply w-[16px] h-[16px];
 }
 .big {
-  font: 650 28px/1.3 var(--display);
+  font: 650 calc(28px + 1pt)/1.3 var(--display);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.01em;
 }
 .big small {
-  @apply text-[13px] font-normal;
+  @apply text-sm font-normal;
   color: var(--muted);
   letter-spacing: 0;
 }
 .pair {
-  @apply flex items-baseline justify-between gap-3 text-[12px];
+  @apply flex items-baseline justify-between gap-3 text-xs;
   color: var(--muted);
 }
 .pair b {
@@ -641,7 +691,7 @@ td a:hover {
 }
 .threads i {
   @apply absolute inset-x-0 bottom-0;
-  background: #34ad82;
+  background: var(--accent);
   transition: height 0.5s;
 }
 .meter:has(.rates) {
@@ -654,11 +704,11 @@ td a:hover {
   @apply grid grid-cols-2 gap-x-3;
 }
 .rates dt {
-  @apply flex items-center gap-2 text-[12px];
+  @apply flex items-center gap-2 text-xs;
   color: var(--muted);
 }
 .rates dd {
-  font: 650 16px/1.5 var(--display);
+  font: 650 calc(16px + 1pt)/1.5 var(--display);
   font-variant-numeric: tabular-nums;
 }
 .lower {
@@ -668,11 +718,11 @@ td a:hover {
   @apply relative w-[132px] h-[132px] my-4;
 }
 .donut > div {
-  @apply absolute inset-0 grid content-center justify-items-center text-center text-[12px];
+  @apply absolute inset-0 grid content-center justify-items-center text-center text-xs;
   color: var(--muted);
 }
 .donut strong {
-  font: 650 20px/1.3 var(--display);
+  font: 650 calc(20px + 1pt)/1.3 var(--display);
   color: var(--text);
 }
 .keys > div {
@@ -706,7 +756,9 @@ td a:hover {
   @apply max-sm:flex-1 max-sm:min-w-[130px];
 }
 th .sort {
-  @apply inline-flex items-center gap-1 rounded-md px-0 py-1 -my-1;
+  @apply inline-flex items-center gap-1 rounded-md px-0 py-1 -my-1 uppercase;
+  letter-spacing: inherit;
+  border: 0;
   background: none;
   color: inherit;
 }
@@ -748,7 +800,7 @@ summary {
   @apply grid gap-4 min-[1100px]:sticky min-[1100px]:top-5 min-[1100px]:max-h-[calc(100vh-40px)] overflow-y-auto;
 }
 .inspector h2 {
-  font: 600 19px/1.3 var(--display);
+  font: 600 calc(19px + 1pt)/1.3 var(--display);
   overflow-wrap: anywhere;
 }
 .facts {
@@ -779,8 +831,9 @@ summary {
 
 /* Trouble that lasts stays in the page, above what it affects. */
 .notice {
-  @apply mb-3.5 rounded-[18px] py-3 px-5;
-  background: #3a2527;
+  @apply mb-3.5 rounded-[12px] py-3 px-5;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.35);
   color: #ffd9db;
 }
 .notice span {
@@ -833,7 +886,7 @@ summary {
 }
 
 .log-list {
-  @apply py-2 px-5 overflow-y-auto grid content-start gap-1 text-[12px];
+  @apply py-2 px-5 overflow-y-auto grid content-start gap-1 text-xs;
   height: calc(100vh - 172px);
   font-family: var(--mono);
 }
@@ -842,18 +895,19 @@ summary {
   white-space: nowrap;
 }
 .log-row {
-  @apply grid grid-cols-[minmax(84px,auto)_60px_minmax(0,1fr)] gap-2 whitespace-pre-wrap;
+  @apply grid grid-cols-[minmax(92px,auto)_68px_minmax(0,1fr)] gap-2 whitespace-pre-wrap;
   word-break: break-word;
 }
 
 /* Appears only when there is something to say. */
 .toast {
-  @apply fixed bottom-5 left-1/2 z-40 grid gap-2.5 rounded-[20px] py-3 px-5;
+  @apply fixed bottom-5 left-1/2 z-40 grid gap-2.5 rounded-[12px] py-3 px-5;
   width: max-content !important;
   max-width: min(720px, calc(100vw - 24px)) !important;
   transform: translateX(-50%);
-  background: #333;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+  background: var(--secondary);
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
   overflow-wrap: anywhere;
 }
 /* Hidden from sight only: a screen reader announces a message where it already knows the place. */
@@ -864,27 +918,27 @@ summary {
 
 .modal-backdrop {
   @apply fixed inset-0 flex items-center justify-center p-4 z-50;
-  background: rgba(10, 10, 10, 0.75);
+  background: rgba(0, 0, 0, 0.75);
 }
 .modal {
-  @apply rounded-[26px] p-6 w-full max-w-[440px] flex flex-col gap-3.5;
+  @apply rounded-[10px] p-6 w-full max-w-[460px] flex flex-col gap-3.5;
   background: var(--panel);
+  border: 1px solid var(--line-strong);
 }
 dialog.modal {
-  @apply m-auto overflow-auto max-w-[min(440px,calc(100vw-32px))] max-h-[calc(100dvh-32px)];
+  @apply m-auto overflow-auto max-w-[min(460px,calc(100vw-32px))] max-h-[calc(100dvh-32px)];
   color: inherit;
-  border: 0;
   overflow-wrap: anywhere;
 }
 dialog.modal:not([open]) {
   display: none;
 }
 dialog.modal::backdrop {
-  background: rgba(10, 10, 10, 0.75);
+  background: rgba(0, 0, 0, 0.75);
 }
 .modal :is(h1, h2) {
   margin: 0;
-  font: 600 20px/1.3 var(--display);
+  font: 600 calc(20px + 1pt)/1.3 var(--display);
 }
 .modal input:not([type='checkbox']) {
   background: var(--secondary);
@@ -936,12 +990,12 @@ dialog.modal::backdrop {
 }
 
 /* What a table leaves out when its card is narrow. What identifies a row and its state stays. */
-@container (max-width: 700px) {
+@container (max-width: 780px) {
   .extra {
     display: none;
   }
 }
-@container (max-width: 600px) {
+@container (max-width: 660px) {
   .minor {
     display: none;
   }
@@ -1011,36 +1065,39 @@ dialog.modal::backdrop {
   min-height: 24px;
 }
 .tools > .control {
-  @apply font-normal text-[12px];
+  @apply font-normal text-xs;
   background: var(--panel);
   font-family: var(--mono);
 }
 .surface {
-  @apply rounded-[26px];
+  @apply rounded-[14px];
   overflow: clip;
   background: var(--panel);
+  border: 1px solid var(--line);
 }
 .filters :is(.seg, input, select) {
   background: var(--secondary);
 }
 .connection-error {
-  @apply py-[10px] px-4 rounded-[16px] mb-3.5;
-  background: #3a2527;
+  @apply py-[10px] px-4 rounded-[10px] mb-3.5;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.35);
   color: #ffc9cc;
 }
 
 /* What went wrong, before anything else about the request. */
 .failure {
-  @apply py-3 px-4 rounded-[16px];
-  background: #3a2527;
+  @apply py-3 px-4 rounded-[10px];
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.35);
   overflow-wrap: anywhere;
 }
 .failure p {
-  @apply font-semibold text-[15px] whitespace-pre-wrap;
+  @apply font-semibold text-[calc(15px+1pt)] whitespace-pre-wrap;
   color: #ffd9db;
 }
 .failure small {
-  @apply text-[12px];
+  @apply text-xs;
   color: #e5b3b6;
 }
 
@@ -1055,12 +1112,12 @@ dialog.modal::backdrop {
 }
 .stat span,
 .stat small {
-  @apply text-[12px];
+  @apply text-xs;
   color: var(--muted);
 }
 .stat strong {
   @apply tabular-nums;
-  font: 650 21px/1.4 var(--display);
+  font: 650 calc(21px + 1pt)/1.4 var(--display);
 }
 
 .filters {
@@ -1081,13 +1138,14 @@ dialog.modal::backdrop {
   border-right: 1px solid var(--line);
 }
 .fresh {
-  @apply sticky top-0 z-10 w-full mb-1 py-2 px-3 rounded-full font-semibold;
+  @apply sticky top-0 z-10 w-full mb-1 py-2 px-3 rounded-[9px] font-semibold;
   background: var(--accent);
-  color: #10231b;
+  color: var(--accent-ink);
 }
 .request-row {
-  @apply font-normal w-full grid gap-[2px] py-[9px] px-3 rounded-[16px] mb-[2px] text-start;
+  @apply font-normal w-full grid gap-[2px] py-[9px] px-3 rounded-[10px] mb-[2px] text-start;
   background: transparent;
+  border-color: transparent;
   transition: background 0.15s;
 }
 .request-row:hover {
@@ -1107,12 +1165,12 @@ dialog.modal::backdrop {
   @apply text-ellipsis overflow-hidden whitespace-nowrap;
 }
 .request-title time {
-  @apply ml-auto shrink-0 text-[12px];
+  @apply ml-auto shrink-0 text-xs;
   color: var(--muted);
 }
 .request-model,
 .request-meta {
-  @apply ml-[15px] text-[12px];
+  @apply ml-[15px] text-xs;
   color: var(--muted);
 }
 .request-detail {
@@ -1147,14 +1205,14 @@ dialog.modal::backdrop {
   background: var(--secondary);
 }
 .eyebrow {
-  @apply text-[12px];
+  @apply text-xs;
   color: var(--muted);
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
 .title {
   @apply mt-[2px];
-  font: 600 clamp(20px, 2.2vw, 28px)/1.2 var(--display);
+  font: 600 clamp(calc(20px + 1pt), 2.2vw, calc(28px + 1pt))/1.2 var(--display);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
@@ -1172,7 +1230,7 @@ dialog.modal::backdrop {
   @apply min-w-0;
 }
 .detail .hero dd {
-  font: 650 clamp(18px, 1.8vw, 24px)/1.35 var(--display);
+  font: 650 clamp(calc(18px + 1pt), 1.8vw, calc(24px + 1pt))/1.35 var(--display);
 }
 .timeline {
   @apply flex h-[6px] overflow-hidden rounded-full gap-[2px];
@@ -1188,7 +1246,7 @@ dialog.modal::backdrop {
   @apply inline-block w-[8px] h-[8px] mr-[6px] rounded-full;
 }
 .part {
-  @apply grid content-start gap-[8px] rounded-[20px] p-4 min-w-0;
+  @apply grid content-start gap-[8px] rounded-[12px] p-4 min-w-0;
   background: var(--secondary);
 }
 .part h3 {
@@ -1205,7 +1263,7 @@ dialog.modal::backdrop {
   background: var(--panel);
 }
 .detail-grid {
-  @apply rounded-[20px] overflow-hidden;
+  @apply rounded-[12px] overflow-hidden;
   background: var(--secondary);
 }
 .detail-grid > div {
@@ -1213,7 +1271,7 @@ dialog.modal::backdrop {
   box-shadow: 0 -1px var(--line);
 }
 .detail dt {
-  @apply text-[12px];
+  @apply text-xs;
   color: var(--muted);
 }
 .detail dd {

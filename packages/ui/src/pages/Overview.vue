@@ -84,7 +84,12 @@ const history = (value: (row: RequestRecord) => number | null) =>
 const gpuLine = (value: (gpu: Gpu) => number | null) => line(({ gpus }) => gpus[0] && value(gpus[0]))
 const details = computed(() =>
   [
-    { name: 'Time to first token', points: history((row) => row.first_token_ms), text: duration, color: 'var(--good)' },
+    {
+      name: 'Time to first token',
+      points: history((row) => row.first_token_ms),
+      text: duration,
+      color: 'var(--accent)',
+    },
     {
       name: 'Request time',
       points: history((row) => (row.phase === 'completed' ? row.latency_ms : null)),
@@ -176,10 +181,10 @@ async function copy() {
         <div class="speed-head pb-3">
           <div class="min-w-0">
             <div>Model</div>
-            <strong v-if="shown" class="mono text-[13px] font-medium break-all text-(--text)">
+            <strong v-if="shown" class="mono text-sm font-medium break-all text-(--text)">
               <ModelLogo :model="shown" />{{ shown }}
             </strong>
-            <strong v-else class="text-[13px] font-medium text-(--text)">
+            <strong v-else class="text-sm font-medium text-(--text)">
               {{ offline ? 'Unknown while the worker is offline' : 'No model loaded' }}
             </strong>
           </div>
@@ -191,7 +196,7 @@ async function copy() {
         <div class="plot relative h-[190px]" role="img" :aria-label="speedLabel">
           <TimeChart
             v-if="speed.written"
-            :series="[{ points: speed.points, color: 'var(--good)', fill: true }]"
+            :series="[{ points: speed.points, color: 'var(--accent)', fill: true }]"
             :from="from"
             :to="now"
             :max="speed.max"
@@ -200,7 +205,7 @@ async function copy() {
         </div>
         <dl class="figures">
           <div>
-            <dt><i class="dot live"></i>Generation</dt>
+            <dt><i class="square bg-(--accent)"></i>Generation</dt>
             <dd>{{ fixed(decoded, '', 1) }} <small>tok/s</small></dd>
             <dd>{{ decoded === null ? 'no reply yet' : 'last reply' }}</dd>
           </div>
@@ -241,7 +246,7 @@ async function copy() {
         :minutes="minutes"
         :energy="energy"
         :detailed="detailed" />
-      <p v-if="rune.worker && last && resources?.machine.container" class="dim px-2 text-[12px]">
+      <p v-if="rune.worker && last && resources?.machine.container" class="dim px-2 text-xs">
         This worker runs in a container. The GPU is the real one. CPU, memory, disk and network cover what the container
         can see, which with Docker Desktop is its virtual machine.
       </p>
@@ -259,7 +264,7 @@ async function copy() {
                 :to="now"
                 :max="item.max"
                 :gap="item.gap" />
-              <p v-else class="dim text-[12px]">Not enough readings yet</p>
+              <p v-else class="dim text-xs">Not enough readings yet</p>
             </div>
           </div>
         </div>

@@ -15,7 +15,7 @@ const context = computed(() => {
   const cached = Math.min(row.cached_tokens ?? 0, prompt)
   const filled = [
     { name: 'Cached prompt', tokens: cached, color: 'var(--info)' },
-    { name: 'New prompt', tokens: prompt - cached, color: 'var(--good)' },
+    { name: 'New prompt', tokens: prompt - cached, color: 'var(--accent)' },
     { name: 'Output', tokens: row.completion_tokens ?? 0, color: 'var(--warn)' },
   ]
   let used = 0
@@ -32,11 +32,11 @@ const context = computed(() => {
   <section class="card">
     <h2>Context window</h2>
     <template v-if="context">
-      <p class="dim text-[12px] break-all">{{ context.model }}</p>
+      <p class="dim text-xs break-all">{{ context.model }}</p>
       <div class="flex flex-wrap items-center gap-x-6 min-[1100px]:block">
         <div class="donut min-[1100px]:mx-auto">
           <svg viewBox="0 0 36 36" class="h-full w-full -rotate-90" aria-hidden="true">
-            <circle cx="18" cy="18" r="15.500" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="3.600" />
+            <circle cx="18" cy="18" r="15.500" fill="none" stroke="var(--line)" stroke-width="3.600" />
             <circle
               v-for="part in context.parts.filter(({ length }) => length > 0)"
               :key="part.name"
@@ -60,12 +60,12 @@ const context = computed(() => {
             <dd>{{ number(part.tokens) }}</dd>
           </div>
           <div>
-            <dt><i class="square bg-[#555]"></i>Free</dt>
+            <dt><i class="square bg-(--line-strong)"></i>Free</dt>
             <dd>{{ number(context.free) }}</dd>
           </div>
         </dl>
       </div>
     </template>
-    <p v-else class="dim mt-2 text-[12px]">Fills in after a request that reports its tokens.</p>
+    <p v-else class="dim mt-2 text-xs">Fills in after a request that reports its tokens.</p>
   </section>
 </template>

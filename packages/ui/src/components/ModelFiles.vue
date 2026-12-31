@@ -158,7 +158,7 @@ const summary = computed(() => {
               {{ entry.label }} ›
             </button>
             <span v-else class="break-all">{{ entry.label }}</span>
-            <small v-if="use" class="mt-0.5 block text-[12px]" :class="use.tone">
+            <small v-if="use" class="mt-0.5 block text-xs" :class="use.tone">
               {{ use.text }}{{ entry.linked ? '. Has a second name, counted once' : '' }}
             </small>
           </td>

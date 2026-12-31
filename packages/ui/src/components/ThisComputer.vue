@@ -55,7 +55,7 @@ onUnmounted(() => clearInterval(timer))
     <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div class="min-w-0 flex-1">
         <h2>This computer</h2>
-        <p v-if="status" class="dim text-[12px] break-all">
+        <p v-if="status" class="dim text-xs break-all">
           <template v-if="status.paused">Paused. Other programs cannot reach the worker.</template>
           <template v-else>Serving other programs at <span class="mono">{{ status.address }}/v1</span></template>
         </p>
@@ -80,10 +80,10 @@ onUnmounted(() => clearInterval(timer))
         </button>
       </template>
     </div>
-    <p v-if="update === null" class="dim pt-2 text-[12px]" role="status">This is the newest version.</p>
-    <p v-if="problem || status?.problem" class="err pt-2 text-[12px]" role="alert">{{ problem || status?.problem }}</p>
+    <p v-if="update === null" class="dim pt-2 text-xs" role="status">This is the newest version.</p>
+    <p v-if="problem || status?.problem" class="err pt-2 text-xs" role="alert">{{ problem || status?.problem }}</p>
 
-    <div v-if="status" class="flex flex-wrap items-center gap-2 pt-3 text-[12px]">
+    <div v-if="status" class="flex flex-wrap items-center gap-2 pt-3 text-xs">
       <span class="dim min-w-0 break-all">{{
         status.master ? `Connects to ${status.master}` : 'Not connected to a master'
       }}</span>

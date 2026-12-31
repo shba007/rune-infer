@@ -117,7 +117,7 @@ async function copy() {
 <style scoped>
 .found {
   position: absolute;
-  border: 2px solid #7ce9be;
+  border: 2px solid var(--accent-text);
   pointer-events: none;
 }
 .found span {
@@ -126,10 +126,10 @@ async function copy() {
   left: -2px;
   max-width: 200px;
   padding: 1px 3px;
-  font-size: 12px;
+  font-size: calc(12px + 1pt);
   white-space: nowrap;
-  color: #16211b;
-  background: #7ce9be;
+  color: var(--base);
+  background: var(--accent-text);
 }
 .found span.inside {
   top: 0;

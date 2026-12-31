@@ -105,7 +105,7 @@ const stages = computed(() => {
   const decode = (generation ?? 0) - (measured ? 0 : (prompt ?? 0))
   const parts = [
     { name: 'Prompt', ms: prompt ?? 0, color: 'var(--info)' },
-    { name: measured ? 'Decode' : 'Generate', ms: decode, color: 'var(--good)' },
+    { name: measured ? 'Decode' : 'Generate', ms: decode, color: 'var(--accent)' },
   ].filter(({ ms }) => ms > 0)
   const other = total - parts.reduce((sum, { ms }) => sum + ms, 0)
   if (parts.length && other > 0) parts.push({ name: 'Other', ms: other, color: 'var(--muted)' })
