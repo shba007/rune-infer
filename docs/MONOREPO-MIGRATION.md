@@ -41,8 +41,8 @@ Built in cycle 6. A worker behind a router opens the connection itself, so the P
 - **One WebSocket carries the registration.** For each connection the master needs, it asks on that socket and the worker opens another one (`/v1/workers/tunnel/<id>`). The bytes pass through unchanged, so streaming, uploads and live audio need no code of their own.
 - **The worker's API key never leaves the PC.** Each connection has a token of its own, which the worker swaps for its key.
 - **The worker is listed as `http://<name>.rune.internal`.** The name is `RUNE_WORKER_NAME`, or the computer's name. Use that address in `RUNE_PRIVATE_WORKERS`. A second computer cannot take the name of one that is connected.
-- **Use `https` for a master on the internet**, or the registration key travels in the clear. A proxy in front of the master must pass WebSockets.
-- **The invitation pool is gone.** `worker-setup --master <url>` saves the address and the registration key; `worker-start`, `worker-stop` and starting at sign-in still work.
+- **Use `https` for a master on the internet**, or the worker key travels in the clear. A proxy in front of the master must pass WebSockets.
+- **The invitation pool is gone.** `worker-setup --master <url>` saves the address and the worker key; `worker-start`, `worker-stop` and starting at sign-in still work.
 
 ## What is likely to break
 
@@ -121,7 +121,7 @@ bun test --parallel ./tests/gateway
 | `RUNE_GATEWAY_COMMAND` | The command that starts another gateway. Without it, the built Nuxt master is tested. |
 | `RUNE_GATEWAY_SILENCE_SECONDS` | How long a slow model stays silent, 20 by default. Use 330 before a release: many web servers and clients give up after 300. |
 
-The gateway gets its address, keys and approved workers from `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_API_KEY`, `RUNE_REGISTRATION_KEY` and `RUNE_PRIVATE_WORKERS`, and reads `config` in `RUNE_MASTER_HOME`.
+The gateway gets its address, keys and approved workers from `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT`, `RUNE_API_KEY`, `RUNE_WORKER_KEY` and `RUNE_PRIVATE_WORKERS`, and reads `config` in `RUNE_MASTER_HOME`.
 
 Not covered: how the dashboard pages look and react, and live audio with a real model through this master.
 

@@ -20,7 +20,7 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 const configured = config.server ?? {};
-const key = configured.api_key || process.env.RUNE_API_KEY || process.env.API_KEY;
+const key = configured.api_key || process.env.RUNE_API_KEY;
 const listen = config.bundled_defaults?.listen?.worker ?? {};
 const host = process.env.RUNE_WORKER_HOST || configured.host || listen.host;
 const workerPort = process.env.RUNE_WORKER_PORT || configured.port || listen.port;

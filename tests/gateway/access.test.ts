@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CLIENT_KEY, Fake, Gateway, REGISTRATION_KEY, WORKER_KEY, remote } from './harness'
+import { CLIENT_KEY, Fake, Gateway, WORKER_KEY, REPORTED_KEY, remote } from './harness'
 
 let gateway: Gateway
 let worker: Fake
@@ -41,8 +41,8 @@ describe('the client key', () => {
       { authorization: 'Bearer wrong' },
       { authorization: CLIENT_KEY },
       { 'x-api-key': 'wrong' },
+      { authorization: `Bearer ${REPORTED_KEY}` },
       { authorization: `Bearer ${WORKER_KEY}` },
-      { authorization: `Bearer ${REGISTRATION_KEY}` },
     ]
     for (const headers of wrong) {
       const response = await fetch(gateway.origin + path, {
@@ -251,7 +251,7 @@ describe('dashboard sign-in', () => {
 describe('starting', () => {
   test.each([
     ['without a client key', { RUNE_API_KEY: undefined }],
-    ['when workers would register with the client key', { RUNE_REGISTRATION_KEY: CLIENT_KEY }],
+    ['when workers would register with the client key', { RUNE_WORKER_KEY: CLIENT_KEY }],
     ['when a private worker is not an address', { RUNE_PRIVATE_WORKERS: 'my-pc' }],
     ['when the catalog has a typing mistake', {}, [remote('typo', 'custom', 'http://127.0.0.1:1', { rate_limt: {} })]],
   ])(

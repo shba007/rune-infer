@@ -5,7 +5,7 @@ import {
   Fake,
   CLIENT_KEY,
   Gateway,
-  REGISTRATION_KEY,
+  WORKER_KEY,
   completion,
   dataOf,
   eventually,
@@ -32,7 +32,7 @@ class Tunnel {
     private readonly fake: Fake,
     readonly name: string,
     private readonly instance = crypto.randomUUID(),
-    private readonly key = REGISTRATION_KEY
+    private readonly key = WORKER_KEY
   ) {
     this.control = this.socket('/v1/workers/connect')
     this.opened = new Promise((done, fail) => {

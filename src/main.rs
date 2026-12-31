@@ -66,7 +66,7 @@ enum Command {
     Serve,
     /// Initialize the native worker configuration
     Setup,
-    /// Save the master this worker connects to (the key is read from RUNE_REGISTRATION_KEY)
+    /// Save the master this worker connects to (the key is read from RUNE_WORKER_KEY)
     WorkerSetup {
         /// Address of the master, such as https://master.example.com
         #[arg(long)]
@@ -221,7 +221,7 @@ async fn run(args: Args, ws: Workspace) -> Result<()> {
                  Anyone on your network or internet can access your models and resources.\n\
                  To fix:\n\
                    1. Bind to localhost: set server.host or RUNE_WORKER_HOST to \"127.0.0.1\" (or pass --host 127.0.0.1)\n\
-                   2. Set an API key: set server.api_key (e.g. \"{{{{RUNE_API_KEY}}}}\") or RUNE_API_KEY in .env\n\
+                   2. Set an API key: set server.api_key (e.g. \"{{{{RUNE_API_KEY}}}}\") or RUNE_WORKER_KEY or RUNE_API_KEY in .env\n\
                    3. Explicitly override (UNSAFE): pass --insecure-no-auth"
             );
         }

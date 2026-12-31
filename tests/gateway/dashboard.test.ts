@@ -1,6 +1,6 @@
 // What the dashboard shows about workers and asks of them.
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type Call, Fake, Gateway, eventually, failure, json, model, remote, WORKER_KEY } from './harness'
+import { type Call, Fake, Gateway, eventually, failure, json, model, remote, REPORTED_KEY } from './harness'
 
 const ROOT = '/v1/management'
 const CALL = '/v1/dashboard'
@@ -246,7 +246,7 @@ describe('a worker in trouble', () => {
 describe('reading a worker', () => {
   test('uses the key of the worker, never that of the caller', async () => {
     await read(`worker/engines?${on(worker)}`)
-    expect(last(worker, `${ROOT}/engines`).headers.authorization).toBe(`Bearer ${WORKER_KEY}`)
+    expect(last(worker, `${ROOT}/engines`).headers.authorization).toBe(`Bearer ${REPORTED_KEY}`)
   })
 
   test('lists engines with what can be done to them', async () => {

@@ -119,7 +119,7 @@ case "$1" in
   worker-setup)
     [ "$2" = --master ] && [ "$3" = https://master.example ] &&
       [ "$4" = --start-at-sign-in ] &&
-      [ "$RUNE_REGISTRATION_KEY" = fixture-key ] || exit 4
+      [ "$RUNE_WORKER_KEY" = fixture-key ] || exit 4
     printf '%s\n' setup >> "$CONNECT_FIXTURE_TRACE"
     exit 0 ;;
   worker-start)
@@ -242,7 +242,7 @@ esac
         if case.connect {
             command
                 .env("RUNE_MASTER_URL", "https://master.example")
-                .env("RUNE_REGISTRATION_KEY", "fixture-key")
+                .env("RUNE_WORKER_KEY", "fixture-key")
                 .env(
                     "CONNECT_FIXTURE_TRACE",
                     shell_path(&temp.path().join("connect-trace")),

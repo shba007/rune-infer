@@ -111,8 +111,8 @@ onUnmounted(() => clearInterval(timer))
         v-model="key"
         class="min-w-0 flex-1"
         type="password"
-        aria-label="Registration key"
-        placeholder="Registration key"
+        aria-label="Worker key"
+        placeholder="Worker key"
         autocomplete="off"
         required />
       <button type="submit" class="primary" :disabled="busy">Save and restart</button>

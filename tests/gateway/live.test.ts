@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ServerWebSocket } from 'bun'
-import { CLIENT_KEY, Gateway, SILENCE_MS, WORKER_KEY, eventually, model, sleep, within } from './harness'
+import { CLIENT_KEY, Gateway, SILENCE_MS, REPORTED_KEY, eventually, model, sleep, within } from './harness'
 
 type Message = string | Buffer
 type Socket = ServerWebSocket<unknown>
@@ -125,7 +125,7 @@ test('text and audio pass both ways, unchanged and in order', async () => {
   client.send('{"type":"input.end"}')
   expect(await client.next()).toEqual(audio)
   expect(await client.next()).toBe('{"type":"input.end"}')
-  expect(target.upgrades[0]!.get('authorization')).toBe(`Bearer ${WORKER_KEY}`)
+  expect(target.upgrades[0]!.get('authorization')).toBe(`Bearer ${REPORTED_KEY}`)
   expect(target.upgrades[0]!.get('x-rune-master-relay')).toBe('1')
   expect((await gateway.worker(target.origin)).active_requests).toBe(1)
   client.close()

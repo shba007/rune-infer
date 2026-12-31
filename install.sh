@@ -114,10 +114,10 @@ connect_worker() (
   master=${RUNE_MASTER_URL:-}
   worker="$INSTALL_DIR/rune-infer-worker"
   if [ -z "$master" ]; then
-    say "To connect this worker to a master: set RUNE_REGISTRATION_KEY to its registration key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
+    say "To connect this worker to a master: set RUNE_WORKER_KEY to its worker key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
     return 0
   fi
-  key=${RUNE_REGISTRATION_KEY:-}
+  key=${RUNE_WORKER_KEY:-}
   if [ -z "$key" ]; then
     key=$(
       exec </dev/tty 2>/dev/tty
@@ -125,14 +125,14 @@ connect_worker() (
       trap 'stty "$saved_tty"' EXIT
       trap 'exit 1' HUP INT TERM
       stty -echo || exit 1
-      printf '%s' "Master's registration key: " >&2
+      printf '%s' "Master's worker key: " >&2
       IFS= read -r code || exit 1
       printf '\n' >&2
       printf '%s' "$code"
-    ) || die 'set RUNE_REGISTRATION_KEY for noninteractive setup'
+    ) || die 'set RUNE_WORKER_KEY for noninteractive setup'
   fi
   if [ -z "${RUNE_HOME:-}" ]; then cd "$TMP"; fi
-  RUNE_REGISTRATION_KEY="$key" "$worker" worker-setup --master "$master" --start-at-sign-in ||
+  RUNE_WORKER_KEY="$key" "$worker" worker-setup --master "$master" --start-at-sign-in ||
     die 'could not connect the worker; the worker executable is installed'
   "$worker" worker-start || die 'the worker is connected but did not start'
 )

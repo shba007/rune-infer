@@ -6,7 +6,7 @@ The pages are in `packages/ui` and the server in `apps/master`. For local develo
 
 A worker in a container serves the same pages for itself. Compose publishes them at
 `http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with the worker's key,
-`RUNE_WORKER_API_KEY`. It has Overview, Engines, Models and Logs. Requests, speeds and
+`RUNE_WORKER_KEY`. It has Overview, Engines, Models and Logs. Requests, speeds and
 the list of workers are only on the master, which is what sees requests.
 
 For a native worker, run `bun run --cwd apps/worker build` and start the worker with

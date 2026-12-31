@@ -33,7 +33,11 @@ async function submit() {
   <main class="modal-backdrop">
     <form class="modal" @submit.prevent="submit">
       <h1>Sign in to Rune Infer</h1>
-      <p class="dim">Use the key set as <span class="mono">RUNE_API_KEY</span> on the {{ kind }}.</p>
+      <p class="dim">
+        Use the key set as
+        <span class="mono">{{ kind === 'worker' ? 'RUNE_WORKER_KEY' : 'RUNE_API_KEY' }}</span> on the
+        {{ kind }}.
+      </p>
       <input
         ref="field"
         type="password"

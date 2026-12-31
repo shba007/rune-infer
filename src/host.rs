@@ -105,8 +105,9 @@ pub fn initialize(workspace: &Workspace) -> Result<()> {
     workspace.initialize_config(crate::ServerConfig {
         host: address.host,
         port: address.port,
-        api_key: std::env::var_os("RUNE_API_KEY")
-            .is_none()
+        api_key: ["RUNE_API_KEY", crate::routing::WORKER_KEY]
+            .iter()
+            .all(|name| std::env::var_os(name).is_none())
             .then(crate::setup::generate_api_key),
         ..Default::default()
     })
@@ -188,7 +189,9 @@ impl Desktop {
             inference,
             Some((&workspace.server_path, &workspace.catalog_path)),
         );
-        let pages = Router::new().nest("/v1", crate::api::interface_routes(state.clone()));
+        let mut own = state.clone();
+        own.own_pages = true;
+        let pages = Router::new().nest("/v1", crate::api::interface_routes(own));
         Ok(Self {
             state,
             pages,
@@ -215,21 +218,21 @@ impl Desktop {
             .filter(|url| !url.trim().is_empty())
     }
 
-    /// Saves the master to connect to with its registration key, or forgets it when the address
+    /// Saves the master to connect to with its worker key, or forgets it when the address
     /// is empty. The change applies when the app starts again.
     pub fn connect(&self, master: &str, key: &str) -> Result<()> {
         let (master, key) = if master.trim().is_empty() {
             (String::new(), String::new())
         } else {
             let master = crate::routing::endpoint(master.trim())?.to_string();
-            anyhow::ensure!(!key.trim().is_empty(), "Give the master's registration key");
+            anyhow::ensure!(!key.trim().is_empty(), "Give the master's worker key");
             (master, key.trim().to_owned())
         };
         crate::setup::merge_env_file(
             &self.workspace.env_file(),
             &[
                 ("RUNE_MASTER_URL".to_string(), master),
-                (crate::routing::REGISTRATION_KEY.to_string(), key),
+                (crate::routing::WORKER_KEY.to_string(), key),
             ],
         )?;
         Ok(())
@@ -280,6 +283,12 @@ impl Desktop {
                 let _ = stopped.await;
             },
         ));
+        // A server that cannot start, such as with an unusable master, fails at once. Say why.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if server.is_finished() {
+            server.await??;
+            anyhow::bail!("The server stopped as soon as it started");
+        }
         tracing::info!("Server listening on {}:{}", address.host, address.port);
         *running = Some(Running { stop, server });
         Ok(())

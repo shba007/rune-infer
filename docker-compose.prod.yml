@@ -4,8 +4,8 @@ services:
     environment:
       RUNE_MASTER_PORT: ${RUNE_MASTER_PORT}
       RUNE_CLIENT_IP_HEADER: ${RUNE_CLIENT_IP_HEADER:-}
-      RUNE_API_KEY: ${RUNE_MASTER_API_KEY}
-      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
+      RUNE_API_KEY: ${RUNE_API_KEY}
+      RUNE_WORKER_KEY: ${RUNE_WORKER_KEY}
     expose:
       - "${RUNE_MASTER_PORT}"
     healthcheck:
@@ -31,8 +31,7 @@ services:
     image: ghcr.io/shba007/rune-infer-worker:${RUNE_VERSION}
     command: ["serve", "--port", "${RUNE_WORKER_PORT}"]
     environment:
-      RUNE_API_KEY: ${RUNE_WORKER_API_KEY}
-      RUNE_REGISTRATION_KEY: ${RUNE_REGISTRATION_KEY}
+      RUNE_WORKER_KEY: ${RUNE_WORKER_KEY}
       RUNE_MASTER_URL: http://${RUNE_MASTER_SERVICE_HOST}:${RUNE_MASTER_PORT}
       RUNE_WORKER_URL: http://${RUNE_WORKER_SERVICE_HOST}:${RUNE_WORKER_PORT}
     expose:

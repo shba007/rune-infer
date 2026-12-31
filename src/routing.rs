@@ -12,7 +12,7 @@ use crate::config::defaults;
 use crate::types::ModelInfo;
 
 pub(crate) const REGISTRATION_PATH: &str = "/v1/workers/register";
-pub(crate) const REGISTRATION_KEY: &str = "RUNE_REGISTRATION_KEY";
+pub(crate) const WORKER_KEY: &str = "RUNE_WORKER_KEY";
 
 fn default_vram_ratio() -> f64 {
     0.95
@@ -128,7 +128,7 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
     let env_get = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
 
     let default_worker_url = env_get("RUNE_WORKER_URLS").or_else(|| env_get("RUNE_WORKER_URL"));
-    let default_reg_key = env_get("RUNE_REGISTRATION_KEYS").or_else(|| env_get(REGISTRATION_KEY));
+    let default_reg_key = env_get(WORKER_KEY);
     let default_locality = env_get("RUNE_LOCALITY");
 
     if let Some(json_raw) = env_get("RUNE_MASTERS") {
@@ -149,7 +149,7 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
             return Ok(Vec::new());
         }
         let workers = split_list(default_worker_url.as_deref().unwrap_or_default());
-        let key_raw = default_reg_key.context("Set RUNE_REGISTRATION_KEY")?;
+        let key_raw = default_reg_key.context("Set RUNE_WORKER_KEY")?;
         let keys = split_list(&key_raw);
         let localities = default_locality.as_deref().map(split_list);
 
@@ -159,8 +159,8 @@ fn resolve_master_targets(server_path: Option<&Path>) -> Result<Vec<MasterTarget
             let worker = (!workers.is_empty())
                 .then(|| pick_paired(&workers, i, total, "RUNE_WORKER_URL"))
                 .transpose()?;
-            let key = pick_paired(&keys, i, total, REGISTRATION_KEY)?;
-            ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
+            let key = pick_paired(&keys, i, total, WORKER_KEY)?;
+            ensure!(!key.trim().is_empty(), "RUNE_WORKER_KEY is empty");
             let locality = match localities.as_deref() {
                 Some(items) => Some(pick_paired(items, i, total, "RUNE_LOCALITY")?.to_string()),
                 None => None,
@@ -212,8 +212,8 @@ fn build_targets_from_entries(
     for entry in entries {
         match entry {
             MasterConfigEntry::Url(master) => {
-                let key = default_reg_key.context("Set RUNE_REGISTRATION_KEY")?;
-                ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
+                let key = default_reg_key.context("Set RUNE_WORKER_KEY")?;
+                ensure!(!key.trim().is_empty(), "RUNE_WORKER_KEY is empty");
                 targets.push(MasterTarget {
                     master_url: endpoint(&master)?,
                     worker_url: default_worker_url.map(endpoint).transpose()?,
@@ -227,8 +227,8 @@ fn build_targets_from_entries(
                     .registration_key
                     .as_deref()
                     .or(default_reg_key)
-                    .context("Set RUNE_REGISTRATION_KEY or registration_key for master target")?;
-                ensure!(!key.trim().is_empty(), "RUNE_REGISTRATION_KEY is empty");
+                    .context("Set RUNE_WORKER_KEY or registration_key for master target")?;
+                ensure!(!key.trim().is_empty(), "RUNE_WORKER_KEY is empty");
                 targets.push(MasterTarget {
                     master_url: endpoint(&obj.master)?,
                     worker_url: worker.map(endpoint).transpose()?,
@@ -524,8 +524,7 @@ mod tests {
             "RUNE_MASTER_URL",
             "RUNE_WORKER_URLS",
             "RUNE_WORKER_URL",
-            "RUNE_REGISTRATION_KEYS",
-            "RUNE_REGISTRATION_KEY",
+            "RUNE_WORKER_KEY",
             "RUNE_LOCALITY",
         ] {
             unsafe { std::env::remove_var(name) };
@@ -545,7 +544,7 @@ mod tests {
                 "RUNE_WORKER_URL",
                 "http://local-worker:8080, http://198.51.100.10:8080",
             );
-            std::env::set_var("RUNE_REGISTRATION_KEY", "shared-secret");
+            std::env::set_var("RUNE_WORKER_KEY", "shared-secret");
             std::env::set_var("RUNE_LOCALITY", "local, vpn");
         }
         let targets = resolve_master_targets(None).unwrap();
@@ -576,7 +575,7 @@ mod tests {
         clear_env();
         unsafe {
             std::env::set_var("RUNE_MASTER_URL", "https://cloud-master.example.com");
-            std::env::set_var("RUNE_REGISTRATION_KEY", "shared-secret");
+            std::env::set_var("RUNE_WORKER_KEY", "shared-secret");
         }
         let targets = resolve_master_targets(None).unwrap();
         assert_eq!(targets.len(), 1);

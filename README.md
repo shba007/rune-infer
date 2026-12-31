@@ -57,7 +57,7 @@ irm https://raw.githubusercontent.com/shba007/rune-infer/main/install.ps1 | iex
 ```
 
 The worker goes in `~/.rune` beside Kit after checksum verification. To connect it
-to a master, set `RUNE_REGISTRATION_KEY` to the master's registration key, then run
+to a master, set `RUNE_WORKER_KEY` to the master's worker key, then run
 `rune-infer-worker worker-setup --master https://master.example.com --start-at-sign-in`
 and `rune-infer-worker worker-start` (`worker-stop` pauses). The worker opens the
 connection itself, so it works behind a router. Video input needs FFmpeg on `PATH`.
@@ -110,7 +110,7 @@ header in which it names the visitor, such as `X-Forwarded-For`, so that failed
 sign-ins are counted per visitor.
 
 Configure cloud providers in the master's `catalog.json`. To register a worker,
-give both processes the same `RUNE_REGISTRATION_KEY`. Set `RUNE_MASTER_URL` and
+give both processes the same `RUNE_WORKER_KEY`. Set `RUNE_MASTER_URL` and
 `RUNE_WORKER_URL` in the worker environment to the reachable origins. To attach
 one worker to multiple masters (e.g., a local master and a remote master), set
 comma-separated values in `RUNE_MASTER_URL`, `RUNE_WORKER_URL`, and `RUNE_LOCALITY`,
@@ -204,8 +204,8 @@ Use `{{ENV_VAR}}` for secrets and other values supplied by the environment. Mode
 | `RUNE_HOME` | Infer-specific home for `config/server.json`, `config/catalog.json`, `logs/`, `bin/`, and `.env` | `~/.rune/infer`; set value wins over local development config |
 | `RUNE_MASTER_HOST`, `RUNE_MASTER_PORT` | Address the master listens on. `--host` and `--port` win over these, and these win over `server.json` | `127.0.0.1`, `4202` for a new setup |
 | `RUNE_WORKER_HOST`, `RUNE_WORKER_PORT` | Address the worker listens on, with the same order | `127.0.0.1`, `8080` for a new setup |
-| `RUNE_API_KEY` | Server API authentication key (checked if `server.api_key` is null) | — |
-| `RUNE_REGISTRATION_KEY` | Shared secret authenticating worker-to-master registration | — |
+| `RUNE_API_KEY` | Key outside clients send to Rune Infer (used if `server.api_key` is null) | — |
+| `RUNE_WORKER_KEY` | Key between a master and its workers: registration and the master's calls. A worker that has it takes it instead of `RUNE_API_KEY` | — |
 | `RUNE_MASTER_URL` | Master origin (or comma-separated list) for worker push registration | — |
 | `RUNE_WORKER_URL` | Reachable worker origin (or comma-separated per master) advertised during registration. Leave unset to have the worker connect to the master | — |
 | `RUNE_WORKER_NAME` | Name of a worker that connects to the master | Computer name |
@@ -307,7 +307,7 @@ paths. It accepts a bound TCP listener and a shutdown future.
 | [docker-compose.prod.yml](docker-compose.prod.yml) | Production Docker Swarm stack with the released [GHCR images](https://github.com/shba007/rune-infer/releases) for Linux amd64 and arm64. |
 
 Both files read every value from `.env` and have no built-in defaults. Copy the example, then set
-`RUNE_MASTER_API_KEY`, `RUNE_WORKER_API_KEY` and `RUNE_REGISTRATION_KEY` to three different secrets.
+`RUNE_API_KEY` and `RUNE_WORKER_KEY` to two different secrets.
 Neither role starts with an empty key.
 
 ```sh
@@ -324,7 +324,7 @@ docker compose exec worker rune-infer-worker download
 ```
 
 The worker has its own pages for its engines, models and logs at
-`http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with `RUNE_WORKER_API_KEY`.
+`http://127.0.0.1:4204` (`RUNE_WORKER_PUBLISH_PORT`); sign in with `RUNE_WORKER_KEY`.
 
 The last command lists installable models. Run it again with a model ID to
 install that model. Clients use the master API key at `http://127.0.0.1:4202/v1`.
@@ -361,11 +361,12 @@ listed for it. Give the worker comma-separated values in the same order:
 ```dotenv
 RUNE_MASTER_URLS=http://192.168.1.10:4202,https://infer.example.com
 RUNE_WORKER_URL=http://192.168.1.11:8080,http://100.90.0.11:8080
-RUNE_REGISTRATION_KEY=<key of the first master>,<key of the second master>
+RUNE_WORKER_KEY=<key of the first master>,<key of the second master>
 ```
 
-- Use a separate random API key for every master and worker, and a separate registration key for
-  every master. Generate each one with `openssl rand -hex 32`, and keep them out of Git.
+- Use a separate random API key and worker key for every master. Generate each one with
+  `openssl rand -hex 32`, and keep them out of Git. A worker whose `RUNE_WORKER_KEY` is a list
+  also needs `RUNE_API_KEY`: that is the key the masters call it with.
 - Use origins without `/v1`. HTTP sends the keys in clear text, so use it only on a trusted
   private network or VPN.
 - Check `GET /v1/workers` on each master with that master's API key. Then send a chat request to

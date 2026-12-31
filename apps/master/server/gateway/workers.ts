@@ -180,7 +180,7 @@ export function admit(body: unknown, instance: string | undefined, connection?: 
 }
 
 export async function register(request: Incoming): Promise<Reply> {
-  if (!hasKey(request.headers, settings.registrationKey)) return unauthorized()
+  if (!hasKey(request.headers, settings.workerKey)) return unauthorized()
   const result = admit(parseJson(await request.body()), instanceOf(request))
   return 'error' in result ? apiError(result.error.status, result.error.code, result.error.message) : empty(204)
 }
@@ -194,7 +194,7 @@ export function forget(url: string, instance: string | undefined) {
 }
 
 export async function deregister(request: Incoming): Promise<Reply> {
-  if (!hasKey(request.headers, settings.registrationKey)) return unauthorized()
+  if (!hasKey(request.headers, settings.workerKey)) return unauthorized()
   const instance = instanceOf(request)
   if (!instance) return apiError(400, 'missing_instance', 'Worker instance required')
   const body = parseJson(await request.body())

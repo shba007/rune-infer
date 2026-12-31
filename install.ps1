@@ -4,7 +4,7 @@
 #
 # Environment overrides:
 #   RUNE_INSTALL_ROLE   worker, the only role installed on a computer
-#   RUNE_MASTER_URL     master to connect this worker to; RUNE_REGISTRATION_KEY is asked for when unset
+#   RUNE_MASTER_URL     master to connect this worker to; RUNE_WORKER_KEY is asked for when unset
 #   RUNE_SKIP_DEPENDENCIES  set to 1 when prerequisites are already provisioned
 #   RUNE_VERSION      release tag to install (default: latest), e.g. v0.2.0
 #   RUNE_INSTALL_DIR  where to put the binary (default: <user-home>\.rune)
@@ -190,14 +190,14 @@ try {
 
     $master = Get-Setting 'RUNE_MASTER_URL' ''
     if (-not $master) {
-        Write-Host "To connect this worker to a master: set RUNE_REGISTRATION_KEY to its registration key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
+        Write-Host "To connect this worker to a master: set RUNE_WORKER_KEY to its worker key, then run 'rune-infer-worker worker-setup --master https://... --start-at-sign-in' and 'rune-infer-worker worker-start'."
     } else {
-        $previousKey = [Environment]::GetEnvironmentVariable('RUNE_REGISTRATION_KEY')
+        $previousKey = [Environment]::GetEnvironmentVariable('RUNE_WORKER_KEY')
         try {
             if (-not $previousKey) {
-                $secret = Read-Host "Master's registration key" -AsSecureString
+                $secret = Read-Host "Master's worker key" -AsSecureString
                 $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-                try { $env:RUNE_REGISTRATION_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+                try { $env:RUNE_WORKER_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
                 finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr); $secret.Dispose() }
             }
             Push-Location -LiteralPath $tmp
@@ -208,7 +208,7 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw 'The worker is connected but did not start.' }
             } finally { Pop-Location }
         } finally {
-            [Environment]::SetEnvironmentVariable('RUNE_REGISTRATION_KEY', $previousKey, 'Process')
+            [Environment]::SetEnvironmentVariable('RUNE_WORKER_KEY', $previousKey, 'Process')
         }
         Write-Host "Pause with 'rune-infer-worker worker-stop' and resume with 'rune-infer-worker worker-start'."
     }

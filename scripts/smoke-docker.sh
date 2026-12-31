@@ -7,9 +7,8 @@ export MSYS_NO_PATHCONV=1
 export COMPOSE_FILE=docker-compose.yml
 export RUNE_MASTER_IMAGE=${RUNE_MASTER_IMAGE:-$project-master}
 export RUNE_WORKER_IMAGE=${RUNE_WORKER_IMAGE:-$project-worker}
-export RUNE_MASTER_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
-export RUNE_WORKER_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
-export RUNE_REGISTRATION_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
+export RUNE_API_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
+export RUNE_WORKER_KEY=$(od -An -N24 -tx1 /dev/urandom | tr -d '[:space:]')
 export RUNE_MASTER_BIND_ADDRESS=127.0.0.1
 export RUNE_MASTER_PUBLISH_PORT=0
 export RUNE_WORKER_BIND_ADDRESS=127.0.0.1
@@ -48,7 +47,7 @@ wait_for_worker() {
   local expected=$1 attempt response
   for ((attempt=0; attempt<30; attempt++)); do
     if response=$(compose exec -T master curl -fsS --max-time 5 \
-      -H "Authorization: Bearer $RUNE_MASTER_API_KEY" "$master_url"/v1/workers) \
+      -H "Authorization: Bearer $RUNE_API_KEY" "$master_url"/v1/workers) \
       && [[ $response == *"$expected"* ]]; then
       return
     fi
@@ -64,7 +63,7 @@ for path in '' models api; do
   compose exec -T master curl -fsS --max-time 10 "$master_url/$path" >/dev/null
 done
 catalog=$(compose exec -T master curl -fsS --max-time 15 \
-  -H "Authorization: Bearer $RUNE_MASTER_API_KEY" "$master_url"/v1/dashboard/state)
+  -H "Authorization: Bearer $RUNE_API_KEY" "$master_url"/v1/dashboard/state)
 for id in ben3-fp32 birefnet-matting depth-anything-v2-small; do
   [[ $catalog == *"\"id\":\"$id\""* ]] || { echo "Missing $id in dashboard" >&2; exit 1; }
 done
@@ -79,7 +78,7 @@ auth_status=$(compose exec -T master curl -sS -o /dev/null -w '%{http_code}' \
   "$master_url"/v1/models)
 test "$auth_status" = 401
 compose exec -T master curl --fail-with-body --silent --show-error --max-time 20 \
-  -H "Authorization: Bearer $RUNE_MASTER_API_KEY" \
+  -H "Authorization: Bearer $RUNE_API_KEY" \
   -H 'Content-Type: application/json' \
   --data '{"model":"docker-smoke","messages":[{"role":"user","content":"ping"}],"max_tokens":8}' \
   "$master_url"/v1/chat/completions | grep -F 'docker-worker-ok' >/dev/null

@@ -38,13 +38,13 @@ pub fn setup_worker(workspace: &Workspace, master: Option<&str>, at_sign_in: boo
         .or_else(|| set("RUNE_MASTER_URL"))
         .context("Give the master's address with --master")?;
     let master = crate::routing::endpoint(&master)?;
-    let key = set(crate::routing::REGISTRATION_KEY)
-        .context("Set RUNE_REGISTRATION_KEY to the master's registration key")?;
+    let key = set(crate::routing::WORKER_KEY)
+        .context("Set RUNE_WORKER_KEY to the master's worker key")?;
     crate::setup::merge_env_file(
         &workspace.env_file(),
         &[
             ("RUNE_MASTER_URL".to_string(), master.to_string()),
-            (crate::routing::REGISTRATION_KEY.to_string(), key),
+            (crate::routing::WORKER_KEY.to_string(), key),
         ],
     )?;
     println!("The worker will connect to {master}");

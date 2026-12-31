@@ -12,7 +12,7 @@ const MAX_WORKER_BYTES = 8 * 1024 * 1024
 const fromWorker = (path: string) => path === CONNECT_PATH || path.startsWith(TUNNEL_PATH)
 
 function refuseWorker(headers: Record<string, string>): Reply | undefined {
-  if (!hasKey(headers, settings.registrationKey)) return unauthorized()
+  if (!hasKey(headers, settings.workerKey)) return unauthorized()
   if (!headers['x-rune-worker-instance']) return apiError(400, 'missing_instance', 'Worker instance required')
   return undefined
 }

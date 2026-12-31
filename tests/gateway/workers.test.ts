@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { Fake, Gateway, REGISTRATION_KEY, WORKER_KEY, freePort, json, model, remote, sleep } from './harness'
+import { Fake, Gateway, WORKER_KEY, REPORTED_KEY, freePort, json, model, remote, sleep } from './harness'
 
 let gateway: Gateway
 const fakes: Fake[] = []
@@ -17,7 +17,7 @@ afterAll(async () => {
   for (const started of fakes) started.stop()
 })
 
-const leave = (origin: string, instance?: string, key = REGISTRATION_KEY) =>
+const leave = (origin: string, instance?: string, key = WORKER_KEY) =>
   gateway.ask('/v1/workers/register', {
     method: 'DELETE',
     headers: {
@@ -30,7 +30,7 @@ const leave = (origin: string, instance?: string, key = REGISTRATION_KEY) =>
 const listed = async (): Promise<string[]> => (await gateway.ask('/v1/models')).json.data.map((entry: any) => entry.id)
 
 describe('registering', () => {
-  test('needs the registration key', async () => {
+  test('needs the worker key', async () => {
     const worker = await fake()
     expect((await gateway.register(worker.origin, ['m'], { key: 'wrong' })).status).toBe(401)
     expect((await leave(worker.origin, 'one', 'wrong')).status).toBe(401)
@@ -52,8 +52,8 @@ describe('registering', () => {
     const attempts = [
       gateway.register(worker.origin, ['m'], { workerKey: ' ' }),
       gateway.register(worker.origin, [model(' ')]),
-      gateway.post('/v1/workers/register', '{"url":', { authorization: `Bearer ${REGISTRATION_KEY}` }),
-      gateway.post('/v1/workers/register', { url: worker.origin }, { authorization: `Bearer ${REGISTRATION_KEY}` }),
+      gateway.post('/v1/workers/register', '{"url":', { authorization: `Bearer ${WORKER_KEY}` }),
+      gateway.post('/v1/workers/register', { url: worker.origin }, { authorization: `Bearer ${WORKER_KEY}` }),
     ]
     for (const answer of await Promise.all(attempts)) {
       expect(answer.status).toBe(400)
@@ -77,7 +77,7 @@ describe('registering', () => {
     expect(models).toContain('new')
     expect(models).not.toContain('old')
     for (const path of ['/v1/workers', '/v1/models']) {
-      expect((await gateway.ask(path)).text).not.toContain(WORKER_KEY)
+      expect((await gateway.ask(path)).text).not.toContain(REPORTED_KEY)
     }
   })
 })
@@ -191,7 +191,7 @@ describe('listing', () => {
     expect(endpoint('embeddings').request_example.model).toBe('embed-a')
     expect(endpoint('rerank').model_ids).toEqual([])
     expect(answer.json.local_execution.endpoints).toEqual([])
-    expect(one.calls[0]!.headers.authorization).toBe(`Bearer ${WORKER_KEY}`)
+    expect(one.calls[0]!.headers.authorization).toBe(`Bearer ${REPORTED_KEY}`)
   }, 15_000)
 })
 

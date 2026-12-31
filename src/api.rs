@@ -77,6 +77,8 @@ pub struct AppState {
         Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>,
     pub(crate) model_downloads: Arc<crate::model_management::Downloads>,
     pub(crate) management_operation: Arc<std::sync::Mutex<()>>,
+    /// Set only for calls the desktop app makes to itself, which no network caller can reach.
+    pub(crate) own_pages: bool,
 }
 
 impl AppState {
@@ -90,6 +92,7 @@ impl AppState {
             checked_engine_versions: Arc::default(),
             model_downloads: Arc::new(crate::model_management::Downloads::default()),
             management_operation: Arc::new(std::sync::Mutex::new(())),
+            own_pages: false,
         }
     }
 

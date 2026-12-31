@@ -15,8 +15,8 @@ const command = process.env.RUNE_GATEWAY_COMMAND ?? 'node apps/master/.output/se
 export const SILENCE_MS = Number(process.env.RUNE_GATEWAY_SILENCE_SECONDS ?? 20) * 1000
 
 export const CLIENT_KEY = randomBytes(24).toString('hex')
-export const REGISTRATION_KEY = randomBytes(24).toString('hex')
 export const WORKER_KEY = randomBytes(24).toString('hex')
+export const REPORTED_KEY = randomBytes(24).toString('hex')
 export const PROVIDER_KEY = randomBytes(24).toString('hex')
 
 export const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
@@ -235,7 +235,7 @@ export class Gateway {
         RUNE_MASTER_HOST: '127.0.0.1',
         RUNE_MASTER_PORT: String(port),
         RUNE_API_KEY: CLIENT_KEY,
-        RUNE_REGISTRATION_KEY: REGISTRATION_KEY,
+        RUNE_WORKER_KEY: WORKER_KEY,
         RUNE_PRIVATE_WORKERS: privateWorkers.join(','),
         FAKE_PROVIDER_KEY: PROVIDER_KEY,
         ...env,
@@ -316,13 +316,13 @@ export class Gateway {
   }
 
   async register(origin: string, models: (string | object)[], options: Registration = {}): Promise<Answer> {
-    const headers: Record<string, string> = { authorization: `Bearer ${options.key ?? REGISTRATION_KEY}` }
+    const headers: Record<string, string> = { authorization: `Bearer ${options.key ?? WORKER_KEY}` }
     if (options.instance) headers['x-rune-worker-instance'] = options.instance
     return this.post(
       '/v1/workers/register',
       {
         url: origin,
-        api_key: options.workerKey ?? WORKER_KEY,
+        api_key: options.workerKey ?? REPORTED_KEY,
         models: models.map((entry) => (typeof entry === 'string' ? model(entry) : entry)),
         capacity: options.capacity,
       },

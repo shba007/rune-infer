@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { CLIENT_KEY, Fake, Gateway, type Reply, WORKER_KEY, failure, freePort, remote } from './harness'
+import { CLIENT_KEY, Fake, Gateway, type Reply, REPORTED_KEY, failure, freePort, remote } from './harness'
 
 let gateway: Gateway
 let cloud: Fake
@@ -94,7 +94,7 @@ describe('passing a request on', () => {
     )
     const { headers } = target.calls[0]!
     expect(headers).toMatchObject({
-      authorization: `Bearer ${WORKER_KEY}`,
+      authorization: `Bearer ${REPORTED_KEY}`,
       'content-type': 'application/json',
       accept: 'text/event-stream',
       'x-priority': 'background',

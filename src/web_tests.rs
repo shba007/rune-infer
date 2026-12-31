@@ -152,3 +152,26 @@ async fn pages_stay_inside_their_folder() {
     assert_eq!(read("/v1/unknown").await.0, StatusCode::NOT_FOUND);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[tokio::test]
+async fn only_the_desktop_apps_own_calls_manage_a_worker_without_a_key() {
+    let files = std::env::temp_dir().join(crate::setup::generate_api_key());
+    let state = crate::server::worker_state(
+        crate::config::ModelRegistry::default(),
+        Arc::new(crate::inference::AppState::new(&Default::default())),
+        Some((&files.join("server.json"), &files.join("catalog.json"))),
+    );
+    let mut own = state.clone();
+    own.own_pages = true;
+    let status = |state: AppState| async move {
+        let router = crate::api::interface_routes(state);
+        send(&router, request("GET", "/management/transfers"), "")
+            .await
+            .status()
+    };
+    // Reads the variables a key may also come from, so an environment with one cannot show this.
+    if std::env::var_os("RUNE_API_KEY").is_none() && std::env::var_os("RUNE_WORKER_KEY").is_none() {
+        assert_eq!(status(state).await, StatusCode::FORBIDDEN);
+    }
+    assert_eq!(status(own).await, StatusCode::OK);
+}

@@ -395,10 +395,17 @@ pub struct ServerConfig {
 
 impl ServerConfig {
     pub fn effective_api_key(&self) -> Option<String> {
+        let set = |name| {
+            std::env::var(name)
+                .ok()
+                .filter(|key| !key.trim().is_empty())
+        };
         self.api_key
             .clone()
-            .or_else(|| std::env::var("RUNE_API_KEY").ok())
-            .or_else(|| std::env::var("API_KEY").ok())
+            // Behind a master the worker's port takes the master's key; on its own, the clients'.
+            // A list holds one key for each of several masters, so it is not this worker's own.
+            .or_else(|| set("RUNE_WORKER_KEY").filter(|key| !key.contains(',')))
+            .or_else(|| set("RUNE_API_KEY"))
             .filter(|key| !key.trim().is_empty())
     }
 }

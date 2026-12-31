@@ -360,7 +360,10 @@ Rules:
   e.g. a shared `{{MODELS_DIR}}` prefix in model paths.
 - Keep server defaults in `config/server.json` and model entries in `config/catalog.json`.
 - Listen addresses: `--host`/`--port`, then `RUNE_MASTER_HOST`/`RUNE_MASTER_PORT` or `RUNE_WORKER_HOST`/`RUNE_WORKER_PORT`, then `server.json`. `setup` starts from `bundled_defaults.listen`. Compose files, scripts, the dashboard dev server and the playground take addresses from `.env` or `.env.example`; do not hardcode them. Engine subprocesses always use loopback with a free port.
-- Env vars used today: `RUNE_API_KEY`,
+- **Two keys** (decided 2026-12-31): `RUNE_API_KEY` is what outside clients send to
+  Rune Infer; `RUNE_WORKER_KEY` is what a master and its workers use, for
+  registration and for the calls to a worker. Do not add another.
+- Env vars used today: `RUNE_API_KEY`, `RUNE_WORKER_KEY`,
   `RUNE_ENGINES_DIR` (same as `--engines-dir`: where managed engines are installed, default `bin/` next to the resolved config, like `config/`), `LLAMA_SERVER_PATH`, `SD_SERVER_PATH`, `CRISPASR_PATH`, `NEMO_SPEECH_PATH`,
   `AUDIO8_PATH`, `RUNE_WORKER_NAME`, `WOOF_PATH` (Woof has no managed installer: set this or put `woof-rs` in `bin/woof/`), `S3_*`/`AWS_*`, `RUSTFS_*`, `GH_TOKEN`, provider keys.
 

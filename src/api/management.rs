@@ -1023,14 +1023,10 @@ pub(super) async fn roles(State(state): State<Arc<AppState>>) -> Reply<Json<Effe
 }
 
 fn store(state: &AppState) -> Reply<&CatalogStore> {
-    let configured = state
-        .config()
-        .server
-        .api_key
-        .clone()
-        .or_else(|| std::env::var("RUNE_API_KEY").ok())
-        .or_else(|| std::env::var("API_KEY").ok());
-    if configured.as_deref().is_none_or(|s| s.trim().is_empty()) {
+    let configured = state.config().server.effective_api_key();
+    // Without a key anyone who reaches the port could change the catalog. The app's own window
+    // does not come through the port.
+    if !state.own_pages && configured.is_none() {
         return Err((
             StatusCode::FORBIDDEN,
             "Catalog management requires an API key",

@@ -59,11 +59,11 @@ if [[ ! -x $worker ]]; then
 fi
 
 secret() { od -An -N32 -tx1 /dev/urandom | tr -d '[:space:]'; }
-export RUNE_REGISTRATION_KEY
-RUNE_REGISTRATION_KEY=$(secret)
+export RUNE_WORKER_KEY
+RUNE_WORKER_KEY=$(setting RUNE_WORKER_KEY)
+RUNE_WORKER_KEY=${RUNE_WORKER_KEY:-$(secret)}
 export RUNE_MASTER_URL="http://$master_host:$master_port"
 export RUNE_WORKER_URL="http://$worker_host:$worker_port"
-worker_key=$(secret)
 
 master_key=$(setting RUNE_API_KEY)
 if [[ -z $master_key ]]; then
@@ -72,7 +72,7 @@ if [[ -z $master_key ]]; then
 fi
 export RUNE_MASTER_HOME=${RUNE_MASTER_HOME:-$PWD/target/dev-master}
 mkdir -p -- "$RUNE_MASTER_HOME"
-RUNE_API_KEY="$worker_key" "$worker" setup
+"$worker" setup
 
 log=target/dev-worker.log
 mkdir -p -- "$(dirname -- "$log")"
@@ -90,7 +90,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-RUNE_API_KEY="$worker_key" "$worker" serve --host "$worker_host" --port "$worker_port" >>"$log" 2>&1 &
+"$worker" serve --host "$worker_host" --port "$worker_port" >>"$log" 2>&1 &
 worker_pid=$!
 for ((attempt=0; attempt<120; attempt++)); do
   if curl --noproxy '*' --fail --silent --max-time 1 "$RUNE_WORKER_URL/health" >/dev/null; then

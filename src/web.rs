@@ -355,7 +355,7 @@ async fn sign_in(State(web): State<Web>, request: Request) -> Response {
         return refused(
             StatusCode::FORBIDDEN,
             "no_api_key",
-            "Set RUNE_API_KEY on this worker to use its interface.",
+            "Set RUNE_WORKER_KEY or RUNE_API_KEY on this worker to use its interface.",
         );
     };
     let given = headers
