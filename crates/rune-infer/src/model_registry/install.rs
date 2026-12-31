@@ -63,6 +63,98 @@ pub fn install_observed(
     })
 }
 
+/// The reviewed models whose files are all in the model folder, at the size the registry gives,
+/// and that the catalog does not list. Adapters come last, as they need their base model.
+pub(crate) fn unlisted_in_folder(
+    root: &Path,
+    server: &Path,
+    catalog: &Path,
+) -> Result<Vec<LocalModel>> {
+    let models = model_install_root(root, read_regular(server)?.as_deref())?;
+    let listed: Vec<String> = read_regular(catalog)?
+        .map(|raw| serde_json::from_slice::<crate::schema::CatalogFile>(&raw))
+        .transpose()
+        .context("Invalid model catalog")?
+        .map(|catalog| catalog.models.into_iter().map(|entry| entry.id).collect())
+        .unwrap_or_default();
+    let mut found: Vec<LocalModel> = bundled()?
+        .into_iter()
+        .filter(|model| {
+            !listed
+                .iter()
+                .any(|id| canonical_local_model_id(id) == model.id)
+                && is_present(model, &models)
+        })
+        .collect();
+    // An adapter without its base model cannot be listed, so it is not one to check.
+    let usable: Vec<String> = found
+        .iter()
+        .map(|model| model.id.clone())
+        .chain(
+            listed
+                .iter()
+                .map(|id| canonical_local_model_id(id).to_owned()),
+        )
+        .collect();
+    found.retain(|model| {
+        model
+            .catalog
+            .as_ref()
+            .and_then(|catalog| catalog.image_adapter.as_ref())
+            .is_none_or(|adapter| {
+                usable
+                    .iter()
+                    .any(|id| id == canonical_local_model_id(&adapter.base_model))
+            })
+    });
+    // Small ones first, so that the list starts filling at once.
+    found.sort_by_key(|model| {
+        let adapter = model
+            .catalog
+            .as_ref()
+            .is_some_and(|catalog| catalog.image_adapter.is_some());
+        (adapter, bundle_size(model))
+    });
+    Ok(found)
+}
+
+pub(crate) fn bundle_size(model: &LocalModel) -> u64 {
+    model.versions.get(&model.latest).map_or(0, |version| {
+        version.files.iter().map(|file| file.size_bytes).sum()
+    })
+}
+
+fn is_present(model: &LocalModel, models: &Path) -> bool {
+    let (Some(version), true) = (model.versions.get(&model.latest), supports_model(model)) else {
+        return false;
+    };
+    if validate_bundle(model, version).is_err() {
+        return false;
+    }
+    let listed = model
+        .catalog
+        .as_ref()
+        .and_then(|catalog| catalog.local.path.as_deref())
+        .and_then(|path| Path::new(path).parent());
+    let Some(directory) = listed.or(model.install_dir.as_deref().map(Path::new)) else {
+        return false;
+    };
+    let directory = models.join(directory);
+    version.files.iter().all(|file| {
+        std::fs::symlink_metadata(bundle_path(&directory, file))
+            .is_ok_and(|meta| meta.is_file() && meta.len() == file.size_bytes)
+    })
+}
+
+/// Lists a model whose files are already in the model folder, after checking them against the
+/// registry as a download would be. Nothing is downloaded.
+pub(crate) fn adopt(model: &LocalModel, root: &Path, server: &Path, catalog: &Path) -> Result<()> {
+    place_with(model, root, server, catalog, false, |file, _| {
+        anyhow::bail!("{} is no longer in the model folder", file.filename)
+    })
+    .map(drop)
+}
+
 /// Replaces the files of an installed model with the ones the registry lists now.
 pub(crate) fn update_observed(
     model: &LocalModel,
@@ -380,7 +472,11 @@ fn verify_file(path: &Path, file: &File) -> Result<()> {
             magic == crate::detect::NEEDLE3_MAGIC.to_le_bytes(),
             "Downloaded file is not a Needle 3 container"
         );
-    } else if !file.filename.ends_with(".onnx") {
+    } else if ![".onnx", ".txt", ".model"]
+        .iter()
+        .any(|extension| file.filename.ends_with(extension))
+    {
+        // The other files have no header of their own to look for; the hash below covers them.
         let mut magic = [0; 4];
         input.read_exact(&mut magic)?;
         ensure!(&magic == b"GGUF", "Downloaded file is not GGUF");

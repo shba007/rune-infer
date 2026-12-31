@@ -26,7 +26,7 @@ interface Context {
 const PATH = '/v1/dashboard/worker'
 const on = (worker: string) => `?worker=${encodeURIComponent(worker)}`
 const isActive = ({ phase, status }: Progress) =>
-  ['preparing', 'downloading', 'engine', 'running'].includes(phase || status || '')
+  ['preparing', 'downloading', 'engine', 'checking', 'running'].includes(phase || status || '')
 
 export function createTransfers({ client, worker: shown, ready, note, refresh }: Context) {
   const jobs = reactive(new Map<string, Transfer>())

@@ -128,6 +128,7 @@ pub(crate) fn management_routes() -> Router<Arc<AppState>> {
             "/management/folders",
             get(management::folders).post(management::set_folders),
         )
+        .route("/management/folders/scan", post(management::scan_folder))
         .route(
             "/management/storage",
             get(management::storage).delete(management::remove_storage),

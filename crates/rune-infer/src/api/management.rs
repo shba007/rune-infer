@@ -321,6 +321,41 @@ pub(super) async fn set_folders(
     folders(State(state)).await.map_err(plain)
 }
 
+#[derive(Serialize)]
+pub(super) struct FolderScan {
+    /// How many models in the folder are being checked before they are listed.
+    found: usize,
+}
+
+pub(super) async fn scan_folder(
+    State(state): State<Arc<AppState>>,
+) -> Result<Json<FolderScan>, (StatusCode, String)> {
+    let plain = |(status, message): (StatusCode, &str)| (status, message.to_string());
+    tokio::task::spawn_blocking(move || {
+        let plain = |(status, message): (StatusCode, &str)| (status, message.to_string());
+        let _guard = removal_guard(&state).map_err(plain)?;
+        let store = store(&state).map_err(plain)?;
+        let home = crate::engine_inventory::managed_root().map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Cannot resolve the worker's home".to_string(),
+            )
+        })?;
+        state
+            .model_downloads
+            .adopt(home, store.server.clone(), store.catalog.clone())
+            .map(|found| Json(FolderScan { found }))
+            .map_err(|error| (StatusCode::CONFLICT, error))
+    })
+    .await
+    .map_err(|_| {
+        plain((
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "Looking through the folder failed",
+        ))
+    })?
+}
+
 /// The catalog as it is on disk, which can be ahead of the one in use.
 fn saved_catalog(state: &AppState) -> Option<serde_json::Value> {
     let store = store(state).ok()?;
@@ -1455,7 +1490,7 @@ fn removal_guard(state: &AppState) -> Reply<std::sync::MutexGuard<'_, ()>> {
     if engine.as_ref().is_some_and(|job| job.status == "running")
         || matches!(
             state.model_downloads.status().phase.as_str(),
-            "preparing" | "downloading" | "engine"
+            "preparing" | "downloading" | "engine" | "checking"
         )
     {
         return Err((StatusCode::CONFLICT, "An install or update is running"));

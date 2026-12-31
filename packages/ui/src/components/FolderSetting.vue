@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useClient } from '../client'
 import { useDashboard } from '../dashboard'
+import { plural } from '../format'
 
 const { which } = defineProps<{ which: 'models' | 'engines' }>()
 
@@ -20,10 +21,11 @@ const typed = ref('')
 const editing = ref(false)
 const busy = ref(false)
 const problem = ref('')
+const found = ref<number>()
 const label = computed(() => (which === 'models' ? 'Model folder' : 'Engine folder'))
 const effect = computed(() =>
   which === 'models'
-    ? 'New downloads go here. Models already downloaded stay where they are.'
+    ? 'New downloads go here, and known models found here are listed. Nothing is moved.'
     : 'Engines are looked for and installed here. Engines in the old folder are not moved, so install them again.'
 )
 
@@ -46,9 +48,25 @@ async function run(action: () => Promise<Record<typeof which, Folder>>) {
 async function save(path: string) {
   if (!(await run(() => client.call(PATH, { method: 'POST', body: { [which]: path } })))) return
   editing.value = false
-  await rune.refreshAll()
-  if (which === 'engines') await rune.readEngines()
-  else await rune.readStorage()
+  if (which === 'engines') {
+    await rune.refreshAll()
+    await rune.readEngines()
+  } else await scan()
+}
+
+/** Lists the models already in the folder, which shows as a transfer while they are checked. */
+async function scan() {
+  busy.value = true
+  problem.value = ''
+  found.value = undefined
+  try {
+    found.value = (await client.call<{ found: number }>(`${PATH}/scan`, { method: 'POST' })).found
+    await rune.refreshAll()
+    await rune.readStorage()
+  } catch (error) {
+    problem.value = messageOf(error)
+  }
+  busy.value = false
 }
 
 async function browse() {
@@ -76,6 +94,7 @@ onMounted(() => run(() => client.call(PATH)))
         <h2>{{ label }}</h2>
         <p v-if="folder" class="mono dim text-[12px] break-all">{{ folder.path }}</p>
       </div>
+      <button v-if="folder && which === 'models'" type="button" :disabled="busy" @click="scan">Find models</button>
       <template v-if="folder && !folder.fixed">
         <button v-if="client.app" type="button" :disabled="busy" @click="browse">Browse</button>
         <button type="button" :aria-expanded="editing" @click="edit">{{ editing ? 'Cancel' : 'Type a path' }}</button>
@@ -89,6 +108,9 @@ onMounted(() => run(() => client.call(PATH)))
       <input v-model="typed" class="min-w-0 flex-1" type="text" :aria-label="`${label} path`" required />
       <button type="submit" class="primary" :disabled="busy">Save</button>
     </form>
+    <p v-if="found !== undefined" class="dim pt-2 text-[12px]" role="status">
+      {{ found ? `Checking ${plural(found, 'model')} before listing them.` : 'No new models were found in this folder.' }}
+    </p>
     <p v-if="problem" class="err pt-2 text-[12px]" role="alert">{{ problem }}</p>
   </section>
 </template>

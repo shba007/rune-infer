@@ -11,6 +11,7 @@ mod install;
 mod tests;
 mod validation;
 
+pub(crate) use install::{adopt, bundle_size, unlisted_in_folder};
 pub use install::{download_from_folder_for_cli, install, install_observed};
 pub(crate) use install::{
     model_install_lock, model_install_root, move_no_replace, read_regular, regular_dir,

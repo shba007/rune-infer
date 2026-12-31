@@ -329,7 +329,7 @@ impl Downloads {
             && current.id == id
             && matches!(
                 current.phase.as_str(),
-                "preparing" | "downloading" | "engine"
+                "preparing" | "downloading" | "engine" | "checking"
             )
         {
             token.store(true, Ordering::Relaxed);
@@ -419,6 +419,88 @@ impl Downloads {
         self.start_selected(root, server, catalog, model, directory, update)
     }
 
+    /// Lists the reviewed models already in the model folder. Returns how many there are to check.
+    pub(crate) fn adopt(
+        &self,
+        root: std::path::PathBuf,
+        server: std::path::PathBuf,
+        catalog: std::path::PathBuf,
+    ) -> Result<usize, String> {
+        let found = crate::model_registry::unlisted_in_folder(&root, &server, &catalog)
+            .map_err(|e| format!("Cannot look through the model folder: {e:#}"))?;
+        if found.is_empty() {
+            return Ok(0);
+        }
+        let cancel = self.claim()?;
+        let count = found.len();
+        let size = found.iter().map(crate::model_registry::bundle_size).sum();
+        *self.state.lock().unwrap_or_else(|e| e.into_inner()) = Status {
+            id: crate::setup::generate_api_key(),
+            phase: "checking".into(),
+            model: Some("Adding models from your folder".into()),
+            received: Some(0),
+            size: Some(size),
+            ..Status::default()
+        };
+        let state = self.state.clone();
+        std::thread::spawn(move || {
+            let mut failed = Vec::new();
+            let mut checked = 0;
+            for model in found {
+                if cancel.load(Ordering::Relaxed) {
+                    break;
+                }
+                state.lock().unwrap_or_else(|e| e.into_inner()).filename = Some(model.id.clone());
+                let added = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    crate::inference::engines::download::with_cancellation(cancel.clone(), || {
+                        crate::model_registry::adopt(&model, &root, &server, &catalog)
+                    })
+                }))
+                .unwrap_or_else(|_| Err(anyhow::anyhow!("the check stopped unexpectedly")));
+                if let Err(error) = added
+                    && !cancel.load(Ordering::Relaxed)
+                {
+                    tracing::warn!(
+                        model = model.id,
+                        "Model in the folder was not added: {error:#}"
+                    );
+                    failed.push(format!("{}: {error:#}", model.id));
+                }
+                checked += crate::model_registry::bundle_size(&model);
+                state.lock().unwrap_or_else(|e| e.into_inner()).received = Some(checked);
+            }
+            let mut status = state.lock().unwrap_or_else(|e| e.into_inner());
+            status.filename = None;
+            status.phase = if cancel.load(Ordering::Relaxed) {
+                "cancelled"
+            } else if failed.is_empty() {
+                "complete"
+            } else {
+                "failed"
+            }
+            .into();
+            status.error = (!failed.is_empty())
+                .then(|| format!("{} not added. {}", failed.len(), failed.join("; ")));
+        });
+        Ok(count)
+    }
+
+    /// Takes the one slot for work on models, which finished work gives up.
+    fn claim(&self) -> Result<Arc<AtomicBool>, String> {
+        let mut slot = self.cancel.lock().unwrap_or_else(|e| e.into_inner());
+        if slot.is_some()
+            && !matches!(
+                self.status().phase.as_str(),
+                "complete" | "failed" | "cancelled"
+            )
+        {
+            return Err("A model download is already in progress".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        *slot = Some(cancel.clone());
+        Ok(cancel)
+    }
+
     fn start_selected(
         &self,
         root: std::path::PathBuf,
@@ -429,19 +511,7 @@ impl Downloads {
         update: bool,
     ) -> Result<(), String> {
         let id = model.id.clone();
-        let mut slot = self.cancel.lock().unwrap_or_else(|e| e.into_inner());
-        if slot.is_some() {
-            if matches!(
-                self.status().phase.as_str(),
-                "complete" | "failed" | "cancelled"
-            ) {
-                slot.take();
-            } else {
-                return Err("A model download is already in progress".into());
-            }
-        }
-        let cancel = Arc::new(AtomicBool::new(false));
-        *slot = Some(cancel.clone());
+        let cancel = self.claim()?;
         *self.state.lock().unwrap_or_else(|e| e.into_inner()) = Status {
             id: crate::setup::generate_api_key(),
             phase: "preparing".into(),

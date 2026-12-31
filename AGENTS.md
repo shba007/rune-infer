@@ -341,6 +341,9 @@ restart needed (runtime hot-reload detects changes every 2s).
   `--engines-dir` and `RUNE_ENGINES_DIR` win over the file and lock the setting.
   Nothing is moved: a previous model folder stays listed under
   `model_storage_roots`; engines must be installed again.
+  Choosing a model folder, or **Find models**, lists the reviewed registry models
+  whose files are already there under `install_dir`, after the same checks as a
+  download (`/v1/management/folders/scan`). Nothing is fetched or moved.
 - **Strict parsing:** unknown keys anywhere in a model are errors, so a typo
   can no longer be silently ignored.
 - **No hardcoded model names in source.** `find()` resolves an exact id, then a

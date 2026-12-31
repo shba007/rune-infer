@@ -69,6 +69,7 @@ export function workerClient(http: Client = httpClient('/dashboard/api', 'worker
       const available = result?.display_version ?? result?.latest
       return { note: [available && `${available} is available`, result?.detail].filter(Boolean).join('. ') }
     }
+    if (path === 'folders/scan') return pass()
     if (kind === 'storage' && method === 'GET') {
       const [entries, skipped] = (await pass()) as [StorageEntry[], number]
       return { worker: self, entries, skipped }

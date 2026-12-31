@@ -14,6 +14,7 @@ const phases: Record<string, string> = {
   preparing: 'Preparing',
   downloading: 'Downloading',
   engine: 'Installing its engine',
+  checking: 'Checking',
 }
 const now = computed(() => {
   const { status, rate } = job
