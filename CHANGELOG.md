@@ -3,6 +3,18 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## v0.30.0
+
+[compare changes](https://github.com/shba007/rune-infer/compare/v0.29.1...v0.30.0)
+
+### 🚀 Enhancements
+
+- **api:** Add bearer token authentication to List Workers, Request Telemetry, and Request Trace endpoints ([b096a15](https://github.com/shba007/rune-infer/commit/b096a15))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi
+
 ## v0.29.1
 
 [compare changes](https://github.com/shba007/rune-infer/compare/v0.29.0...v0.29.1)
