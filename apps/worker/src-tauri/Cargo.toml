@@ -1,7 +1,7 @@
 [package]
 name = "rune-infer-desktop"
 description = "Rune Infer's worker as a desktop app"
-version = "0.28.1"
+version = "0.29.0"
 authors = ["Shirsendu Bairagi <shirsendu2001@gmail.com>"]
 license = "MIT"
 edition = "2024"
