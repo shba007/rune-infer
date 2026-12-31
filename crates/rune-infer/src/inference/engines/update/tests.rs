@@ -985,3 +985,22 @@ fn only_links_inside_the_engine_are_accepted() {
     assert!(ensure_no_links(&root).is_err());
     std::fs::remove_dir_all(root).unwrap();
 }
+#[cfg(windows)]
+#[test]
+fn engine_folder_move_waits_for_an_open_file() {
+    let root = std::env::temp_dir().join(crate::setup::generate_api_key());
+    let source = root.join("staged");
+    std::fs::create_dir_all(&source).unwrap();
+    std::fs::write(source.join("engine.exe"), b"new").unwrap();
+    let held = std::fs::File::open(source.join("engine.exe")).unwrap();
+    let destination = root.join("installed");
+    assert!(crate::model_registry::rename_no_replace(&source, &destination).is_err());
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        drop(held);
+    });
+    publish_new_engine(&source, &destination).unwrap();
+    release.join().unwrap();
+    assert!(destination.join("engine.exe").is_file());
+    std::fs::remove_dir_all(root).unwrap();
+}

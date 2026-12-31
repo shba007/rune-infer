@@ -377,7 +377,21 @@ fn publish_repaired_engine(source: &Path, destination: &Path, backup: &Path) -> 
 }
 
 fn publish_new_engine(source: &Path, destination: &Path) -> std::io::Result<()> {
-    crate::model_registry::rename_no_replace(source, destination)
+    // Windows refuses to move a folder while a file in it is open, which antivirus scans and
+    // version checks do for a moment after unpacking.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        match crate::model_registry::rename_no_replace(source, destination) {
+            Err(error)
+                if cfg!(windows)
+                    && matches!(error.raw_os_error(), Some(5 | 32))
+                    && std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+            result => return result,
+        }
+    }
 }
 
 fn validate_install_binary(kind: EngineKind, path: &Path) -> UpdateResult<()> {
