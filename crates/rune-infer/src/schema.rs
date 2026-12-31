@@ -265,7 +265,7 @@ pub struct BenchmarkMetrics {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output_tokens_per_task: Option<u64>,
     /// One entry per capability domain. A model of a category lists every domain of
-    /// that category (see `docs/BENCHMARKS.md`); a missing score is `null`, never an
+    /// that category (see `rules/BENCHMARKS.md`); a missing score is `null`, never an
     /// omitted entry, so models stay comparable row for row.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub results: Vec<BenchmarkResult>,

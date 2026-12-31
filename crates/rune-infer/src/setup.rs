@@ -475,7 +475,9 @@ fn write_setup_inner(
             .context("Remote cloud registry was not loaded")?
             .get(choice.preset.provider, &choice.model.id)
             .ok_or_else(|| {
-                anyhow::anyhow!("Selected cloud model is missing from registry/models.v2.json.")
+                anyhow::anyhow!(
+                    "Selected cloud model is missing from public/registry/models.v2.json."
+                )
             })?;
         if reviewed != choice.model {
             anyhow::bail!("Selected cloud metadata differs from its reviewed registry entry.");

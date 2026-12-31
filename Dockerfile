@@ -37,7 +37,7 @@ FROM toolchain AS build-base
 
 COPY Cargo.toml Cargo.lock ./
 COPY config ./config
-COPY registry ./registry
+COPY public/registry ./public/registry
 COPY public/icons/models ./public/icons/models
 COPY crates ./crates
 

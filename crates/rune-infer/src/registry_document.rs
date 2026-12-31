@@ -2,8 +2,8 @@ use anyhow::{Result, ensure};
 use reqwest::blocking::Client;
 use std::io::Read;
 
-pub(crate) const MODELS: &str = include_str!("../../../registry/models.v2.json");
-pub(crate) const ENGINES: &str = include_str!("../../../registry/engines.v2.json");
+pub(crate) const MODELS: &str = include_str!("../../../public/registry/models.v2.json");
+pub(crate) const ENGINES: &str = include_str!("../../../public/registry/engines.v2.json");
 
 pub(crate) fn supports_version(version: u32) -> bool {
     version == 2

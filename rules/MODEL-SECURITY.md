@@ -1,6 +1,6 @@
 # Model Download & Security Guidelines
 
-Follow this checklist **before** and **after** downloading any new local AI model into `code-models` or registering it in `code-infer/config/catalog.json` and `code-infer/registry/models.v2.json`.
+Follow this checklist **before** and **after** downloading any new local AI model into `code-models` or registering it in `code-infer/config/catalog.json` and `code-infer/public/registry/models.v2.json`.
 
 ---
 
@@ -12,7 +12,7 @@ Follow this checklist **before** and **after** downloading any new local AI mode
 2. **Verify Uploader Provenance**:
    * Prefer official organizations (`Qwen`, `unsloth`, `ggml-org`, `bartowski`, `google`, `facebook`, `nvidia`, `openai`) over anonymous/throwaway accounts, especially for `"uncensored"` / `"obliterated"` / `"abliterated"` community GGUFs.
 3. **Pin Cryptographic Hashes**:
-   * Record the expected `sha256` and `size_bytes` in `code-infer/registry/models.v2.json` (or `extra.sha256` / `extra.size_bytes` in `catalog.json`).
+   * Record the expected `sha256` and `size_bytes` in `code-infer/public/registry/models.v2.json` (or `extra.sha256` / `extra.size_bytes` in `catalog.json`).
 
 ---
 

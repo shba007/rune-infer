@@ -66,7 +66,7 @@ Cargo workspace, neither of which is how the project turned out.)
    (Decided 2026-11-16, replacing "explicit routing, no fallback chains".)
    As built: the master follows the caller's `fallback_models`, keeps
    `x-rune-sensitive` requests on owner-approved workers and reports
-   `x-rune-placement` (`docs/STUDIO-CONTRACT.md`). Still missing: one model ID
+   `x-rune-placement` (`rules/STUDIO-CONTRACT.md`). Still missing: one model ID
    cannot be on both a worker and the cloud, and a worker does no fallback of
    its own.
 7. **Pragmatic-superset compatibility.** Unmodified OpenAI and Anthropic SDKs
@@ -179,7 +179,7 @@ Known issues worth fixing:
   not decode-only.
 
 Behaviour notes:
-- **Studio priority contract:** Background work requires a resident model and a cancellation-capable engine; uncancellable engines/cloud chat refuse it with 503. Foreground arrival yields running background work (503, or an SSE error after HTTP 200). See `docs/STUDIO-CONTRACT.md` for the contract and remaining hardware/UX gaps.
+- **Studio priority contract:** Background work requires a resident model and a cancellation-capable engine; uncancellable engines/cloud chat refuse it with 503. Foreground arrival yields running background work (503, or an SSE error after HTTP 200). See `rules/STUDIO-CONTRACT.md` for the contract and remaining hardware/UX gaps.
 - **Sampling** (`temperature`, `top_p`, `top_k`, `min_p`, `max_tokens`) is
   layered: request value > model `sampling` block > engine default. It applies
   to local chat/responses and to remote providers (`top_k`/`min_p` are only
@@ -330,7 +330,7 @@ restart needed (runtime hot-reload detects changes every 2s).
   and `extra.size_bytes` for its main weights file. `inference::integrity::verify`
   checks them before an engine is created and refuses a regular-file, size or
   hash mismatch; a file is hashed once per process and again if its size or
-  modification time changes. Prefer pins copied from `registry/models.v2.json`;
+  modification time changes. Prefer pins copied from `public/registry/models.v2.json`;
   a pin computed from a local file only detects later tampering.
 - **Registry entries without a download:** a reviewed ONNX image model that was converted
   locally has an empty `url`. It is recognised by size and hash but cannot be installed
@@ -404,7 +404,7 @@ Errors mirror OpenAI's `{"error": {...}}` shape. Postman collection in
   default. The master dashboard sends install, progress and
   cancellation requests to an active registered worker using its credential.
 - Releases carry the signed desktop app and `latest.json`, which installed apps
-  update from (`docs/RELEASING.md`), and both roles as container images. There
+  update from (`rules/RELEASING.md`), and both roles as container images. There
   are no command-line archives, install scripts or `self-update` (removed in
   migration cycle 11).
 - Known gaps: the app is not code-signed (SmartScreen/Gatekeeper warn), and its
@@ -436,23 +436,23 @@ Deferred: per-model request concurrency / parallel slots.
 
 ## 8. Working agreements
 
-- **Keep settings and reviewed data in JSON.** Use the `server` section of `config/server.json` for checkout server overrides and its `bundled_defaults` section for fallback policy embedded at build time. Use `config/catalog.json` for model-specific overrides. Keep model assets, profiles, and labels in `registry/models.v2.json`. Keep engine assets and installed bundle metadata in `registry/engines.v2.json`. Reserve `extensions` for typed registry metadata such as `extensions.onnx`.
-- The unversioned model and engine registry URLs serve schema v1 for older clients. Add new models only to `registry/models.v2.json`. Keep shared entries aligned and preserve v1 field shapes. The library tests check the v1 model entries against their v2 counterparts and check the v1 engine registry against the v2 projection.
+- **Keep settings and reviewed data in JSON.** Use the `server` section of `config/server.json` for checkout server overrides and its `bundled_defaults` section for fallback policy embedded at build time. Use `config/catalog.json` for model-specific overrides. Keep model assets, profiles, and labels in `public/registry/models.v2.json`. Keep engine assets and installed bundle metadata in `public/registry/engines.v2.json`. Reserve `extensions` for typed registry metadata such as `extensions.onnx`.
+- The unversioned model and engine registry URLs serve schema v1 for older clients. Add new models only to `public/registry/models.v2.json`. Keep shared entries aligned and preserve v1 field shapes. The library tests check the v1 model entries against their v2 counterparts and check the v1 engine registry against the v2 projection.
 - Before adding a production literal, check the existing config and registry for its source of truth. Reuse typed fields for repeated settings and test changes through the normal loader. Keep protocol identifiers, algorithm constants, and fixed tensor or binary-layout invariants as named Rust values when that preserves the contract. Security checks must keep using reviewed bundled metadata as the trust anchor, independently of registry overrides.
 
 - Agents implement/test locally and leave changes unstaged and uncommitted. Agents must not commit, push, merge, tag, publish or dispatch publishing workflows. The human owner commits/pushes development work and reviews/merges release PRs.
 - GitHub Actions is authorized to calculate versions, update Cargo.toml/Cargo.lock/CHANGELOG.md and generated metadata, commit/push the dedicated release/update-version branch, open/update its PR targeting develop, and create tags/releases/artifacts after owner promotion. Do not use an AI service for release generation.
-- Use the Rust integration xtask with pinned Cocogitto =7.0.0 and toml_edit: `cargo test --locked --manifest-path xtask/Cargo.toml`, and `cargo run --locked --manifest-path xtask/Cargo.toml -- prepare`, `example` or `notes`. prepare defaults to a read-only preview. --apply writes release files only, never Git, and is reserved for CI/owner; agents do not use it on this working repository.
-- Agents must never author or edit CHANGELOG entries. CI uses pinned Cocogitto for semantic parsing, version calculation and Cocogitto rendering; only fixture/dry-run output is allowed locally. Below 1.0, breaking changes advance minor; features advance minor and maintenance advances patch. Every main push validates metadata and either publishes an unpublished prepared release, succeeds with an explicit no-pending result, or fails on invalid pending metadata.
-- All valid semantic commit types may prepare releases; exclude routine release/autoformat bookkeeping, invalid commits, internal planning identifiers and placeholders. Preserve published history. Publication extracts the exact prepared version section, never new Git-history prose. One preparation PR is reused, with ci(release): update version as commit/title; .release/prepared.json prevents loops. Normal source merges still receive tests. A validated preparation merge that changes only generated release metadata skips duplicate build/test/preparation; source or dependency changes never qualify.
-- Owner merges the preparation PR into develop (merge or squash), then promotes develop to main using a MERGE COMMIT preserving ancestry; no special merge title is required. Merging into develop alone does not publish. See docs/RELEASING.md for validation, tokens, PR events and artifact delivery.
+- Releases follow `shba007/nuxtemplate` (decided 2026-12-31): `scripts/release.mjs` uses `changelogen` for commit parsing and the changelog, and writes the version into `package.json` and the Cargo manifests and locks. It replaced the Rust `xtask` and Cocogitto. It never runs Git writes. `bun scripts/release.mjs prepare` edits release files, so it is for CI and the owner; agents rehearse it in a throwaway clone and test it with `bun test ./scripts/release.test.mjs`.
+- Agents must never author or edit CHANGELOG entries. Below 1.0, breaking changes and features advance minor and everything else advances patch. `ci(release)` commits are left out. No author is looked up online. A release preparation is one reused PR, `release/update-version` into `develop`, titled `ci(release): update version`; merging it skips CI. A push to `main` publishes the version in `package.json` when it has no tag, with its CHANGELOG section as the body, and never replaces a tag.
+- Owner merges the preparation PR into develop (merge or squash), then promotes develop to main using a MERGE COMMIT preserving ancestry; no special merge title is required. Merging into develop alone does not publish. See rules/RELEASING.md for validation, tokens, PR events and artifact delivery.
 - Prefer Rust for new repository-owned release utilities and validation. Optional demo/visual tooling is outside this focused change.
 - Shared executables live directly in `<user-home>/.rune`; Infer owns only its executable and `infer/` home. Do not modify Kit, `tools/`, plugin payloads, unrelated projects or model weights. `RUNE_HOME` remains Infer-specific.
 
+- Topic rules live in `rules/`: releasing, the Studio contract, model download security, benchmarks, the dashboard and llama.cpp layer capture. Keep new guides there, short; there is no `docs/` folder.
 - **Ask before adding new features or new dependencies/libraries.**
 - Targets: Windows + Linux + macOS (Apple Silicon only; Intel Mac release builds dropped 2026-12-28). Web dashboard is served by the master; anything new needs approval first.
-- Conventional commits (enforced by `.cargo-husky` hooks; changelog via
-  pinned Cocogitto via Rust `xtask`). Edition 2024, `rustfmt.toml` respected.
+- Conventional commits (checked by `commitlint` in `.husky` hooks, which
+  `bun install` sets up). Edition 2024, `rustfmt.toml` respected.
 - Audit log goes to `logs/rune-infer.log`, without payload bodies. The worker
   writes full request and response bodies to `logs/rune-infer-requests.log`, a
   queue of ten files limited by `request_log_max_bytes` (1 GB, oldest out first;

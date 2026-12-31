@@ -154,7 +154,9 @@ pub fn registered_model(provider: &str, id: &str) -> Result<Option<ModelMetadata
 
 #[cfg(test)]
 pub(crate) fn fixture_registry() -> CloudRegistry {
-    CloudRegistry(parse_registry(include_str!("../../../../registry/models.v2.json")).unwrap())
+    CloudRegistry(
+        parse_registry(include_str!("../../../../public/registry/models.v2.json")).unwrap(),
+    )
 }
 
 #[cfg(test)]
@@ -167,7 +169,8 @@ mod tests {
     use super::*;
     #[test]
     fn registry_fixture_is_valid_unique_and_exactly_scoped() {
-        let models = parse_registry(include_str!("../../../../registry/models.v2.json")).unwrap();
+        let models =
+            parse_registry(include_str!("../../../../public/registry/models.v2.json")).unwrap();
         assert_eq!(models.len(), 8);
         for m in models {
             assert!(fixture_model(&m.provider, &m.id).unwrap().is_some());
@@ -182,7 +185,8 @@ mod tests {
     #[test]
     fn duplicate_entries_and_missing_provenance_are_errors() {
         let mut value: serde_json::Value =
-            serde_json::from_str(include_str!("../../../../registry/models.v2.json")).unwrap();
+            serde_json::from_str(include_str!("../../../../public/registry/models.v2.json"))
+                .unwrap();
         let first = value["models"][0].clone();
         value["models"].as_array_mut().unwrap().push(first);
         assert!(parse_registry(&value.to_string()).is_err());
@@ -196,7 +200,7 @@ mod tests {
         assert!(CloudRegistry::from_fetch(|| Err("offline".into())).is_err());
         assert!(CloudRegistry::from_fetch(|| Ok(b"not json".to_vec())).is_err());
         let registry = CloudRegistry::from_fetch(|| {
-            Ok(include_bytes!("../../../../registry/models.v2.json").to_vec())
+            Ok(include_bytes!("../../../../public/registry/models.v2.json").to_vec())
         })
         .unwrap();
         assert!(registry.get("google", "gemini-3.8-flash").is_some());

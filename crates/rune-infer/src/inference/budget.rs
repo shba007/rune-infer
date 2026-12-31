@@ -875,7 +875,7 @@ mod tests {
 
     #[test]
     fn registry_keeps_vision_projectors_on_the_gpu() {
-        let registry = include_str!("../../../../registry/models.v2.json");
+        let registry = include_str!("../../../../public/registry/models.v2.json");
         assert!(!registry.contains("--no-mmproj-offload"));
     }
 

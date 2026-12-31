@@ -366,7 +366,7 @@ curl http://127.0.0.1:4202/v1/chat/completions \
   -d '{"model":"first-model","fallback_models":["second-model"],"messages":[{"role":"user","content":"Hi"}]}'
 ```
 
-A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080`. The address must match the worker's `RUNE_WORKER_URL`. The exact rules are in the [Studio contract](docs/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
+A sensitive request only reaches workers listed in the master's `server.private_workers` or `RUNE_PRIVATE_WORKERS`, for example `http://worker:8080`. The address must match the worker's `RUNE_WORKER_URL`. The exact rules are in the [Studio contract](rules/STUDIO-CONTRACT.md#placement-fallback-and-sensitive-requests).
 
 ---
 
@@ -462,9 +462,8 @@ rune-infer/
 ├── apps/master/           # Master: gateway, cloud adapters and dashboard (Nuxt)
 ├── packages/ui/           # Dashboard pages and generated API types
 ├── tests/gateway/         # Outside tests for the master
-├── .cargo-husky/          # Pre-commit secret scanning and formatting hooks
-├── xtask/                 # Rust release preparation and validation
-└── cog.toml               # Cocogitto conventional commit validation
+├── .husky/                # Secret scan, formatting and commit message hooks
+└── scripts/release.mjs    # Version bump, changelog and latest.json for CI
 ```
 
 ### Common Developer Commands
@@ -490,17 +489,14 @@ cargo fmt --all
 # Build and smoke-test the Docker master and worker
 bash scripts/smoke-docker.sh
 
-# Verify commit messages with cocogitto
-cog verify --file <commit-message-file>
-
-# Preview changelog generation
-cargo run --locked --manifest-path xtask/Cargo.toml -- prepare
+# Check the release script
+bun test ./scripts/release.test.mjs
 ```
 
 ### Git Hooks & Secret Scanning
 
-The repository uses `.cargo-husky` to enforce:
-1. **Commit Message Format**: Verified with `cog verify` against Conventional Commits.
+`bun install` sets up the `.husky` hooks, which enforce:
+1. **Commit Message Format**: Checked by `commitlint` against Conventional Commits.
 2. **Secret Scanning**: Executed before commit using `betterleaks`. Secrets must never be committed; use `{{VAR}}` references backed by `.env`.
 3. **Clippy & rustfmt**: Automatically formatted and verified on staged Rust files.
 

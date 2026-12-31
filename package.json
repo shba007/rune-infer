@@ -1,5 +1,6 @@
 {
   "name": "rune-infer",
+  "version": "0.29.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -28,9 +29,14 @@
   "scripts": {
     "check": "bun run --filter '*' check",
     "lint": "vp lint apps packages",
-    "format": "vp fmt apps packages"
+    "format": "vp fmt apps packages",
+    "prepare": "husky || true"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
+    "changelogen": "^0.6.2",
+    "husky": "^9.1.7",
     "vite-plus": "catalog:"
   }
 }

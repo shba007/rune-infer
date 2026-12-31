@@ -15,30 +15,20 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v6
         with:
-          workspaces: xtask -> target
-      - name: Validate release eligibility on every main push
-        id: eligibility
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-promotion
-      - name: Extract the validated prepared section
-        if: steps.eligibility.outputs.pending == 'true'
-        id: release
-        run: |
-          cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
-          VERSION=$(cargo run --quiet --locked --manifest-path xtask/Cargo.toml -- version)
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
-          if git show-ref --verify --quiet "refs/tags/v$VERSION"; then
-            echo "Release tag already exists; historical releases are never replaced" >&2
-            exit 1
-          fi
-      - name: Publish prepared version after owner promotion
-        if: steps.eligibility.outputs.pending == 'true'
+          node-version: 24
+      - name: Publish the version that has no tag yet
         env:
           # A PAT/App credential lets release.published trigger CD.
           GH_TOKEN: ${{ secrets.GH_TOKEN }}
-          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
+          set -euo pipefail
+          tag="v$(node scripts/release.mjs version)"
+          if git show-ref --verify --quiet "refs/tags/$tag"; then
+            echo "$tag is already released"
+            exit 0
+          fi
           : "${GH_TOKEN:?Configure GH_TOKEN with Contents write for release publication}"
-          gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --title "$RELEASE_TAG" --notes-file RELEASE_NOTES.md
+          node scripts/release.mjs notes > RELEASE_NOTES.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes-file RELEASE_NOTES.md

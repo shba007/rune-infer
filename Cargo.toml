@@ -1,6 +1,6 @@
 [workspace]
 members = ["crates/rune-infer", "crates/worker-server"]
-exclude = ["apps/worker/src-tauri", "xtask"]
+exclude = ["apps/worker/src-tauri"]
 resolver = "3"
 
 [workspace.package]

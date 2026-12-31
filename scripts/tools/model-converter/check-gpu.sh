@@ -60,7 +60,7 @@ for name in dxcompiler.dll dxil.dll; do
   cp "$shaders/$name" "$directory/" || fail "No $name in $shaders"
 done
 
-build="$(CARGO_HUSKY_DONT_INSTALL_HOOKS=1 cargo build --locked --lib --target-dir target/ci-check --message-format=json)" ||
+build="$(cargo build --locked --lib --target-dir target/ci-check --message-format=json)" ||
   fail 'Infer library build failed.'
 rlibs="$(printf '%s\n' "$build" | node -e '
   const lines = require("fs").readFileSync(0, "utf8").split(/\r?\n/).filter((l) => l.startsWith("{"))

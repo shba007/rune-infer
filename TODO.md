@@ -16,7 +16,7 @@ Work in the order listed, one independently testable change at a time. The order
   - Verified with local listeners; no live Quick Tunnel was opened.
   - Removed on 2026-12-23 at the owner's request, with `--tunnel` on both binaries.
 - [x] **09 · Private routing and fallback** — Honor caller-ordered model fallback and report placement. Sensitive data may run only on explicitly owner-approved personal devices. Deny if none qualify. Test chat, then streaming and live disconnects without replaying partial output.
-  Master only (`docs/STUDIO-CONTRACT.md`). One model ID still cannot be on both a worker and the cloud. Live disconnects are tested with a fixture worker, not a real speech model.
+  Master only (`rules/STUDIO-CONTRACT.md`). One model ID still cannot be on both a worker and the cloud. Live disconnects are tested with a fixture worker, not a real speech model.
 
 ## Level 1 · The dashboard
 

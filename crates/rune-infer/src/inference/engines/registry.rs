@@ -1785,7 +1785,7 @@ pub(crate) fn compare_llama_build(
 #[cfg(test)]
 mod tests {
     use super::*;
-    const SEED: &[u8] = include_bytes!("../../../../../registry/engines.v2.json");
+    const SEED: &[u8] = include_bytes!("../../../../../public/registry/engines.v2.json");
 
     #[test]
     fn needle_registry_validates_reviewed_platform_and_immutable_artifact() {

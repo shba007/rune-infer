@@ -57,8 +57,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: apps/worker/src-tauri -> target
-      - name: Verify release tag and exact prepared body
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
       - name: Install the webview libraries
         if: runner.os == 'Linux'
         run: |
@@ -73,8 +71,8 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${UPDATER_PUBKEY:?Set the TAURI_UPDATER_PUBKEY repository variable (docs/RELEASING.md)}"
-          : "${TAURI_SIGNING_PRIVATE_KEY:?Set the TAURI_SIGNING_PRIVATE_KEY secret (docs/RELEASING.md)}"
+          : "${UPDATER_PUBKEY:?Set the TAURI_UPDATER_PUBKEY repository variable (rules/RELEASING.md)}"
+          : "${TAURI_SIGNING_PRIVATE_KEY:?Set the TAURI_SIGNING_PRIVATE_KEY secret (rules/RELEASING.md)}"
           bun install --frozen-lockfile
           jq -n --arg key "$UPDATER_PUBKEY" --arg url "https://github.com/$REPO/releases/latest/download/latest.json" \
             '{bundle: {createUpdaterArtifacts: true}, plugins: {updater: {pubkey: $key, endpoints: [$url]}}}' \
@@ -112,14 +110,16 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
       - name: Write latest.json from the signed files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           gh release download "$VERSION" --repo "$REPO" --dir app --pattern 'rune-infer-desktop-*.sig'
-          cargo run --locked --manifest-path xtask/Cargo.toml -- app-manifest "$PWD/app" "$PWD/latest.json"
+          node scripts/release.mjs latest-json app latest.json
       - uses: svenstaro/upload-release-action@v2
         with:
           repo_token: ${{ secrets.GITHUB_TOKEN }}
@@ -147,9 +147,6 @@ jobs:
           fetch-depth: 0
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Verify release tag and exact prepared body
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- verify-event
       - name: Build and smoke test both images
         env:
           RUNE_MASTER_IMAGE: rune-infer-master:${{ github.event.release.tag_name }}

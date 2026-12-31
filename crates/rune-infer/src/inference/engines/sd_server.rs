@@ -1059,7 +1059,7 @@ mod tests {
     #[test]
     fn registry_release_selects_real_platform_bundles() {
         let release = super::super::registry::parse_sd(include_bytes!(
-            "../../../../../registry/engines.v2.json"
+            "../../../../../public/registry/engines.v2.json"
         ))
         .unwrap();
         let assets = release["assets"].as_array().unwrap();

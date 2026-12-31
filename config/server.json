@@ -55,8 +55,8 @@
       "retry_timeout_seconds": 30
     },
     "registry": {
-      "models_url": "https://raw.githubusercontent.com/shba007/rune-infer/main/registry/models.v2.json",
-      "engines_url": "https://raw.githubusercontent.com/shba007/rune-infer/main/registry/engines.v2.json",
+      "models_url": "https://raw.githubusercontent.com/shba007/rune-infer/main/public/registry/models.v2.json",
+      "engines_url": "https://raw.githubusercontent.com/shba007/rune-infer/main/public/registry/engines.v2.json",
       "max_bytes": 4194304,
       "connect_timeout_seconds": 5,
       "request_timeout_seconds": 15

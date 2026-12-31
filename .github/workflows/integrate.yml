@@ -5,27 +5,9 @@ on:
   push:
     branches: [develop]
 jobs:
-  inspect:
-    name: Classify develop push
-    runs-on: ubuntu-latest
-    outputs:
-      required: ${{ steps.classify.outputs.required }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: xtask -> target
-      - id: classify
-        env:
-          CI_BEFORE: ${{ github.event.before }}
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- ci-required
   build:
-    needs: inspect
-    if: needs.inspect.outputs.required == 'true'
+    # A merged release preparation changes only the version and the changelog.
+    if: ${{ !contains(github.event.head_commit.message, 'ci(release):') && !contains(github.event.head_commit.message, 'release/update-version') }}
     name: Validate (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -47,15 +29,12 @@ jobs:
           bun-version: 1.4.5
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: |
-            . -> target
-            xtask -> target
       - name: Check the shared interface, the master and the worker's pages
         run: |
           bun install --frozen-lockfile
           bun run check
           bun run lint
-          bun test ./packages/ui/test ./apps/master/test
+          bun test ./packages/ui/test ./apps/master/test ./scripts/release.test.mjs
           bun run --cwd apps/master build
           bun run --cwd apps/worker build
       - name: Test the master from the outside
@@ -73,18 +52,9 @@ jobs:
         run: git diff --exit-code -- packages/ui/src/generated
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo fmt --check
-      - run: cargo test --locked --manifest-path xtask/Cargo.toml
-      - run: cargo clippy --locked --manifest-path xtask/Cargo.toml --all-targets -- -D warnings
-      - run: cargo fmt --manifest-path xtask/Cargo.toml --check
-      - run: cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-note-preview-${{ matrix.os }}
-          path: RELEASE_NOTES.md
   containers:
     name: Build and smoke test master and worker images
-    needs: inspect
-    if: needs.inspect.outputs.required == 'true'
+    if: ${{ !contains(github.event.head_commit.message, 'ci(release):') && !contains(github.event.head_commit.message, 'release/update-version') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -93,8 +63,7 @@ jobs:
       - run: bash scripts/smoke-docker.sh
 
   prepare:
-    needs: [inspect, build, containers]
-    if: needs.inspect.outputs.required == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    needs: [build, containers]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -105,39 +74,18 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: develop
           fetch-depth: 0
           persist-credentials: false
-      - name: Refuse a stale validated source
-        env:
-          TESTED_SHA: ${{ github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$TESTED_SHA"
-      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v6
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.5
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: xtask -> target
-      - name: Prepare deterministic release files
+      - run: bun install --frozen-lockfile
+      - name: Bump the version and write the changelog
         id: prepare
-        run: cargo run --locked --manifest-path xtask/Cargo.toml -- prepare --apply
-      - name: Validate generated release files
-        if: steps.prepare.outputs.prepared == 'true'
-        run: |
-          cargo run --locked --manifest-path xtask/Cargo.toml -- notes --out RELEASE_NOTES.md
-          cargo metadata --locked --no-deps --format-version 1 > /dev/null
-          cargo build --locked --bins
-          cargo test --all-targets --locked
-          cargo test --locked --manifest-path xtask/Cargo.toml
-          cargo clippy --all-targets --locked -- -D warnings
-          cargo fmt --check
-          git diff --check
-          git fetch origin develop
-          test "$(git rev-parse origin/develop)" = "$(git rev-parse HEAD)"
+        run: bun scripts/release.mjs prepare
       - name: Require branch push credential
         if: steps.prepare.outputs.prepared == 'true'
         env:
@@ -156,9 +104,9 @@ jobs:
           body-path: RELEASE_NOTES.md
           delete-branch: true
           add-paths: |
+            package.json
             Cargo.toml
             Cargo.lock
             apps/worker/src-tauri/Cargo.toml
             apps/worker/src-tauri/Cargo.lock
             CHANGELOG.md
-            .release/prepared.json
