@@ -259,6 +259,7 @@ pub(super) fn prepare_validated_prompt(
             augmented_messages.insert(
                 0,
                 ChatMessage {
+                    reasoning_content: None,
                     role: "system".to_string(),
                     content: Some(crate::types::MessageContent::Text(
                         default_tool_system.clone(),
@@ -474,6 +475,8 @@ pub(super) fn prepare_validated_prompt(
             top_p: sampling.top_p,
             top_k: sampling.top_k,
             min_p: sampling.min_p,
+            presence_penalty: request.presence_penalty,
+            frequency_penalty: request.frequency_penalty,
             reasoning_effort: sampling.reasoning_effort,
             thinking: request.thinking.clone(),
             chat_template_kwargs: request.chat_template_kwargs.clone(),

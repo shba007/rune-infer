@@ -31,6 +31,11 @@ pub struct ChatCompletionRequest {
     pub response_format: Option<ResponseFormat>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reasoning_effort: Option<String>,
+    /// OpenAI penalties. Applied by Basalt models only.
+    #[serde(default)]
+    pub presence_penalty: Option<f64>,
+    #[serde(default)]
+    pub frequency_penalty: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -166,6 +171,10 @@ pub struct ChatMessage {
     pub tool_call_id: Option<String>,
     #[serde(default)]
     pub name: Option<String>,
+    /// Thinking the client sends back with an earlier assistant turn. Read only
+    /// by the Basalt Qwen4 prompt.
+    #[serde(default, alias = "reasoning", skip_serializing)]
+    pub reasoning_content: Option<String>,
 }
 
 impl ChatMessage {

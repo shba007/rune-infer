@@ -189,6 +189,11 @@ Behaviour notes:
   forwarded when set — avoid them on providers that reject unknown params).
   `max_tokens` from config also becomes the reply reserve in the context
   pre-flight, so a low value can truncate long reasoning output.
+  `presence_penalty` and `frequency_penalty` are applied by Basalt models only
+  (-2 to 2); other local engines ignore them.
+- **Qwen4 thinking (Basalt):** returned as `reasoning_content`, and a client that
+  sends it back on an earlier assistant turn gets it into the prompt, as Qwen's
+  template does. A JSON-schema reply returns only the JSON.
 - **Idle unload**: `server.idle_unload_seconds` (default 300, `0` = never;
   `--idle-timeout` overrides) unloads a model with no requests for that long.
   A model referenced by an in-flight request is never unloaded. The next

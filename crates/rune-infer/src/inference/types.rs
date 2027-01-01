@@ -73,6 +73,10 @@ pub enum InferenceTaskRequest {
         #[serde(default)]
         min_p: Option<f64>,
         #[serde(default)]
+        presence_penalty: Option<f64>,
+        #[serde(default)]
+        frequency_penalty: Option<f64>,
+        #[serde(default)]
         reasoning_effort: Option<String>,
         #[serde(default)]
         thinking: Option<serde_json::Value>,

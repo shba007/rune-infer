@@ -522,6 +522,7 @@ impl InferenceEngine for LlamaServerEngine {
                 reasoning_effort,
                 thinking,
                 chat_template_kwargs,
+                ..
             } => {
                 let endpoint = format!("http://127.0.0.1:{}/v1/chat/completions", self.port);
                 let stream_mode = on_token.is_some();

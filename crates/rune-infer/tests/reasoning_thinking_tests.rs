@@ -31,7 +31,10 @@ fn test_normalized_thinking_parsing() {
     let req_none = ChatCompletionRequest {
         model: "o3-mini".to_string(),
         stream: false,
+        presence_penalty: None,
+        frequency_penalty: None,
         messages: vec![ChatMessage {
+            reasoning_content: None,
             role: "user".to_string(),
             content: Some(rune_infer::types::MessageContent::Text("Hi".to_string())),
             tool_calls: None,
@@ -132,7 +135,10 @@ fn test_local_engine_disables_thinking_in_prompt_and_task() {
     let req = ChatCompletionRequest {
         model: "qwen-reasoning".to_string(),
         stream: false,
+        presence_penalty: None,
+        frequency_penalty: None,
         messages: vec![ChatMessage {
+            reasoning_content: None,
             role: "user".to_string(),
             content: Some(rune_infer::types::MessageContent::Text(
                 "Solve 2+2".to_string(),

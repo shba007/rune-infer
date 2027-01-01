@@ -32,6 +32,11 @@ and `latest.json`, which installed apps read to find the next version. Linux and
 macOS may fail without blocking the release, because neither has been tried on a
 real computer. The macOS app is not notarized, so Gatekeeper warns.
 
+If a release build fails, re-run its failed jobs. Uploads replace files of the
+same name, and `latest.json` is written again from the signatures then in the
+release. A re-run uses the workflow as it was at the release's tag, so a later
+fix to the workflow does not reach it.
+
 **Once, before the first release**, create the key that signs updates. Keep the
 private key and its password somewhere safe and out of the repository: installed
 apps accept updates signed by this key only, so losing it strands them.

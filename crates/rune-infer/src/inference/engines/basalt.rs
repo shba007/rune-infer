@@ -419,11 +419,17 @@ fn qwen4_prompt(
         let prefix = match message.role.as_str() {
             "system" | "developer" => "<|im_start|>system\n",
             "user" => "<|im_start|>user\n",
-            "assistant" => "<|im_start|>assistant\n<think></think>",
+            "assistant" => "<|im_start|>assistant\n<think>",
             "tool" => "<|im_start|>tool\n",
             _ => bail!("Basalt Qwen4 requires system, user, assistant or tool turns"),
         };
         prompt.push_str(prefix);
+        if message.role == "assistant" {
+            // As in Qwen's template: the turn's thinking, then the closing tag.
+            let thought = message.reasoning_content.as_deref().unwrap_or_default();
+            append_plain(&mut prompt, &mut plain, thought.trim());
+            prompt.push_str("</think>");
+        }
         if let (Some(_), "user", Some(MessageContent::Parts(parts))) =
             (image_rows, message.role.as_str(), &message.content)
         {
@@ -508,8 +514,14 @@ fn qwen4_parameter_value(value: &str, schema: Option<&Value>) -> Value {
 fn collect_qwen4_reply(raw: &str, offered: &[Value]) -> Result<InferenceTaskResponse> {
     static NEXT_CALL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let raw = raw.trim_end_matches("<|im_end|>");
-    let mut sections = raw.split("<tool_call>");
-    let visible = sections.next().unwrap_or_default().trim().to_owned();
+    // A call the model only wrote about while thinking is not a call.
+    let (thought, reply) = raw
+        .find("</think>")
+        .map_or(("", raw), |end| raw.split_at(end + "</think>".len()));
+    let mut sections = reply.split("<tool_call>");
+    let visible = format!("{thought}{}", sections.next().unwrap_or_default())
+        .trim()
+        .to_owned();
     let mut calls = Vec::new();
     for section in sections {
         let body = section
@@ -866,6 +878,8 @@ impl BasaltEngine {
             top_p,
             top_k,
             min_p,
+            presence_penalty,
+            frequency_penalty,
             schema,
             tool_choice,
             images,
@@ -934,6 +948,15 @@ impl BasaltEngine {
         } else {
             "GENT"
         };
+        for (key, value) in [
+            ("presence_penalty", presence_penalty),
+            ("frequency_penalty", frequency_penalty),
+        ] {
+            ensure!(
+                value.is_none_or(|value| (-2.0..=2.0).contains(&value)),
+                "Basalt {key} must be between -2 and 2"
+            );
+        }
         let mut options = String::new();
         if let Some(grammar) = &grammar {
             options.push_str(" grammar=");
@@ -950,6 +973,14 @@ impl BasaltEngine {
                     value.is_finite() && value >= 0.0,
                     "Invalid Basalt sampling option {key}"
                 );
+                options.push_str(&format!(" {key}={value}"));
+            }
+        }
+        for (key, value) in [
+            ("penalty_present", *presence_penalty),
+            ("penalty_freq", *frequency_penalty),
+        ] {
+            if let Some(value) = value {
                 options.push_str(&format!(" {key}={value}"));
             }
         }
@@ -1042,6 +1073,18 @@ impl BasaltEngine {
         let mut text = opening;
         let mut pending = Vec::new();
         let mut hidden = thinking;
+        // Qwen4's thinking is returned between tags, which the API layer turns
+        // into `reasoning_content`. A JSON schema reply keeps only the JSON.
+        let keep_thinking = qwen4 && thinking && !structured;
+        if keep_thinking {
+            hidden = false;
+            text.push_str("<think>");
+            if tools.is_none()
+                && let Some(callback) = &mut on_token
+            {
+                callback("<think>");
+            }
+        }
         let mut muse_reply = muse::Reply::new(structured);
         let mut prompt_tokens = None;
         let mut deadline = Instant::now() + Duration::from_secs(120);
@@ -1154,6 +1197,15 @@ impl BasaltEngine {
                         && token.ends_with("|>")
                     {
                         text.push_str(token);
+                    } else if keep_thinking && token == "</think>" {
+                        text.push_str(token);
+                        if tools.is_none()
+                            && let Some(callback) = &mut on_token
+                        {
+                            callback(token);
+                        }
+                    } else if keep_thinking && token == "<think>" {
+                        // Already opened by the prompt.
                     } else if token == "<|content_thinking|>" || (qwen4 && token == "<think>") {
                         hidden = true;
                     } else if matches!(token.as_str(), "<|end_message|>" | "<|content_text|>")
@@ -1286,6 +1338,31 @@ impl InferenceEngine for BasaltEngine {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn qwen4_keeps_thinking_in_history_and_ignores_calls_written_inside_it() {
+        let messages: Vec<crate::types::ChatMessage> = serde_json::from_value(serde_json::json!([
+            {"role":"user","content":"hi"},
+            {"role":"assistant","content":"done","reasoning_content":" why\n"},
+            {"role":"assistant","content":"again"}
+        ]))
+        .unwrap();
+        let (prompt, _) = super::qwen4_prompt(&messages, None, None, Some("high")).unwrap();
+        assert!(prompt.contains("<|im_start|>assistant\n<think>why</think>done<|im_end|>"));
+        assert!(prompt.contains("<|im_start|>assistant\n<think></think>again<|im_end|>"));
+
+        let tools = [serde_json::json!({"type":"function","function":{"name":"read"}})];
+        let raw = "<think>maybe <tool_call></think>\n<tool_call>\n<function=read>\n</function>\n</tool_call>";
+        let super::InferenceTaskResponse::ToolCall {
+            content,
+            tool_calls,
+        } = super::collect_qwen4_reply(raw, &tools).unwrap()
+        else {
+            panic!("expected one tool call");
+        };
+        assert_eq!(content.as_deref(), Some("<think>maybe <tool_call></think>"));
+        assert_eq!(tool_calls.as_array().map(Vec::len), Some(1));
+    }
+
     #[test]
     fn release_accepts_only_matching_tag_and_optional_git_hash() {
         let tag = "v0.11.0";
