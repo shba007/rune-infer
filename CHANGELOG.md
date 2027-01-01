@@ -3,6 +3,23 @@ All notable changes to this project will be documented in this file. See [conven
 
 - - -
 
+## v0.31.0
+
+[compare changes](https://github.com/shba007/rune-infer/compare/v0.30.0...v0.31.0)
+
+### 🚀 Enhancements
+
+- **master:** Add Nuxt modules, PWA support, shared palette and new logo ([f11768a](https://github.com/shba007/rune-infer/commit/f11768a))
+- **basalt:** Add penalties and Qwen4 thinking support; allow release re-run overwrites ([41d8ad8](https://github.com/shba007/rune-infer/commit/41d8ad8))
+
+### 🩹 Fixes
+
+- **master:** Type NuxtImg as Component in RuneApp parts ([6f7d6c5](https://github.com/shba007/rune-infer/commit/6f7d6c5))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi
+
 ## v0.30.0
 
 [compare changes](https://github.com/shba007/rune-infer/compare/v0.29.1...v0.30.0)
